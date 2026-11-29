@@ -607,15 +607,20 @@
       c.sort(function (x, y) { return x.getBoundingClientRect().width * x.getBoundingClientRect().height - y.getBoundingClientRect().width * y.getBoundingClientRect().height; });
       return c.filter(function (e) { return e.getBoundingClientRect().width > 120; })[0] || c[0] || null;
     };
-    var popSearch = function () {   // the search box of the open drop-down ("Please enter")
-      var L = [].filter.call(qa("input"), function (i) { return vis(i) && /^please enter$/i.test(i.placeholder || ""); });
-      return L[L.length - 1] || null;
+    var fieldVal = function (box) {   // what a select shows: its text, input values and titles (vWork may keep the chosen value in an input)
+      if (!box) return ""; var v = txt(box) + " " + (box.value || ""); [].forEach.call(box.querySelectorAll("input,[title]"), function (e) { v += " " + (e.value || "") + " " + (e.getAttribute("title") || ""); }); v += " " + (box.getAttribute && box.getAttribute("title") || "");
+      return norm(v);
     };
-    var option = function (text, below) {   // the drop-down option with exactly this text, under the search box
-      var want = norm(text), y = below ? below.getBoundingClientRect().bottom - 2 : 0;
-      var L = [].filter.call(qa("li,div,span,label"), function (e) { if (!vis(e) || norm(txt(e)) !== want) return false; var r = e.getBoundingClientRect(); return r.top >= y && ![].some.call(e.children, function (c) { return norm(txt(c)) === want; }); });
-      var P = panel(); L = L.filter(function (e) { return !(P && P.contains(e) && !e.closest("[class*=dropdown],[class*=popper],[class*=popover],[class*=option],[class*=select-menu],ul")); });
+    var option = function (text, box) {   // a visible list entry with exactly this text, outside the field box itself
+      var want = norm(text), y = box ? box.getBoundingClientRect().top - 2 : 0;
+      var L = [].filter.call(qa("li,div,span,label,p,a"), function (e) { if (!vis(e) || norm(txt(e)) !== want) return false; if (box && box.contains(e)) return false; if (e.closest("thead,th,tbody")) return false; return ![].some.call(e.children, function (c) { return norm(txt(c)) === want; }); });
+      L.sort(function (a, b) { return Math.abs(a.getBoundingClientRect().top - y) - Math.abs(b.getBoundingClientRect().top - y); });
       return L[0] || null;
+    };
+    var listOpen = function (names, box) { var n = 0; names.slice(0, 40).forEach(function (t) { if (option(t, box)) n++; }); return n >= 2; };
+    var popSearch = function (box) {   // the search box of the open list: an input that is not one of the form's own fields
+      var P0 = panel(), L = [].filter.call(qa("input"), function (i) { if (!vis(i) || /checkbox|radio|hidden/i.test(i.type || "")) return false; if (box && box.contains(i)) return /please enter|search/i.test(i.placeholder || ""); return !(P0 && P0.contains(i) && !i.closest("[class*=dropdown],[class*=popper],[class*=popover],[class*=select]")) || /please enter/i.test(i.placeholder || ""); });
+      return L.filter(function (i) { return /please enter|search/i.test(i.placeholder || ""); }).pop() || null;
     };
     var checked = function (e) { for (var x = e, n = 0; x && n < 4; x = x.parentElement, n++) { var cb = x.querySelector && x.querySelector("input[type=checkbox]"); if (cb) return cb.checked; if (/checked|selected|active/i.test(String(x.className || ""))) return true; } return false; };
     var closePop = function () { docs().forEach(function (d) { try { d.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true })); } catch (x) { } }); var t = leaf(/^added permission configuration$/i)[0]; if (t) tap(t); };
@@ -631,24 +636,27 @@
     if (!P && !/^(save|waitme|end)$/.test(S.st)) { if (since() > 20) return fin("err", "The form closed unexpectedly", { diag: diag(S), res: S.res }); return run(pc(0.05), "Waiting for the form…"); }
     if (S.st === "agent") {
       var box = rowBox(P, /^state agent\s*\*?$/i);
-      if (box && norm(txt(box)).indexOf(norm(a)) >= 0) { closePop(); step("emi"); S.ei = 0; save(S); return run(pc(0.15), "State Agent: " + a); }
-      var sIn = popSearch();
-      if (!sIn) { if (box && (S.bT == null || S.tick - S.bT > 4)) { tap(box); S.bT = S.tick; save(S); } if (since() > 25) return fin("err", "The State Agent list didn't open", { diag: diag(S), res: S.res }); return run(pc(0.08), "Opening State Agent…"); }
-      if (sIn.value !== a) { setInput(sIn, a); return run(pc(0.1), "Searching " + a + "…"); }
-      var op = option(a, sIn);
-      if (op) { tap(op); return run(pc(0.12), "Picking " + a + "…"); }
-      if (since() > 25) return fin("err", "“" + a + "” is not in vWork's State Agent list — fix the name in ⚙ Edit lists", { diag: diag(S), res: S.res });
+      if (box && fieldVal(box).indexOf(norm(a)) >= 0 && !(S.aPick && S.tick - S.aPick < 1)) { closePop(); step("emi"); S.ei = 0; save(S); return run(pc(0.15), "State Agent: " + a); }
+      var op = option(a, box);
+      if (op && listOpen(A.concat(["Infinity Retail Limited (Croma)", "Xaple Technology Private limited"]), box)) { if (S.aT == null || S.tick - S.aT > 3) { tap(op); S.aT = S.tick; S.aPick = S.tick; save(S); } return run(pc(0.12), "Picking " + a + "…"); }
+      var sIn = popSearch(box);
+      if (sIn && norm(sIn.value) !== norm(a)) { setInput(sIn, a); return run(pc(0.1), "Searching " + a + "…"); }
+      if (op) { if (S.aT == null || S.tick - S.aT > 3) { tap(op); S.aT = S.tick; S.aPick = S.tick; save(S); } return run(pc(0.12), "Picking " + a + "…"); }
+      if (box && (S.bT == null || S.tick - S.bT > 5)) { tap(box); S.bT = S.tick; save(S); return run(pc(0.08), "Opening State Agent…"); }
+      if (since() > 30) return fin("err", "Couldn't pick “" + a + "” in State Agent — check the name in ⚙ Edit lists", { diag: diag(S) + " | box=" + (box ? fieldVal(box).slice(0, 60) : "none"), res: S.res });
       return run(pc(0.1), "Looking for " + a + "…");
     }
     if (S.st === "emi") {
-      var eb = rowBox(P, /^emi\s*\*?$/i), et = eb ? norm(txt(eb)) : "", todo = E.filter(function (e) { return et.indexOf(norm(e)) < 0; });
+      var eb = rowBox(P, /^emi\s*\*?$/i), et = fieldVal(eb), todo = E.filter(function (e) { return et.indexOf(norm(e)) < 0; });
       if (!todo.length) { closePop(); step("prod"); S.mi = 0; S.nf = []; save(S); return run(pc(0.3), "EMI: " + E.join(", ")); }
-      var e1 = todo[0], si = popSearch();
-      if (!si) { if (eb && (S.bT == null || S.tick - S.bT > 4)) { tap(eb); S.bT = S.tick; save(S); } if (since() > 30) return fin("err", "The EMI list didn't open", { diag: diag(S), res: S.res }); return run(pc(0.2), "Opening EMI…"); }
-      if (si.value !== e1) { setInput(si, e1); S.eT = S.tick; save(S); return run(pc(0.22), "Searching EMI " + e1 + "…"); }
-      var eo = option(e1, si);
-      if (eo && !checked(eo)) { if (S.eoT == null || S.tick - S.eoT > 3) { tap(eo); S.eoT = S.tick; save(S); } return run(pc(0.25), "Ticking " + e1 + "…"); }
-      if (S.tick - (S.eT || 0) > 15) return fin("err", "EMI “" + e1 + "” is not in vWork's EMI list — fix the name in ⚙ Edit lists", { diag: diag(S), res: S.res });
+      var e1 = todo[0], eo = option(e1, eb), open = listOpen(["RocketId", "Pinelabsonline", "Yaantra", "PFL", "Piramal", "CIFCL"].concat(E), eb);
+      if (S.e1 !== e1) { S.e1 = e1; S.eT = S.tick; save(S); }
+      if (eo && open) { if (!checked(eo) && (S.eoT == null || S.tick - S.eoT > 3)) { tap(eo); S.eoT = S.tick; save(S); } return run(pc(0.25), "Ticking " + e1 + "…"); }
+      var si = popSearch(eb);
+      if (si && open && norm(si.value) !== norm(e1)) { setInput(si, e1); return run(pc(0.22), "Searching EMI " + e1 + "…"); }
+      if (si && !open && norm(si.value) !== norm(e1)) { setInput(si, e1); return run(pc(0.22), "Searching EMI " + e1 + "…"); }
+      if (!open && eb && (S.bT == null || S.tick - S.bT > 5)) { tap(eb); S.bT = S.tick; save(S); return run(pc(0.2), "Opening EMI…"); }
+      if (S.tick - S.eT > 20) return fin("err", "Couldn't tick EMI “" + e1 + "” — check the name in ⚙ Edit lists", { diag: diag(S) + " | emi box=" + et.slice(0, 80), res: S.res });
       return run(pc(0.24), "Ticking " + e1 + "…");
     }
     if (S.st === "prod") {
