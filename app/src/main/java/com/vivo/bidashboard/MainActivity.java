@@ -2840,6 +2840,15 @@ public class MainActivity extends FragmentActivity {
             return true;
         } catch (Throwable e) { return false; }
     }
+    private boolean portalSaveH(String id, String user, String pass, String host) {
+        try {
+            javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(javax.crypto.Cipher.ENCRYPT_MODE, portalKey());
+            byte[] ct = c.doFinal(obj("u", user, "p", pass, "h", host == null ? "" : host).toString().getBytes(StandardCharsets.UTF_8));
+            portalPrefs().edit().putString(portalPrefKey(id), Base64.encodeToString(c.getIV(), Base64.NO_WRAP) + ":" + Base64.encodeToString(ct, Base64.NO_WRAP)).apply();
+            return true;
+        } catch (Throwable e) { return false; }
+    }
     private JSONObject portalLoad(String id) {
         try {
             String s = portalPrefs().getString(portalPrefKey(id), null);
@@ -3051,10 +3060,17 @@ public class MainActivity extends FragmentActivity {
     private TextView uBanner;
     private java.io.File uFile;
     private String uJs;
+    private String uTypedH = "";
     private JSONObject uCred;          // saved portal user ID + password (encrypted on this phone), for this portal host only
     private String uHost = "", uTypedU = "", uTypedP = "";
     private boolean uOnLogin, uAsked;
-    private String uCredId() { return "vivo_unblock|" + uHost; }
+    private String uCredId() { return uVw ? "vwork_login" : "vivo_unblock|" + uHost; }
+    private boolean uVw = false;   // the portal window is vWork (robot): its login can be remembered too
+    /** vWork login is filled only on the vivo host where it was typed (or any vivo.xyz host when that is unknown). */
+    private boolean uVwHostOk() {
+        try { String h = vivoWeb == null ? null : Uri.parse(vivoWeb.getUrl()).getHost(); if (h == null || uCred == null) return false; h = h.toLowerCase();
+            String sh = uCred.optString("h", ""); return sh.isEmpty() ? h.matches("([a-z0-9-]+\\.)*vivo\\.xyz") : h.equals(sh); } catch (Throwable e) { return false; }
+    }
     private String uCookieId() { return "vivo_unblock_ck|" + uHost; }
     private boolean uSameHost() { try { String h = vivoWeb == null ? null : Uri.parse(vivoWeb.getUrl()).getHost(); return h != null && h.equalsIgnoreCase(uHost); } catch (Throwable e) { return false; } }
     // Session cookies die when the app restarts; keep the portal's login cookies (encrypted) so a still-valid session is reused.
@@ -3082,13 +3098,14 @@ public class MainActivity extends FragmentActivity {
         if (uCred != null && uTypedU.equals(uCred.optString("u")) && uTypedP.equals(uCred.optString("p"))) return;
         uAsked = true;
         final String u = uTypedU, pw = uTypedP;
-        new AlertDialog.Builder(this).setTitle("Remember the vivo portal login?")
-                .setMessage("Save user ID “" + u + "” and its password on this phone? Next time the app fills them in and you only type the captcha.\n\nThey are kept encrypted on this phone only and filled only into " + uHost + ". They are never sent to the vivo BI servers.")
-                .setPositiveButton("Save", (d, w) -> { if (portalSave(uCredId(), u, pw)) { uCred = portalLoad(uCredId()); Toast.makeText(this, "Saved on this phone", Toast.LENGTH_SHORT).show(); } })
+        new AlertDialog.Builder(this).setTitle(uVw ? "Remember your vWork login?" : "Remember the vivo portal login?")
+                .setMessage(uVw ? "Save user ID “" + u + "” and its password on this phone? Next time the app logs in to vWork by itself (if vWork shows a captcha, you only type that).\n\nThey are kept encrypted on this phone only (Android Keystore) and filled only into the vWork login page" + (uTypedH.isEmpty() ? "" : " (" + uTypedH + ")") + ". They are never sent to the vivo BI servers. Tap the yellow bar on the login page to forget them."
+                        : "Save user ID “" + u + "” and its password on this phone? Next time the app fills them in and you only type the captcha.\n\nThey are kept encrypted on this phone only and filled only into " + uHost + ". They are never sent to the vivo BI servers.")
+                .setPositiveButton("Save", (d, w) -> { if (uVw ? portalSaveH(uCredId(), u, pw, uTypedH) : portalSave(uCredId(), u, pw)) { uCred = portalLoad(uCredId()); Toast.makeText(this, "Saved on this phone", Toast.LENGTH_SHORT).show(); } })
                 .setNegativeButton("Not now", null).show();
     }
     private void unblockForget() {
-        new AlertDialog.Builder(this).setMessage("Forget the saved vivo portal user ID and password on this phone?")
+        new AlertDialog.Builder(this).setMessage(uVw ? "Forget the saved vWork user ID and password on this phone?" : "Forget the saved vivo portal user ID and password on this phone?")
                 .setPositiveButton("Forget", (d, w) -> { portalPrefs().edit().remove(portalPrefKey(uCredId())).remove(portalPrefKey(uCookieId())).apply(); uCred = null; Toast.makeText(this, "Forgotten", Toast.LENGTH_SHORT).show(); })
                 .setNegativeButton("Keep", null).show();
     }
@@ -3295,7 +3312,7 @@ public class MainActivity extends FragmentActivity {
     }
     private SharedPreferences permPrefs() { return getSharedPreferences("bot".equals(pKind) ? "bot_runs" : "perm_runs", MODE_PRIVATE); }
     private boolean botPageOk(WebView w) {
-        try { String u = w == null ? null : w.getUrl(); return !STATE_APP && smsPageOk(w) && u != null && Uri.parse(u).getPath() != null && (Uri.parse(u).getPath().startsWith("/portalbot") || Uri.parse(u).getPath().startsWith("/imeiunblock") || Uri.parse(u).getPath().startsWith("/dashupdate")); }
+        try { String u = w == null ? null : w.getUrl(); return !STATE_APP && smsPageOk(w) && u != null && Uri.parse(u).getPath() != null && (Uri.parse(u).getPath().startsWith("/portalbot") || Uri.parse(u).getPath().startsWith("/imeiunblock") || Uri.parse(u).getPath().startsWith("/dashupdate") || Uri.parse(u).getPath().startsWith("/prodperm")); }
         catch (Throwable t) { return false; }
     }
     private static boolean botHostOk(String u) {
@@ -3521,7 +3538,8 @@ public class MainActivity extends FragmentActivity {
         inPerm = true; pDone = false; pStop = false; pTick = 0; pLast = "";
         pJob = job; unblockFrom = from;
         uHost = String.valueOf(Uri.parse(job.optString("url")).getHost()).toLowerCase();
-        uCred = "bot".equals(pKind) ? null : portalLoad(uCredId()); uTypedU = ""; uTypedP = ""; uOnLogin = false; uAsked = "bot".equals(pKind);
+        uVw = "bot".equals(pKind) && "vw".equals(job.optString("mode"));
+        uCred = "bot".equals(pKind) && !uVw ? null : portalLoad(uCredId()); uTypedU = ""; uTypedP = ""; uTypedH = ""; uOnLogin = false; uAsked = "bot".equals(pKind) && !uVw;
         ViewGroup content = findViewById(android.R.id.content);
         unblockPrev = content.getChildCount() > 0 ? content.getChildAt(0) : null;
         if (unblockPrev != null) content.removeView(unblockPrev);
@@ -3595,7 +3613,7 @@ public class MainActivity extends FragmentActivity {
             c.remove("url");
             if (pStop) c.put("stop", true);
             boolean bot = "bot".equals(pKind);
-            if (!bot && uCred != null && uSameHost()) c.put("fill", new JSONObject().put("u", uCred.optString("u")).put("p", uCred.optString("p")));
+            if (uCred != null && (bot ? uVw && uVwHostOk() : uSameHost())) c.put("fill", new JSONObject().put("u", uCred.optString("u")).put("p", uCred.optString("p")));
             String bm = bot ? pJob.optString("mode") : "";
             String fn = !bot ? "__biPermRun" : extMode(bm) ? extFn(bm) : "__biBotRun";
             String src = !bot ? permScript() : extMode(bm) ? assetJs(extName(bm)) : botScript();
@@ -3608,13 +3626,15 @@ public class MainActivity extends FragmentActivity {
                     String s = r.optString("s"), msg = r.optString("msg");
                     if ("login".equals(s)) {
                         uOnLogin = true;
-                        if (!r.optString("u").isEmpty() && !r.optString("p").isEmpty()) { uTypedU = r.optString("u"); uTypedP = r.optString("p"); }
-                        if ("bot".equals(pKind)) unblockBanner("🔑 Log in to the vivo portal yourself: user ID, password and captcha, then tap Log In. " + ("rec".equals(pJob.optString("mode")) ? "Recording starts after you are in." : "The run starts after you are in."), "#FFF4E5");
+                        if (!r.optString("u").isEmpty() && !r.optString("p").isEmpty()) { uTypedU = r.optString("u"); uTypedP = r.optString("p"); try { uTypedH = String.valueOf(Uri.parse(vivoWeb.getUrl()).getHost()).toLowerCase(); } catch (Throwable ignored) { } }
+                        if (uVw && uCred != null) unblockBanner(r.optBoolean("cap") ? "🔑 vWork login filled in from this phone — type the captcha and tap Log in. The app takes over after that.  (Tap here to forget the saved login.)" : "🔑 Logging in to vWork with the login saved on this phone…  (Tap here to forget it.)", "#FFF4E5");
+                        else if (uVw) unblockBanner("🔑 Log in to vWork yourself this once. After you are in, the app offers to remember the login on this phone so next time it logs in by itself.", "#FFF4E5");
+                        else if ("bot".equals(pKind)) unblockBanner("🔑 Log in to the vivo portal yourself: user ID, password and captcha, then tap Log In. " + ("rec".equals(pJob.optString("mode")) ? "Recording starts after you are in." : "The run starts after you are in."), "#FFF4E5");
                         else if (uCred != null) unblockBanner("🔑 User ID and password filled in — just type the captcha and tap Log In. The app takes over after that.  (Tap here to forget the saved login.)", "#FFF4E5");
                         else unblockBanner("🔑 Log in to the vivo portal: type the user ID, password and the captcha, then tap Log In. The app can remember the user ID and password for next time.", "#FFF4E5");
                         return;
                     }
-                    if (uOnLogin) { uOnLogin = false; unblockKeepCookies(); if (!"bot".equals(pKind)) unblockAskSave(); }
+                    if (uOnLogin) { uOnLogin = false; unblockKeepCookies(); if (!"bot".equals(pKind) || uVw) unblockAskSave(); }
                     if ("wait".equals(s)) return;
                     if ("grab".equals(s)) { botGrab(r.optString("url"), r.optString("fname")); return; }
                     if (pGrab) return;
