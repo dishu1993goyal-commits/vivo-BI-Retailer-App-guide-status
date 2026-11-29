@@ -487,7 +487,7 @@
       var k = leaf(/^(download template|drag the file.{0,30}|start import|upload again|importing.{0,8}|import)$/i).filter(function (e) { return /download template|drag the file|start import|upload again|importing/i.test(txt(e)); })[0]
         || leaf(/download template|drag the file/i)[0];
       if (!k) return null;
-      for (var x = k, n = 0; x && n < 10; x = x.parentElement, n++) { var r = x.getBoundingClientRect(); if (r.width > 260 && r.height > 140 && /download template|drag the file|start import|upload again/i.test(x.innerText || "")) return x; }
+      for (var x = k, n = 0; x && n < 10; x = x.parentElement, n++) { var r = x.getBoundingClientRect(); if (r.width > 260 && r.height > 140 && /start import|importing/i.test(x.innerText || "")) return x; }
       return k.parentElement;
     };
     var impBtn = function () {   // the toolbar's "Import" (an icon + the word), not the Import window's title
@@ -534,7 +534,10 @@
       var dt = dl.innerText || "", stem = String(S.fname || "").replace(/\.xlsx$/i, "").slice(0, 18);
       if ((stem && dt.indexOf(stem) >= 0) || /upload again/i.test(dt)) {
         if (S.confirm) { step("run"); S.mine = 1; save(S); return out({ s: "you", msg: "File added: " + S.fname + " (" + S.n + " rows). Check it, then tap Start import yourself — the app watches for the result." }); }
-        var sb = find(/^start import$/i, dl); if (!sb) { if (since() > 15) return fin("err", "No “Start import” button", { diag: diag(S) }); return run(45, "Looking for Start import…"); }
+        var sb = find(/^start import$/i, dl) || find(/^start\s*import$/i) || leaf(/^start\s*import$/i)[0] || [].filter.call(qa("button,[role=button],a"), function (e) { return vis(e) && /^\W{0,3}start\s*import$/i.test(txt(e)); })[0];
+        if (sb) sb = sb.closest("button,[role=button],a,[class*=btn],[class*=button]") || sb;
+        if (!sb && since() > 10) { S.mine = 1; S.noSb = (diag(S) + " | window=" + txt(dl).slice(0, 120) + " | buttons=" + [].filter.call(qa("button"), vis).map(txt).filter(Boolean).slice(-12).join("/")); step("run"); return out({ s: "you", msg: "File added: " + S.fname + " (" + S.n + " rows). Tap “Start import” yourself — the app watches for the result and checks the list." }); }
+        if (!sb) { if (since() > 999) return fin("err", "No “Start import” button", { diag: diag(S) + " | window=" + txt(dl).slice(0, 120) + " | buttons=" + [].filter.call(qa("button"), vis).map(txt).filter(Boolean).slice(-12).join("/") }); return run(45, "Looking for Start import…"); }
         tap(sb); step("run"); return run(55, "Start import · " + S.n + " rows…");
       }
       if (!S.fileSet || (S.tick - S.fileSet > 8 && (S.tries || 0) < 2)) {
