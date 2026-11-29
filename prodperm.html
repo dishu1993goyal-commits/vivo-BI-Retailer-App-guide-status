@@ -507,8 +507,10 @@ td.n,th.n{text-align:right;white-space:nowrap}
       '<div id="vmp"></div>' +
       '<div class="help" style="margin-top:10px">Every row also gets <b>Category = Mobile phone</b> and <b>Brand = vivo</b>.</div></div>' +
       '<div class="card"><b>4 · Import into vWork</b><div id="vsum" style="margin-top:6px"></div>' +
-      '<label class="tg" style="margin-top:8px;font-size:13px"><input type="checkbox" id="vconf"' + (VW.confirm ? " checked" : "") + '><i></i><span>Let me tap <b>Start import</b> myself (the app adds the file and waits)</span></label>' +
+      '<label class="tg" style="margin-top:8px;font-size:13px"><input type="checkbox" id="vconf"' + (VW.confirm ? " checked" : "") + '><i></i><span>Let me tap <b>Start import</b> / <b>Confirm</b> myself (the app fills everything and waits)</span></label>' +
       '<div class="bar2"><button class="btn ghost" id="vdl" style="flex:1">⬇ Download import file</button><button class="btn pri" id="vgo" style="flex:1.4">🤖 Import in vWork</button></div>' +
+      '<div class="bar2"><button class="btn sec" id="vman" style="flex:1">🤖 Add in vWork with the New form (one State Agent at a time)</button></div>' +
+      '<div class="muted" style="font-size:12px;margin-top:4px">New form = the same as adding by hand: + New → State Agent → tick every EMI → Select product → search and tick each model → Confirm. Slower than Import, but it shows exactly which model name vWork doesn\'t have.</div>' +
       '<div class="help">' + (BB ? "The Admin app opens vWork → EMI Mgmt → EMI configuration → <b>First-generation permission configuration</b> → Import, adds this file and presses Start import. Log in when vWork asks — after you save the login once, the app fills it in by itself (you only type a captcha if vWork shows one)." : "On a computer: <b>⬇ Download import file</b>, then in vWork open EMI Mgmt → EMI configuration → First-generation permission configuration → <b>Import</b>, drag the file in and press <b>Start import</b>. On the phone the Admin app does all of this with 🤖.") + '</div>' +
       '<div class="row" style="gap:6px;margin-top:8px"><button class="btn ghost sm" id="vedit">⚙ Edit the State Agent / EMI lists</button></div></div>' +
       '<div id="vres"></div><div class="sh" style="margin-top:16px"><span><b>vWork imports</b></span></div>' +
@@ -537,14 +539,27 @@ td.n,th.n{text-align:right;white-space:nowrap}
     if ($("vpast")) [].forEach.call($("vpast").querySelectorAll("[data-m]"), function (b) { b.onclick = function () { var L = lines(VW.text); if (L.indexOf(b.dataset.m) < 0) L.push(b.dataset.m); VW.text = L.join("\n"); $("vmo").value = VW.text; b.remove(); sum(); }; });
     $("vconf").onchange = function () { VW.confirm = this.checked; };
     $("vdl").onclick = function () { var X2 = vwRows(); if (!X2.R.length) return toast("Pick agents, EMI partners and models first"); vwBook(X2.R).then(function (b) { download(b, "EMI_AGENCY_PERMISSION_IMPORT_" + new Date().toISOString().slice(0, 10) + ".xlsx"); }, function () { toast("Couldn't make the Excel file — check the connection"); }); vwSaveDraft(X2); api({ action: "pp-vw-log", id: "pv" + Date.now().toString(36), status: { s: "", msg: "Import file downloaded for a manual import" }, agents: X2.A, emis: X2.E, models: X2.M, n: X2.R.length, manual: true }).then(function (r) { if (r.ok) { VW.runs.unshift(r.run); } }); };
-    $("vgo").onclick = vwStart;
+    $("vgo").onclick = function () { vwStart(false); }; $("vman").onclick = function () { vwStart(true); };
     $("vedit").onclick = vwEditLists;
     [].forEach.call(VIEW.querySelectorAll("[data-vr]"), function (c) { c.onclick = function () { var r = VW.runs.filter(function (x) { return x.id === c.dataset.vr; })[0]; if (!r) return; VW.selA = {}; VW.selE = {}; r.agents.forEach(function (a) { VW.selA[a] = 1; }); r.emis.forEach(function (e) { VW.selE[e] = 1; }); VW.text = r.models.join("\n"); drawVw(); window.scrollTo(0, 0); toast("Filled in from that import"); }; });
     sum();
   }
   function vwSaveDraft(X) { api({ action: "pp-vw-draft", agents: X.A, emis: X.E, models: X.M }); VW.models = X.M.concat(VW.models.filter(function (m) { return X.M.indexOf(m) < 0; })); }
-  function vwStart() {
+  function vwStart(manual) {
     var X = vwRows();
+    if (manual) {
+      if (!X.R.length) return toast("Pick at least one state agent, one EMI partner and one model");
+      if (!BB) return toast("Use the Admin app for 🤖 — on a computer use ⬇ Download import file");
+      if (X.A.length > 40 || X.E.length > 60 || X.M.length > 60) return toast("Too many for the New form — up to 40 agents, 60 EMI and 60 models (use Import for more)");
+      return sheet("Add in vWork with the New form?", X.A.length + " form(s) · " + X.E.length + " EMI × " + X.M.length + " model(s) each", [["🤖", "Yes, add", function () {
+        var id = "pv" + Date.now().toString(36), job = { id: id, mode: "vw", rep: "perm", app: true, manual: true, agents: X.A, emis: X.E, models: X.M, n: X.R.length, confirm: VW.confirm };
+        vwSaveDraft(X);
+        api({ action: "pp-vw-log", id: id, status: {}, agents: X.A, emis: X.E, models: X.M, n: X.R.length }).then(function (r) { if (r.ok) VW.runs.unshift(r.run); });
+        try { localStorage.setItem("pp-vwjob-" + id, JSON.stringify({ agents: X.A, emis: X.E, models: X.M, n: X.R.length })); } catch (e) { }
+        var r = BB.run(JSON.stringify(job), VWURL);
+        if (r !== "ok") toast(r === "busy" ? "Another portal window is open" : r === "blocked" ? "Update the vivo BI Admin app to 9.0 for this" : "Couldn't open vWork (" + r + ")");
+      }, "pri"]], '<div class="help">For each State Agent the app opens <b>+ New</b>, picks the agent, ticks every EMI (' + esc(X.E.join(", ")) + '), opens <b>Select product</b>, searches and ticks each model (' + esc(X.M.join(", ")) + ") and taps <b>Confirm</b>" + (VW.confirm ? " — or waits for you to tap Confirm, as you chose." : ".") + " Models vWork doesn't have are skipped and listed at the end.</div>");
+    }
     if (!X.R.length) return toast("Pick at least one state agent, one EMI partner and one model");
     if (X.R.length > 5000) return toast("Over 5,000 rows — split it into smaller imports");
     if (!BB) return toast("Use the Admin app for 🤖 — or ⬇ Download import file and import it in vWork yourself");
@@ -585,7 +600,9 @@ td.n,th.n{text-align:right;white-space:nowrap}
   }
   function vwShow(st) {
     var ok = st.s === "done";
-    sheet(ok ? "✅ Imported into vWork" : st.s === "stopped" ? "Stopped" : "⚠ vWork import", "", [], '<div class="' + (ok ? "help" : "err") + '">' + esc(st.msg || "") + "</div>" +
+    var rs = (st.res || []).map(function (x) { return (x.ok ? "✅ " : "⚠ ") + x.agent + (x.msg ? " — " + x.msg : "") + (x.nf && x.nf.length ? " (not in vWork: " + x.nf.join(", ") + ")" : ""); });
+    if (rs.length) st.msg = (st.msg || "") + "\n" + rs.join("\n");
+    sheet(ok ? "✅ Saved in vWork" : st.s === "stopped" ? "Stopped" : "⚠ vWork import", "", [], '<div class="' + (ok ? "help" : "err") + '" style="white-space:pre-line">' + esc(st.msg || "") + "</div>" +
       (st.rb64 ? '<button class="btn sec" id="vrf" style="margin-top:8px;width:100%">⬇ vWork\'s result file</button>' : "") + (st.diag ? '<div class="help" style="font-size:11px;word-break:break-word">What the helper saw: ' + esc(st.diag) + "</div>" : "") +
       (ok ? '<div class="help">Check in vWork → First-generation permission configuration: filter by EMI or model to see the new rows.</div>' : ""));
     var b = $("vrf"); if (b) b.onclick = function () { var bin = atob(st.rb64), u8 = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); download(new Blob([u8]), st.rfname || "vWork_import_result.xlsx"); };

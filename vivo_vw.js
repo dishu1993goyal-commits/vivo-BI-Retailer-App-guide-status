@@ -500,7 +500,7 @@
     var onPage = function () { return menuActive(/^first-generation permis/i) || (!!impBtn() && !!leaf(/^state agent\s*\*?$/i)[0]); };
     var toasts = function () { return [].filter.call(qa(".ant-message-notice,.ant-notification-notice,.el-message,.el-notification,[class*=message-notice],[class*=toast],[class*=Message]"), vis).map(function (e) { return txt(e); }).filter(Boolean).join(" · "); };
     if (S.st === "open") {
-      if (onPage()) { step("imp"); return run(20, "First-generation permission configuration is open"); }
+      if (onPage()) { step(S.manual ? "new" : "imp"); return run(20, "First-generation permission configuration is open"); }
       var fg = find(/^first-generation permis/i, null, 90);
       if (fg) { if (S.fgT == null || S.tick - S.fgT > 15) { tap(fg); S.fgT = S.tick; save(S); } return run(16, "Opening First-generation permission configuration…"); }
       var ec = find(/^emi configuration$/i);
@@ -514,6 +514,7 @@
       if (since() > 45) return fin("err", "Couldn't reach EMI Mgmt → EMI configuration → First-generation permission configuration", { diag: diag(S) });
       return run(5, "Looking for EMI Mgmt in vWork…");
     }
+    if (S.manual) return permManual(S, fin, since, step, run);
     if (S.st === "imp") {
       hookDl();
       if (dialog()) { step("file"); return run(30, "Import window open"); }
@@ -590,6 +591,109 @@
     }
     return run(50, "Working…");
   }
+
+  // ---- the same permissions through vWork's own form (screen recording 2): + New → State Agent → EMI (several) → Select product →
+  // Choose Phones/Accessories (search, open the series, tick each model) → Confirm → Confirm (top) → "Saved successfully".
+  // One form per State Agent; every EMI and model of the job goes into each form.
+  function permManual(S, fin, since, step, run) {
+    var A = S.agents, E = S.emis, M = S.models, a = A[S.ai], nA = A.length;
+    var pc = function (f) { return Math.min(98, Math.round(20 + 75 * (S.ai + f) / Math.max(1, nA))); };
+    var norm = function (t) { return String(t || "").toLowerCase().replace(/\s+/g, ""); };
+    var panel = function () { var t = leaf(/^added permission configuration$/i)[0]; if (!t) return null; for (var x = t, n = 0; x && n < 12; x = x.parentElement, n++) { if (/state agent/i.test(x.innerText || "") && /select product/i.test(x.innerText || "")) return x; } return t.parentElement; };
+    var chooser = function () { var t = leaf(/^choose phones\/accessories$/i)[0]; if (!t) return null; for (var x = t, n = 0; x && n < 12; x = x.parentElement, n++) { var r = x.getBoundingClientRect(); if (r.height > 250 && x.querySelector("input")) return x; } return t.parentElement; };
+    var rowBox = function (P, re) {   // the select box in the form row of label re (State Agent / EMI)
+      var lab = leaf(re, P)[0]; if (!lab) return null; var lr = lab.getBoundingClientRect(), my = lr.top + lr.height / 2;
+      var c = [].filter.call(P.querySelectorAll("div,span,input"), function (e) { var r = e.getBoundingClientRect(); return vis(e) && r.left > lr.right - 2 && r.top <= my && r.bottom >= my && r.width > 80 && r.height < 70; });
+      c.sort(function (x, y) { return x.getBoundingClientRect().width * x.getBoundingClientRect().height - y.getBoundingClientRect().width * y.getBoundingClientRect().height; });
+      return c.filter(function (e) { return e.getBoundingClientRect().width > 120; })[0] || c[0] || null;
+    };
+    var popSearch = function () {   // the search box of the open drop-down ("Please enter")
+      var L = [].filter.call(qa("input"), function (i) { return vis(i) && /^please enter$/i.test(i.placeholder || ""); });
+      return L[L.length - 1] || null;
+    };
+    var option = function (text, below) {   // the drop-down option with exactly this text, under the search box
+      var want = norm(text), y = below ? below.getBoundingClientRect().bottom - 2 : 0;
+      var L = [].filter.call(qa("li,div,span,label"), function (e) { if (!vis(e) || norm(txt(e)) !== want) return false; var r = e.getBoundingClientRect(); return r.top >= y && ![].some.call(e.children, function (c) { return norm(txt(c)) === want; }); });
+      var P = panel(); L = L.filter(function (e) { return !(P && P.contains(e) && !e.closest("[class*=dropdown],[class*=popper],[class*=popover],[class*=option],[class*=select-menu],ul")); });
+      return L[0] || null;
+    };
+    var checked = function (e) { for (var x = e, n = 0; x && n < 4; x = x.parentElement, n++) { var cb = x.querySelector && x.querySelector("input[type=checkbox]"); if (cb) return cb.checked; if (/checked|selected|active/i.test(String(x.className || ""))) return true; } return false; };
+    var closePop = function () { docs().forEach(function (d) { try { d.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true })); } catch (x) { } }); var t = leaf(/^added permission configuration$/i)[0]; if (t) tap(t); };
+    var P = panel();
+    if (S.st === "new") {
+      if (P) { step("agent"); S.pick = 0; save(S); return run(pc(0.05), "Form open for " + a); }
+      var nb = [].filter.call(qa("button,a,span,div,[role=button]"), function (e) { return vis(e) && /^[^A-Za-z0-9]{0,4}new$/i.test(txt(e)) && !e.closest("[class*=modal],[class*=dialog]"); });
+      nb = nb.filter(function (e) { return !nb.some(function (o) { return o !== e && e.contains(o); }); })[0];
+      if (nb && (S.nT == null || S.tick - S.nT > 6)) { tap(nb.closest("button,a,[role=button],[class*=btn]") || nb); S.nT = S.tick; save(S); }
+      if (since() > 40) return fin("err", "The “+ New” form didn't open", { diag: diag(S), res: S.res });
+      return run(pc(0.02), "+ New (" + (S.ai + 1) + " of " + nA + ": " + a + ")…");
+    }
+    if (!P && !/^(save|waitme|end)$/.test(S.st)) { if (since() > 20) return fin("err", "The form closed unexpectedly", { diag: diag(S), res: S.res }); return run(pc(0.05), "Waiting for the form…"); }
+    if (S.st === "agent") {
+      var box = rowBox(P, /^state agent\s*\*?$/i);
+      if (box && norm(txt(box)).indexOf(norm(a)) >= 0) { closePop(); step("emi"); S.ei = 0; save(S); return run(pc(0.15), "State Agent: " + a); }
+      var sIn = popSearch();
+      if (!sIn) { if (box && (S.bT == null || S.tick - S.bT > 4)) { tap(box); S.bT = S.tick; save(S); } if (since() > 25) return fin("err", "The State Agent list didn't open", { diag: diag(S), res: S.res }); return run(pc(0.08), "Opening State Agent…"); }
+      if (sIn.value !== a) { setInput(sIn, a); return run(pc(0.1), "Searching " + a + "…"); }
+      var op = option(a, sIn);
+      if (op) { tap(op); return run(pc(0.12), "Picking " + a + "…"); }
+      if (since() > 25) return fin("err", "“" + a + "” is not in vWork's State Agent list — fix the name in ⚙ Edit lists", { diag: diag(S), res: S.res });
+      return run(pc(0.1), "Looking for " + a + "…");
+    }
+    if (S.st === "emi") {
+      var eb = rowBox(P, /^emi\s*\*?$/i), et = eb ? norm(txt(eb)) : "", todo = E.filter(function (e) { return et.indexOf(norm(e)) < 0; });
+      if (!todo.length) { closePop(); step("prod"); S.mi = 0; S.nf = []; save(S); return run(pc(0.3), "EMI: " + E.join(", ")); }
+      var e1 = todo[0], si = popSearch();
+      if (!si) { if (eb && (S.bT == null || S.tick - S.bT > 4)) { tap(eb); S.bT = S.tick; save(S); } if (since() > 30) return fin("err", "The EMI list didn't open", { diag: diag(S), res: S.res }); return run(pc(0.2), "Opening EMI…"); }
+      if (si.value !== e1) { setInput(si, e1); S.eT = S.tick; save(S); return run(pc(0.22), "Searching EMI " + e1 + "…"); }
+      var eo = option(e1, si);
+      if (eo && !checked(eo)) { if (S.eoT == null || S.tick - S.eoT > 3) { tap(eo); S.eoT = S.tick; save(S); } return run(pc(0.25), "Ticking " + e1 + "…"); }
+      if (S.tick - (S.eT || 0) > 15) return fin("err", "EMI “" + e1 + "” is not in vWork's EMI list — fix the name in ⚙ Edit lists", { diag: diag(S), res: S.res });
+      return run(pc(0.24), "Ticking " + e1 + "…");
+    }
+    if (S.st === "prod") {
+      var C = chooser();
+      if (!C) { var sp = leaf(/^select product$/i, P)[0] || find(/^select product$/i); if (sp && (S.pT == null || S.tick - S.pT > 5)) { tap(sp); S.pT = S.tick; save(S); } if (since() > 25) return fin("err", "“Select product” didn't open the model chooser", { diag: diag(S), res: S.res }); return run(pc(0.32), "Select product…"); }
+      var selTxt = norm(C.innerText || "");
+      while (S.mi < M.length && (S.nf.indexOf(M[S.mi]) >= 0)) S.mi++;
+      if (S.mi >= M.length) { step("pconf"); return run(pc(0.7), "Models ticked"); }
+      var m = M[S.mi], fam = m.replace(/\s*[\(（].*$/, "").trim(), sIn2 = [].filter.call(C.querySelectorAll("input"), function (i) { return vis(i) && i.type !== "checkbox"; })[0];
+      var leafItem = [].filter.call(C.querySelectorAll("li,div,span,label"), function (e) { return vis(e) && norm(txt(e)) === norm(m) && ![].some.call(e.children, function (c) { return norm(txt(c)) === norm(m); }); });
+      var inList = leafItem.filter(function (e) { return !/selected|×|close/i.test(String((e.parentElement || {}).className || "")) && (e.querySelector("input[type=checkbox]") || (e.parentElement && e.parentElement.querySelector("input[type=checkbox]")) || /checkbox/i.test(e.parentElement && e.parentElement.innerHTML || "")); })[0] || leafItem[0];
+      if (leafItem.length && inList && checked(inList)) { S.mi++; S.fT = null; save(S); return run(pc(0.35 + 0.35 * S.mi / M.length), "Ticked " + m); }
+      if (inList) { if (S.lT == null || S.tick - S.lT > 3) { var cb = (inList.closest("li,label,div") || inList).querySelector("input[type=checkbox]"); tap(cb || inList); S.lT = S.tick; save(S); } return run(pc(0.35 + 0.35 * S.mi / M.length), "Ticking " + m + "…"); }
+      if (sIn2 && sIn2.value !== fam) { setInput(sIn2, fam); S.fT = S.tick; S.opened = []; save(S); return run(pc(0.35), "Searching " + fam + "…"); }
+      // open the deepest series / model group whose name the model starts with (X Series → X500 Series → X500 Pro …)
+      var key = norm(m).replace(/series/g, ""), cands = [].filter.call(C.querySelectorAll("li,div,span"), function (e) { if (!vis(e) || e.querySelector("input[type=checkbox]")) return false; var t = norm(txt(e)).replace(/[>›]/g, "").replace(/series/g, ""); return t.length > 0 && t.length < 30 && key.indexOf(t) === 0 && ![].some.call(e.children, function (c) { return norm(txt(c)) === norm(txt(e)); }); });
+      cands = cands.filter(function (e) { return (S.opened || []).indexOf(norm(txt(e))) < 0; });
+      cands.sort(function (x, y) { return norm(txt(y)).length - norm(txt(x)).length; });
+      if (cands[0] && S.tick - (S.cT || 0) > 2) { S.opened = (S.opened || []).concat([norm(txt(cands[0]))]); S.cT = S.tick; save(S); tap(cands[0]); return run(pc(0.35 + 0.35 * S.mi / M.length), "Opening " + txt(cands[0]) + "…"); }
+      if (S.tick - (S.fT || S.tick) > 18) { S.nf.push(m); S.opened = []; S.fT = null; save(S); return run(pc(0.4), "“" + m + "” not found in vWork's model list — skipped"); }
+      return run(pc(0.36), "Looking for " + m + "…");
+    }
+    if (S.st === "pconf") {
+      var C2 = chooser();
+      if (C2) { var cf = [].filter.call(C2.querySelectorAll("button,[role=button],span"), function (e) { return vis(e) && /^confirm$/i.test(txt(e)); }); cf = cf[cf.length - 1]; if (cf && (S.cfT == null || S.tick - S.cfT > 4)) { tap(cf.closest("button") || cf); S.cfT = S.tick; save(S); } if (since() > 20) return fin("err", "The model chooser's Confirm didn't close it", { diag: diag(S), res: S.res }); return run(pc(0.75), "Confirm models…"); }
+      var pt = norm(P.innerText || ""), okM = M.filter(function (m) { return S.nf.indexOf(m) < 0 && pt.indexOf(norm(m)) >= 0; });
+      if (!okM.length) { S.res.push({ agent: a, ok: false, msg: "no model could be added", nf: S.nf }); save(S); closePop(); var cx = [].filter.call(P.querySelectorAll("button,span"), function (e) { return vis(e) && /^\W?cancel$/i.test(txt(e)); })[0]; if (cx) tap(cx); S.ai++; step(S.ai < nA ? "new" : "end"); return run(pc(1), "No model found for " + a + " — skipped"); }
+      if (S.confirm) { step("waitme"); return out({ s: "you", msg: a + ": " + E.length + " EMI × " + okM.length + " model(s) filled in. Check the form, then tap Confirm (top) yourself." }); }
+      step("save"); return run(pc(0.85), okM.length + " model(s) in the form");
+    }
+    if (S.st === "save" || S.st === "waitme") {
+      var toast = /saved successfully|success/i.test([].filter.call(qa("[class*=message],[class*=notice],[class*=toast]"), vis).map(txt).join(" "));
+      if (toast || (!P && since() > 1)) { S.res.push({ agent: a, ok: true, nf: S.nf }); S.ai++; save(S); step(S.ai < nA ? "new" : "end"); return run(pc(1), "Saved for " + a); }
+      if (S.st === "save") { var top = [].filter.call(P.querySelectorAll("button,[role=button],span"), function (e) { return vis(e) && /^\W{0,2}confirm$/i.test(txt(e)); }); top.sort(function (x, y) { return x.getBoundingClientRect().top - y.getBoundingClientRect().top; }); top = top[0] || [].filter.call(qa("button"), function (e) { return vis(e) && /^\W{0,2}confirm$/i.test(txt(e)); })[0]; if (top && (S.sT == null || S.tick - S.sT > 5)) { tap(top.closest("button") || top); S.sT = S.tick; save(S); } }
+      var err = [].filter.call(qa("[class*=message],[class*=notice],[class*=error],[class*=explain]"), vis).map(txt).filter(function (t) { return /fail|error|exist|already|required|重复|失败/i.test(t); })[0];
+      if (err && since() > 2) { S.res.push({ agent: a, ok: false, msg: err.slice(0, 160), nf: S.nf }); save(S); return fin("err", a + ": vWork says “" + err.slice(0, 160) + "”", { diag: diag(S), res: S.res }); }
+      if (since() > (S.st === "waitme" ? 600 : 30)) return fin("err", a + ": no “Saved successfully” from vWork", { diag: diag(S), res: S.res });
+      return run(pc(0.9), S.st === "waitme" ? "Waiting for you to tap Confirm…" : "Saving " + a + "…");
+    }
+    if (S.st === "end") {
+      var ok = S.res.filter(function (r) { return r.ok; }), nf = {}; S.res.forEach(function (r) { (r.nf || []).forEach(function (m) { nf[m] = 1; }); });
+      return fin(ok.length ? "done" : "err", "Saved in vWork for " + ok.length + " of " + nA + " state agent(s) · " + E.length + " EMI · " + (M.length - Object.keys(nf).length) + " model(s)" + (Object.keys(nf).length ? ". Not found in vWork's model list: " + Object.keys(nf).join(", ") : ""), { res: S.res, n: S.n });
+    }
+    return run(50, "Working…");
+  }
   if (!W.__biVwL) { W.__biVwL = 1; W.addEventListener("message", function (e) {
     var d = e.data; if (!d || typeof d !== "object") return;
     if (d.biVwCmd === "tick" && W !== W.top && e.source === W.parent) { var r; try { r = JSON.parse(W.__biVwRun(d.job)); } catch (x) { r = { s: "run", msg: String(x && x.message || x) }; } try { e.source.postMessage({ biVwRes: 1, r: r }, "*"); } catch (x) { } }
@@ -598,7 +702,7 @@
   W.__biVwRun = function (job) {
     try {
       var S = load();
-      if (job && job.mode === "vw" && (!S || S.id !== job.id)) { S = { id: job.id, rep: job.rep, from: job.from, to: job.to, preset: job.preset || "", st: "open", app: !!job.app, parts: job.parts || null, tick: 0, t0: 0, rows: [], seen: {}, heads: null, pages: 0, tries: 0 }; if (S.parts && S.parts.length) { S.from = S.parts[0][0]; S.to = S.parts[0][1]; } S.job = { mode: "vw", rep: job.rep, from: job.from, to: job.to, parts: job.parts || null, app: !!job.app, b64: job.b64 || null, fname: job.fname || null, n: job.n || 0, confirm: !!job.confirm, check: job.check || null }; S.check = job.check || null; S.sub = !!job.sub; S.b64 = job.b64 || null; S.fname = job.fname || ""; S.n = job.n || 0; S.confirm = !!job.confirm; save(S); try { sessionStorage.removeItem(KEY + "u"); } catch (x) { } }
+      if (job && job.mode === "vw" && (!S || S.id !== job.id)) { S = { id: job.id, rep: job.rep, from: job.from, to: job.to, preset: job.preset || "", st: "open", app: !!job.app, parts: job.parts || null, tick: 0, t0: 0, rows: [], seen: {}, heads: null, pages: 0, tries: 0 }; if (S.parts && S.parts.length) { S.from = S.parts[0][0]; S.to = S.parts[0][1]; } S.job = { mode: "vw", rep: job.rep, from: job.from, to: job.to, parts: job.parts || null, app: !!job.app, b64: job.b64 || null, fname: job.fname || null, n: job.n || 0, confirm: !!job.confirm, check: job.check || null, manual: !!job.manual, agents: job.agents || null, emis: job.emis || null, models: job.models || null }; S.check = job.check || null; S.manual = !!job.manual; S.agents = job.agents || []; S.emis = job.emis || []; S.models = job.models || []; S.ai = 0; S.res = []; S.sub = !!job.sub; S.b64 = job.b64 || null; S.fname = job.fname || ""; S.n = job.n || 0; S.confirm = !!job.confirm; save(S); try { sessionStorage.removeItem(KEY + "u"); } catch (x) { } }
       if (!S) return out({ s: "err", msg: "No job" });
       if (S.done) return out(S.done);
       var R = REPS[S.rep]; if (!R) return out({ s: "err", msg: "Unknown report" });
