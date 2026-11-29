@@ -482,11 +482,21 @@
   // → Start import. The file is made by the BI tool from the person's choices; nothing else in vWork is touched.
   function perm(S, fin, since, step) {
     var run = function (pct, msg) { return out({ s: "run", pct: pct, msg: msg }); };
+    // the Import window: find its own words (Download template / Drag the file / Start import…) and climb to the window around them
     var dialog = function () {
-      var c = [].filter.call(qa(".ant-modal,.el-dialog,[role=dialog],[class*=modal-content],[class*=dialog]"), function (e) { return vis(e) && /download template|drag the file|start import|upload again|importing/i.test(e.innerText || ""); });
-      return c.filter(function (e) { return !c.some(function (o) { return o !== e && e.contains(o); }); })[0] || null;
+      var k = leaf(/^(download template|drag the file.{0,30}|start import|upload again|importing.{0,8}|import)$/i).filter(function (e) { return /download template|drag the file|start import|upload again|importing/i.test(txt(e)); })[0]
+        || leaf(/download template|drag the file/i)[0];
+      if (!k) return null;
+      for (var x = k, n = 0; x && n < 10; x = x.parentElement, n++) { var r = x.getBoundingClientRect(); if (r.width > 260 && r.height > 140 && /download template|drag the file|start import|upload again/i.test(x.innerText || "")) return x; }
+      return k.parentElement;
     };
-    var impBtn = function () { var L = findAll(/^[^A-Za-z0-9]{0,4}import$/i).filter(function (e) { return !e.closest(".ant-modal,.el-dialog,[role=dialog]"); }); return L[0] || null; };
+    var impBtn = function () {   // the toolbar's "Import" (an icon + the word), not the Import window's title
+      var L = [].filter.call(qa("button,a,span,div,li,label,[role=button]"), function (e) { if (!vis(e)) return false; var t = txt(e); return /^[^A-Za-z0-9]{0,4}import$/i.test(t) && !e.closest(".ant-modal,.el-dialog,[role=dialog],[class*=modal],[class*=dialog]"); });
+      L = L.filter(function (e) { return !L.some(function (o) { return o !== e && e.contains(o); }); });
+      L.sort(function (a, b) { return a.getBoundingClientRect().top - b.getBoundingClientRect().top; });
+      var e = L[0]; if (!e) return null;
+      return e.closest("button,a,[role=button],[class*=btn],[class*=button]") || e;
+    };
     var onPage = function () { return menuActive(/^first-generation permis/i) || (!!impBtn() && !!leaf(/^state agent\s*\*?$/i)[0]); };
     var toasts = function () { return [].filter.call(qa(".ant-message-notice,.ant-notification-notice,.el-message,.el-notification,[class*=message-notice],[class*=toast],[class*=Message]"), vis).map(function (e) { return txt(e); }).filter(Boolean).join(" · "); };
     if (S.st === "open") {
@@ -508,8 +518,14 @@
       hookDl();
       if (dialog()) { step("file"); return run(30, "Import window open"); }
       var ib = impBtn();
-      if (ib && (S.impT == null || S.tick - S.impT > 10)) { tap(ib); S.impT = S.tick; save(S); return run(25, "Import…"); }
-      if (since() > 40) return fin("err", "The Import window didn't open", { diag: diag(S) });
+      if ((S.impN || 0) >= 4 && since() <= 150) { if (S.tick - S.impT > 6) { S.impT = S.tick; save(S); } return out({ s: "you", msg: "vWork's Import window didn't open for the app — tap “Import” (top of the list) yourself once; the app adds the file and continues from there." }); }
+      if (ib && (S.impT == null || S.tick - S.impT > 6)) {
+        S.impN = (S.impN || 0) + 1; S.impT = S.tick; save(S);
+        var inner = [].filter.call(ib.querySelectorAll("span,i,svg"), vis);   // alternate: the button, then the word / icon inside it
+        tap(S.impN % 2 === 0 && inner.length ? inner[inner.length - 1] : ib);
+        return run(25, "Import… (" + S.impN + ")");
+      }
+      if (since() > 150) return fin("err", "The Import window didn't open", { diag: diag(S) + " | import=" + (ib ? ib.tagName + "." + String(ib.className).slice(0, 40) + "=" + txt(ib) : "not found") + " taps=" + (S.impN || 0) + " modal=" + [].filter.call(qa("[class*=modal],[class*=dialog],[role=dialog]"), vis).map(function (e) { return String(e.className).slice(0, 30) + ":" + txt(e).slice(0, 40); }).slice(0, 3).join(" ; ") });
       return run(25, "Opening Import…");
     }
     var dl = dialog();
