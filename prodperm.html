@@ -449,7 +449,31 @@ td.n,th.n{text-align:right;white-space:nowrap}
       (r.vw.lastAgents || []).forEach(function (a) { if (VW.agents.indexOf(a) >= 0) VW.selA[a] = 1; }); (r.vw.lastEmis || []).forEach(function (a) { if (VW.emis.indexOf(a) >= 0) VW.selE[a] = 1; });
       VW.text = (r.vw.lastModels || []).join("\n"); VW.models = r.vw.models || []; VW.runs = r.runs || [];
       drawVw(); vwPending();
+      api({ action: "pp-perms" }).then(function (r2) { if (!r2.ok) return; PERMS = r2.perms || PERMS; VW.all = null; if (MODE === "vw") vwModelPick(); });
     });
+  }
+  function vwAllModels() {   // every TypeName read from the vivo portal (all roles, ticked or not) — the 3,340-model list
+    if (VW.all) return VW.all;
+    var seen = {}, L = [];
+    (PERMS || []).forEach(function (p) { var ni = nameIdx(p); (p.all || p.rows || []).forEach(function (r) { var n = String(r[ni] || "").replace(/\s+/g, " ").trim(); if (n && !seen[n.toLowerCase()]) { seen[n.toLowerCase()] = 1; L.push(n); } }); });
+    L.sort(function (a, b) { return a.localeCompare(b, "en", { numeric: true }); });
+    return (VW.all = L);
+  }
+  function vwModelPick() {   // search + pick from the portal's model list; picked models go into the box above
+    var el = $("vmp"); if (!el) return;
+    var all = vwAllModels(), have = {}; lines(VW.text).forEach(function (m) { have[m.toLowerCase()] = 1; });
+    if (!all.length) { el.innerHTML = '<div class="muted" style="font-size:12px;margin-top:8px">The model list comes from the vivo portal: run <b>📋 Read current permissions</b> once in the vivo portal tab, and every TypeName appears here to search and pick.</div>'; return; }
+    var q = (VW.mq || "").toLowerCase(), words = q.split(/\s+/).filter(Boolean);
+    var hit = all.filter(function (m) { var t = m.toLowerCase(); return words.every(function (w) { return t.indexOf(w) >= 0; }); }), show = hit.slice(0, 300);
+    el.innerHTML = '<div style="border-top:1px dashed #DADDF0;margin-top:12px;padding-top:10px"><b style="font-size:13.5px">🔎 Or pick from the model list</b> <span class="muted" style="font-size:12px">' + all.length.toLocaleString("en-IN") + ' TypeNames from the vivo portal</span>' +
+      '<div class="srch"><input class="tx" id="vmq" placeholder="Search, e.g. Y11 5G or V70 256" value="' + esc(VW.mq || "") + '"></div>' +
+      '<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button class="btn ghost sm" id="vmall">＋ Add all shown (' + hit.length + ')</button><button class="btn ghost sm" id="vmclr">Clear the box</button><span class="muted" style="font-size:12px;align-self:center">' + (hit.length > show.length ? "Showing 300 of " + hit.length + " — search to narrow" : hit.length + " match") + "</span></div>" +
+      '<div class="plist" style="max-height:300px;margin-top:6px"><table class="tb">' + show.map(function (m) { var on = !!have[m.toLowerCase()]; return '<tr class="pr" data-vm="' + esc(m) + '"><td style="width:28px"><input type="checkbox"' + (on ? " checked" : "") + ' tabindex="-1" style="pointer-events:none"></td><td>' + esc(m) + "</td></tr>"; }).join("") + (show.length ? "" : '<tr><td class="muted">No model matches</td></tr>') + "</table></div></div>";
+    var setText = function (L) { VW.text = L.join("\n"); $("vmo").value = VW.text; $("vmo").oninput.call($("vmo")); };
+    var tm; $("vmq").oninput = function () { var v = this.value; clearTimeout(tm); tm = setTimeout(function () { VW.mq = v; vwModelPick(); var n = $("vmq"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 220); };
+    $("vmall").onclick = function () { var L = lines(VW.text), low = L.map(function (x) { return x.toLowerCase(); }); if (hit.length > 500 && !confirm("Add all " + hit.length + " models?")) return; hit.forEach(function (m) { if (low.indexOf(m.toLowerCase()) < 0) { L.push(m); low.push(m.toLowerCase()); } }); setText(L); vwModelPick(); };
+    $("vmclr").onclick = function () { setText([]); vwModelPick(); };
+    [].forEach.call(el.querySelectorAll("[data-vm]"), function (tr) { tr.onclick = function () { var m = tr.dataset.vm, L = lines(VW.text), i = L.map(function (x) { return x.toLowerCase(); }).indexOf(m.toLowerCase()); if (i >= 0) L.splice(i, 1); else L.push(m); setText(L); var cb = tr.querySelector("input"); cb.checked = i < 0; }; });
   }
   function vwRows() {
     var A = VW.agents.filter(function (a) { return VW.selA[a]; }), E = VW.emis.filter(function (e) { return VW.selE[e]; }), M = lines(VW.text), R = [];
@@ -470,6 +494,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
       '<div class="card"><b>2 · EMI partner(s)</b><div class="muted" style="font-size:12.5px">Exactly as vWork lists them in the EMI drop-down.</div><div id="pe">' + pickList("pe", VW.emis, VW.selE, VW.qe, "EMI partners") + "</div></div>" +
       '<div class="card"><b>3 · Model Version / SPU</b><div class="muted" style="font-size:12.5px">One per line, exactly as vWork names it — e.g. <b>Y11 5G(4+128G)</b>.</div><textarea class="tx" id="vmo" rows="5" style="margin-top:6px" placeholder="Y11 5G(4+128G)&#10;V70 (8+256G)">' + esc(VW.text || "") + "</textarea>" +
       (past.length ? '<div class="muted" style="font-size:12px;margin-top:6px">Used before — tap to add:</div><div class="chips" id="vpast">' + past.map(function (m) { return '<button data-m="' + esc(m) + '">＋ ' + esc(m) + "</button>"; }).join("") + "</div>" : "") +
+      '<div id="vmp"></div>' +
       '<div class="help" style="margin-top:10px">Every row also gets <b>Category = Mobile phone</b> and <b>Brand = vivo</b>.</div></div>' +
       '<div class="card"><b>4 · Import into vWork</b><div id="vsum" style="margin-top:6px"></div>' +
       '<label class="tg" style="margin-top:8px;font-size:13px"><input type="checkbox" id="vconf"' + (VW.confirm ? " checked" : "") + '><i></i><span>Let me tap <b>Start import</b> myself (the app adds the file and waits)</span></label>' +
@@ -498,6 +523,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     };
     bindList("pa", "agents", "selA", "qa"); bindList("pe", "emis", "selE", "qe");
     $("vmo").oninput = function () { VW.text = this.value; sum(); };
+    vwModelPick();
     if ($("vpast")) [].forEach.call($("vpast").querySelectorAll("[data-m]"), function (b) { b.onclick = function () { var L = lines(VW.text); if (L.indexOf(b.dataset.m) < 0) L.push(b.dataset.m); VW.text = L.join("\n"); $("vmo").value = VW.text; b.remove(); sum(); }; });
     $("vconf").onchange = function () { VW.confirm = this.checked; };
     $("vdl").onclick = function () { var X2 = vwRows(); if (!X2.R.length) return toast("Pick agents, EMI partners and models first"); download(vwBook(X2.R), "EMI_AGENCY_PERMISSION_IMPORT_" + new Date().toISOString().slice(0, 10) + ".xlsx"); vwSaveDraft(X2); api({ action: "pp-vw-log", id: "pv" + Date.now().toString(36), status: { s: "", msg: "Import file downloaded for a manual import" }, agents: X2.A, emis: X2.E, models: X2.M, n: X2.R.length, manual: true }).then(function (r) { if (r.ok) { VW.runs.unshift(r.run); } }); };
