@@ -544,9 +544,30 @@
       var bad = /fail|error|invalid|not exist|does not|incorrect|失败|错误|不存在/i.test(tt) || /fail(ed)?\s*[:：]?\s*[1-9]|error|失败/i.test(dtx);
       var good = /success|succeeded|completed|成功/i.test(tt + " " + dtx) || (!dl && (S.sawImp || since() > 6));
       if (bad && since() > 2) return fin("err", "vWork reported a problem with the import: " + (tt || dtx).replace(/\s+/g, " ").slice(0, 300), Object.assign({ diag: diag(S) }, extra));
-      if (good && (!got || got.b64 || since() > 12)) return fin("done", "Imported " + S.n + " row(s) into vWork → EMI Mgmt → First-generation permission configuration" + (tt ? " — vWork says: " + tt.replace(/\s+/g, " ").slice(0, 160) : ""), Object.assign({ n: S.n }, extra));
+      if (good && (!got || got.b64 || since() > 12)) {
+        S.said = tt.replace(/\s+/g, " ").slice(0, 200); S.extra = extra; save(S);
+        if (S.check && S.check.model) { step("verify"); return run(85, "Import finished — checking the list for " + S.check.model + "…"); }
+        return fin("done", "Imported " + S.n + " row(s) into vWork → EMI Mgmt → First-generation permission configuration" + (S.said ? " — vWork says: " + S.said : ""), Object.assign({ n: S.n }, extra));
+      }
       if (since() > (S.mine ? 600 : 150)) return fin("err", "No result from vWork after the import — check the list in First-generation permission configuration", { diag: diag(S) });
       return run(S.sawImp ? 75 : 60, S.mine ? "Waiting for you to tap Start import…" : "vWork is importing " + S.n + " rows…");
+    }
+    if (S.st === "verify") {   // filter the list by the first model (and EMI) and count the rows: the import is only "done" when vWork shows them
+      var ck = S.check, hd = function (re) { return [].filter.call(qa("th,[class*=header-cell],[class*=cell]"), function (e) { return vis(e) && re.test(txt(e)); })[0]; };
+      var inputUnder = function (re) { var h = hd(re); if (!h) return null; var hr = h.getBoundingClientRect(); return [].filter.call(qa("input"), function (i) { var r = i.getBoundingClientRect(); return vis(i) && r.top >= hr.top - 4 && r.top < hr.bottom + 70 && r.left > hr.left - 30 && r.left < hr.right - 10; })[0] || null; };
+      if (!S.vT) {
+        var mi = inputUnder(/^model versi/i), ei = inputUnder(/^emi$/i);
+        if (!mi) { if (since() > 12) return fin("done", "Import sent to vWork (" + S.n + " rows) — the helper couldn't find the Model filter to check it; look in the list yourself." + (S.said ? " vWork says: " + S.said : ""), Object.assign({ n: S.n, unchecked: true }, S.extra || {})); return run(86, "Looking for the Model Version filter…"); }
+        setInput(mi, ck.model); if (ei && ck.emi && ei.tagName === "INPUT" && !ei.readOnly) setInput(ei, ck.emi);
+        [mi].concat(ei ? [ei] : []).forEach(function (el) { ["keydown", "keypress", "keyup"].forEach(function (t) { el.dispatchEvent(new KeyboardEvent(t, { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true })); }); });
+        var sbtn = [].filter.call(qa("button,span,i"), function (e) { return vis(e) && /^(search|query|查询|搜索)$/i.test(txt(e)); })[0]; if (sbtn) tap(sbtn);
+        S.vT = S.tick; save(S); return run(88, "Filtering the list by " + ck.model + "…");
+      }
+      if (S.tick - S.vT < 4 || busy()) return run(90, "Reading the list…");
+      var rows = [].filter.call(qa("tbody tr,[class*=table-row]"), function (r) { return vis(r) && txt(r).indexOf(ck.model) >= 0; }), withEmi = ck.emi ? rows.filter(function (r) { return txt(r).indexOf(ck.emi) >= 0; }) : rows;
+      if (withEmi.length) return fin("done", "Imported " + S.n + " row(s). Checked in vWork: " + ck.model + (ck.emi ? " · " + ck.emi : "") + " now shows " + withEmi.length + " row(s) in First-generation permission configuration." + (S.said ? " vWork says: " + S.said : ""), Object.assign({ n: S.n, seen: withEmi.length }, S.extra || {}));
+      if (S.tick - S.vT < 12) return run(92, "Reading the list…");
+      return fin("err", "vWork accepted the file but the list shows no row for " + ck.model + (ck.emi ? " · " + ck.emi : "") + ". vWork may have skipped the rows (wrong name of a State Agent, EMI or model)." + (S.said ? " vWork said: " + S.said : "") + " Open vWork's result file if one was downloaded, or try one row with “Let me tap Start import myself”.", Object.assign({ diag: diag(S) }, S.extra || {}));
     }
     return run(50, "Working…");
   }
@@ -558,7 +579,7 @@
   W.__biVwRun = function (job) {
     try {
       var S = load();
-      if (job && job.mode === "vw" && (!S || S.id !== job.id)) { S = { id: job.id, rep: job.rep, from: job.from, to: job.to, preset: job.preset || "", st: "open", app: !!job.app, parts: job.parts || null, tick: 0, t0: 0, rows: [], seen: {}, heads: null, pages: 0, tries: 0 }; if (S.parts && S.parts.length) { S.from = S.parts[0][0]; S.to = S.parts[0][1]; } S.job = { mode: "vw", rep: job.rep, from: job.from, to: job.to, parts: job.parts || null, app: !!job.app, b64: job.b64 || null, fname: job.fname || null, n: job.n || 0, confirm: !!job.confirm }; S.sub = !!job.sub; S.b64 = job.b64 || null; S.fname = job.fname || ""; S.n = job.n || 0; S.confirm = !!job.confirm; save(S); try { sessionStorage.removeItem(KEY + "u"); } catch (x) { } }
+      if (job && job.mode === "vw" && (!S || S.id !== job.id)) { S = { id: job.id, rep: job.rep, from: job.from, to: job.to, preset: job.preset || "", st: "open", app: !!job.app, parts: job.parts || null, tick: 0, t0: 0, rows: [], seen: {}, heads: null, pages: 0, tries: 0 }; if (S.parts && S.parts.length) { S.from = S.parts[0][0]; S.to = S.parts[0][1]; } S.job = { mode: "vw", rep: job.rep, from: job.from, to: job.to, parts: job.parts || null, app: !!job.app, b64: job.b64 || null, fname: job.fname || null, n: job.n || 0, confirm: !!job.confirm, check: job.check || null }; S.check = job.check || null; S.sub = !!job.sub; S.b64 = job.b64 || null; S.fname = job.fname || ""; S.n = job.n || 0; S.confirm = !!job.confirm; save(S); try { sessionStorage.removeItem(KEY + "u"); } catch (x) { } }
       if (!S) return out({ s: "err", msg: "No job" });
       if (S.done) return out(S.done);
       var R = REPS[S.rep]; if (!R) return out({ s: "err", msg: "Unknown report" });

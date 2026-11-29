@@ -116,7 +116,17 @@
     A.forEach(function (a) { E.forEach(function (e) { M.forEach(function (m) { R.push([a, e, "Mobile phone", "vivo", m]); }); }); });
     return { A: A, E: E, M: M, R: R };
   }
-  function vwBook(R) { return xlsx([{ name: "Sheet1", rows: [["State Agent", "EMI", "Category", "Brand", "Model Version/SPU"]].concat(R) }]); }
+  // vWork's importer (Java) reads plain Excel files with shared strings — the same as its own template saved from Excel/WPS.
+  // The small built-in writer uses inline strings, which vWork read as empty rows; SheetJS writes the standard form.
+  function xlsxLib() { return window.XLSX ? Promise.resolve() : new Promise(function (res, rej) { var sc = document.createElement("script"); sc.src = "/vendor/xlsx.full.min.js"; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); }); }
+  function vwBook(R) {
+    return xlsxLib().then(function () {
+      var ws = XLSX.utils.aoa_to_sheet([["State Agent", "EMI", "Category", "Brand", "Model Version/SPU"]].concat(R.map(function (r) { return r.map(String); })));
+      ws["!cols"] = [{ wch: 45 }, { wch: 16 }, { wch: 14 }, { wch: 8 }, { wch: 22 }];
+      var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
+      return new Blob([XLSX.write(wb, { bookType: "xlsx", type: "array", bookSST: true, compression: true })], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    });
+  }
   function pickList(id, all, sel, q, label) {
     var shown = all.filter(function (x) { return !q || x.toLowerCase().indexOf(q.toLowerCase()) >= 0; }), n = all.filter(function (x) { return sel[x]; }).length;
     return '<div class="row" style="gap:6px;margin-top:8px"><input class="tx" id="' + id + 'q" placeholder="Search ' + label + '…" value="' + esc(q) + '" style="flex:1"><button class="btn ghost sm" id="' + id + 'all">All shown</button><button class="btn ghost sm" id="' + id + 'none">Clear</button></div>' +
@@ -162,7 +172,7 @@
     vwModelPick();
     if ($("vpast")) [].forEach.call($("vpast").querySelectorAll("[data-m]"), function (b) { b.onclick = function () { var L = lines(VW.text); if (L.indexOf(b.dataset.m) < 0) L.push(b.dataset.m); VW.text = L.join("\n"); $("vmo").value = VW.text; b.remove(); sum(); }; });
     $("vconf").onchange = function () { VW.confirm = this.checked; };
-    $("vdl").onclick = function () { var X2 = vwRows(); if (!X2.R.length) return toast("Pick agents, EMI partners and models first"); download(vwBook(X2.R), "EMI_AGENCY_PERMISSION_IMPORT_" + new Date().toISOString().slice(0, 10) + ".xlsx"); vwSaveDraft(X2); api({ action: "pp-vw-log", id: "pv" + Date.now().toString(36), status: { s: "", msg: "Import file downloaded for a manual import" }, agents: X2.A, emis: X2.E, models: X2.M, n: X2.R.length, manual: true }).then(function (r) { if (r.ok) { VW.runs.unshift(r.run); } }); };
+    $("vdl").onclick = function () { var X2 = vwRows(); if (!X2.R.length) return toast("Pick agents, EMI partners and models first"); vwBook(X2.R).then(function (b) { download(b, "EMI_AGENCY_PERMISSION_IMPORT_" + new Date().toISOString().slice(0, 10) + ".xlsx"); }, function () { toast("Couldn't make the Excel file — check the connection"); }); vwSaveDraft(X2); api({ action: "pp-vw-log", id: "pv" + Date.now().toString(36), status: { s: "", msg: "Import file downloaded for a manual import" }, agents: X2.A, emis: X2.E, models: X2.M, n: X2.R.length, manual: true }).then(function (r) { if (r.ok) { VW.runs.unshift(r.run); } }); };
     $("vgo").onclick = vwStart;
     $("vedit").onclick = vwEditLists;
     [].forEach.call(VIEW.querySelectorAll("[data-vr]"), function (c) { c.onclick = function () { var r = VW.runs.filter(function (x) { return x.id === c.dataset.vr; })[0]; if (!r) return; VW.selA = {}; VW.selE = {}; r.agents.forEach(function (a) { VW.selA[a] = 1; }); r.emis.forEach(function (e) { VW.selE[e] = 1; }); VW.text = r.models.join("\n"); drawVw(); window.scrollTo(0, 0); toast("Filled in from that import"); }; });
@@ -175,16 +185,16 @@
     if (X.R.length > 5000) return toast("Over 5,000 rows — split it into smaller imports");
     if (!BB) return toast("Use the Admin app for 🤖 — or ⬇ Download import file and import it in vWork yourself");
     sheet("Import " + X.R.length + " row(s) into vWork?", "EMI Mgmt → First-generation permission configuration", [["🤖", "Yes, import", function () {
-      var blob = vwBook(X.R), fr = new FileReader();
+      vwBook(X.R).then(function (blob) { var fr = new FileReader();
       fr.onload = function () {
-        var id = "pv" + Date.now().toString(36), job = { id: id, mode: "vw", rep: "perm", app: true, b64: String(fr.result).split(",")[1], fname: "EMI_AGENCY_PERMISSION_IMPORT_" + id + ".xlsx", n: X.R.length, confirm: VW.confirm };
+        var id = "pv" + Date.now().toString(36), job = { id: id, mode: "vw", rep: "perm", app: true, b64: String(fr.result).split(",")[1], fname: "EMI_AGENCY_PERMISSION_IMPORT_" + id + ".xlsx", n: X.R.length, confirm: VW.confirm, check: { model: X.M[0], emi: X.E[0], models: X.M.slice(0, 20) } };
         vwSaveDraft(X);
         api({ action: "pp-vw-log", id: id, status: {}, agents: X.A, emis: X.E, models: X.M, n: X.R.length }).then(function (r) { if (r.ok) VW.runs.unshift(r.run); });
         try { localStorage.setItem("pp-vwjob-" + id, JSON.stringify({ agents: X.A, emis: X.E, models: X.M, n: X.R.length })); } catch (e) { }
         var r = BB.run(JSON.stringify(job), VWURL);
         if (r !== "ok") toast(r === "busy" ? "Another portal window is open" : r === "blocked" ? "Update the vivo BI Admin app to 9.0 for this — or ⬇ Download import file" : "Couldn't open vWork (" + r + ")");
       };
-      fr.readAsDataURL(blob);
+      fr.readAsDataURL(blob); }, function () { toast("Couldn't make the Excel file — check the connection"); });
     }, "pri"]], '<div class="help"><b>State agents (' + X.A.length + '):</b> ' + esc(X.A.join(", ")) + "<br><b>EMI (" + X.E.length + "):</b> " + esc(X.E.join(", ")) + "<br><b>Models (" + X.M.length + "):</b> " + esc(X.M.join(", ")) + "<br>Category Mobile phone · Brand vivo · " + X.R.length + " rows.<br>This adds the permissions in live vWork" + (VW.confirm ? "; you tap Start import yourself." : ".") + "</div>");
   }
   function vwEditLists() {
