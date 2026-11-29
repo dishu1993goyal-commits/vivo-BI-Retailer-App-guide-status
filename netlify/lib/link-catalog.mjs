@@ -1963,7 +1963,11 @@ export const LINK_CATALOG = {
 "pp-log",
 "pp-pdel",
 "pp-perms",
-"pp-run"
+"pp-run",
+"pp-vw-draft",
+"pp-vw-get",
+"pp-vw-lists",
+"pp-vw-log"
 ],
 "tabs": []
 },

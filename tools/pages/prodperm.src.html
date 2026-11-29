@@ -23,12 +23,13 @@
 </head>
 <body>
 <div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">✅</span></div>
-  <h1>Product permissions</h1><p>vivo portal · many partner roles × many models in one go</p></div>
+  <h1>Product permissions</h1><p>vivo portal or vWork · many partners × many models in one go</p></div>
 <div class="wrap" id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
 <script>
 (function () {
   "use strict";
   /*@@CORE@@*/
+  var MODE = "vw"; try { MODE = localStorage.getItem("pp-mode") || "vw"; } catch (e) { }
   var AM = { role: "", q: "", f: "all", sel: {} }, CMP = { a: "", b: "" }, VIEW = $("view"), PB = window.BIPerm && window.BIPerm.version ? window.BIPerm : null, CFG = { roles: [], lastRoles: [], lastModels: [], exact: false }, RUNS = [], JOBS = {}, PERMS = [], OPEN = {}, Q = "";
   var lines = function (v) { var seen = {}; return String(v || "").split(/[\n,;]+/).map(function (x) { return x.replace(/\s+/g, " ").trim(); }).filter(function (x) { var k = x.toLowerCase(); if (!x || seen[k]) return false; seen[k] = 1; return true; }); };
   var b64 = function (s) { return btoa(unescape(encodeURIComponent(s))); }, unb64 = function (s) { return decodeURIComponent(escape(atob(s))); };
@@ -38,13 +39,16 @@
   function load() {
     api({ action: "pp-get" }).then(function (r) {
       if (!r.ok) { VIEW.innerHTML = '<div class="card empty"><div class="big">🔒</div><b>' + esc(r.error || "Not available") + "</b></div>"; return; }
-      CFG = r.cfg; RUNS = r.runs; draw(); pending();
+      CFG = r.cfg; RUNS = r.runs; draw(); pending(); vwPending();
     });
   }
+  function modeBar() { return '<div class="card" style="padding:10px 12px"><div class="muted" style="font-size:12px;font-weight:700">Where to set the permissions</div><div class="chips" id="pmode"><button data-m="vw" class="' + (MODE === "vw" ? "on" : "") + '">🟦 vWork — EMI permissions (Import)</button><button data-m="portal" class="' + (MODE === "portal" ? "on" : "") + '">✅ vivo portal (as before)</button></div></div>'; }
+  function bindMode() { [].forEach.call(VIEW.querySelectorAll("#pmode [data-m]"), function (b) { b.onclick = function () { MODE = b.dataset.m; try { localStorage.setItem("pp-mode", MODE); } catch (e) { } if (MODE === "vw") vwLoad(); else draw(); }; }); }
   function draw() {
+    if (MODE === "vw") return vwLoad();
     var where = PB ? '<div class="help"><b>How it works here (Admin app)</b><br>1. Tap <b>Check only</b> first — it only counts what would be ticked, nothing changes.<br>2. Tap <b>Set permissions</b>. The vivo portal opens inside the app; type the captcha and log in.<br>3. The app then does the ticking: role → Set Product Permission → search model → tick each product → tick all states. Keep the app open.<br>4. When it finishes you come back here with the result.<br><b>📋 Read current permissions</b> works the same way but only looks — the list of ticked products per role appears below.</div>'
       : '<div class="help"><b>On a computer (Chrome / Edge)</b><br>1. One time: drag this button to your bookmarks bar → <a class="bm" id="bm" href="#">✅ vivo BI permissions</a><br>2. Fill roles and models above and tap <b>Check only</b> or <b>Set permissions</b> — a job code is copied.<br>3. Open the vivo portal, log in, click the bookmark and paste the job code. A small box shows the progress.<br>4. When it finishes, press <b>Copy result</b> in that box and paste it here with <b>Paste result</b>.<br><span class="muted">On a phone, use the Admin app (update to version 7.5) — there it is a single tap.</span></div>';
-    VIEW.innerHTML = '<div class="card"><b>1 · Partner roles</b><div class="muted" style="font-size:12.5px">One per line, exactly as in the portal\'s Role Name column (e.g. hdfc, paytm).</div><textarea class="tx" id="ro" rows="4" style="margin-top:6px" placeholder="hdfc&#10;paytm&#10;bajajnew">' + esc((CFG.lastRoles || []).join("\n")) + '</textarea>' + (CFG.roles.length ? '<div class="muted" style="font-size:12px;margin-top:6px">Roles read from the portal last time — tap to add or remove:</div><div class="chips" id="rc"></div>' : '<div class="muted" style="font-size:12px;margin-top:6px">After the first run, the portal\'s role names appear here as tap-to-pick buttons.</div>') +
+    VIEW.innerHTML = modeBar() + '<div class="card"><b>1 · Partner roles</b><div class="muted" style="font-size:12.5px">One per line, exactly as in the portal\'s Role Name column (e.g. hdfc, paytm).</div><textarea class="tx" id="ro" rows="4" style="margin-top:6px" placeholder="hdfc&#10;paytm&#10;bajajnew">' + esc((CFG.lastRoles || []).join("\n")) + '</textarea>' + (CFG.roles.length ? '<div class="muted" style="font-size:12px;margin-top:6px">Roles read from the portal last time — tap to add or remove:</div><div class="chips" id="rc"></div>' : '<div class="muted" style="font-size:12px;margin-top:6px">After the first run, the portal\'s role names appear here as tap-to-pick buttons.</div>') +
       '<b style="display:block;margin-top:14px">2 · Models</b><div class="muted" style="font-size:12.5px">One per line — what you would type in the portal\'s TypeName search (e.g. V70).</div><textarea class="tx" id="mo" rows="4" style="margin-top:6px" placeholder="V70&#10;Y500&#10;T5 Pro">' + esc((CFG.lastModels || []).join("\n")) + '</textarea>' +
       '<label class="tg" style="margin-top:10px;font-size:13px"><input type="checkbox" id="ex"' + (CFG.exact ? " checked" : "") + '><i></i><span>Exact model only — “V70” will not include V70 Elite, V70 FE …</span></label><div class="muted" style="font-size:12px;margin-top:4px" id="exh"></div>' +
       '<div class="bar2"><button class="btn sec" id="dry" style="flex:1">🔍 Check only</button><button class="btn pri" id="go" style="flex:1">✅ Set permissions</button></div><div class="muted" style="font-size:12px;margin-top:6px" id="cnt"></div>' +
@@ -53,6 +57,7 @@
       '<div class="help">🔒 It only <b>adds</b> ticks — a box that is already ticked is never touched, so nothing is removed. For every product it ticks <b>all</b> states. The captcha is always typed by you.</div>' +
       (PB ? "" : '<div class="bar2"><button class="btn ghost" id="paste" style="flex:1">📋 Paste result</button></div>') + '<div id="res"></div><div id="perms"></div>' +
       '<div class="sh" style="margin-top:16px"><span><b>History</b></span></div>' + (RUNS.length ? RUNS.map(function (r) { return '<div class="card" style="margin-top:8px;cursor:pointer" data-run="' + r.id + '"><div class="row" style="gap:6px"><b style="flex:1">' + new Date(r.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + '</b><span class="pill ' + (r.read ? "" : r.dry ? "m" : r.state === "done" && !r.failed ? "g" : r.state === "done" ? "o" : "r") + '">' + (r.read ? "Read permissions" : r.dry ? "Check only" : r.state === "done" ? (r.failed ? "Done · " + r.failed + " problem(s)" : "Done") : r.state === "stopped" ? "Stopped" : "Error") + '</span></div><div class="muted" style="font-size:12px;margin-top:2px">' + (r.read ? r.roles + " role(s) read · " + (r.listed || 0) + " ticked products listed" : r.roles + " role(s) × " + r.models + " model(s) · " + r.ticked + (r.dry ? " to tick" : " ticked")) + " · " + esc(r.by) + "</div></div>"; }).join("") : '<div class="muted" style="font-size:12.5px;margin-top:8px">No runs yet.</div>');
+    bindMode();
     var ro = $("ro"), mo = $("mo");
     var chips = function () { var rc = $("rc"); if (!rc) return; var cur = lines(ro.value).map(function (x) { return x.toLowerCase(); }); rc.innerHTML = CFG.roles.map(function (r, i) { return '<button data-r="' + i + '" class="' + (cur.indexOf(r.toLowerCase()) >= 0 ? "on" : "") + '">' + esc(r) + "</button>"; }).join(""); [].forEach.call(rc.querySelectorAll("[data-r]"), function (b) { b.onclick = function () { var r = CFG.roles[+b.dataset.r], L = lines(ro.value), i = L.map(function (x) { return x.toLowerCase(); }).indexOf(r.toLowerCase()); if (i >= 0) L.splice(i, 1); else L.push(r); ro.value = L.join("\n"); upd(); }; }); };
     var upd = function () { var a = lines(ro.value).length, b = lines(mo.value).length; $("cnt").textContent = a && b ? a + " role(s) × " + b + " model(s) = " + a * b + " searches. Roughly 3 seconds per product variant that needs a tick." : ""; $("exh").textContent = $("ex").checked ? "" : "Now: “V70” ticks every product whose name contains V70 — same as searching V70 and ticking the whole list."; chips(); };
@@ -63,6 +68,129 @@
     if ($("bm")) { $("bm").href = bookmarklet(); $("bm").onclick = function (e) { e.preventDefault(); toast("Drag it to the bookmarks bar (don't click it here)"); }; }
     [].forEach.call(VIEW.querySelectorAll("[data-run]"), function (c) { c.onclick = function () { api({ action: "pp-run", id: c.dataset.run }).then(function (r) { if (!r.ok) return toast(r.error); show(r.run, true); }); }; });
   }
+
+  // ================= vWork: EMI Mgmt → EMI configuration → First-generation permission configuration → Import =================
+  // One template row per State Agent × EMI × model (Category is always "Mobile phone", Brand always "vivo"). The Admin app opens
+  // vWork, goes to Import, hands over the file and presses Start import. Names must match vWork's lists exactly.
+  var VW_AGENTS = ["Infinity Retail Limited (Croma)", "HR-Vigour Mobile India Pvt. Ltd.", "Punjab - Vigour Mobile India Pvt. Ltd.", "Delhi - Haicheng Mobile India Pvt. Ltd.", "Odisha-Vanguard Mobile Private Limited", "Uttar Pradesh - Regenvo Mobile Private Limited", "Chhattisgarh - Aohua Mobile India Private Limited", "MOKSHA ENTERPRISE (National)", "NEXG DEVICES PVT. LTD.", "Morefun Communication Pvt Ltd. (Bihar)", "(MH)Aurangabad - Junwei Electronic Private Limited (JUEPL)", "Telangana - V Dream", "Pune - HISOA ELECTRONIC PRIVATE LIMITED", "HP-Moksha E Distribution Private Limited", "Xaple Technology Private limited", "JK-SWG TRADING PRIVATE LIMITED", "North East - RONGSHENG MOBILE INDIA PRIVATE LIMITED", "Karnataka - Vsmart World Communication PVT LTD.", "Kerala - Haijin Trade India Private Ltd", "Uttarakhand-MGM Sales Private Limited", "Jharkhand-HUIJIN ELECTRONIC INDIA PRIVATE LIMITED", "Andhra - V DREAM TECHNOLOGY & COMMUNICATION PVT.LTD", "(MH)Nagpur - Unimay Electronics Pvt. Ltd", "Tamilnadu - Fangs Technology", "Gujarat - Rui Chuang Technologies Pvt Ltd", "West Bengal - Yingjia Communication Private Limited", "Madhya Pradesh - JIELIAN MOBILE INDIA PVT LTD", "Rajasthan - Bubugao Communication Pvt Ltd", "Mumbai - JOINMAY MUMBAI ELECTRONICS PVT LTD"];
+  var VW_EMIS = ["RocketId", "Pinelabsonline", "Yaantra", "PFL", "Piramal", "CIFCL", "One assist", "11141207", "Garantie", "Mahindra Finance", "Cashify Retailer", "Wilfred", "ZestMoney", "Mobikwik", "PayTail", "EzeTap", "DMI", "Servify - Retailer", "ShopSe", "Cashify02", "VI00081", "VI00159", "Servify", "Kotak", "Benow", "Affordibility", "AmazonPay", "PayTmPOS", "Axis Bank", "HdfcErgoGJ", "TVS", "Innoviti", "ICICI", "cashify", "Mswipe", "InstaCash", "KA", "EMI", "paytm", "Manual Block", "hdbfinance", "pinelabsbflnew", "pinelabsnew", "bajajnew", "hdfc", "cflnew", "hcvivonew", "test", "manish", "admin"];
+  var VWURL = "https://in-vwork.vivo.xyz/vwork/", BB = window.BIBot && window.BIBot.version ? window.BIBot : null;
+  var VW = { agents: VW_AGENTS, emis: VW_EMIS, selA: {}, selE: {}, qa: "", qe: "", models: [], runs: [], confirm: false, loaded: false };
+  function vwLoad() {
+    if (VW.loaded) return drawVw();
+    VIEW.innerHTML = modeBar() + '<div class="loading"><div class="spin"></div>Loading…</div>'; bindMode();
+    api({ action: "pp-vw-get" }).then(function (r) {
+      if (!r.ok) { VIEW.innerHTML = modeBar() + '<div class="err">' + esc(r.error) + "</div>"; bindMode(); return; }
+      VW.loaded = true; VW.agents = r.vw.agents && r.vw.agents.length ? r.vw.agents : VW_AGENTS; VW.emis = r.vw.emis && r.vw.emis.length ? r.vw.emis : VW_EMIS;
+      (r.vw.lastAgents || []).forEach(function (a) { if (VW.agents.indexOf(a) >= 0) VW.selA[a] = 1; }); (r.vw.lastEmis || []).forEach(function (a) { if (VW.emis.indexOf(a) >= 0) VW.selE[a] = 1; });
+      VW.text = (r.vw.lastModels || []).join("\n"); VW.models = r.vw.models || []; VW.runs = r.runs || [];
+      drawVw(); vwPending();
+    });
+  }
+  function vwRows() {
+    var A = VW.agents.filter(function (a) { return VW.selA[a]; }), E = VW.emis.filter(function (e) { return VW.selE[e]; }), M = lines(VW.text), R = [];
+    A.forEach(function (a) { E.forEach(function (e) { M.forEach(function (m) { R.push([a, e, "Mobile phone", "vivo", m]); }); }); });
+    return { A: A, E: E, M: M, R: R };
+  }
+  function vwBook(R) { return xlsx([{ name: "Sheet1", rows: [["State Agent", "EMI", "Category", "Brand", "Model Version/SPU"]].concat(R) }]); }
+  function pickList(id, all, sel, q, label) {
+    var shown = all.filter(function (x) { return !q || x.toLowerCase().indexOf(q.toLowerCase()) >= 0; }), n = all.filter(function (x) { return sel[x]; }).length;
+    return '<div class="row" style="gap:6px;margin-top:8px"><input class="tx" id="' + id + 'q" placeholder="Search ' + label + '…" value="' + esc(q) + '" style="flex:1"><button class="btn ghost sm" id="' + id + 'all">All shown</button><button class="btn ghost sm" id="' + id + 'none">Clear</button></div>' +
+      '<div class="muted" style="font-size:12px;margin-top:4px">' + n + " of " + all.length + " picked</div>" +
+      '<div class="chips" id="' + id + 'c" style="max-height:230px;overflow:auto">' + shown.map(function (x) { return '<button data-v="' + esc(x) + '" class="' + (sel[x] ? "on" : "") + '">' + esc(x) + "</button>"; }).join("") + (shown.length ? "" : '<span class="muted" style="font-size:12px">Nothing matches</span>') + "</div>";
+  }
+  function drawVw() {
+    var X = vwRows(), past = VW.models.filter(function (m) { return X.M.indexOf(m) < 0; }).slice(0, 40);
+    VIEW.innerHTML = modeBar() +
+      '<div class="card"><b>1 · State agent(s)</b><div class="muted" style="font-size:12.5px">Exactly as vWork lists them in the State Agent drop-down.</div><div id="pa">' + pickList("pa", VW.agents, VW.selA, VW.qa, "state agents") + "</div></div>" +
+      '<div class="card"><b>2 · EMI partner(s)</b><div class="muted" style="font-size:12.5px">Exactly as vWork lists them in the EMI drop-down.</div><div id="pe">' + pickList("pe", VW.emis, VW.selE, VW.qe, "EMI partners") + "</div></div>" +
+      '<div class="card"><b>3 · Model Version / SPU</b><div class="muted" style="font-size:12.5px">One per line, exactly as vWork names it — e.g. <b>Y11 5G(4+128G)</b>.</div><textarea class="tx" id="vmo" rows="5" style="margin-top:6px" placeholder="Y11 5G(4+128G)&#10;V70 (8+256G)">' + esc(VW.text || "") + "</textarea>" +
+      (past.length ? '<div class="muted" style="font-size:12px;margin-top:6px">Used before — tap to add:</div><div class="chips" id="vpast">' + past.map(function (m) { return '<button data-m="' + esc(m) + '">＋ ' + esc(m) + "</button>"; }).join("") + "</div>" : "") +
+      '<div class="help" style="margin-top:10px">Every row also gets <b>Category = Mobile phone</b> and <b>Brand = vivo</b>.</div></div>' +
+      '<div class="card"><b>4 · Import into vWork</b><div id="vsum" style="margin-top:6px"></div>' +
+      '<label class="tg" style="margin-top:8px;font-size:13px"><input type="checkbox" id="vconf"' + (VW.confirm ? " checked" : "") + '><i></i><span>Let me tap <b>Start import</b> myself (the app adds the file and waits)</span></label>' +
+      '<div class="bar2"><button class="btn ghost" id="vdl" style="flex:1">⬇ Download import file</button><button class="btn pri" id="vgo" style="flex:1.4">🤖 Import in vWork</button></div>' +
+      '<div class="help">' + (BB ? "The Admin app opens vWork → EMI Mgmt → EMI configuration → <b>First-generation permission configuration</b> → Import, adds this file and presses Start import. Log in when vWork asks — after you save the login once, the app fills it in by itself (you only type a captcha if vWork shows one)." : "On a computer: <b>⬇ Download import file</b>, then in vWork open EMI Mgmt → EMI configuration → First-generation permission configuration → <b>Import</b>, drag the file in and press <b>Start import</b>. On the phone the Admin app does all of this with 🤖.") + '</div>' +
+      '<div class="row" style="gap:6px;margin-top:8px"><button class="btn ghost sm" id="vedit">⚙ Edit the State Agent / EMI lists</button></div></div>' +
+      '<div id="vres"></div><div class="sh" style="margin-top:16px"><span><b>vWork imports</b></span></div>' +
+      (VW.runs.length ? VW.runs.map(function (r) { return '<div class="card" style="margin-top:8px;cursor:pointer" data-vr="' + esc(r.id) + '"><div class="row" style="gap:6px"><b style="flex:1">' + fmtAt(r.at) + '</b><span class="pill ' + (r.state === "done" ? "g" : r.state === "err" ? "r" : "m") + '">' + (r.state === "done" ? "Imported" : r.state === "err" ? "Problem" : r.state === "stopped" ? "Stopped" : r.manual ? "File downloaded" : "Sent") + "</span></div>" +
+        '<div class="muted" style="font-size:12.5px">' + r.n + " rows · " + r.agents.length + " agent(s) × " + r.emis.length + " EMI × " + r.models.length + " model(s) · " + esc(r.by) + "</div>" + (r.msg ? '<div style="font-size:12px;margin-top:3px">' + esc(r.msg) + "</div>" : "") + "</div>"; }).join("") : '<div class="muted" style="font-size:12.5px;margin-top:6px">No imports yet.</div>');
+    bindMode();
+    var sum = function () {
+      var X2 = vwRows();
+      $("vsum").innerHTML = '<div class="kp"><div><b>' + X2.A.length + '</b><span>state agents</span></div><div><b>' + X2.E.length + '</b><span>EMI partners</span></div><div><b>' + X2.M.length + '</b><span>models</span></div><div><b style="color:#2B33A6">' + X2.R.length + "</b><span>rows to import</span></div></div>" +
+        (X2.R.length ? '<div style="overflow:auto;margin-top:8px"><table class="tb"><tr><th>State Agent</th><th>EMI</th><th>Category</th><th>Brand</th><th>Model Version/SPU</th></tr>' + X2.R.slice(0, 6).map(function (r) { return "<tr>" + r.map(function (c) { return "<td>" + esc(c) + "</td>"; }).join("") + "</tr>"; }).join("") + (X2.R.length > 6 ? '<tr><td colspan="5" class="muted">… ' + (X2.R.length - 6) + " more</td></tr>" : "") + "</table></div>" : '<div class="muted" style="font-size:12.5px">Pick at least one state agent, one EMI partner and one model.</div>') +
+        (X2.R.length > 5000 ? '<div class="err" style="margin-top:6px">Over 5,000 rows — split it into smaller imports.</div>' : "");
+    };
+    var bindList = function (id, key, selKey, qKey) {
+      var paint = function () { $(id).innerHTML = pickList(id, VW[key], VW[selKey], VW[qKey], key === "agents" ? "state agents" : "EMI partners"); bind(); sum(); };
+      var bind = function () {
+        var q = $(id + "q"), tm; q.oninput = function () { clearTimeout(tm); tm = setTimeout(function () { VW[qKey] = q.value.trim(); paint(); var n = $(id + "q"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 200); };
+        $(id + "all").onclick = function () { VW[key].forEach(function (x) { if (!VW[qKey] || x.toLowerCase().indexOf(VW[qKey].toLowerCase()) >= 0) VW[selKey][x] = 1; }); paint(); };
+        $(id + "none").onclick = function () { VW[selKey] = {}; paint(); };
+        [].forEach.call($(id + "c").querySelectorAll("[data-v]"), function (b) { b.onclick = function () { var v = b.dataset.v; if (VW[selKey][v]) delete VW[selKey][v]; else VW[selKey][v] = 1; b.className = VW[selKey][v] ? "on" : ""; sum(); var c2 = $(id).querySelector(".muted"); if (c2) c2.textContent = Object.keys(VW[selKey]).length + " of " + VW[key].length + " picked"; }; });
+      };
+      bind();
+    };
+    bindList("pa", "agents", "selA", "qa"); bindList("pe", "emis", "selE", "qe");
+    $("vmo").oninput = function () { VW.text = this.value; sum(); };
+    if ($("vpast")) [].forEach.call($("vpast").querySelectorAll("[data-m]"), function (b) { b.onclick = function () { var L = lines(VW.text); if (L.indexOf(b.dataset.m) < 0) L.push(b.dataset.m); VW.text = L.join("\n"); $("vmo").value = VW.text; b.remove(); sum(); }; });
+    $("vconf").onchange = function () { VW.confirm = this.checked; };
+    $("vdl").onclick = function () { var X2 = vwRows(); if (!X2.R.length) return toast("Pick agents, EMI partners and models first"); download(vwBook(X2.R), "EMI_AGENCY_PERMISSION_IMPORT_" + new Date().toISOString().slice(0, 10) + ".xlsx"); vwSaveDraft(X2); api({ action: "pp-vw-log", id: "pv" + Date.now().toString(36), status: { s: "", msg: "Import file downloaded for a manual import" }, agents: X2.A, emis: X2.E, models: X2.M, n: X2.R.length, manual: true }).then(function (r) { if (r.ok) { VW.runs.unshift(r.run); } }); };
+    $("vgo").onclick = vwStart;
+    $("vedit").onclick = vwEditLists;
+    [].forEach.call(VIEW.querySelectorAll("[data-vr]"), function (c) { c.onclick = function () { var r = VW.runs.filter(function (x) { return x.id === c.dataset.vr; })[0]; if (!r) return; VW.selA = {}; VW.selE = {}; r.agents.forEach(function (a) { VW.selA[a] = 1; }); r.emis.forEach(function (e) { VW.selE[e] = 1; }); VW.text = r.models.join("\n"); drawVw(); window.scrollTo(0, 0); toast("Filled in from that import"); }; });
+    sum();
+  }
+  function vwSaveDraft(X) { api({ action: "pp-vw-draft", agents: X.A, emis: X.E, models: X.M }); VW.models = X.M.concat(VW.models.filter(function (m) { return X.M.indexOf(m) < 0; })); }
+  function vwStart() {
+    var X = vwRows();
+    if (!X.R.length) return toast("Pick at least one state agent, one EMI partner and one model");
+    if (X.R.length > 5000) return toast("Over 5,000 rows — split it into smaller imports");
+    if (!BB) return toast("Use the Admin app for 🤖 — or ⬇ Download import file and import it in vWork yourself");
+    sheet("Import " + X.R.length + " row(s) into vWork?", "EMI Mgmt → First-generation permission configuration", [["🤖", "Yes, import", function () {
+      var blob = vwBook(X.R), fr = new FileReader();
+      fr.onload = function () {
+        var id = "pv" + Date.now().toString(36), job = { id: id, mode: "vw", rep: "perm", app: true, b64: String(fr.result).split(",")[1], fname: "EMI_AGENCY_PERMISSION_IMPORT_" + id + ".xlsx", n: X.R.length, confirm: VW.confirm };
+        vwSaveDraft(X);
+        api({ action: "pp-vw-log", id: id, status: {}, agents: X.A, emis: X.E, models: X.M, n: X.R.length }).then(function (r) { if (r.ok) VW.runs.unshift(r.run); });
+        try { localStorage.setItem("pp-vwjob-" + id, JSON.stringify({ agents: X.A, emis: X.E, models: X.M, n: X.R.length })); } catch (e) { }
+        var r = BB.run(JSON.stringify(job), VWURL);
+        if (r !== "ok") toast(r === "busy" ? "Another portal window is open" : r === "blocked" ? "Update the vivo BI Admin app to 9.0 for this — or ⬇ Download import file" : "Couldn't open vWork (" + r + ")");
+      };
+      fr.readAsDataURL(blob);
+    }, "pri"]], '<div class="help"><b>State agents (' + X.A.length + '):</b> ' + esc(X.A.join(", ")) + "<br><b>EMI (" + X.E.length + "):</b> " + esc(X.E.join(", ")) + "<br><b>Models (" + X.M.length + "):</b> " + esc(X.M.join(", ")) + "<br>Category Mobile phone · Brand vivo · " + X.R.length + " rows.<br>This adds the permissions in live vWork" + (VW.confirm ? "; you tap Start import yourself." : ".") + "</div>");
+  }
+  function vwEditLists() {
+    var ov = sheet("State Agent and EMI lists", "One per line, exactly as in vWork's drop-downs", [["💾", "Save", function () {
+      var a = lines(ov.querySelector("#lea").value), e = lines(ov.querySelector("#lee").value); if (!a.length || !e.length) return toast("Both lists need names");
+      api({ action: "pp-vw-lists", agents: a, emis: e }).then(function (r) { if (!r.ok) return toast(r.error); VW.agents = a; VW.emis = e; drawVw(); toast("Lists saved"); });
+    }, "pri"], ["↺", "Back to the lists from vWork", function () { api({ action: "pp-vw-lists", reset: true }).then(function () { VW.agents = VW_AGENTS; VW.emis = VW_EMIS; drawVw(); }); }]],
+      '<label class="lb">State agents (' + VW.agents.length + ')</label><textarea class="tx" id="lea" rows="8">' + esc(VW.agents.join("\n")) + '</textarea><label class="lb">EMI partners (' + VW.emis.length + ')</label><textarea class="tx" id="lee" rows="8">' + esc(VW.emis.join("\n")) + "</textarea>");
+  }
+  function vwPending() {   // results the Admin app kept while this page was closed
+    if (!BB || !BB.pending) return;
+    var L = []; try { L = JSON.parse(BB.pending() || "[]"); } catch (e) { }
+    L.filter(function (p) { return /^pv/.test(p.id); }).forEach(function (p) {
+      var st = null; try { st = JSON.parse(p.status || "null"); } catch (e) { }
+      var meta = {}; try { meta = JSON.parse(localStorage.getItem("pp-vwjob-" + p.id) || "{}"); } catch (e) { }
+      st = st || { s: p.state === "done" ? "done" : "stopped", msg: "vWork window closed" };
+      api({ action: "pp-vw-log", id: p.id, status: st, agents: meta.agents || [], emis: meta.emis || [], models: meta.models || [], n: meta.n || st.n || 0 }).then(function (r) {
+        try { BB.ack(p.id); } catch (e) { } try { localStorage.removeItem("pp-vwjob-" + p.id); } catch (e) { }
+        if (r.ok) { VW.runs = [r.run].concat(VW.runs.filter(function (x) { return x.id !== r.run.id; })); }
+        if (MODE === "vw" && VW.loaded) drawVw();
+        vwShow(st);
+      });
+    });
+  }
+  function vwShow(st) {
+    var ok = st.s === "done";
+    sheet(ok ? "✅ Imported into vWork" : st.s === "stopped" ? "Stopped" : "⚠ vWork import", "", [], '<div class="' + (ok ? "help" : "err") + '">' + esc(st.msg || "") + "</div>" +
+      (st.rb64 ? '<button class="btn sec" id="vrf" style="margin-top:8px;width:100%">⬇ vWork\'s result file</button>' : "") + (st.diag ? '<div class="help" style="font-size:11px;word-break:break-word">What the helper saw: ' + esc(st.diag) + "</div>" : "") +
+      (ok ? '<div class="help">Check in vWork → First-generation permission configuration: filter by EMI or model to see the new rows.</div>' : ""));
+    var b = $("vrf"); if (b) b.onclick = function () { var bin = atob(st.rb64), u8 = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); download(new Blob([u8]), st.rfname || "vWork_import_result.xlsx"); };
+  }
+  var prevBotDone = window.__biBotDone; window.__biBotDone = function () { setTimeout(vwPending, 300); if (prevBotDone) try { prevBotDone(); } catch (e) { } };
   function bookmarklet() {
     var src = location.origin + "/vivo_perm.js";
     return "javascript:(function(){if(!/vivo/i.test(location.hostname)){alert('Open the vivo portal first, log in, then click this bookmark.');return;}var c=prompt('Paste the job code from the BI tool');if(!c)return;var j;try{j=JSON.parse(decodeURIComponent(escape(atob(c.replace(/^BIJOB:/,'').trim()))));}catch(e){alert('That is not a job code. Copy it again from the BI tool.');return;}j.panel=true;var go=function(){window.__biPermRun(j);};if(window.__biPermRun)return go();var s=document.createElement('script');s.src='" + src + "?t='+Date.now();s.onload=go;s.onerror=function(){alert('Could not load the helper. Use the Admin app instead.');};document.body.appendChild(s);})()";

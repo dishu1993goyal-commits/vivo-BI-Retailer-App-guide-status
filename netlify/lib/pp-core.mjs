@@ -17,6 +17,33 @@ export async function ppAction(b, ctx) {
       .map((r) => ({ id: r.id, at: r.at, by: r.by, dry: r.dry, read: !!r.read, state: r.state, roles: r.roles.length, models: r.models.length, ticked: r.res.reduce((a, x) => a + x.ticked, 0), listed: r.read ? r.res.reduce((a, x) => a + x.already, 0) : 0, failed: r.res.reduce((a, x) => a + x.failed, 0) }));
     return J(200, { ok: true, cfg: { roles: cfg.roles || [], lastRoles: cfg.lastRoles || [], lastModels: cfg.lastModels || [], exact: !!cfg.exact }, runs });
   }
+  // ---- vWork: EMI product permissions by Import (State Agent · EMI · Category · Brand · Model Version/SPU)
+  //   pp:vw    { agents[], emis[], lastAgents[], lastEmis[], lastModels[], models[] (every model used, newest first) }
+  //   pp:vwrun:<id> { id, at, by, state, msg, agents[], emis[], models[], n }
+  if (b.action === "pp-vw-get") {
+    const v = (await store.get("pp:vw")) || {};
+    const runs = (await pool(await store.list("pp:vwrun:"), 30, (k) => store.get(k))).filter(Boolean).sort((x, y) => y.at - x.at).slice(0, 30);
+    return J(200, { ok: true, vw: { agents: v.agents || null, emis: v.emis || null, lastAgents: v.lastAgents || [], lastEmis: v.lastEmis || [], lastModels: v.lastModels || [], models: v.models || [] }, runs });
+  }
+  if (b.action === "pp-vw-lists") {   // HO edits the State Agent / EMI lists (exactly as vWork shows them)
+    const v = (await store.get("pp:vw")) || {};
+    if (b.agents) v.agents = list(b.agents, 120, 120); if (b.emis) v.emis = list(b.emis, 300, 60);
+    if (b.reset) { delete v.agents; delete v.emis; }
+    await store.set("pp:vw", v); return J(200, { ok: true });
+  }
+  if (b.action === "pp-vw-draft") {
+    const v = (await store.get("pp:vw")) || {};
+    v.lastAgents = list(b.agents, 120, 120); v.lastEmis = list(b.emis, 300, 60); v.lastModels = list(b.models, 300, 80);
+    v.models = list(v.lastModels.concat(v.models || []), 400, 80);
+    await store.set("pp:vw", v); return J(200, { ok: true });
+  }
+  if (b.action === "pp-vw-log") {
+    const id = str(b.id, 30); if (!/^[A-Za-z0-9_-]{4,30}$/.test(id)) return J(400, { ok: false, error: "Bad run id" });
+    const s = b.status || {}, old = await store.get("pp:vwrun:" + id);
+    const run = { id, at: old ? old.at : t, by: old ? old.by : rec.fullName || rec.username || "", state: ["done", "stopped", "err"].includes(s.s) ? s.s : (old ? old.state : "sent"), msg: str(s.msg, 400),
+      agents: list(b.agents, 120, 120), emis: list(b.emis, 300, 60), models: list(b.models, 300, 80), n: num(b.n), manual: !!b.manual };
+    await store.set("pp:vwrun:" + id, run); return J(200, { ok: true, run });
+  }
   if (b.action === "pp-draft") {   // remember what was typed, so the next launch starts from it
     const cfg = (await store.get("pp:cfg")) || {};
     cfg.lastRoles = list(b.roles, 80, 60); cfg.lastModels = list(b.models, 200, 60); cfg.exact = !!b.exact;

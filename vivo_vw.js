@@ -6,6 +6,7 @@
 (function () {
   var W = window, D = document, KEY = "__bivw";
   var REPS = {
+    perm: { kind: "perm", title: "EMI Mgmt → First-generation permission configuration (import)" },
     app: { kind: "ana", saved: /^retailer app usability$/i, title: "Retailer App usability (Visit Details analysis)" },
     sd: { kind: "export", app: /^retailer support d/i, last: 1, file: /retailer issue feedback/i, title: "Retailer Support Desk" },
     comp: { kind: "export", app: /^competitor tracking$/i, menu: /^upload (history|records?)$/i, col: /^creation time\b/i, fields: [/^level i agent$/i, /^store code$/i, /^creation time$/i], names: "Level I agent, Store code, Creation time", file: /^upload record/i, title: "Competition upload records" },
@@ -60,6 +61,22 @@
   function delegate(S, src) { var o = src.match(/^https?:\/\/[^\/]+/)[0]; S.deleg = o; S.subN = (S.subN || 0) + 1; S.subJob = Object.assign({}, S.job || {}, { id: S.id + "f" + S.subN, sub: true }); S.dt0 = S.tick; W.__biVwSub = null; save(S); }
   function hop(S, url, why) { S.hops = (S.hops || 0) + 1; save(S); if (S.hops > 6) return false; setTimeout(function () { location.href = url; }, 50); return true; }
   function out(o) { return JSON.stringify(o); }
+  // vWork login page: the app may pass the login saved on this phone (job.fill) — fill user + password; the captcha (if any) is
+  // always typed by the person. With no captcha on the page the app taps Log in once. Typed values go back to the app, which
+  // offers to remember them (encrypted, on this phone only).
+  function loginPage(job) {
+    var pw = [].filter.call(qa("input[type=password]"), vis)[0]; if (!pw) return null;
+    var d = pw.ownerDocument, ins = [].filter.call(d.querySelectorAll("input"), function (i) { return vis(i) && /^(text|email|tel|number|)$/i.test(i.type || "") && !i.readOnly && !i.disabled; });
+    var cap = ins.filter(function (i) { return /captcha|verif|code|验证码/i.test((i.placeholder || "") + " " + (i.name || "") + " " + (i.id || "")); })[0] || null;
+    var us = ins.filter(function (i) { return i !== cap && (i.compareDocumentPosition(pw) & 4); }); us = us[us.length - 1] || ins.filter(function (i) { return i !== cap; })[0] || null;
+    var f = job && job.fill, done = false;
+    if (f && f.p && !pw.value) { if (us && f.u && !us.value) setInput(us, f.u); setInput(pw, f.p); done = true; }
+    if (f && f.p && !cap && pw.value && !W.__biAutoLogin) {   // no captcha: press Log in once for the person
+      W.__biAutoLogin = 1;
+      setTimeout(function () { var b = [].filter.call(d.querySelectorAll("button,input[type=submit],[role=button],a"), function (x) { return vis(x) && /^(log ?in|sign ?in|login|登录|submit)$/i.test((x.innerText || x.value || "").trim()); })[0]; if (b) tap(b); else if (pw.form) { if (pw.form.requestSubmit) pw.form.requestSubmit(); else pw.form.submit(); } }, 600);
+    }
+    return { s: "login", u: us ? us.value : "", p: pw.value, cap: !!cap, filled: done || !!(f && f.p) };
+  }
   // a menu item that is already the open page (highlighted): tapping it again makes vWork reload the report window,
   // and the reloaded window fails with "外嵌校验码有误" (its one-time code was already used) — so never tap an open item
   function menuActive(re) {
@@ -459,6 +476,80 @@
     return outR({ s: "run", pct: 50, msg: "Working…" });
   }
 
+
+  // ---- EMI product permissions through vWork's own Import (screen recording): Workbench → EMI Mgmt → EMI configuration →
+  // First-generation permission configuration → Import → the filled template (State Agent · EMI · Category · Brand · Model Version/SPU)
+  // → Start import. The file is made by the BI tool from the person's choices; nothing else in vWork is touched.
+  function perm(S, fin, since, step) {
+    var run = function (pct, msg) { return out({ s: "run", pct: pct, msg: msg }); };
+    var dialog = function () {
+      var c = [].filter.call(qa(".ant-modal,.el-dialog,[role=dialog],[class*=modal-content],[class*=dialog]"), function (e) { return vis(e) && /download template|drag the file|start import|upload again|importing/i.test(e.innerText || ""); });
+      return c.filter(function (e) { return !c.some(function (o) { return o !== e && e.contains(o); }); })[0] || null;
+    };
+    var impBtn = function () { var L = findAll(/^[^A-Za-z0-9]{0,4}import$/i).filter(function (e) { return !e.closest(".ant-modal,.el-dialog,[role=dialog]"); }); return L[0] || null; };
+    var onPage = function () { return menuActive(/^first-generation permis/i) || (!!impBtn() && !!leaf(/^state agent\s*\*?$/i)[0]); };
+    var toasts = function () { return [].filter.call(qa(".ant-message-notice,.ant-notification-notice,.el-message,.el-notification,[class*=message-notice],[class*=toast],[class*=Message]"), vis).map(function (e) { return txt(e); }).filter(Boolean).join(" · "); };
+    if (S.st === "open") {
+      if (onPage()) { step("imp"); return run(20, "First-generation permission configuration is open"); }
+      var fg = find(/^first-generation permis/i, null, 90);
+      if (fg) { if (S.fgT == null || S.tick - S.fgT > 15) { tap(fg); S.fgT = S.tick; save(S); } return run(16, "Opening First-generation permission configuration…"); }
+      var ec = find(/^emi configuration$/i);
+      if (ec) { if (S.ecT == null || S.tick - S.ecT > 8) { tap(ec); S.ecT = S.tick; save(S); } return run(12, "Opening EMI configuration…"); }
+      var em = findAll(/^emi mgmt$/i).filter(function (e) { return !leaf(/^scheme mapping$/i)[0]; })[0];
+      if (em) { if (S.emT == null || S.tick - S.emT > 15) { tap(em); S.emT = S.tick; save(S); } return run(8, "Opening EMI Mgmt…"); }
+      var ff = !S.sub && since() > 4 && foreignFrame(); if (ff) { delegate(S, ff); return run(10, "Working inside the EMI Mgmt window…"); }
+      var cu = find(/^customer$/i); if (cu && !S.cuT) { tap(cu); S.cuT = S.tick; save(S); }
+      var srch = [].filter.call(qa("input"), function (i) { return vis(i) && /search for an app/i.test(i.placeholder || ""); })[0];
+      if (srch && since() > 3 && !S.typed) { setInput(srch, "EMI Mgmt"); S.typed = 1; save(S); }
+      if (since() > 45) return fin("err", "Couldn't reach EMI Mgmt → EMI configuration → First-generation permission configuration", { diag: diag(S) });
+      return run(5, "Looking for EMI Mgmt in vWork…");
+    }
+    if (S.st === "imp") {
+      hookDl();
+      if (dialog()) { step("file"); return run(30, "Import window open"); }
+      var ib = impBtn();
+      if (ib && (S.impT == null || S.tick - S.impT > 10)) { tap(ib); S.impT = S.tick; save(S); return run(25, "Import…"); }
+      if (since() > 40) return fin("err", "The Import window didn't open", { diag: diag(S) });
+      return run(25, "Opening Import…");
+    }
+    var dl = dialog();
+    if (S.st === "file") {
+      if (!dl) { if (since() > 6) step("imp"); return run(30, "Waiting for the Import window…"); }
+      var dt = dl.innerText || "", stem = String(S.fname || "").replace(/\.xlsx$/i, "").slice(0, 18);
+      if ((stem && dt.indexOf(stem) >= 0) || /upload again/i.test(dt)) {
+        if (S.confirm) { step("run"); S.mine = 1; save(S); return out({ s: "you", msg: "File added: " + S.fname + " (" + S.n + " rows). Check it, then tap Start import yourself — the app watches for the result." }); }
+        var sb = find(/^start import$/i, dl); if (!sb) { if (since() > 15) return fin("err", "No “Start import” button", { diag: diag(S) }); return run(45, "Looking for Start import…"); }
+        tap(sb); step("run"); return run(55, "Start import · " + S.n + " rows…");
+      }
+      if (!S.fileSet || (S.tick - S.fileSet > 8 && (S.tries || 0) < 2)) {
+        if (S.fileSet) S.tries = (S.tries || 0) + 1;
+        var inp = dl.querySelector("input[type=file]") || [].filter.call(qa("input[type=file]"), function () { return true; })[0], w = (inp || dl).ownerDocument.defaultView;
+        try {
+          var bin = atob(S.b64 || ""), u8 = new Uint8Array(bin.length); for (var q = 0; q < bin.length; q++) u8[q] = bin.charCodeAt(q);
+          var file = new w.File([u8], S.fname || "EMI_AGENCY_PERMISSION_IMPORT.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), tr = new w.DataTransfer(); tr.items.add(file);
+          if (inp && !(S.tries > 0)) { inp.files = tr.files; inp.dispatchEvent(new w.Event("change", { bubbles: true })); inp.dispatchEvent(new w.Event("input", { bubbles: true })); }
+          else { var zone = [].filter.call(dl.querySelectorAll("[class*=drag],[class*=upload],[class*=dragger]"), vis)[0] || dl; ["dragenter", "dragover", "drop"].forEach(function (t) { var ev = new w.DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: tr }); zone.dispatchEvent(ev); }); }
+        } catch (x) { return fin("err", "Couldn't hand the file to vWork (" + (x && x.message || x) + ")", { diag: diag(S) }); }
+        S.fileSet = S.tick; save(S); return run(40, "Adding " + S.fname + "…");
+      }
+      if (S.tick - S.fileSet > 25) return fin("err", "vWork didn't take the file — use ⬇ Download the import file and drop it in Import yourself", { diag: diag(S) });
+      return run(42, "vWork is reading the file…");
+    }
+    if (S.st === "run") {
+      var tt = toasts(), dtx = dl ? (dl.innerText || "") : "";
+      if (/importing/i.test(dtx)) { S.sawImp = 1; save(S); }
+      var got = W.__biDl, extra = {};
+      if (got && got.blob && !got.reading) { got.reading = 1; var fr = new FileReader(); fr.onload = function () { got.b64 = String(fr.result).split(",")[1] || ""; }; fr.readAsDataURL(got.blob); }
+      if (got && got.b64) { extra.rb64 = got.b64; extra.rfname = got.name || "vWork_import_result.xlsx"; }
+      var bad = /fail|error|invalid|not exist|does not|incorrect|失败|错误|不存在/i.test(tt) || /fail(ed)?\s*[:：]?\s*[1-9]|error|失败/i.test(dtx);
+      var good = /success|succeeded|completed|成功/i.test(tt + " " + dtx) || (!dl && (S.sawImp || since() > 6));
+      if (bad && since() > 2) return fin("err", "vWork reported a problem with the import: " + (tt || dtx).replace(/\s+/g, " ").slice(0, 300), Object.assign({ diag: diag(S) }, extra));
+      if (good && (!got || got.b64 || since() > 12)) return fin("done", "Imported " + S.n + " row(s) into vWork → EMI Mgmt → First-generation permission configuration" + (tt ? " — vWork says: " + tt.replace(/\s+/g, " ").slice(0, 160) : ""), Object.assign({ n: S.n }, extra));
+      if (since() > (S.mine ? 600 : 150)) return fin("err", "No result from vWork after the import — check the list in First-generation permission configuration", { diag: diag(S) });
+      return run(S.sawImp ? 75 : 60, S.mine ? "Waiting for you to tap Start import…" : "vWork is importing " + S.n + " rows…");
+    }
+    return run(50, "Working…");
+  }
   if (!W.__biVwL) { W.__biVwL = 1; W.addEventListener("message", function (e) {
     var d = e.data; if (!d || typeof d !== "object") return;
     if (d.biVwCmd === "tick" && W !== W.top && e.source === W.parent) { var r; try { r = JSON.parse(W.__biVwRun(d.job)); } catch (x) { r = { s: "run", msg: String(x && x.message || x) }; } try { e.source.postMessage({ biVwRes: 1, r: r }, "*"); } catch (x) { } }
@@ -467,13 +558,13 @@
   W.__biVwRun = function (job) {
     try {
       var S = load();
-      if (job && job.mode === "vw" && (!S || S.id !== job.id)) { S = { id: job.id, rep: job.rep, from: job.from, to: job.to, preset: job.preset || "", st: "open", app: !!job.app, parts: job.parts || null, tick: 0, t0: 0, rows: [], seen: {}, heads: null, pages: 0, tries: 0 }; if (S.parts && S.parts.length) { S.from = S.parts[0][0]; S.to = S.parts[0][1]; } S.job = { mode: "vw", rep: job.rep, from: job.from, to: job.to, parts: job.parts || null, app: !!job.app }; S.sub = !!job.sub; save(S); try { sessionStorage.removeItem(KEY + "u"); } catch (x) { } }
+      if (job && job.mode === "vw" && (!S || S.id !== job.id)) { S = { id: job.id, rep: job.rep, from: job.from, to: job.to, preset: job.preset || "", st: "open", app: !!job.app, parts: job.parts || null, tick: 0, t0: 0, rows: [], seen: {}, heads: null, pages: 0, tries: 0 }; if (S.parts && S.parts.length) { S.from = S.parts[0][0]; S.to = S.parts[0][1]; } S.job = { mode: "vw", rep: job.rep, from: job.from, to: job.to, parts: job.parts || null, app: !!job.app, b64: job.b64 || null, fname: job.fname || null, n: job.n || 0, confirm: !!job.confirm }; S.sub = !!job.sub; S.b64 = job.b64 || null; S.fname = job.fname || ""; S.n = job.n || 0; S.confirm = !!job.confirm; save(S); try { sessionStorage.removeItem(KEY + "u"); } catch (x) { } }
       if (!S) return out({ s: "err", msg: "No job" });
       if (S.done) return out(S.done);
       var R = REPS[S.rep]; if (!R) return out({ s: "err", msg: "Unknown report" });
       var fin = function (s, msg, extra) { S.done = Object.assign({ s: s, mode: "vw", id: S.id, rep: S.rep, msg: msg, from: S.from, to: S.to, rows: S.heads ? [S.heads].concat(S.rows) : [] }, extra || {}); save(S); return out(S.done); };
       if (job && job.stop) return fin("stopped", "Stopped");
-      if ([].some.call(qa("input[type=password]"), vis)) return out({ s: "login" });
+      var lg = loginPage(job); if (lg) return out(lg);
       S.tick++; save(S);
       if (embedErr()) { if (S.sub) return out({ s: "embederr", msg: "The report window refused its code" }); return reloadFix(S, fin); }
       var since = function () { return S.tick - S.t0; }, step = function (st) { S.st = st; S.t0 = S.tick; save(S); };
@@ -490,6 +581,7 @@
         return out(sub ? { s: "run", pct: sub.pct, msg: sub.msg } : { s: "run", pct: 20, msg: "Starting inside the report window…" });
       }
       if (R.kind === "ana") return ana(S, R, fin, since, step);
+      if (R.kind === "perm") return perm(S, fin, since, step);
 
       if (S.st === "open") {   // Workbench → the report's app
         var ff0 = !ready() && foreignFrame();
