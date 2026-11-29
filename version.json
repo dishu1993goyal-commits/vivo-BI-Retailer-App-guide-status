@@ -1,9 +1,10 @@
 {
-  "versionCode": 55,
-  "versionName": "8.9",
+  "versionCode": 56,
+  "versionName": "9.0",
   "notes": [
-    "New: import a screen recording or demo video in UI/UX studio and Tool manuals — the picker now opens your videos.",
-    "Fix: a new shared link always opens its own screen (never the previous link's tool)."
+    "New in 9.0: Product permissions → vWork — pick State agents, EMI partners and models; the app imports them in vWork (EMI Mgmt → First-generation permission configuration → Import). vWork login can be remembered on this phone (encrypted) so the robot logs in by itself; you only type a captcha if vWork shows one.",
+    "New: Portal task recorder (Admin app) — record a task once on a vivo portal, then the app repeats it for every Excel row. You log in and type every password and captcha yourself; the app stops and waits for you at those steps.",
+    "Product permissions keep working as in 7.5."
   ],
   "apk": {
     "admin": "https://github.com/dishu1993goyal-commits/vivo-BI-Retailer-App-guide-status/releases/latest/download/vivo-BI-Dashboard.apk",
