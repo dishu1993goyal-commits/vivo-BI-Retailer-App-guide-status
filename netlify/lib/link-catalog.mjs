@@ -320,6 +320,40 @@ export const LINK_CATALOG = {
 ]
 ]
 },
+"vbmdash.html": {
+"id": "vbmdash",
+"icon": "🧑‍💼",
+"name": "VBM Dashboard (National · State · VBM)",
+"ho": false,
+"acts": [
+"vbm-cfg",
+"vbm-del",
+"vbm-get",
+"vbm-mst-get",
+"vbm-mst-list",
+"vbm-mst-put",
+"vbm-up",
+"vbm-view"
+],
+"tabs": [
+[
+"dash",
+"📊 Dashboard"
+],
+[
+"up",
+"📥 Upload"
+],
+[
+"des",
+"🛠 Design"
+],
+[
+"fx",
+"📐 Formulas"
+]
+]
+},
 "reports.html": {
 "id": "reports",
 "icon": "📑",
