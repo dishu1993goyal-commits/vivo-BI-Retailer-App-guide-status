@@ -372,3 +372,37 @@ r = grid(ws, 4, ['#', 'Question', 'Why it matters', 'Owner', 'Status'], OQ, [5, 
 
 for w in wb.worksheets: w.sheet_view.zoomScale = 90
 wb.save(R + 'vbm-agilebi-requirement.xlsx'); print('saved', len(COLS), 'columns', len(G), 'gaps', len(FK), 'kpis')
+
+# ------------------------------------------------------------------ one-page summary (first sheet)
+ws = wb.create_sheet('★ One-page summary', 0); ws.sheet_properties.tabColor = 'B42318'; ws.sheet_view.showGridLines = False
+ws.page_setup.orientation = 'landscape'; ws.page_setup.paperSize = ws.PAPERSIZE_A4; ws.page_setup.fitToWidth = 1; ws.page_setup.fitToHeight = 1; ws.sheet_properties.pageSetUpPr.fitToPage = True
+ws.page_margins.left = ws.page_margins.right = 0.3; ws.page_margins.top = ws.page_margins.bottom = 0.4
+band(ws, 'VBM Dashboard — key requirements from IT / developer', 'One-page summary · vivo BI HO · ' + TODAY + ' · details in the other sheets of this file', 7)
+ONE = [
+ ('1', 'Create Store relationship table', 'v_td_vk_store_relationship ← Homepage › Store › Store relationship. Columns: Store code, Employee ID, Name, Sub-post, System function marker, Relationship source', 'VBM of each store, VBA (PO/NPO), dual mapping, no-VBM & vacant WOD', 'Must', 'A + B'),
+ ('2', 'Create Customer visit table', 'v_tf_vk_customer_visit ← Homepage › Customer › Customer Visit. Columns: Store code, Visitor job No., System function marker, Sub-post, Valid visit?, Visit duration (min), Check-in time', 'Visit coverage, frequency, minutes, bucket coverage', 'Must', 'A + B'),
+ ('3', 'Create Store inventory table', 'v_tf_vk_store_inventory ← Report › Purchase-sale-stock details › Inventory › Background inventory. Columns: Store code, Model, Quantity, Inventory type, Category, Inventory date', 'Store inventory', 'Must', 'A + B'),
+ ('4', 'Confirm / add employee fields', 'v_td_vk_employee must keep RESIGNED staff (13 months) with: First date on board, Resignation date, Effective date, Standard post title, Sub-post, System function marker, First-level organisation', 'VBM count, attrition, new joined, promoted, state of VBM', 'Must', 'A + B'),
+ ('5', 'Confirm / add sale fields', 'v_tf_vk_d_sale_active_detail = Sale report (Statistics identification = Background) with: Quantity, Sales date, Store code, Category, Product series, Brand, Model, Machine type, Warehouse type, Sales amount, Retail guide price, Level I area, Store type', 'Vol, value, series, IoT, demo & B2B exclusion', 'Must', 'A + B'),
+ ('6', 'Confirm / add store & retailer fields', 'v_td_vk_store: Store code, Store status, Operation status, Store Type, Retailer Code, Agent, Zone, State, Store personnel attribute · v_td_vk_retailer: Retailer code, Status, Whether to suspend business, Channel type', 'Counted WOD, channel group (GT/NKA/RKA/LKA/EKA/Experience)', 'Must', 'A + B'),
+ ('7', 'Month-end snapshots', 'Monthly copy (last day) of Store relationship, Store status/type, Retailer status, Employee post — 13 months', 'Past months stay as they were at month end', 'Must', 'A + B'),
+ ('8', 'Manual upload tables', 'ta_vk_vbm_vshield (Store code, Month, Plan type, Qty, Amount) · ta_vk_vbm_target (Store code, Month, Device target vol/val, V-Shield target) · ta_vk_vbm_map_fix (Store code, Final VBM ID, Remark) + monthly upload route', 'V-Shield KPIs, achievement %, dual-mapping override', 'Must', 'A + B'),
+ ('9', 'Config / mapping table', 'ta_vk_vbm_config: state map rules → 24 state companies, A/B/C category, store type → GT/NMT/RMT/EXC/EXCLUDE, attrition red line 4.5%', 'Rules without changing SQL', 'Must', 'A + B'),
+ ('10', 'Daily refresh', 'All tables refreshed nightly (masters full, sale & visit incremental); dashboard shows last refresh time', 'Daily dashboard, no manual exports', 'Must', 'A + B'),
+ ('11', 'Business rules', 'One VBM per store (active → store-bound → most visits → lowest ID) · exclude B2B / after-sales / operator / service centre / others · exclude demo · Background sale only · vacant ID = "Vacant" in ID/name · ratios = sum of counts', 'Numbers match the MIS manual dashboard', 'Must', 'A + B'),
+ ('12', 'Build 7 datasets in Agile BI', 'DS01 Manpower · DS02 Store base · DS03 State summary · DS04 VBM base · DS05 Dual mapping · DS06 WOD without VBM · DS07 Sale mix — SQL ready in vbm-agilebi-datasets.xlsx', 'All 89 indicators and charts', 'Must', 'A'),
+ ('13', 'Access control', 'HO = all states · State BI = own state · VBM = own stores (row-level security)', 'Data privacy', 'Should', 'A + B'),
+ ('14', 'Option B only — app build', 'vWork read access (DB views / API, service account) · sync jobs · upload & settings screens · National / State / VBM pages in BI-app style · exception lists · Excel export · API', 'Full self-service dashboard in the BI app & web', 'Must (B)', 'B'),
+ ('15', 'Go-live check', 'Sample tests pass + one closed month matches MIS manual dashboard in all 24 states (VBM count, attrition, Vol, Val, WOD, Sale WOD %, Visit coverage) + 5 clean daily refreshes', 'Sign-off', 'Must', 'A + B')]
+grid(ws, 4, ['#', 'Requirement', 'Exact tables / columns / scope', 'Why (dashboard use)', 'Priority', 'Option'], ONE, [4, 26, 92, 34, 9, 9])
+for r in range(5, 5 + len(ONE)):
+    ws.row_dimensions[r].height = 44
+    ws.cell(row=r, column=2).font = Font(bold=True, size=10, color='3A2B0D')
+    p = ws.cell(row=r, column=5); p.font = Font(bold=True, size=9.5, color='FFFFFF' if p.value.startswith('Must') else DK)
+    p.fill = PatternFill('solid', fgColor='B42318' if p.value.startswith('Must') else 'E3C46B'); p.alignment = Alignment(horizontal='center', vertical='top')
+r = 5 + len(ONE) + 1
+note(ws, r, 'Without items 1-3 only WOD, Sales and headcount KPIs can be built (34 of 89). V-Shield and targets stay manual until they exist in vWork. Option A = Agile BI · Option B = own tool / BI app with vWork sync.', 6, '3A2B0D')
+ws.row_dimensions[r].height = 30
+ws.print_area = 'A1:F%d' % r
+wb.active = 0
+wb.save(R + 'vbm-agilebi-requirement.xlsx'); print('one-pager added')
