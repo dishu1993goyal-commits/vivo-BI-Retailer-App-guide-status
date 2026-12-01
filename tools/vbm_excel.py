@@ -12,7 +12,8 @@ from openpyxl.utils import get_column_letter as CL
 from openpyxl.formatting.rule import CellIsRule
 
 ROOT = '/home/claude/site-branch/'
-OUT = sys.argv[1] if len(sys.argv) > 1 else ROOT + 'vbm-dashboard-excel.xlsx'
+SAMPLE = '--sample' in sys.argv; ARGS = [a for a in sys.argv[1:] if not a.startswith('--')]
+OUT = ARGS[0] if ARGS else ROOT + ('vbm-dashboard-excel.xlsx' if SAMPLE else 'vbm-dashboard-excel-blank.xlsx')
 EN = json.loads(subprocess.check_output(['node', '-e', 'import("' + ROOT + 'netlify/lib/vbm-vw.mjs").then(E=>console.log(JSON.stringify({s:E.SUMCOLS,st:E.STATE_CO,v:E.VIND})))']))
 SUMCOLS, STATES, VIND = EN['s'], EN['st'], {v[0]: v for v in EN['v']}
 H = json.load(open(ROOT + 'tools/vbm_vwork_heads.json'))
@@ -229,7 +230,8 @@ RAT = {   # indicator → formula on the counts (k → count)
  'SALE_WOD_PCT': 'IFERROR({saleWod}/{wod},0)', 'PO_WOD': '{poWod}', 'NPO_WOD': '{npoWod}', 'UNMAPPED_WOD': '{unmapped}', 'VACANT_WOD': '{vacWod}', 'GT_WOD': '{gtWod}', 'NMT_WOD': '{nmtWod}', 'RMT_WOD': '{rmtWod}', 'EXC_WOD': '{excWod}',
  'VISIT_COV': 'IFERROR({visited}/{wod},0)', 'VISIT_FREQ': 'IFERROR({visits}/{visited},0)', 'DUR_PER_VISIT': 'IFERROR({dur}/{visits},0)',
  'B35_COV': 'IFERROR({b35uv}/{b35w},0)', 'B10_COV': 'IFERROR({b10uv}/{b10w},0)', 'B5_COV': 'IFERROR({b5uv}/{b5w},0)', 'B35_FREQ': 'IFERROR({b35tv}/{b35uv},0)', 'B10_FREQ': 'IFERROR({b10tv}/{b10uv},0)', 'B5_FREQ': 'IFERROR({b5tv}/{b5uv},0)',
- 'BUDS_ATT': 'IFERROR({buds}/{vol},0)', 'VS_ATTACH': 'IFERROR({vs}/{vol},0)', 'ACH_U': 'IFERROR({vol}/{tu},0)', 'DUAL': '{dual}'}
+ 'BUDS_ATT': 'IFERROR({buds}/{vol},0)', 'NPO_SHARE': 'IFERROR(({vol}-{poU})/{vol},0)', 'GT_U': '{gtU}', 'NMT_U': '{nmtU}', 'RMT_U': '{rmtU}', 'EXC_U': '{excU}',
+ 'SER_X': '{serX}', 'SER_V': '{serV}', 'SER_S': '{serS}', 'SER_Y': '{serY}', 'SER_T': '{serT}', 'SER_iQOO': '{seriQOO}', 'VS_WOD': '{vsWod}', 'B1_COV': 'IFERROR({b1uv}/{b1w},0)', 'B0_COV': 'IFERROR({b0uv}/{b0w},0)', 'VS_ATTACH': 'IFERROR({vs}/{vol},0)', 'ACH_U': 'IFERROR({vol}/{tu},0)', 'DUAL': '{dual}'}
 r = 10
 for k, fml in RAT.items():
     v = VIND.get(k); ss.cell(row=r, column=1, value=v[1] if v else k).font = Font(bold=True)
@@ -249,7 +251,8 @@ for k, c in SDC.items(): name('SD_' + k, "'Summary Data'!$%s$2:$%s$%d" % (c, c, 
 # ---------------- Final raw data (states × KPI × 6 months) ----------------
 fr = wb.create_sheet('Final raw data'); fr.sheet_properties.tabColor = GRN
 KP = ['VBM', 'ATTR', 'ATTR_PCT', 'JOIN', 'VACANT', 'PROM_IN', 'VOL', 'VAL', 'ASP', 'PROD_VOL', 'PROD_VAL', 'PO_SHARE', 'PO_VS', 'NPO_VS', 'VS', 'WOD', 'SALE_WOD', 'SALE_WOD_PCT', 'PO_WOD', 'NPO_WOD', 'UNMAPPED_WOD',
-      'GT_WOD', 'NMT_WOD', 'RMT_WOD', 'EXC_WOD', 'VISIT_COV', 'VISIT_FREQ', 'B35_COV', 'B10_COV', 'B5_COV', 'B35_FREQ', 'B10_FREQ', 'B5_FREQ']
+      'GT_WOD', 'NMT_WOD', 'RMT_WOD', 'EXC_WOD', 'VISIT_COV', 'VISIT_FREQ', 'B35_COV', 'B10_COV', 'B5_COV', 'B35_FREQ', 'B10_FREQ', 'B5_FREQ',
+      'NPO_SHARE', 'GT_U', 'NMT_U', 'RMT_U', 'EXC_U', 'SER_X', 'SER_V', 'SER_S', 'SER_Y', 'SER_T', 'SER_iQOO', 'VS_WOD', 'DUAL', 'VACANT_WOD', 'DUR_PER_VISIT', 'B1_COV', 'B0_COV', 'BUDS_ATT']
 ROWS = [s[0] for s in STATES] + ['A Cat', 'B Cat', 'C Cat', 'National']
 fr['A1'] = 'Category'; fr['B1'] = 'State Name'; fr['A2'] = ''; fr['B2'] = 'month →'
 col = 3; KCOL = {}
@@ -276,47 +279,7 @@ for ri, st in enumerate(ROWS, 3):
 fr.freeze_panes = 'C3'; fr.row_dimensions[1].height = 45
 for cc in range(3, col): fr.column_dimensions[CL(cc)].width = 11
 
-# ---------------- National Dashboard ----------------
-nd = wb.create_sheet('National Dashboard', 0); nd.sheet_properties.tabColor = 'E0457B'
-nd['A1'] = 'VBM Dashboard'; nd['A1'].font = Font(bold=True, size=20, color='FFFFFF'); nd['A1'].fill = PatternFill('solid', fgColor=PUR)
-for cc in range(1, 25): nd.cell(row=1, column=cc).fill = PatternFill('solid', fgColor=PUR)
-nd['A3'] = 'Month'; nd['B3'] = '=INDEX(DMONTHS,6)'; nd['D3'] = 'Show'; nd['E3'] = 'National'; nd['E3'].fill = nd['B3'].fill = PatternFill('solid', fgColor=YEL)
-nd['G3'] = '← pick the month (Settings › Dashboard month sets the 6 months) and National / A Cat / B Cat / C Cat or a state'
-d1 = DataValidation(type='list', formula1='=DMONTHS'); nd.add_data_validation(d1); d1.add('B3')
-d2 = DataValidation(type='list', formula1="='Final raw data'!$B$3:$B$30"); nd.add_data_validation(d2); d2.add('E3')
-for a in ['A3', 'D3']: nd[a].font = Font(bold=True)
-CARDS = [('Manpower', ['VBM', 'ATTR', 'ATTR_PCT', 'JOIN', 'VACANT', 'PROM_IN']), ('Sales', ['VOL', 'VAL', 'ASP', 'PROD_VOL', 'PROD_VAL', 'PO_SHARE']), ('V-Shield', ['PO_VS', 'NPO_VS', 'VS']),
-         ('WOD', ['WOD', 'SALE_WOD', 'SALE_WOD_PCT', 'PO_WOD', 'UNMAPPED_WOD']), ('Visit', ['VISIT_COV', 'VISIT_FREQ', 'B35_COV', 'B10_COV', 'B5_COV', 'B35_FREQ', 'B10_FREQ', 'B5_FREQ'])]
-r = 5
-for sec, ks in CARDS:
-    nd.cell(row=r, column=1, value=sec).font = Font(bold=True, size=13, color=PUR); r += 1
-    for j, k in enumerate(ks):
-        c0 = 1 + j * 3; v = VIND[k]
-        t = nd.cell(row=r, column=c0, value=v[1]); t.font = Font(bold=True, size=9, color='FFFFFF'); t.fill = PatternFill('solid', fgColor='2F3C7E'); t.alignment = Alignment(wrap_text=True, vertical='center', horizontal='center')
-        nd.merge_cells(start_row=r, start_column=c0, end_row=r, end_column=c0 + 1)
-        blk = "'Final raw data'!$%s$3:$%s$30" % (CL(KCOL[k]), CL(KCOL[k] + 5)); hdrr = "'Final raw data'!$%s$2:$%s$2" % (CL(KCOL[k]), CL(KCOL[k] + 5))
-        val = nd.cell(row=r + 1, column=c0, value='=IFERROR(INDEX(%s,MATCH($E$3,\'Final raw data\'!$B$3:$B$30,0),MATCH($B$3,%s,0)),"")' % (blk, hdrr))
-        val.font = Font(bold=True, size=16); val.alignment = Alignment(horizontal='center'); val.number_format = '0.0%' if v[2] == '%' else '#,##0.0' if v[2] == 'd' else '#,##0'
-        nd.merge_cells(start_row=r + 1, start_column=c0, end_row=r + 1, end_column=c0 + 1)
-        chg = nd.cell(row=r + 2, column=c0, value='=IFERROR(IF(MATCH($B$3,%s,0)=1,"",TEXT(INDEX(%s,MATCH($E$3,\'Final raw data\'!$B$3:$B$30,0),MATCH($B$3,%s,0))-INDEX(%s,MATCH($E$3,\'Final raw data\'!$B$3:$B$30,0),MATCH($B$3,%s,0)-1),"%s")&" vs last month"),"")' % (hdrr, blk, hdrr, blk, hdrr, '+0.0%;-0.0%' if v[2] == '%' else '+#,##0.0;-#,##0.0' if v[2] == 'd' else '+#,##0;-#,##0'))
-        chg.font = Font(size=8, color='6B7090'); chg.alignment = Alignment(horizontal='center'); nd.merge_cells(start_row=r + 2, start_column=c0, end_row=r + 2, end_column=c0 + 1)
-        for rr in (r, r + 1, r + 2):
-            for cc in (c0, c0 + 1): nd.cell(row=rr, column=cc).border = BOX
-    nd.row_dimensions[r].height = 30; r += 4
-for cc in range(1, 25): nd.column_dimensions[CL(cc)].width = 9.5
-CH = [('VBM', 'VBM Headcount'), ('ATTR', 'VBM Attrition'), ('JOIN', 'VBM New Joined'), ('VACANT', 'VBM Vacant Position'), ('VOL', 'Vol Sale'), ('VAL', 'Val Sale'), ('PROD_VOL', 'VBM Productivity (Vol)'), ('PROD_VAL', 'VBM Productivity (Val)'),
-      ('VS', 'V-Shield Sale'), ('PO_VS', 'V-Shield PO Sale'), ('NPO_VS', 'V-Shield NPO Sale'), ('WOD', 'WOD'), ('SALE_WOD_PCT', 'Sale WOD %'), ('PO_WOD', 'VBA WOD (PO)'),
-      ('B35_COV', '>35 Unit Sale WOD Coverage'), ('B10_COV', '10-35 Unit Sale WOD Coverage'), ('B5_COV', '5-9 Unit Sale WOD Coverage'), ('B35_FREQ', '>35 Unit WOD Visit Frequency'), ('B10_FREQ', '10-35 Unit WOD Visit Frequency'), ('B5_FREQ', '5-9 Unit WOD Visit Frequency')]
-cr = r + 2
-for i, (k, title) in enumerate(CH):
-    ch = BarChart(); ch.type = 'col'; ch.grouping = 'clustered'; ch.title = title; ch.height = 7.5; ch.width = 17; ch.style = 10
-    data = Reference(fr, min_col=KCOL[k], max_col=KCOL[k] + 5, min_row=2, max_row=29)
-    cats = Reference(fr, min_col=2, min_row=3, max_row=29)
-    ch.add_data(data, titles_from_data=True); ch.set_categories(cats); ch.y_axis.majorGridlines = None
-    if VIND[k][2] == '%': ch.y_axis.number_format = '0%'
-    ch.legend.position = 'b'
-    nd.add_chart(ch, '%s%d' % ('A' if i % 2 == 0 else 'M', cr + (i // 2) * 16))
-nd.freeze_panes = 'A4'
+exec(open(ROOT + 'tools/vbm_excel_dash.py').read())
 
 # ---------------- Formulas ----------------
 fx = wb.create_sheet('Formulas'); fx.sheet_properties.tabColor = GRN
@@ -325,13 +288,26 @@ for v in EN['v']: fx.append([v[1], v[0], v[3]])
 for rr in fx.iter_rows(min_row=2): rr[2].alignment = Alignment(wrap_text=True, vertical='top')
 fx.column_dimensions['A'].width = 34; fx.column_dimensions['B'].width = 16; fx.column_dimensions['C'].width = 120
 
-order = ['National Dashboard', 'Read me', 'Settings', 'State Summary', 'Summary Data', 'Final raw data', 'Store Base', 'Manpower Base', 'Dual Mapping', 'WOD with no VBM', 'WOD on vacant ID'] + [p[0] for p in PASTE] + ['Emp Calc', 'Formulas']
+order = ['National Dashboard', 'Dash Data', 'Read me', 'Settings', 'State Summary', 'Summary Data', 'Final raw data', 'Store Base', 'Manpower Base', 'Dual Mapping', 'WOD with no VBM', 'WOD on vacant ID'] + [p[0] for p in PASTE] + ['Emp Calc', 'Formulas']
 wb._sheets = [wb[n] for n in order]
+if SAMPLE:   # made-up sample in vWork format: Haryana Nov-2026 raw rows in the P_ sheets + 24 states × 6 months in Summary Data
+    SD = '/home/claude/work/vbm3/'
+    hr = json.load(open(SD + 'hr_raw.json')); sums = json.load(open(SD + 'sample_sums.json'))
+    EN2 = json.loads(subprocess.check_output(['node', '-e', 'import("' + ROOT + 'netlify/lib/vbm-vw.mjs").then(E=>{const s=JSON.parse(require("fs").readFileSync("' + SD + 'sample_sums.json","utf8"));const o=[];for(const m of Object.keys(s).sort())for(const st of Object.keys(s[m])){const f=E.sumFlat(s[m][st]);o.push([m,st,E.DEFAULT_VCFG.cats[st]||""].concat(E.SUMCOLS.map(c=>f[c[0]])))}console.log(JSON.stringify(o))})']))
+    for i, row in enumerate(EN2, 2):
+        for j, v in enumerate(row, 1): sd.cell(row=i, column=j, value=v)
+    for key, sheet in [('store', 'P_Store'), ('rel', 'P_StoreRel'), ('ret', 'P_Retailer'), ('emp', 'P_Employee'), ('sales', 'P_Sales'), ('inv', 'P_Inventory'), ('visit', 'P_Visit'), ('vs', 'P_VShield'), ('tg', 'P_Target')]:
+        ws = wb[sheet]; rows = hr.get(key, [[]])
+        for i, row in enumerate(rows[1:], 2):
+            for j, v in enumerate(row, 1):
+                if v not in ('', None): ws.cell(row=i, column=j, value=v)
+    rm.insert_rows(2); rm['A2'] = 'THIS COPY HAS MADE-UP SAMPLE DATA (vWork format): Haryana Nov-2026 in the yellow P_ sheets and 24 states × 6 months in Summary Data. Clear them and paste yours.'; rm['A2'].font = Font(bold=True, color='C0392B')
+    print('sample loaded', len(EN2), 'summary rows')
 wb.calculation.fullCalcOnLoad = True
 wb.save(OUT); print('saved', OUT)
 
 # ---------------- optional templates for data vWork does not have yet (V-Shield, targets, VBM mapping fix) ----------------
-if len(sys.argv) <= 1:
+if not ARGS:
     tw = Workbook(); tw.remove(tw.active)
     for nm, heads, ex, note in [
         ('V-Shield sales', ['Store code', 'Month', 'Plan type', 'Quantity', 'Amount', 'V-Shield partner mapped'], ['EXAMPLE-STORE', '2026-11', 'CDP', 3, 2397, 'Yes'], 'Plan type: CDP, CDP Pro, EW, EW 6M, EW Pro, SDP, SDP 6M, SDP Pro. One row per store × plan (or per sale).'),

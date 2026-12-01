@@ -25,6 +25,7 @@
 <div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🧮</span></div>
   <h1>Agile BI SQL helper</h1><p>Say what you want to see — get the SQL to paste into Agile BI</p></div>
 <div class="wrap"><div class="tabs2" id="tabs"></div><div id="view" style="margin-top:10px"><div class="loading"><div class="spin"></div>Loading…</div></div></div>
+<script src="/vbmsql.js?v=1"></script>
 <script>
 (function () {
   "use strict";
@@ -133,6 +134,21 @@
       ["Enabled stores with no VBM / vacant ID", "Enabled stores (same WOD rules) with no VBM in the store relationship table, or mapped to an employee whose ID or name contains 'vacant', by state", ["relation", "v_td_vk_store"], "Table (action list)"]]],
     ["Visits", [["Visit coverage and frequency by sale bucket", "For the month: each enabled store's units sold → bucket (>35, 10-35, 5-9, 1-4, 0); VBM visits (valid visits by employees with post VBM) per store; by state and bucket: stores, stores visited, coverage % = visited ÷ stores, visit frequency = visits ÷ visited stores, minutes per visit", ["v_td_vk_store", "visit", "v_tf_vk_d_sale_active_detail"], "Clustered columns by state"]]],
     ["VBM base", [["VBM-wise mapped WOD, active WOD, coverage, visits", "For each VBM (employee with post VBM on roll this month): mapped enabled stores (store relationship), stores that sold, coverage %, stores visited, total visits, minutes, GT / LKA-RKA / NKA / Exclusive store counts, units and value of mapped stores, ASP", ["v_td_vk_employee", "relation", "v_td_vk_store", "visit", "v_tf_vk_d_sale_active_detail"], "Table"]]]];
+
+  function dsCard() {   // ready-made datasets for the VBM dashboard (same rules as the app)
+    var V = window.VBM_SQL; if (!V) return "";
+    return '<div class="card" style="margin-top:12px"><b>📦 Ready datasets — copy, paste in Agile BI › New dataset › SQL</b><div class="muted" style="font-size:12px;margin-top:2px">Each SQL is complete. STEP 1 inside lists the columns — if a column has another name in the warehouse, change only the name on the left of AS. Datasets that use a missing table work once IT opens it.</div>' +
+      V.datasets.map(function (d, i) { var miss = d.tables.filter(function (t) { return V.missing.indexOf(t) >= 0; });
+        return '<div class="idea"><div style="flex:1"><b class="mono">' + esc(d.name) + "</b> " + (miss.length ? '<span class="pill o">needs ' + esc(miss.join(", ")) + "</span>" : '<span class="pill g">ready</span>') + '<div class="muted" style="font-size:12px;margin-top:2px">' + esc(d.what) + " · one row per " + esc(d.grain) + '</div></div><button class="btn sec sm" data-dsv="' + i + '">👁</button><button class="btn pri sm" data-dsc="' + i + '">📋 Copy SQL</button></div>'; }).join("") +
+      '<div class="bar2"><button class="btn sec" id="dsteps" style="flex:1">🪜 Step-by-step</button><button class="btn sec" id="dcharts" style="flex:1">📊 Charts & fields</button><a class="btn sec" style="flex:1;text-align:center" href="/vbm-agilebi-datasets.xlsx" download>⬇ Guide (Excel)</a></div></div>';
+  }
+  function dsWire() {
+    var V = window.VBM_SQL; if (!V) return;
+    [].forEach.call(VIEW.querySelectorAll("[data-dsc]"), function (b) { b.onclick = function () { copy(V.datasets[+b.dataset.dsc].sql, "SQL copied — paste it into Agile BI"); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-dsv]"), function (b) { b.onclick = function () { var d = V.datasets[+b.dataset.dsv]; sheet(d.name, d.what, [["📋", "Copy SQL", function () { copy(d.sql, "SQL copied"); }, "pri"]], '<pre class="mono" style="white-space:pre-wrap;font-size:11px;max-height:60vh;overflow:auto;background:#F7F8FC;padding:10px;border-radius:10px">' + esc(d.sql) + "</pre>"); }; });
+    if ($("dsteps")) $("dsteps").onclick = function () { sheet("🪜 Build the VBM dashboard in Agile BI", "", [], V.steps.map(function (s) { return '<div style="margin:10px 0"><b>' + esc(s[0] + ". " + s[1]) + '</b><div style="font-size:13px;margin-top:3px">' + esc(s[2]) + "</div></div>"; }).join("") + '<b>Calculated fields</b>' + V.calc.map(function (c) { return '<div style="font-size:12.5px;margin-top:6px"><b>' + esc(c[0]) + '</b> <span class="muted">(' + esc(c[1]) + ')</span><div class="mono">' + esc(c[2]) + "</div></div>"; }).join("")); };
+    if ($("dcharts")) $("dcharts").onclick = function () { sheet("📊 Charts & fields", "", [], V.charts.map(function (c) { return '<div style="margin:9px 0;font-size:12.5px"><b>' + esc(c[0] + " · " + c[1]) + "</b><br>" + esc(c[2]) + " · dataset " + esc(c[3]) + (c[4] ? "<br>X / rows: " + esc(c[4]) : "") + (c[5] ? "<br>Value: " + esc(c[5]) : "") + (c[6] ? "<br>Legend: " + esc(c[6]) : "") + (c[7] ? '<br><span class="muted">' + esc(c[7]) + "</span>" : "") + "</div>"; }).join("")); };
+  }
   function vbm() {
     var rows = VREQ.map(function (r) { return [r, vCheck(r)]; }), missing = rows.filter(function (x) { return x[1].st === "missing" && x[0][4]; });
     var badge = function (c) { return c.st === "ok" ? '<span class="pill g">ready</span>' : c.st === "cols" ? '<span class="pill o">columns missing</span>' : c.st === "nocols" ? '<span class="pill o">add columns</span>' : '<span class="pill r">table missing</span>'; };
@@ -141,6 +157,7 @@
       '<div class="bar2"><button class="btn pri" id="vit" style="flex:1">📋 Copy request for IT</button><button class="btn sec" id="vadd" style="flex:1">＋ Add a table IT opened</button></div></div>' +
       VIDEAS.map(function (g, gi) { return '<div class="card" style="margin-top:12px"><b>' + esc(g[0]) + "</b>" + g[1].map(function (x, i) { var need = x[2].map(function (k) { return vTable(k); }), gone = x[2].filter(function (k, j) { return !need[j]; });
         return '<div class="idea"><div style="flex:1"><b>' + esc(x[0]) + "</b> " + (gone.length ? '<span class="pill r" title="Missing: ' + esc(gone.join(", ")) + '">needs ' + esc(gone.map(function (k) { return k.indexOf("_") < 0 ? k : tName(k); }).join(", ")) + "</span>" : '<span class="pill g">tables there</span>') + '<div class="muted" style="font-size:12px;margin-top:2px">' + esc(x[1]) + '</div><div style="font-size:11.5px;margin-top:2px">📊 ' + esc(x[3]) + '</div></div><button class="btn sec sm" data-v="' + gi + "_" + i + '">✨ SQL</button></div>'; }).join("") + "</div>"; }).join("") +
+      dsCard() +
       '<div class="help" style="margin-top:12px">Until the missing tables are opened, the VBM Dashboard tool in the app builds everything from the vWork Excel exports (Smart tools › VBM Dashboard). Once IT opens them, add them here and the ✨ SQL buttons use their real columns.</div>';
     $("vit").onclick = function () {
       var t = "Hi team, for the VBM Dashboard in Agile BI we need these vWork tables in " + D.db + " (Starrocks_pro):\n" + rows.filter(function (x) { return x[1].st === "missing" || x[1].st === "cols"; }).map(function (x, i) { return (i + 1) + ". " + x[0][0] + " — vWork: " + x[0][1] + (x[1].st === "cols" ? " (table " + x[1].t.name + " is there but these columns are missing: " + x[1].miss.join(", ") + ")" : " — columns: " + x[0][3].map(function (c) { return c[0]; }).join(", ")); }).join("\n") + "\nPlease share the table names once they are available. Thank you.";
@@ -148,6 +165,7 @@
     };
     $("vadd").onclick = function () { sheet("＋ Add a table", "Type the table name exactly as Agile BI shows it", [["＋", "Add", function () { var n = $("an").value.trim(); if (!n) { toast("Type the table name"); return false; } api({ action: "sq-addtable", name: n, en: $("ae").value.trim(), about: $("aa").value.trim() }).then(function (r) { if (!r.ok) return toast(r.error); toast("Added — now add its columns in 📚 Tables"); load(true); }); }, "pri"]],
       '<label class="lb">Table name</label><input class="tx mono" id="an" placeholder="e.g. v_tf_vk_store_relationship"><label class="lb">What it is (English)</label><input class="tx" id="ae" placeholder="e.g. Store relationship"><label class="lb">Note</label><input class="tx" id="aa" placeholder="e.g. store ↔ employee mapping (VBM, VBA)">'); };
+    dsWire();
     [].forEach.call(VIEW.querySelectorAll("[data-v]"), function (b) { b.onclick = function () { var p = b.dataset.v.split("_"), x = VIDEAS[+p[0]][1][+p[1]]; LASTQ = x[1] + ". Chart: " + x[3] + "."; PICK = {}; x[2].forEach(function (k) { var t = vTable(k); if (t) PICK[t.name] = true; }); TAB = "ask"; draw(); $("q").value = LASTQ; HIST = []; run({ mode: "write", q: LASTQ }, $("go")); }; });
   }
   function ideas() {

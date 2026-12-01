@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#15100A">
+<title>VBM Dashboard · vivo Business Innovation</title>
+<style>
+:root{--bg:#F6F2E9;--card:#FFFFFF;--line:#EDE3CC;--ink:#1B1609;--ink2:#4A4232;--mut:#8A8270;--gold:#C9A23A;--gold2:#E3C46B;--gold3:#F4E3B0;--dark:#15100A;--dark2:#3A2B0D;--g:#13893F;--r:#C0392B;--o:#B7791F;
+  --c1:#C9A23A;--c2:#3B2C0E;--c3:#7A9E7E;--c4:#D98C5F;--c5:#5B7FA6;--c6:#A0675B;--serif:"Noto Serif","Georgia","Times New Roman",serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Inter","Segoe UI",Roboto,system-ui,-apple-system,sans-serif}
+button,select,input{font:inherit;color:inherit}
+.top{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;padding:10px 18px}
+.top img{height:46px}.top .sb{width:56px;height:44px;border-radius:14px;border:1.5px solid var(--gold3);background:#FBF7EC;display:grid;place-items:center;cursor:pointer}
+.top .sp{flex:1}.top .src{font-size:11px;color:var(--mut);text-align:right;line-height:1.3}
+.filt{margin:14px auto 0;max-width:1180px;padding:0 16px}
+.filt button{width:100%;display:flex;align-items:center;gap:12px;background:var(--dark);color:var(--gold2);border:2px solid var(--gold);border-radius:999px;padding:12px 20px;cursor:pointer;font-weight:600}
+.filt button b{font-size:17px}.filt button span{flex:1;text-align:left;color:#D9C58F;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hero{margin-top:16px;background:radial-gradient(120% 140% at 100% 0%,#5A4413 0%,#2A1E08 45%,#120D06 100%);color:#fff;padding:26px 0 30px;border-bottom:5px solid var(--gold)}
+.hin{max-width:1180px;margin:0 auto;padding:0 20px}
+.eye{text-align:center;letter-spacing:.28em;font-size:12.5px;color:var(--gold2);font-weight:600}
+.hero h1{font-family:var(--serif);font-weight:600;font-size:clamp(26px,5.4vw,44px);line-height:1.15;margin:12px 0 4px}.hero h1 em{font-style:normal;color:var(--gold2)}
+.hero h2{font-family:var(--serif);font-weight:500;font-size:clamp(20px,4vw,30px);margin:6px 0 10px}
+.hero .sub{color:#D9C58F;font-size:15px}
+.hg{display:grid;grid-template-columns:minmax(220px,1fr) 1.35fr;gap:16px;margin-top:20px;align-items:center}
+@media(max-width:720px){.hg{grid-template-columns:1fr}}
+.gauge{text-align:center}.gauge .v{font-family:var(--serif);font-size:48px;color:var(--gold2);line-height:1;margin-top:-6px}.gauge .l{color:#E9DDB8;font-size:14px;margin-top:6px}
+.gauge .pill{display:inline-block;margin-top:8px;background:linear-gradient(90deg,#D8B65A,#C49A2C);color:#1B1609;border-radius:999px;padding:4px 16px;font-size:13px;font-weight:600}
+.hs{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.hs div{border:1.5px solid rgba(227,196,107,.45);border-radius:18px;padding:14px 10px;text-align:center;background:rgba(255,255,255,.03)}
+.hs b{display:block;font-family:var(--serif);font-size:26px;font-weight:600}.hs span{font-size:12.5px;color:#E9DDB8}.hs i{font-style:normal;font-size:11.5px;display:block;margin-top:3px}
+.up{color:#8FE3A9}.dn{color:#FF9C8F}
+.wrap{max-width:1180px;margin:0 auto;padding:6px 16px 110px}
+.sec{display:flex;align-items:baseline;gap:10px;margin:26px 2px 10px}.sec h3{font-family:var(--serif);font-size:21px;margin:0;font-weight:600}.sec span{flex:1;height:2px;background:linear-gradient(90deg,var(--gold),transparent)}.sec small{color:var(--mut);font-size:12px}
+.kgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}@media(max-width:900px){.kgrid{grid-template-columns:1fr 1fr}}
+.kc{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:13px 14px 10px;position:relative;cursor:pointer;box-shadow:0 2px 0 rgba(201,162,58,.08)}
+.kc .t{font-size:12px;color:var(--mut);font-weight:600;letter-spacing:.02em;min-height:30px;padding-right:58px}.kc .v{font-family:var(--serif);font-size:25px;font-weight:600;margin-top:2px}
+.kc .d{font-size:11.5px;margin-top:2px;font-weight:600}.kc .d.up{color:var(--g)}.kc .d.dn{color:var(--r)}.kc .d.n{color:var(--mut)}
+.kc svg{position:absolute;right:10px;top:12px;opacity:.9}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:900px){.grid2{grid-template-columns:1fr}}
+.cw{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px 14px 10px;min-width:0}
+.cw h4{margin:0 0 2px;font-size:15px;font-family:var(--serif);font-weight:600}.cw .hint{font-size:11.5px;color:var(--mut);margin-bottom:6px}
+.sx{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.lg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11.5px;color:var(--ink2);margin-top:6px}.lg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.ins{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}@media(max-width:900px){.ins{grid-template-columns:1fr}}
+.ins div{background:linear-gradient(135deg,#FFFDF6,#FBF2DA);border:1px solid var(--gold3);border-left:5px solid var(--gold);border-radius:16px;padding:12px 14px;font-size:13.5px}.ins b{font-family:var(--serif)}
+.tbw{overflow:auto;max-height:520px;border-radius:14px;border:1px solid var(--line)}
+table.tb{border-collapse:collapse;width:100%;font-size:12.5px;background:#fff}
+.tb th{position:sticky;top:0;background:#2A1E08;color:var(--gold2);font-weight:600;padding:8px;text-align:right;white-space:nowrap;z-index:1}
+.tb td{padding:7px 8px;border-top:1px solid #F1EADA;text-align:right;white-space:nowrap}
+.tb th:first-child,.tb td:first-child{text-align:left;position:sticky;left:0;z-index:2}.tb td:first-child{background:#fff;font-weight:600}.tb th:first-child{z-index:3}
+.tb tr.cat td{background:#FBF4E1}.tb tr.nat td{background:#F4E3B0;font-weight:700}.tb tr.ck{cursor:pointer}.tb tr.ck:hover td{background:#FFFAEC}
+.heat{display:inline-block;min-width:52px;border-radius:8px;padding:2px 6px;font-weight:600}
+.pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:700;background:#E8F5EC;color:var(--g)}.pill.r{background:#FCE9E6;color:var(--r)}.pill.o{background:#FFF1DA;color:var(--o)}.pill.n{background:#F1ECE0;color:var(--mut)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{border:1.5px solid var(--gold3);background:#fff;border-radius:999px;padding:7px 14px;font-weight:600;font-size:13px;cursor:pointer;color:var(--ink2)}.chips button.on{background:var(--dark);color:var(--gold2);border-color:var(--gold)}
+.nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(6,1fr);z-index:30;padding-bottom:env(safe-area-inset-bottom)}
+.nav button{border:0;background:none;padding:9px 2px 10px;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--ink2);font-size:12.5px;cursor:pointer;border-top:3px solid transparent}
+.nav button.on{color:#B68A1C;border-top-color:var(--gold)}.nav svg{width:26px;height:26px}
+.sheet{position:fixed;inset:0;background:rgba(10,8,3,.55);z-index:50;display:none;align-items:flex-end;justify-content:center}.sheet.on{display:flex}
+.sheet .in{background:#fff;width:100%;max-width:640px;border-radius:24px 24px 0 0;padding:18px 18px 26px;max-height:88vh;overflow:auto}
+.sheet h3{font-family:var(--serif);margin:0 0 6px}.lb{font-size:12px;font-weight:700;color:var(--ink2);margin:14px 0 6px;display:block}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:999px;padding:11px 18px;border:1.5px solid var(--gold);background:#fff;font-weight:700;cursor:pointer;text-decoration:none;color:var(--ink)}
+.btn.pri{background:linear-gradient(90deg,#D8B65A,#C49A2C);border-color:#C49A2C;color:#1B1609}.btn.dk{background:var(--dark);color:var(--gold2)}.btn.blk{display:flex;width:100%;margin-top:10px}
+select.tx,input.tx{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff}
+.note{background:#FBF4E1;border-radius:14px;padding:10px 12px;font-size:12.5px;color:var(--ink2);margin-top:10px;line-height:1.55}
+.bar{height:8px;border-radius:9px;background:#F1EADA;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#D8B65A,#C49A2C)}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--dark);color:var(--gold2);padding:10px 16px;border-radius:14px;font-size:13px;z-index:60;max-width:92vw;box-shadow:0 8px 30px rgba(0,0,0,.3)}
+.empty{text-align:center;color:var(--mut);padding:30px 10px}
+.sample{background:#FFF1DA;color:#8A5A00;font-size:12px;text-align:center;padding:6px 10px;font-weight:600}
+</style>
+</head>
+<body>
+<div id="sbanner"></div>
+<div class="top"><img id="logo" src="/*LOGO*/" alt="vivo Business Innovation"><button class="sb" id="srch" title="Search a state or VBM"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2A1E08" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button><span class="sp"></span><span class="src" id="srcinfo"></span></div>
+<div class="filt"><button id="fbtn"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#E3C46B" stroke-width="2"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg><b>Filters &amp; tools</b><span id="fsum"></span>▾</button></div>
+<div class="hero"><div class="hin" id="hero"></div></div>
+<div class="wrap" id="page"></div>
+<nav class="nav" id="nav"></nav>
+<div class="sheet" id="sheet"><div class="in" id="sheetin"></div></div>
+<script>/*SHEETJS*/</script>
+<script>/*ENGINE*/</script>
+<script>/*XS*/</script>
+<script>window.VBM_SAMPLE = /*SAMPLE*/;</script>
+<script>
+(function () {
+  "use strict";
+  var E = window.VBMVW, XS = window.XLSXS, $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  var CODES = E.STATE_CO.map(function (s) { return s[0]; }), SNAME = {}; E.STATE_CO.forEach(function (s) { SNAME[s[0]] = s[2]; });
+  var CFG = E.vcfgOf({}), DATA = null, IND = {}, MO = "", CAT = "", ST = "", TN = 6, PAGE = "home", TBL = "raw", RAWK = "VBM", SAMPLE = false;
+  var MN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], MF = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  var mLab = function (m) { var p = m.split("-"); return MN[+p[1] - 1] + "'" + p[0].slice(2); }, mFull = function (m) { var p = m.split("-"); return MF[+p[1] - 1] + " " + p[0]; };
+  var inr = function (n) { n = +n || 0; var a = Math.abs(n); return "₹" + (a >= 1e7 ? (n / 1e7).toFixed(2) + " Cr" : a >= 1e5 ? (n / 1e5).toFixed(2) + " L" : Math.round(n).toLocaleString("en-IN")); };
+  var nf = function (n) { n = +n || 0; var a = Math.abs(n); return a >= 1e7 ? (n / 1e7).toFixed(1) + "Cr" : a >= 1e5 ? (n / 1e5).toFixed(1) + "L" : a >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(Math.round(n * 10) / 10); };
+  var fv = function (v, f) { if (v == null || v === "" || !isFinite(v)) return "—"; return f === "%" ? (Math.round(v * 1000) / 10) + "%" : f === "inr" ? inr(v) : f === "d" ? (Math.round(v * 10) / 10).toLocaleString("en-IN") : Math.round(v).toLocaleString("en-IN"); };
+  var M = function (k) { return E.VIND_MAP[k] || { name: k, fmt: "n", how: "" }; };
+  var toast = function (m) { var t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t); setTimeout(function () { t.remove(); }, 4200); };
+  var PAL = ["#C9A23A", "#3B2C0E", "#7A9E7E", "#D98C5F", "#5B7FA6", "#A0675B", "#B9A16B", "#2F6F5E"];
+  var MCOL = ["#E9DDB8", "#D8C38B", "#C9A23A", "#9B7A22", "#5E4A12", "#2A1E08"];
+
+  // ---------------- data: sample (built from vWork-format sample files through the same engine) or the user's uploads ----------------
+  var DB = (function () { var db = null; var open = function () { return db ? Promise.resolve(db) : new Promise(function (res) { try { var r = indexedDB.open("vbm-dashboard", 1); r.onupgradeneeded = function () { r.result.createObjectStore("kv"); }; r.onsuccess = function () { db = r.result; res(db); }; r.onerror = function () { res(null); }; } catch (e) { res(null); } }); };
+    return { get: function (k) { return open().then(function (d) { if (!d) return null; return new Promise(function (res) { var q = d.transaction("kv").objectStore("kv").get(k); q.onsuccess = function () { res(q.result || null); }; q.onerror = function () { res(null); }; }); }); },
+      set: function (k, v) { return open().then(function (d) { if (!d) return; return new Promise(function (res) { var tx = d.transaction("kv", "readwrite"); tx.objectStore("kv").put(v, k); tx.oncomplete = res; tx.onerror = res; }); }); } }; })();
+  function useData(d, sample) {
+    DATA = d; SAMPLE = sample; CFG = E.vcfgOf(d.cfg || {}); IND = {};
+    var ms = Object.keys(d.sums).sort();
+    ms.forEach(function (m, i) { var S = d.sums[m], pm = i ? ms[i - 1] : null, P = pm && (function () { var a = new Date(m + "-01"), b = new Date(pm + "-01"); return (a.getFullYear() - b.getFullYear()) * 12 + a.getMonth() - b.getMonth() === 1; })() ? d.sums[pm] : null, o = {};
+      Object.keys(S).forEach(function (st) { o[st] = E.ind(Object.assign({}, S[st], { cat: CFG.cats[st] || "" }), P && P[st] ? P[st] : null); });
+      ["A", "B", "C"].forEach(function (c) { var L = Object.keys(S).filter(function (st) { return CFG.cats[st] === c; }); if (!L.length) return; var pl = P ? L.filter(function (st) { return P[st]; }) : []; o[c + " Cat"] = E.ind(E.sumRows(L.map(function (st) { return S[st]; }), c + " Cat", c), pl.length ? E.sumRows(pl.map(function (st) { return P[st]; }), c + " Cat", c) : null); });
+      var all = Object.keys(S), pa = P ? all.filter(function (st) { return P[st]; }) : []; o.National = E.ind(E.sumRows(all.map(function (st) { return S[st]; }), "National"), pa.length ? E.sumRows(pa.map(function (st) { return P[st]; }), "National") : null);
+      IND[m] = o; });
+    if (ms.indexOf(MO) < 0) MO = ms[ms.length - 1];
+    $("sbanner").innerHTML = sample ? '<div class="sample">Sample data (made-up, in vWork format) — open Filters &amp; tools › Upload vWork data to see your own.</div>' : "";
+    render();
+  }
+  var months = function () { return Object.keys(DATA.sums).sort(); };
+  var statesOf = function (m) { return Object.keys(DATA.sums[m] || {}).filter(function (s) { return !CAT || CFG.cats[s] === CAT; }).sort(function (a, b) { return CODES.indexOf(a) - CODES.indexOf(b); }); };
+  var scope = function () { return ST || (CAT ? CAT + " Cat" : "National"); };
+  var tmonths = function () { return months().filter(function (m) { return m <= MO; }).slice(-TN); };
+  var val = function (m, s, k) { var x = (IND[m] || {})[s]; return x ? x[k] : null; };
+  var det = function (st) { return DATA.det && DATA.det[MO] ? DATA.det[MO][st] : null; };
+
+  // ---------------- charts (SVG) ----------------
+  function legend(L) { return '<div class="lg">' + L.map(function (x) { return "<span><i style=\"background:" + x[1] + '"></i>' + esc(x[0]) + "</span>"; }).join("") + "</div>"; }
+  function col(cats, series, fmt, opt) {
+    opt = opt || {}; var n = cats.length, k = series.length; if (!n) return '<div class="empty">No data</div>';
+    var bw = Math.max(6, Math.min(22, 80 / k)), gw = bw * k + 12, W = Math.max(opt.minW || 340, 40 + n * gw), H = 190, P = 38, mx = 0;
+    series.forEach(function (s) { s.v.forEach(function (x) { mx = Math.max(mx, x || 0); }); }); mx = mx * 1.12 || 1;
+    var g = '<svg viewBox="0 0 ' + W + " " + (H + 40) + '" width="' + W + '" height="' + (H + 40) + '">';
+    [0, .25, .5, .75, 1].forEach(function (f) { var y = H - f * (H - 10); g += '<line x1="' + P + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="#F1EADA"/><text x="' + (P - 4) + '" y="' + (y + 3) + '" font-size="9" text-anchor="end" fill="#8A8270">' + (fmt === "%" ? Math.round(mx * f * 100) + "%" : nf(mx * f)) + "</text>"; });
+    cats.forEach(function (c, i) { var x0 = P + i * gw + 6;
+      series.forEach(function (s, j) { var v = s.v[i] || 0, h = v / mx * (H - 10), x = x0 + j * bw; g += '<rect x="' + x.toFixed(1) + '" y="' + (H - h).toFixed(1) + '" width="' + (bw - 2).toFixed(1) + '" height="' + Math.max(0, h).toFixed(1) + '" rx="3" fill="' + s.c + '"><title>' + esc(c + " · " + s.n + ": " + fv(v, fmt)) + "</title></rect>"; });
+      var lv = series[k - 1].v[i]; if (lv && (k <= 2 || opt.labels)) { var hh = lv / mx * (H - 10); g += '<text x="' + (x0 + (k - .5) * bw).toFixed(1) + '" y="' + (H - hh - 4).toFixed(1) + '" font-size="9" font-weight="600" text-anchor="middle" fill="#3A2B0D">' + (fmt === "%" ? Math.round(lv * 100) + "%" : nf(lv)) + "</text>"; }
+      g += '<text transform="translate(' + (x0 + bw * k / 2).toFixed(1) + "," + (H + 12) + ') rotate(-35)" font-size="10" text-anchor="end" fill="#1B1609">' + esc(String(c).slice(0, 12)) + "</text>"; });
+    return '<div class="sx">' + g + "</svg></div>" + (k > 1 ? legend(series.map(function (s) { return [s.n, s.c]; })) : "");
+  }
+  function line(cats, series, fmt) {
+    var n = cats.length; if (!n) return '<div class="empty">No data</div>'; var W = 560, H = 190, P = 40, mx = 0, mn = Infinity;
+    series.forEach(function (s) { s.v.forEach(function (x) { mx = Math.max(mx, x || 0); mn = Math.min(mn, x || 0); }); }); mn = Math.max(0, mn - (mx - mn) * .4); mx = mx + (mx - mn) * .15 || 1;
+    var X = function (i) { return P + 16 + (n === 1 ? (W - P - 32) / 2 : i * (W - P - 32) / (n - 1)); }, Y = function (v) { return H - ((v || 0) - mn) / (mx - mn || 1) * (H - 16); };
+    var g = '<svg viewBox="0 0 ' + W + " " + (H + 26) + '" width="100%">';
+    [0, .5, 1].forEach(function (f) { var y = H - f * (H - 16); g += '<line x1="' + P + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="#F1EADA"/><text x="' + (P - 4) + '" y="' + (y + 3) + '" font-size="9" text-anchor="end" fill="#8A8270">' + (fmt === "%" ? Math.round((mn + (mx - mn) * f) * 100) + "%" : nf(mn + (mx - mn) * f)) + "</text>"; });
+    series.forEach(function (s) { var pts = s.v.map(function (v, i) { return X(i).toFixed(1) + "," + Y(v).toFixed(1); });
+      g += '<polygon points="' + X(0).toFixed(1) + "," + H + " " + pts.join(" ") + " " + X(n - 1).toFixed(1) + "," + H + '" fill="' + s.c + '" opacity=".10"/><polyline fill="none" stroke="' + s.c + '" stroke-width="2.6" points="' + pts.join(" ") + '"/>';
+      s.v.forEach(function (v, i) { g += '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(v).toFixed(1) + '" r="4" fill="#fff" stroke="' + s.c + '" stroke-width="2.4"><title>' + esc(cats[i] + ": " + fv(v, fmt)) + '</title></circle><text x="' + X(i).toFixed(1) + '" y="' + (Y(v) - 9).toFixed(1) + '" font-size="10" font-weight="600" text-anchor="middle" fill="#3A2B0D">' + (fmt === "%" ? Math.round(v * 1000) / 10 + "%" : nf(v)) + "</text>"; }); });
+    cats.forEach(function (c, i) { g += '<text x="' + X(i).toFixed(1) + '" y="' + (H + 17) + '" font-size="10.5" text-anchor="middle" fill="#1B1609">' + esc(c) + "</text>"; });
+    return g + "</svg>" + (series.length > 1 ? legend(series.map(function (s) { return [s.n, s.c]; })) : "");
+  }
+  function hbar(rows, fmt, opt) {   // rows: [[label, value, sub]]
+    opt = opt || {}; if (!rows.length) return '<div class="empty">No data</div>'; var mx = Math.max.apply(null, rows.map(function (r) { return r[1] || 0; }).concat([1e-9])), avg = opt.avg;
+    return '<div style="display:grid;gap:7px">' + rows.map(function (r, i) { var w = Math.max(1, (r[1] || 0) / mx * 100), good = avg == null ? true : (opt.low ? r[1] <= avg : r[1] >= avg);
+      return '<div style="display:grid;grid-template-columns:62px 1fr 74px;gap:8px;align-items:center;font-size:12.5px;cursor:' + (opt.click ? "pointer" : "default") + '"' + (opt.click ? ' data-st="' + esc(r[0]) + '"' : "") + '><b>' + (opt.rank ? '<span style="color:#8A8270;font-weight:500">' + (i + 1) + ". </span>" : "") + esc(r[0]) + '</b><div style="height:16px;background:#F7F1E3;border-radius:8px;position:relative"><div style="height:100%;width:' + w.toFixed(1) + "%;border-radius:8px;background:" + (good ? "linear-gradient(90deg,#E3C46B,#C49A2C)" : "linear-gradient(90deg,#E8B7A8,#C0392B)") + '"></div>' +
+        (avg != null ? '<div style="position:absolute;top:-3px;bottom:-3px;left:' + (avg / mx * 100).toFixed(1) + '%;border-left:2px dashed #3A2B0D"></div>' : "") + '</div><span style="text-align:right;font-weight:600">' + fv(r[1], fmt) + "</span></div>"; }).join("") + "</div>" + (avg != null ? '<div class="lg"><span>┊ dashed line = ' + (opt.avgLabel || "National") + " " + fv(avg, fmt) + "</span></div>" : "");
+  }
+  function donut(pairs, center, sub) {
+    var tot = pairs.reduce(function (a, p) { return a + (p[1] || 0); }, 0); if (!tot) return '<div class="empty">No data</div>';
+    var R = 62, r = 40, cx = 75, cy = 75, a0 = -Math.PI / 2, g = '<svg width="150" height="150" viewBox="0 0 150 150">';
+    pairs.forEach(function (p, i) { if (!p[1]) return; var f = p[1] / tot, a1 = a0 + f * Math.PI * 2 - (f === 1 ? 1e-4 : 0), big = a1 - a0 > Math.PI ? 1 : 0, P = function (rr, a) { return (cx + rr * Math.cos(a)).toFixed(2) + " " + (cy + rr * Math.sin(a)).toFixed(2); };
+      g += '<path d="M' + P(R, a0) + " A" + R + " " + R + " 0 " + big + " 1 " + P(R, a1) + " L" + P(r, a1) + " A" + r + " " + r + " 0 " + big + " 0 " + P(r, a0) + 'Z" fill="' + (p[2] || PAL[i % PAL.length]) + '"><title>' + esc(p[0] + ": " + Math.round(f * 1000) / 10 + "%") + "</title></path>"; a0 = a1; });
+    g += '<text x="75" y="74" text-anchor="middle" font-family="Georgia,serif" font-size="17" font-weight="700" fill="#1B1609">' + esc(center || nf(tot)) + '</text><text x="75" y="91" text-anchor="middle" font-size="10" fill="#8A8270">' + esc(sub || "units") + "</text></svg>";
+    return '<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">' + g + '<div style="display:grid;gap:5px;font-size:12.5px">' + pairs.map(function (p, i) { return '<span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:' + (p[2] || PAL[i % PAL.length]) + '"></i>' + esc(p[0]) + " <b>" + (Math.round(p[1] / tot * 1000) / 10) + "%</b></span>"; }).join("") + "</div></div>";
+  }
+  function stack(cats, keys, rows, pct) {
+    var n = cats.length; if (!n) return '<div class="empty">No data</div>'; var gw = 34, W = Math.max(340, 40 + n * gw), H = 180, P = 34, tot = rows.map(function (r) { return keys.reduce(function (a, k) { return a + (r[k[0]] || 0); }, 0); });
+    var g = '<svg viewBox="0 0 ' + W + " " + (H + 40) + '" width="' + W + '" height="' + (H + 40) + '">';
+    rows.forEach(function (r, i) { var x = P + i * gw + 5, y = H, T = tot[i] || 1;
+      keys.forEach(function (k) { var v = (r[k[0]] || 0) / T, h = v * (H - 10); y -= h; if (h > 0) g += '<rect x="' + x + '" y="' + y.toFixed(1) + '" width="' + (gw - 9) + '" height="' + h.toFixed(1) + '" fill="' + k[2] + '"><title>' + esc(cats[i] + " · " + k[1] + ": " + Math.round(v * 1000) / 10 + "%") + "</title></rect>" + (h > 13 ? '<text x="' + (x + (gw - 9) / 2) + '" y="' + (y + h / 2 + 3).toFixed(1) + '" font-size="8.5" text-anchor="middle" fill="#fff" font-weight="600">' + Math.round(v * 100) + "</text>" : ""); });
+      g += '<text transform="translate(' + (x + (gw - 9) / 2) + "," + (H + 12) + ') rotate(-35)" font-size="10" text-anchor="end" fill="#1B1609">' + esc(String(cats[i]).slice(0, 10)) + "</text>"; });
+    return '<div class="sx">' + g + "</svg></div>" + legend(keys.map(function (k) { return [k[1], k[2]]; }));
+  }
+  function spark(vals) { var n = vals.length; if (n < 2) return ""; var mx = Math.max.apply(null, vals), mn = Math.min.apply(null, vals), W = 54, H = 22;
+    return '<svg width="' + W + '" height="' + H + '"><polyline fill="none" stroke="#C9A23A" stroke-width="2" points="' + vals.map(function (v, i) { return (i * (W - 4) / (n - 1) + 2).toFixed(1) + "," + (H - 3 - ((v - mn) / (mx - mn || 1)) * (H - 6)).toFixed(1); }).join(" ") + '"/></svg>'; }
+  function gauge(v) { var a = Math.max(0, Math.min(1, v || 0)), R = 92, cx = 110, cy = 104, P = function (t) { var ang = Math.PI * (1 - t); return (cx + R * Math.cos(ang)).toFixed(1) + " " + (cy - R * Math.sin(ang)).toFixed(1); };
+    return '<svg width="220" height="120" viewBox="0 0 220 120"><path d="M' + P(0) + " A" + R + " " + R + ' 0 0 1 ' + P(1) + '" stroke="#3A2E18" stroke-width="16" fill="none" stroke-linecap="round"/><path d="M' + P(0) + " A" + R + " " + R + " 0 0 1 " + P(a) + '" stroke="url(#gg)" stroke-width="16" fill="none" stroke-linecap="round"/><defs><linearGradient id="gg"><stop offset="0" stop-color="#C49A2C"/><stop offset="1" stop-color="#F0D98B"/></linearGradient></defs></svg>'; }
+
+  // ---------------- hero + filters ----------------
+  function hero() {
+    var s = scope(), x = (IND[MO] || {})[s] || {}, ms = months(), pm = ms[ms.indexOf(MO) - 1], px = pm ? (IND[pm] || {})[s] : null, n = statesOf(MO).length;
+    var last = new Date(+MO.slice(0, 4), +MO.slice(5), 0).getDate();
+    var d = function (k, f, low) { if (!px || px[k] == null || x[k] == null) return ""; var df = x[k] - px[k]; if (!df) return '<i>no change</i>'; var good = low ? df < 0 : df > 0; return '<i class="' + (good ? "up" : "dn") + '">' + (df > 0 ? "▲ " : "▼ ") + (f === "%" ? Math.abs(Math.round(df * 1000) / 10) + " pts" : fv(Math.abs(df), f)) + " vs " + mLab(pm) + "</i>"; };
+    var rank = "";
+    if (ST) { var L = statesOf(MO).slice().sort(function (a, b) { return (val(MO, b, "PROD_VOL") || 0) - (val(MO, a, "PROD_VOL") || 0); }); rank = '<div><b>' + (L.indexOf(ST) + 1) + '</b><span>productivity rank (of ' + L.length + " states)</span></div>"; }
+    $("hero").innerHTML = '<div class="eye">VIVO BUSINESS INNOVATION</div><h1>' + mFull(MO) + " <em>VBM</em> Dashboard</h1><h2>" + esc(ST ? SNAME[ST] || ST : CAT ? "Category " + CAT + " states" : "PAN India") + '</h2><div class="sub">Team leaders · 01 ' + MN[+MO.slice(5) - 1] + " " + MO.slice(0, 4) + " to " + last + " " + MN[+MO.slice(5) - 1] + " " + MO.slice(0, 4) + " · " + (ST ? "one state" : n + " states together") + "</div>" +
+      '<div class="hg"><div class="gauge">' + gauge(x.SALE_WOD_PCT) + '<div class="v">' + fv(x.SALE_WOD_PCT, "%") + '</div><div class="l">Sale active WOD — stores that sold this month</div><span class="pill">' + fv(x.WOD) + " enabled WOD</span></div>" +
+      '<div class="hs"><div><b>' + fv(x.VBM) + "</b><span>VBM count</span>" + d("VBM", "n") + "</div><div><b>" + fv(x.ATTR_PCT, "%") + "</b><span>VBM attrition</span>" + d("ATTR_PCT", "%", 1) + "</div><div><b>" + nf(x.VOL) + "</b><span>units sold · " + inr(x.VAL) + "</span>" + d("VOL", "n") + "</div>" + (rank || "<div><b>" + fv(x.PROD_VOL, "d") + "</b><span>units per VBM</span>" + d("PROD_VOL", "d") + "</div>") + "</div></div>";
+    $("fsum").textContent = mFull(MO) + " · " + (ST || (CAT ? "Category " + CAT : "PAN India")) + " · " + { home: "Overview", man: "Manpower", sales: "Sales", wod: "WOD & Visit", tbl: "Tables", more: "More" }[PAGE];
+    var info = DATA.from || ""; $("srcinfo").innerHTML = SAMPLE ? "Sample data" : esc(info);
+  }
+  function filters() {
+    var ms = months().slice().reverse();
+    $("sheetin").innerHTML = '<h3>Filters &amp; tools</h3><span class="lb">Month</span><div class="chips">' + ms.map(function (m) { return '<button data-m="' + m + '" class="' + (m === MO ? "on" : "") + '">' + mLab(m) + "</button>"; }).join("") + '</div>' +
+      '<span class="lb">State category</span><div class="chips">' + ["", "A", "B", "C"].map(function (c) { return '<button data-c="' + c + '" class="' + (c === CAT ? "on" : "") + '">' + (c ? c + " category" : "All") + "</button>"; }).join("") + "</div>" +
+      '<span class="lb">State</span><select class="tx" id="fst"><option value="">' + (CAT ? "Category " + CAT : "PAN India") + "</option>" + statesOf(MO).map(function (s) { return '<option value="' + s + '"' + (s === ST ? " selected" : "") + ">" + s + " — " + esc(SNAME[s] || "") + "</option>"; }).join("") + "</select>" +
+      '<span class="lb">Trend</span><div class="chips">' + [3, 6].map(function (n) { return '<button data-t="' + n + '" class="' + (n === TN ? "on" : "") + '">Last ' + n + " months</button>"; }).join("") + "</div>" +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px"><button class="btn pri" id="fup">📥 Upload vWork data</button><button class="btn" id="fxl">⬇ Excel</button></div><button class="btn dk blk" id="fok">Show dashboard</button>';
+    var sh = $("sheet"); sh.classList.add("on");
+    [].forEach.call(sh.querySelectorAll("[data-m]"), function (b) { b.onclick = function () { MO = b.dataset.m; filters(); render(); }; });
+    [].forEach.call(sh.querySelectorAll("[data-c]"), function (b) { b.onclick = function () { CAT = b.dataset.c; ST = ""; filters(); render(); }; });
+    [].forEach.call(sh.querySelectorAll("[data-t]"), function (b) { b.onclick = function () { TN = +b.dataset.t; filters(); render(); }; });
+    $("fst").onchange = function () { ST = this.value; render(); };
+    $("fup").onclick = function () { sh.classList.remove("on"); PAGE = "more"; render(); };
+    $("fxl").onclick = exportXL; $("fok").onclick = function () { sh.classList.remove("on"); };
+  }
+  $("sheet").onclick = function (e) { if (e.target.id === "sheet") e.target.classList.remove("on"); };
+  $("fbtn").onclick = filters;
+  $("srch").onclick = function () { var q = prompt("Search a state code or name (e.g. HR, Haryana) or a VBM name"); if (!q) return; q = q.toLowerCase();
+    var st = statesOf(MO).filter(function (s) { return s.toLowerCase() === q || (SNAME[s] || "").toLowerCase().indexOf(q) >= 0; })[0];
+    if (st) { ST = st; PAGE = "home"; render(); return; }
+    var hit = null; Object.keys((DATA.det || {})[MO] || {}).some(function (s) { var v = (DATA.det[MO][s].vbms || []).filter(function (x) { return (x.nm + " " + x.id).toLowerCase().indexOf(q) >= 0; })[0]; if (v) { hit = [s, v]; return true; } return false; });
+    if (hit) { ST = hit[0]; PAGE = "man"; render(); toast(hit[1].nm + " — " + hit[0]); } else toast("Nothing found for “" + q + "”"); };
+
+  // ---------------- pages ----------------
+  var SEC = function (t, s) { return '<div class="sec"><h3>' + t + "</h3><span></span>" + (s ? "<small>" + s + "</small>" : "") + "</div>"; };
+  var CW = function (t, hint, body) { return '<div class="cw"><h4>' + t + '</h4><div class="hint">' + (hint || "") + "</div>" + body + "</div>"; };
+  function kcards(keys) { var s = scope(), tm = tmonths(), pm = tm[tm.length - 2];
+    return '<div class="kgrid">' + keys.map(function (k) { var m = M(k), v = val(MO, s, k), p = pm ? val(pm, s, k) : null, d = "", low = /ATTR|VACANT|UNMAPPED|DUAL|NPO/.test(k);
+      if (p != null && v != null) { var df = v - p; d = df ? '<div class="d ' + ((low ? df < 0 : df > 0) ? "up" : "dn") + '">' + (df > 0 ? "▲ " : "▼ ") + (m.fmt === "%" ? Math.abs(Math.round(df * 1000) / 10) + " pts" : fv(Math.abs(df), m.fmt)) + " vs " + mLab(pm) + "</div>" : '<div class="d n">no change</div>'; }
+      return '<div class="kc" data-k="' + k + '" title="' + esc(m.how) + '">' + spark(tm.map(function (mm) { return val(mm, s, k) || 0; })) + '<div class="t">' + esc(m.name) + '</div><div class="v">' + fv(v, m.fmt) + "</div>" + d + "</div>"; }).join("") + "</div>"; }
+  function byState(k, title, hint, low) {   // national / category: states ranked; one state: monthly trend
+    var m = M(k), tm = tmonths();
+    if (ST) return CW(title, "Monthly trend · " + ST, line(tm.map(mLab), [{ n: m.name, v: tm.map(function (mm) { return val(mm, ST, k) || 0; }), c: "#C9A23A" }], m.fmt));
+    var L = statesOf(MO).map(function (s) { return [s, val(MO, s, k) || 0]; }).sort(function (a, b) { return low ? a[1] - b[1] : b[1] - a[1]; });
+    return CW(title, hint || mLab(MO) + " · tap a state", hbar(L, m.fmt, { avg: val(MO, scope(), k), avgLabel: CAT ? CAT + " category" : "National", click: 1, rank: 1, low: low }));
+  }
+  function stateMonths(k, title, hint) {   // clustered columns: states × months (like the MIS charts)
+    var m = M(k), tm = tmonths();
+    if (ST) return CW(title, "Monthly trend · " + ST, col(tm.map(mLab), [{ n: m.name, v: tm.map(function (mm) { return val(mm, ST, k) || 0; }), c: "#C9A23A" }], m.fmt, { labels: 1 }));
+    var cats = statesOf(MO).concat(CAT ? [] : ["A Cat", "B Cat", "C Cat"]);
+    return CW(title, hint || "States × months", col(cats, tm.map(function (mm, j) { return { n: mLab(mm), v: cats.map(function (s) { return val(mm, s, k) || 0; }), c: MCOL[MCOL.length - tm.length + j] }; }), m.fmt));
+  }
+  function trendLine(keys, title, hint) { var tm = tmonths(), s = scope(); return CW(title, hint || (s + " · monthly"), line(tm.map(mLab), keys.map(function (k, i) { return { n: M(k).name, v: tm.map(function (mm) { return val(mm, s, k) || 0; }), c: ["#C9A23A", "#3B2C0E", "#7A9E7E"][i] }; }), M(keys[0]).fmt)); }
+  function mixRows(keysFn) { var tm = tmonths(); return ST ? { cats: tm.map(mLab), rows: tm.map(function (mm) { return (IND[mm] || {})[ST] || {}; }) } : { cats: statesOf(MO), rows: statesOf(MO).map(function (s) { return (IND[MO] || {})[s] || {}; }) }; }
+  function insights() {
+    var s = scope(), L = statesOf(MO), x = (IND[MO] || {})[s] || {}, out = [];
+    if (!ST && L.length > 1) {
+      var best = L.slice().sort(function (a, b) { return val(MO, b, "PROD_VOL") - val(MO, a, "PROD_VOL"); })[0], low = L.slice().sort(function (a, b) { return val(MO, a, "VISIT_COV") - val(MO, b, "VISIT_COV"); })[0], att = L.slice().sort(function (a, b) { return val(MO, b, "ATTR_PCT") - val(MO, a, "ATTR_PCT"); })[0];
+      out.push("<b>" + best + "</b> leads VBM productivity with <b>" + fv(val(MO, best, "PROD_VOL"), "d") + "</b> units per VBM (" + (CAT ? "category" : "national") + " " + fv(x.PROD_VOL, "d") + ").");
+      out.push("<b>" + low + "</b> has the lowest visit coverage — <b>" + fv(val(MO, low, "VISIT_COV"), "%") + "</b> of its WOD were visited by a VBM.");
+      out.push("<b>" + att + "</b> has the highest attrition this month: <b>" + fv(val(MO, att, "ATTR_PCT"), "%") + "</b> (" + fv(val(MO, att, "ATTR")) + " VBMs left).");
+    } else {
+      out.push("Sale active WOD is <b>" + fv(x.SALE_WOD_PCT, "%") + "</b> — " + fv(x.WOD - x.SALE_WOD) + " enabled stores did not sell this month.");
+      out.push("<b>" + fv(x.UNMAPPED_WOD + x.VACANT_WOD) + "</b> enabled WOD have no VBM or a vacant ID; <b>" + fv(x.DUAL) + "</b> stores have two VBMs.");
+      out.push(">35 unit stores were covered <b>" + fv(x.B35_COV, "%") + "</b>, visited <b>" + fv(x.B35_FREQ, "d") + "</b> times each on average.");
+    }
+    return '<div class="ins">' + out.map(function (t) { return "<div>" + t + "</div>"; }).join("") + "</div>";
+  }
+  var PAGES = {
+    home: function () {
+      var mx = mixRows(), x = (IND[MO] || {})[scope()] || {};
+      return SEC("Key indicators", "tap a card for its formula") + kcards(["VBM", "ATTR_PCT", "JOIN", "VACANT", "VOL", "VAL", "PROD_VOL", "PROD_VAL", "WOD", "SALE_WOD_PCT", "PO_SHARE", "VISIT_COV"]) +
+        SEC("Highlights") + insights() +
+        SEC("Performance") + '<div class="grid2">' + byState("PROD_VOL", "VBM productivity (units per VBM)") + trendLine(["VOL"], "Sale trend (units)") + "</div>" +
+        '<div class="grid2" style="margin-top:14px">' + CW("Series-wise sale share", mLab(MO) + " · " + scope(), donut([["Y", x.SER_Y, "#C9A23A"], ["T", x.SER_T, "#3B2C0E"], ["V", x.SER_V, "#7A9E7E"], ["iQOO", x.SER_iQOO, "#5B7FA6"], ["S", x.SER_S, "#D98C5F"], ["X", x.SER_X, "#A0675B"]], nf(x.VOL), "units")) +
+        CW("Channel-wise sale share", "GT · NMT (NKA) · RMT (LKA/RKA/EKA) · Exclusive", donut([["GT", x.GT_U, "#C9A23A"], ["NMT", x.NMT_U, "#3B2C0E"], ["RMT", x.RMT_U, "#7A9E7E"], ["Exclusive", x.EXC_U, "#D98C5F"]], nf(x.CH_U), "units")) + "</div>";
+    },
+    man: function () {
+      var h = SEC("Manpower") + kcards(["VBM", "VBM_GROWTH", "ATTR", "ATTR_PCT", "JOIN", "VACANT", "PROM_IN", "PROM_OUT"]) +
+        '<div class="grid2" style="margin-top:14px">' + stateMonths("VBM", "VBM headcount") + stateMonths("ATTR", "VBM attrition") + stateMonths("JOIN", "VBM new joined") + byState("ATTR_PCT", "Attrition % (lowest first)", "", 1) + "</div>";
+      h += SEC("Attrition control", "red line = average headcount × " + CFG.redPct + "% (rounded up) · green = red − 1") + attrTable();
+      if (ST) h += SEC("VBMs of " + ST, mLab(MO)) + vbmTable();
+      return h;
+    },
+    sales: function () {
+      var mx = mixRows();
+      return SEC("Sales") + kcards(["VOL", "VAL", "ASP", "PROD_VOL", "PROD_VAL", "PO_SHARE", "BUDS_ATT", "INV"]) +
+        '<div class="grid2" style="margin-top:14px">' + stateMonths("VOL", "Vol sale") + stateMonths("VAL", "Val sale") + byState("PROD_VAL", "VBM productivity (value)") + byState("ASP", "ASP") + "</div>" +
+        '<div class="grid2" style="margin-top:14px">' + CW("PO vs NPO sale share", "PO = store with at least one VBA", stack(mx.cats, [["PO_SHARE", "PO", "#C9A23A"], ["NPO_SHARE", "NPO", "#3B2C0E"]], mx.rows, true)) +
+        CW("Series mix", "share of units", stack(mx.cats, [["SER_Y", "Y", "#C9A23A"], ["SER_T", "T", "#3B2C0E"], ["SER_V", "V", "#7A9E7E"], ["SER_iQOO", "iQOO", "#5B7FA6"], ["SER_S", "S", "#D98C5F"], ["SER_X", "X", "#A0675B"]], mx.rows, true)) + "</div>" +
+        SEC("V-Shield", "needs the V-Shield sheet until vWork has it") + '<div class="grid2">' + stateMonths("VS", "V-Shield sale") + CW("V-Shield split", mLab(MO), stack(mx.cats, [["PO_VS", "PO V-Shield", "#C9A23A"], ["NPO_VS", "NPO V-Shield", "#3B2C0E"]], mx.rows, true)) + "</div>";
+    },
+    wod: function () {
+      var mx = mixRows();
+      return SEC("WOD") + kcards(["WOD", "SALE_WOD", "SALE_WOD_PCT", "PO_WOD", "NPO_WOD", "UNMAPPED_WOD", "VACANT_WOD", "DUAL"]) +
+        '<div class="grid2" style="margin-top:14px">' + stateMonths("WOD", "Overall WOD") + byState("SALE_WOD_PCT", "Sale active WOD %") +
+        CW("WOD by channel", "GT · NMT · RMT · Exclusive", stack(mx.cats, [["GT_WOD", "GT", "#C9A23A"], ["NMT_WOD", "NMT", "#3B2C0E"], ["RMT_WOD", "RMT", "#7A9E7E"], ["EXC_WOD", "Exclusive", "#D98C5F"]], mx.rows, true)) +
+        CW("PO vs NPO WOD", "stores with / without VBA", stack(mx.cats, [["PO_WOD", "PO WOD", "#C9A23A"], ["NPO_WOD", "NPO WOD", "#3B2C0E"]], mx.rows, true)) + "</div>" +
+        SEC("Visit coverage & frequency", "by how much each store sold") + '<div class="cw"><h4>Coverage heat map</h4><div class="hint">Share of WOD visited by a VBM, by sale bucket · ' + mLab(MO) + "</div>" + heat() + "</div>" +
+        '<div class="grid2" style="margin-top:14px">' + covCols("COV", "Coverage by sale bucket", "%") + covCols("FREQ", "Visit frequency by sale bucket", "d") + byState("VISIT_COV", "Visit coverage %") + byState("DUR_PER_VISIT", "Minutes per visit") + "</div>";
+    },
+    tbl: function () { return SEC("Tables", "everything behind the dashboard") + tables(); },
+    more: function () { return more(); }
+  };
+  function covCols(sfx, title, fmt) { var B = [["B35", ">35 unit"], ["B10", "10-35 unit"], ["B5", "5-9 unit"]], cats = ST ? tmonths().map(mLab) : statesOf(MO), rowsOf = function (b) { return ST ? tmonths().map(function (mm) { return val(mm, ST, b + "_" + sfx) || 0; }) : statesOf(MO).map(function (s) { return val(MO, s, b + "_" + sfx) || 0; }); };
+    return CW(title, ">35 · 10-35 · 5-9 unit WOD", col(cats, B.map(function (b, i) { return { n: b[1], v: rowsOf(b[0]), c: ["#3B2C0E", "#C9A23A", "#E9DDB8"][i] }; }), fmt)); }
+  function heat() { var B = [["B35", ">35"], ["B10", "10-35"], ["B5", "5-9"], ["B1", "<5"], ["B0", "Zero"]], rows = (ST ? [ST] : statesOf(MO)).concat(ST ? [] : [scope()]);
+    var c = function (v) { var t = Math.max(0, Math.min(1, v || 0)); return "background:rgba(201,162,58," + (0.12 + t * 0.8).toFixed(2) + ");color:" + (t > .6 ? "#fff" : "#1B1609"); };
+    return '<div class="tbw"><table class="tb"><tr><th>State</th>' + B.map(function (b) { return "<th>" + b[1] + " WOD</th><th>visited</th>"; }).join("") + "</tr>" + rows.map(function (s) { return '<tr class="' + (/Cat|National/.test(s) ? "nat" : "") + '"><td>' + esc(s) + "</td>" + B.map(function (b) { return "<td>" + fv(val(MO, s, b[0] + "_WOD")) + '</td><td><span class="heat" style="' + c(val(MO, s, b[0] + "_COV")) + '">' + fv(val(MO, s, b[0] + "_COV"), "%") + "</span></td>"; }).join("") + "</tr>"; }).join("") + "</table></div>"; }
+  function attrTable() {
+    var tm = tmonths().slice(-3), rows = ST ? [ST] : statesOf(MO);
+    return '<div class="tbw"><table class="tb"><tr><th>State</th><th>Cat</th>' + tm.map(function (m) { return "<th>Count " + mLab(m) + "</th>"; }).join("") + "<th>Avg count</th>" + tm.map(function (m) { return "<th>Attr. " + mLab(m) + "</th>"; }).join("") + "<th>Quarter attr.</th><th>Red line</th><th>Green line</th><th>Status</th></tr>" +
+      rows.map(function (s) { var cnt = tm.map(function (m) { return val(m, s, "VBM") || 0; }), at = tm.map(function (m) { return val(m, s, "ATTR") || 0; }), avg = cnt.reduce(function (a, b) { return a + b; }, 0) / (cnt.length || 1), q = at.reduce(function (a, b) { return a + b; }, 0), red = Math.ceil(avg * CFG.redPct / 100), green = Math.max(0, red - 1);
+        return '<tr class="ck" data-st="' + s + '"><td>' + s + "</td><td>" + (CFG.cats[s] || "") + "</td>" + cnt.map(function (v) { return "<td>" + v + "</td>"; }).join("") + "<td>" + fv(avg, "d") + "</td>" + at.map(function (v) { return "<td>" + v + "</td>"; }).join("") + "<td><b>" + q + "</b></td><td>" + red + "</td><td>" + green + "</td><td>" + (q > red ? '<span class="pill r">above red</span>' : q > green ? '<span class="pill o">watch</span>' : '<span class="pill">ok</span>') + "</td></tr>"; }).join("") + "</table></div>"; }
+  function vbmTable() { var d = det(ST); if (!d) return '<div class="empty">VBM detail is kept for the latest uploaded month of each state.</div>';
+    var L = d.vbms.filter(function (x) { return x.on || x.left; }).sort(function (a, b) { return b.u - a.u; });
+    return '<div class="tbw"><table class="tb"><tr><th>VBM</th><th>VBA</th><th>Mapped WOD</th><th>Active WOD</th><th>Coverage</th><th>Visited</th><th>Visits</th><th>Min/visit</th><th>GT</th><th>LKA/RKA</th><th>NKA</th><th>Excl.</th><th>Vol</th><th>Val</th><th>ASP</th></tr>' +
+      L.map(function (x) { return "<tr><td>" + esc(x.nm) + (x.left ? ' <span class="pill r">left</span>' : x.join ? ' <span class="pill">new</span>' : "") + "</td><td>" + x.vba + "</td><td>" + x.mw + "</td><td>" + x.aw + '</td><td><span class="pill ' + (x.cov >= .85 ? "" : x.cov >= .7 ? "o" : "r") + '">' + fv(x.cov, "%") + "</span></td><td>" + x.wv + "</td><td>" + x.ov + "</td><td>" + fv(x.dpv, "d") + "</td><td>" + x.gt + "</td><td>" + x.rmt + "</td><td>" + x.nmt + "</td><td>" + x.exc + "</td><td>" + nf(x.u) + "</td><td>" + inr(x.v) + "</td><td>" + inr(x.asp) + "</td></tr>"; }).join("") + "</table></div>"; }
+  function tables() {
+    var tabs = [["raw", "Final raw data"], ["sum", "State summary"], ["vbm", "VBM base"], ["store", "Store base"], ["dual", "Dual mapping"], ["unm", "No VBM / vacant"]];
+    var h = '<div class="chips">' + tabs.map(function (t) { return '<button data-tb="' + t[0] + '" class="' + (TBL === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + "</div>";
+    var tm = tmonths(), body = "";
+    if (TBL === "raw") { body = '<span class="lb">Indicator</span><select class="tx" id="rawk">' + E.VIND.map(function (m) { return '<option value="' + m[0] + '"' + (m[0] === RAWK ? " selected" : "") + ">" + esc(m[1]) + "</option>"; }).join("") + "</select>";
+      var rows = statesOf(MO).concat(["A Cat", "B Cat", "C Cat", "National"]), m = M(RAWK);
+      body += '<div class="tbw" style="margin-top:10px"><table class="tb"><tr><th>State</th><th>Cat</th>' + tm.map(function (mm) { return "<th>" + mLab(mm) + "</th>"; }).join("") + "</tr>" + rows.map(function (s) { var cls = /Cat/.test(s) ? "cat" : s === "National" ? "nat" : "ck"; return '<tr class="' + cls + '"' + (cls === "ck" ? ' data-st="' + s + '"' : "") + "><td>" + s + "</td><td>" + (CFG.cats[s] || (cls === "cat" ? s[0] : "")) + "</td>" + tm.map(function (mm) { return "<td>" + fv(val(mm, s, RAWK), m.fmt) + "</td>"; }).join("") + "</tr>"; }).join("") + '</table></div><div class="note">' + esc(m.how) + "</div>"; }
+    else if (TBL === "sum") { var cols = (ST ? [ST] : statesOf(MO)).concat(["National"]); body = '<div class="tbw"><table class="tb"><tr><th>Indicator</th>' + cols.map(function (s) { return "<th>" + s + "</th>"; }).join("") + "</tr>" + E.VIND.map(function (k) { return "<tr><td>" + esc(k[1]) + "</td>" + cols.map(function (s) { return "<td>" + fv(val(MO, s, k[0]), k[2]) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div>"; }
+    else { var st = ST || statesOf(MO)[0], d = det(st);
+      body = (ST ? "" : '<div class="note">Showing ' + st + " — pick a state in Filters &amp; tools.</div>");
+      if (!d) body += '<div class="empty">Detail is kept for the latest uploaded month.</div>';
+      else if (TBL === "vbm") body += grid(E.VBM_COLS.map(function (c) { return c[1]; }), d.vbms.map(function (v) { return E.VBM_COLS.map(function (c) { return cellv(v, c); }); }));
+      else if (TBL === "store") body += grid(E.STORE_COLS.map(function (c) { return c[1]; }), (d.stores || []).map(function (r) { return E.STORE_COLS.map(function (c) { return cellv(r, c); }); }));
+      else if (TBL === "dual") body += grid(["Store code", "Store name", "Type", "VBMs mapped", "VBM kept", "Kept by"], (d.ex.dual || []).map(function (x) { return [x.sc, x.sn, x.ty, x.vbms, x.keep, x.how]; }));
+      else body += grid(["Store code", "Store name", "Type / VBM", "Issue", "Units"], (d.ex.unmapped || []).map(function (x) { return [x.sc, x.sn, x.ty, "No VBM", x.u]; }).concat((d.ex.vacant || []).map(function (x) { return [x.sc, x.sn, x.vbm, "Vacant ID", x.u]; }))); }
+    return h + '<div style="margin-top:12px">' + body + '</div><button class="btn pri blk" id="txl">⬇ Download all tables (Excel)</button>';
+  }
+  function cellv(r, c) { var k = c[0], v; if (k.indexOf(".") > 0) { var p = k.split("."); v = (r[p[0]] || {})[p[1]] || 0; } else if (k === "bkName") v = E.BKT[r.bk]; else v = r[k]; if (c[2] === "%") return fv(v, "%"); if (c[2] === "inr") return Math.round(v || 0); return v == null ? "" : v; }
+  function grid(head, rows) { return '<div class="tbw"><table class="tb"><tr>' + head.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr>" + rows.slice(0, 500).map(function (r) { return "<tr>" + r.map(function (c) { return "<td>" + esc(typeof c === "number" ? (Math.round(c * 100) / 100).toLocaleString("en-IN") : c) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div>" + (rows.length > 500 ? '<div class="note">' + rows.length + " rows — first 500 shown, the Excel has all.</div>" : ""); }
+  function more() {
+    return SEC("Upload vWork data", "everything stays on this computer") + '<div class="cw"><div class="note" style="margin-top:0">Pick the vWork exports exactly as downloaded, all together: <b>Homepage › Store</b>, <b>Store relationship</b>, <b>Retailer</b>, <b>Personnel info</b> (with resigned staff), <b>Purchase-sale-stock › Sale</b> (one or more months), <b>› Inventory</b>, <b>Customer visit</b>. Optional: V-Shield / targets / mapping-fix sheets. Big files are read piece by piece.</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px"><select class="tx" id="ust"><option value="">State: auto from the data</option>' + CODES.map(function (c) { return '<option value="' + c + '">' + c + " — " + esc(SNAME[c]) + "</option>"; }).join("") + '</select><button class="btn pri" id="upb">📂 Choose files</button></div><div id="ur"></div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px"><button class="btn" id="usm">↺ Show sample data</button><button class="btn" id="uxl">⬇ Excel (all tables)</button></div></div>' +
+      SEC("How each indicator is worked out") + '<div class="tbw"><table class="tb"><tr><th>Indicator</th><th style="text-align:left">Formula / logic</th></tr>' + E.VIND.map(function (m) { return "<tr><td>" + esc(m[1]) + '</td><td style="text-align:left;white-space:normal;min-width:280px">' + esc(m[3]) + "</td></tr>"; }).join("") + "</table></div>";
+  }
+  function upload(files) {
+    var out = $("ur"), tot = files.reduce(function (a, f) { return a + f.size; }, 0), done = 0, rd = E.vwReader(CFG), p = Promise.resolve();
+    out.innerHTML = '<div class="note">Reading <b id="rf"></b>…</div><div class="bar"><i id="rb"></i></div>';
+    files.forEach(function (f) { p = p.then(function () { $("rf").textContent = f.name; return XS.streamBook(f, { onSheet: function (n) { return rd.sheet(f.name + " · " + n); }, onProgress: function (g, t) { $("rb").style.width = Math.min(100, Math.round((done + f.size * Math.min(1, g / (t || 1))) / tot * 100)) + "%"; } }).then(function () { done += f.size; }); }); });
+    p.then(function () {
+      var raw = rd.done(), force = $("ust").value, mine = SAMPLE ? { sums: {}, det: {} } : { sums: DATA.sums, det: DATA.det || {} };
+      var mlist = Object.keys(mine.sums).sort(), first = Array.from(raw.months).sort()[0] || "", prev = {}; mlist.filter(function (m) { return m < first; }).slice(-1).forEach(function (m) { Object.keys(mine.sums[m]).forEach(function (s) { prev[s] = mine.sums[m][s].vbmIds || []; }); });
+      var B = E.buildVw(raw, CFG, { force: force, prevVbm: prev }), n = 0;
+      Object.keys(B.months).forEach(function (m) { mine.sums[m] = mine.sums[m] || {}; mine.det[m] = mine.det[m] || {}; Object.keys(B.months[m]).forEach(function (s) { if (s === "Unknown") return; var g = B.months[m][s]; mine.sums[m][s] = g.sum; mine.det[m][s] = { vbms: g.vbms, ex: g.ex, stores: g.stores }; n++; }); });
+      var ms = Object.keys(mine.det).sort(); ms.slice(0, -2).forEach(function (m) { delete mine.det[m]; });   // keep store detail for the last 2 months only
+      mine.from = "Uploaded " + new Date().toLocaleString("en-IN"); mine.cfg = DATA.cfg || {};
+      out.innerHTML = '<div class="note">✅ Read ' + raw.found.filter(function (f) { return f.kind; }).length + " vWork sheets → " + n + " state-month(s)." + (B.warn.length ? "<br>⚠️ " + B.warn.map(esc).join("<br>⚠️ ") : "") + "</div>";
+      DB.set("data", mine).then(function () { MO = ""; useData(mine, false); PAGE = "home"; render(); toast("Dashboard updated from your vWork files"); });
+    }).catch(function (e) { out.innerHTML = '<div class="note">Could not read the files: ' + esc(e.message || e) + "</div>"; });
+  }
+  function exportXL() {
+    if (!window.XLSX) return toast("Excel export not available");
+    var wb = XLSX.utils.book_new(), ms = months(), add = function (name, aoa) { XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), name.slice(0, 31)); };
+    var sts = []; ms.forEach(function (m) { Object.keys(DATA.sums[m]).forEach(function (s) { if (sts.indexOf(s) < 0) sts.push(s); }); }); sts.sort(function (a, b) { return CODES.indexOf(a) - CODES.indexOf(b); });
+    var rows = sts.concat(["A Cat", "B Cat", "C Cat", "National"]), head = ["Category", "State"]; E.VIND.forEach(function (k) { ms.forEach(function (m) { head.push(k[1] + " " + mLab(m)); }); });
+    add("Final raw data", [head].concat(rows.map(function (s) { var r = [/Cat/.test(s) ? s[0] : s === "National" ? "" : CFG.cats[s] || "", s]; E.VIND.forEach(function (k) { ms.forEach(function (m) { var v = val(m, s, k[0]); r.push(v == null ? "" : Math.round(v * 10000) / 10000); }); }); return r; })));
+    var sd = [["Month", "State", "Category"].concat(E.SUMCOLS.map(function (c) { return c[1]; }))]; ms.forEach(function (m) { Object.keys(DATA.sums[m]).forEach(function (s) { var f = E.sumFlat(DATA.sums[m][s]); sd.push([m, s, CFG.cats[s] || ""].concat(E.SUMCOLS.map(function (c) { return f[c[0]]; }))); }); }); add("Summary Data", sd);
+    add("State Summary " + mLab(MO).replace("'", ""), [["Indicator"].concat(sts).concat(["National"])].concat(E.VIND.map(function (k) { return [k[1]].concat(sts.concat(["National"]).map(function (s) { var v = val(MO, s, k[0]); return v == null ? "" : v; })); })));
+    var D2 = (DATA.det || {})[MO] || {}, vb = [E.VBM_COLS.map(function (c) { return c[1]; })], sb = [E.STORE_COLS.map(function (c) { return c[1]; })], du = [["State", "Store code", "Store name", "Type", "VBMs mapped", "VBM kept", "Kept by"]];
+    Object.keys(D2).forEach(function (s) { (D2[s].vbms || []).forEach(function (v) { vb.push(E.VBM_COLS.map(function (c) { var x = cellv(v, c); return typeof x === "string" && /%$/.test(x) ? parseFloat(x) / 100 : x; })); }); (D2[s].stores || []).forEach(function (r) { sb.push(E.STORE_COLS.map(function (c) { var x = cellv(r, c); return typeof x === "string" && /%$/.test(x) ? parseFloat(x) / 100 : x; })); }); (D2[s].ex.dual || []).forEach(function (x) { du.push([s, x.sc, x.sn, x.ty, x.vbms, x.keep, x.how]); }); });
+    add("Manpower Base", vb); add("Format Required for Base", sb); add("Dual mapping", du);
+    add("Formulas", [["Indicator", "Code", "How it is worked out"]].concat(E.VIND.map(function (k) { return [k[1], k[0], k[3]]; })));
+    XLSX.writeFile(wb, "VBM_Dashboard_" + MO + ".xlsx");
+  }
+  // ---------------- render ----------------
+  var ICON = { home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>',
+    man: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><circle cx="17.5" cy="9" r="2.6"/><path d="M16 14.6c2.6.1 4.6 1.9 5.3 4.9"/></svg>',
+    sales: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 20V11M12 20V4M18 20v-7"/></svg>',
+    wod: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10l2-6h14l2 6"/><path d="M4 10v10h16V10"/><path d="M9 20v-6h6v6"/></svg>',
+    tbl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg>',
+    more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>' };
+  function render() {
+    if (!DATA) return; hero();
+    $("nav").innerHTML = [["home", "Home"], ["man", "Manpower"], ["sales", "Sales"], ["wod", "WOD & Visit"], ["tbl", "Tables"], ["more", "More"]].map(function (n) { return '<button data-p="' + n[0] + '" class="' + (PAGE === n[0] ? "on" : "") + '">' + ICON[n[0]] + n[1] + "</button>"; }).join("");
+    [].forEach.call($("nav").querySelectorAll("[data-p]"), function (b) { b.onclick = function () { PAGE = b.dataset.p; render(); window.scrollTo({ top: 0, behavior: "smooth" }); }; });
+    $("page").innerHTML = PAGES[PAGE]();
+    [].forEach.call($("page").querySelectorAll("[data-k]"), function (c) { c.onclick = function () { var m = M(c.dataset.k); toast(m.name + ": " + m.how); }; });
+    [].forEach.call($("page").querySelectorAll("[data-st]"), function (c) { c.onclick = function () { var s = c.dataset.st; if (CODES.indexOf(s) < 0) return; ST = s; render(); window.scrollTo({ top: 0, behavior: "smooth" }); }; });
+    [].forEach.call($("page").querySelectorAll("[data-tb]"), function (b) { b.onclick = function () { TBL = b.dataset.tb; render(); }; });
+    if ($("rawk")) $("rawk").onchange = function () { RAWK = this.value; render(); };
+    if ($("txl")) $("txl").onclick = exportXL; if ($("uxl")) $("uxl").onclick = exportXL;
+    if ($("upb")) $("upb").onclick = function () { var i = document.createElement("input"); i.type = "file"; i.multiple = true; i.accept = ".xlsx,.csv"; i.onchange = function () { if (i.files.length) upload([].slice.call(i.files)); }; i.click(); };
+    if ($("usm")) $("usm").onclick = function () { DB.set("data", null).then(function () { MO = ""; ST = ""; useData(window.VBM_SAMPLE, true); toast("Showing sample data"); }); };
+  }
+  DB.get("data").then(function (d) { if (d && d.sums && Object.keys(d.sums).length) useData(d, false); else useData(window.VBM_SAMPLE, true); });
+})();
+</script>
+</body>
+</html>
