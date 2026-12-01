@@ -13,7 +13,7 @@ DK, GOLD, GOLD2, CREAM, INK2 = '15100A', 'C9A23A', 'E3C46B', 'FBF6E8', '6B6250'
 RED, AMB, GRN, GRY, BLU = 'F8D7D3', 'FCEBC7', 'D7EFDF', 'EEEAE0', 'DCE6F2'
 thin = Side(style='thin', color='E0D5B8'); BOX = Border(left=thin, right=thin, top=thin, bottom=thin)
 wb = Workbook(); wb.remove(wb.active)
-TODAY = datetime.date(2026, 12, 1).strftime('%d %b %Y')
+TODAY = datetime.date(2026, 12, 2).strftime('%d %b %Y')
 
 def sheet(name, color=GOLD):
     ws = wb.create_sheet(name[:31]); ws.sheet_properties.tabColor = color; ws.sheet_view.showGridLines = False
@@ -135,6 +135,7 @@ TOC = [('1 Summary', 'One-page summary: what is needed, what exists, what is mis
        ('3 Columns required', 'Every vWork field needed: exact header, proposed warehouse column, type, example, use, rule, status'), ('4 Gaps & asks to IT', 'Missing tables, columns likely missing, history snapshots — the actual ask'),
        ('5 Datasets', 'The 7 datasets (Agile BI / Power BI) — purpose, grain, sources, output columns, readiness'), ('6 Dataset columns', 'Output columns of each dataset with meaning'),
        ('7 Calc fields & charts', 'Calculated fields and the visual list for the dashboard pages'), ('8 Manual uploads', 'What must be uploaded by hand, template columns, frequency, owner, how to load in each option'),
+       ('3a Full vWork tables', 'Seven vWork reports wanted in Agile BI with ALL columns — path, table, refresh, KPIs enabled'), ('3b Full table columns', 'Every header of those seven tables with proposed column and type'),
        ('9 Not possible in Agile BI', 'Fields, logic and features that cannot be done (or only partly) in Agile BI, with workaround'), ('10 Feasibility by KPI', 'Every dashboard section / KPI: Agile BI now · after new tables · Option B'),
        ('11 Option B — dev scope', 'Functional & technical requirements if built in another tool with vWork sync'), ('12 Option A vs B', 'Side-by-side comparison to decide'),
        ('13 Business rules', 'The rules both options must implement'), ('14 Acceptance', 'Test values on the sample month and sign-off'), ('15 Open questions', 'Points IT / business must answer')]
@@ -153,6 +154,7 @@ K = [('vWork tables / masters needed', '7 must + 4 optional', 'Store, Retailer, 
      ('Datasets to build', '7', 'DS01-DS07 — SQL ready in vbm-agilebi-datasets.xlsx'),
      ('Indicators on the dashboard', '89', 'all ratios of summed counts — calculated fields'),
      ('Manual uploads', '3 monthly + 4 config', 'V-Shield sales, store targets, VBM mapping fix + state map, categories, store-type groups, red line %'),
+     ('Full vWork tables requested (all columns)', '7', 'EMI validation · IT Ops visit details · Personnel info · Sales · Inventory · VBM Support Desk · Customer visit (sheets 3a-3b)'),
      ('Month-end history snapshots needed', '4 tables', 'Store relationship, Store status, Retailer status, Employee post — else past months change when masters change')]
 r = grid(ws, 4, ['Measure', 'Count', 'Detail'], K, [40, 20, 100])
 r += 1; note(ws, r, 'Readiness of each dashboard section', 3, DK, True, 12); r += 1
@@ -373,6 +375,25 @@ r = grid(ws, 4, ['#', 'Question', 'Why it matters', 'Owner', 'Status'], OQ, [5, 
 for w in wb.worksheets: w.sheet_view.zoomScale = 90
 wb.save(R + 'vbm-agilebi-requirement.xlsx'); print('saved', len(COLS), 'columns', len(G), 'gaps', len(FK), 'kpis')
 
+# ------------------------------------------------------------------ 16 / 17 full vWork tables with all columns
+exec(open(R + 'tools/vbm_fulltables.py').read().split("if __name__")[0])
+ws = sheet('3a Full vWork tables', '5B7FA6'); band(ws, 'Full vWork tables required in Agile BI — ALL columns', 'Seven vWork reports / masters to be made available in app_vwork_indwarehouse with every column (sheet 17), refreshed daily — base for multiple KPIs & datasets', 11)
+FT = [[t['id'], t['name'], t['path'], DB + t['table'], t['status'], t['grain'], t['key'], t['refresh'], t['n'], t['nx'], t['kpi']] for t in FULL]
+r = grid(ws, 4, ['ID', 'vWork report / master', 'vWork path', 'Agile BI table (proposed)', 'Status', 'Grain', 'Primary key', 'Refresh', 'Columns required', 'Columns excluded (personal data)', 'KPIs / datasets it enables'], FT, [6, 28, 46, 44, 26, 24, 24, 26, 10, 12, 70], 'tFull', status_col=5)
+r += 1
+for t in ('Note 1 — "Visit details" under Report › IT Operations is vWork / vMessage page usage (who opened which menu, how often). It gives app-adoption KPIs; store visits by VBMs come from Customer › Customer Visit (F07). Both are requested.',
+          'Note 2 — Personnel info: 18 personal fields (address, UAN / ESIC, certificate & mobile number, date of birth, religion, ethnicity, marital / fertility status, height …) are not needed for any KPI and are marked "Exclude / mask" for data privacy. Age, gender and tenure are kept.',
+          'Note 3 — Sales: request both Statistics identification = System and Background with the flag as a column, plus Sales upload time, so one table serves sell-out, VBA productivity and demo / refurbished exclusion.',
+          'Note 4 — Field names marked "(confirm)" were cut off in the screenshots or sit below the visible part of the export dialog; IT to take the exact list from the export.'):
+    note(ws, r, t, 11); ws.row_dimensions[r].height = 30; r += 1
+ws = sheet('3b Full table columns', '5B7FA6'); band(ws, 'Column list of the full vWork tables', 'Every vWork header (as in the export) · proposed warehouse column · data type · request', 7)
+FC = [[t['id'], t['name'], i + 1, row[0], row[1], row[2], row[3]] for t in FULL for i, row in enumerate(t['rows'])]
+r = grid(ws, 4, ['Table', 'vWork report', '#', 'vWork header (exact)', 'Warehouse column (proposed)', 'Data type', 'Request'], FC, [7, 30, 5, 44, 40, 12, 44], 'tFullCols')
+for i, row in enumerate(FC, 5):
+    c = ws.cell(row=i, column=7)
+    if row[6].startswith('Exclude'): c.fill = PatternFill('solid', fgColor=RED)
+    elif row[6].startswith('Confirm'): c.fill = PatternFill('solid', fgColor=AMB)
+
 # ------------------------------------------------------------------ one-page summary (first sheet)
 ws = wb.create_sheet('★ One-page summary', 0); ws.sheet_properties.tabColor = 'B42318'; ws.sheet_view.showGridLines = False
 ws.page_setup.orientation = 'landscape'; ws.page_setup.paperSize = ws.PAPERSIZE_A4; ws.page_setup.fitToWidth = 1; ws.page_setup.fitToHeight = 1; ws.sheet_properties.pageSetUpPr.fitToPage = True
@@ -393,10 +414,11 @@ ONE = [
  ('12', 'Build 7 datasets in Agile BI', 'DS01 Manpower · DS02 Store base · DS03 State summary · DS04 VBM base · DS05 Dual mapping · DS06 WOD without VBM · DS07 Sale mix — SQL ready in vbm-agilebi-datasets.xlsx', 'All 89 indicators and charts', 'Must', 'A'),
  ('13', 'Access control', 'HO = all states · State BI = own state · VBM = own stores (row-level security)', 'Data privacy', 'Should', 'A + B'),
  ('14', 'Option B only — app build', 'vWork read access (DB views / API, service account) · sync jobs · upload & settings screens · National / State / VBM pages in BI-app style · exception lists · Excel export · API', 'Full self-service dashboard in the BI app & web', 'Must (B)', 'B'),
- ('15', 'Go-live check', 'Sample tests pass + one closed month matches MIS manual dashboard in all 24 states (VBM count, attrition, Vol, Val, WOD, Sale WOD %, Visit coverage) + 5 clean daily refreshes', 'Sign-off', 'Must', 'A + B')]
+ ('15', 'Full vWork tables — all columns', 'EMI validation detail · IT Operations Visit details (app usage) · Personnel info · Sales · Inventory · VBM Support Desk · Customer visit → app_vwork_indwarehouse with all columns (sheets 3a-3b), daily', 'Base for many more KPIs: EMI share, app adoption, tickets & SLA, stock days, visit quality', 'Must', 'A + B'),
+ ('16', 'Go-live check', 'Sample tests pass + one closed month matches MIS manual dashboard in all 24 states (VBM count, attrition, Vol, Val, WOD, Sale WOD %, Visit coverage) + 5 clean daily refreshes', 'Sign-off', 'Must', 'A + B')]
 grid(ws, 4, ['#', 'Requirement', 'Exact tables / columns / scope', 'Why (dashboard use)', 'Priority', 'Option'], ONE, [4, 26, 92, 34, 9, 9])
 for r in range(5, 5 + len(ONE)):
-    ws.row_dimensions[r].height = 44
+    ws.row_dimensions[r].height = 40
     ws.cell(row=r, column=2).font = Font(bold=True, size=10, color='3A2B0D')
     p = ws.cell(row=r, column=5); p.font = Font(bold=True, size=9.5, color='FFFFFF' if p.value.startswith('Must') else DK)
     p.fill = PatternFill('solid', fgColor='B42318' if p.value.startswith('Must') else 'E3C46B'); p.alignment = Alignment(horizontal='center', vertical='top')
@@ -404,5 +426,7 @@ r = 5 + len(ONE) + 1
 note(ws, r, 'Without items 1-3 only WOD, Sales and headcount KPIs can be built (34 of 89). V-Shield and targets stay manual until they exist in vWork. Option A = Agile BI · Option B = own tool / BI app with vWork sync.', 6, '3A2B0D')
 ws.row_dimensions[r].height = 30
 ws.print_area = 'A1:F%d' % r
+order = ['★ One-page summary', '0 Cover', '1 Summary', '2 Tables required', '3 Columns required', '3a Full vWork tables', '3b Full table columns']
+wb._sheets = [wb[n] for n in order] + [w for w in wb._sheets if w.title not in order]
 wb.active = 0
 wb.save(R + 'vbm-agilebi-requirement.xlsx'); print('one-pager added')
