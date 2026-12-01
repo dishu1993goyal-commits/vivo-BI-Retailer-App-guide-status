@@ -80,7 +80,7 @@ def band(r0, r1, fill=DK):
         for cc in range(1, 29): nd.cell(row=rr, column=cc).fill = PatternFill('solid', fgColor=fill)
 band(1, 5)
 nd['B2'] = 'VIVO BUSINESS INNOVATION'; nd['B2'].font = Font(bold=True, size=10, color=GOLD2)
-nd['B3'] = '=TEXT(DATE(LEFT($D$4,4),RIGHT($D$4,2),1),"mmmm yyyy")&"  VBM Dashboard  ·  "&IF($K$4="National","PAN India",$K$4)'; nd['B3'].font = Font(name='Georgia', bold=True, size=22, color='FFFFFF')
+nd['B3'] = '=CHOOSE(VALUE(RIGHT($D$4,2)),"January","February","March","April","May","June","July","August","September","October","November","December")&" "&LEFT($D$4,4)&"  VBM Dashboard  ·  "&IF($K$4="National","PAN India",$K$4)'; nd['B3'].font = Font(name='Georgia', bold=True, size=22, color='FFFFFF')
 nd['B4'] = 'Month'; nd['B4'].font = Font(bold=True, color=GOLD2); nd['I4'] = 'Show'; nd['I4'].font = Font(bold=True, color=GOLD2)
 nd['D4'] = '=INDEX(DMONTHS,6)'; nd['K4'] = 'National'
 for a, b in [('D4', 'G4'), ('K4', 'N4')]:

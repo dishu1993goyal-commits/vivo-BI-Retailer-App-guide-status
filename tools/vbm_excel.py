@@ -64,7 +64,7 @@ for i, (k, v) in enumerate(rows, 3):
     s.cell(row=i, column=1, value=k).font = Font(bold=True); c = s.cell(row=i, column=2, value=v)
     if k and not str(v).startswith('='): c.fill = PatternFill('solid', fgColor=YEL)
 s['A23'] = 'Dashboard months'; s['A23'].font = Font(bold=True)
-for i in range(6): s.cell(row=24 + i, column=2, value='=TEXT(DATE($B$21,$B$22-%d,1),"yyyy-mm")' % (5 - i))
+for i in range(6): s.cell(row=24 + i, column=2, value='=YEAR(DATE($B$21,$B$22-{0},1))&"-"&RIGHT("0"&MONTH(DATE($B$21,$B$22-{0},1)),2)'.format(5 - i))
 s['D2'] = 'Store type (vWork)'; s['E2'] = 'Group'; s['D2'].font = s['E2'].font = Font(bold=True)
 TYPES = [('General Trade', 'GT'), ('NKA', 'NMT'), ('LKA', 'RMT'), ('RKA', 'RMT'), ('EKA 1', 'RMT'), ('EKA 2', 'RMT'), ('EKA I', 'RMT'), ('EKA II', 'RMT'), ('Experience/franchise store', 'EXC'), ('Exclusive', 'EXC'),
          ('B2B', 'EXCLUDE'), ('After-sales maintenance', 'EXCLUDE'), ('Aftersale maintenance', 'EXCLUDE'), ('Operator store', 'EXCLUDE'), ('Operator', 'EXCLUDE'), ('Service center', 'EXCLUDE'), ('Service Centre', 'EXCLUDE'), ('Others', 'EXCLUDE'), ('Virtual', 'EXCLUDE')]
@@ -108,7 +108,7 @@ NAMES = {
  'VS_STORE': ('P_VShield', 'Store code', NVS), 'VS_MONTH': ('P_VShield', 'Month', NVS), 'VS_QTY': ('P_VShield', 'Quantity', NVS),
  'TG_STORE': ('P_Target', 'Store code', NTG), 'TG_MONTH': ('P_Target', 'Month', NTG), 'TG_U': ('P_Target', 'Store Device Target Volume', NTG), 'TG_V': ('P_Target', 'Store Device Target Value', NTG), 'TG_VS': ('P_Target', 'Store V-Shield Target Volume', NTG)}
 for k, (sh, h, n) in NAMES.items(): name(k, colref(sh, h, n))
-D10 = lambda x: 'IF(ISNUMBER({0}),TEXT({0},"yyyy-mm-dd"),LEFT({0}&"",10))'.format(x)
+D10 = lambda x: 'IF(ISNUMBER({0}),YEAR({0})&"-"&RIGHT("0"&MONTH({0}),2)&"-"&RIGHT("0"&DAY({0}),2),LEFT({0}&"",10))'.format(x)
 
 # ---------------- Emp Calc (one row per P_Employee row) ----------------
 ec = wb.create_sheet('Emp Calc'); ec.sheet_properties.tabColor = '9AA0B8'
