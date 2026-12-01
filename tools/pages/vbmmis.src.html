@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>VBM Dashboard · vWork MIS</title>
+<style>
+/*@@CSS@@*/
+.wrap{max-width:1240px}
+.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:9px 0 4px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+@media(max-width:700px){.g4{grid-template-columns:1fr 1fr}}
+.ctl select.tx{padding:9px 10px;font-size:14px}
+.sec{margin:14px 2px 6px;font-size:14px;font-weight:800;display:flex;align-items:center;gap:8px}.sec span{flex:1;height:1px;background:#E3E5EF}
+.kp{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.kc{background:var(--card);border-radius:14px;padding:10px 11px;box-shadow:0 2px 10px rgba(20,24,51,.06);position:relative;cursor:pointer}
+.kc .t{font-size:11px;font-weight:800;color:var(--mut);line-height:1.25;min-height:27px}.kc .v{font-size:20px;font-weight:800;margin-top:3px}.kc .d{font-size:11px;color:var(--mut);margin-top:2px}
+.kc .d.up{color:#13693F}.kc .d.dn{color:#B42318}.kc.on{outline:2px solid var(--brand)}
+.cg{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:900px){.cg{grid-template-columns:1fr}}
+.cw{background:var(--card);border-radius:16px;padding:11px 12px;box-shadow:0 2px 10px rgba(20,24,51,.06);min-width:0}
+.cw .ct{font-size:12.5px;font-weight:800;margin-bottom:4px;display:flex;gap:6px;align-items:center}.cw .ct span{flex:1}
+.q{border:0;background:#F1F2F8;color:var(--mut);border-radius:99px;width:18px;height:18px;font:800 11px inherit;cursor:pointer;padding:0;flex:none}
+.sx{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.lg{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px;color:#6B7090;margin-top:4px}.lg i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.tbw{overflow:auto;max-height:480px;margin:0 -4px}.tb{width:100%;border-collapse:collapse;font-size:12px}
+.tb th{background:#F3F4FA;color:var(--mut);font-size:10.5px;text-align:right;padding:6px;white-space:nowrap;position:sticky;top:0;z-index:1}.tb th:first-child,.tb td:first-child{text-align:left;position:sticky;left:0;background:inherit}
+.tb td{border-top:1px solid #EEF0F6;padding:6px;text-align:right;white-space:nowrap;background:#fff}.tb tr.ck{cursor:pointer}.tb tr.ck:hover td{background:#F7F8FF}.tb tr.cat td{background:#F4F1FF;font-weight:800}.tb tr.nat td{background:#E9E5FF;font-weight:800}
+.pill{display:inline-block;font-size:10.5px;font-weight:800;border-radius:99px;padding:2px 8px;background:#E6F4EA;color:#13693F;white-space:nowrap}.pill.r{background:#FDECEC;color:#B42318}.pill.o{background:#FFF4E5;color:#9A5B00}.pill.n{background:#EEF0F6;color:#6B7090}
+.help{background:#F7F8FC;border-radius:12px;padding:10px 12px;font-size:12px;margin-top:8px;line-height:1.6}.help.w{background:#FFF4E5}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chips button{border:1.5px solid #D8DAE5;background:var(--card);border-radius:99px;padding:6px 11px;font:700 12px inherit;color:var(--ink2);cursor:pointer}.chips button.on{border-color:var(--brand);background:#EEF0FF;color:var(--brand)}
+.bar{height:8px;background:#EEF0F6;border-radius:99px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--brand),var(--brand2));width:0;transition:width .2s}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.tools{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.tools .btn{flex:1;min-width:130px}
+.crumb{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 2px 0;font-size:13px;font-weight:700}.crumb a{color:var(--brand);cursor:pointer}
+.off-banner{background:#13693F;color:#fff;font-size:12px;padding:6px 12px;text-align:center}
+</style>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🧑‍💼</span></div>
+  <h1>VBM Dashboard</h1><p>National VBM dashboard straight from vWork exports — paste or upload the raw files, everything else is automatic.</p></div>
+<div class="wrap" id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
+<script src="/vbmvw.js?v=1"></script>
+<script src="/xlsxstream.js?v=1"></script>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var E = window.VBMVW, XS = window.XLSXS, OFF = !!window.VMIS_OFFLINE, VIEW = $("view");
+  var TAB = "dash", G = { idx: {}, cfg: {} }, CFG = null, HO = true, MY = "", SUMS = {}, MO = "", CAT = "", ST = "", TN = 6, CK = "VBM";
+  var COL = ["#9AB0FF", "#F5A623", "#415FFF", "#13A89E", "#E0457B", "#7B61FF", "#2D9CDB", "#8BC34A", "#FF7043", "#9AA0B8", "#26A69A", "#AB47BC"];
+  var mLab = function (m) { if (!m) return ""; var p = m.split("-"); return ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][+p[1] - 1] + "'" + p[0].slice(2); };
+  var inr = function (n) { n = Number(n) || 0; var a = Math.abs(n); return "₹" + (a >= 1e7 ? (n / 1e7).toFixed(2) + " Cr" : a >= 1e5 ? (n / 1e5).toFixed(2) + " L" : Math.round(n).toLocaleString("en-IN")); };
+  var nf = function (n) { n = Number(n) || 0; var a = Math.abs(n); return a >= 1e7 ? (n / 1e7).toFixed(1) + "Cr" : a >= 1e5 ? (n / 1e5).toFixed(1) + "L" : a >= 1e4 ? (n / 1e3).toFixed(1) + "k" : String(Math.round(n * 10) / 10); };
+  function fv(v, f) { if (v == null || v === "" || (typeof v === "number" && !isFinite(v))) return "—"; v = Number(v); return f === "%" ? (Math.round(v * 1000) / 10) + "%" : f === "inr" ? inr(v) : f === "d" ? (Math.round(v * 10) / 10).toLocaleString("en-IN") : Math.round(v).toLocaleString("en-IN"); }
+  var M = function (k) { return E.VIND_MAP[k] || { name: k, fmt: "n", how: "" }; };
+  var CODES = E.STATE_CO.map(function (s) { return s[0]; });
+  window.__pageBack = function () { if (TAB !== "dash") { TAB = "dash"; draw(); return true; } if (ST) { ST = ""; draw(); return true; } return false; };
+
+  // ---------------- data: the server (app / web) or this browser (offline HTML file) ----------------
+  var DS = OFF ? (function () {
+    var db = null, open = function () { return db ? Promise.resolve(db) : new Promise(function (res, rej) { var r = indexedDB.open("vbm-mis", 1); r.onupgradeneeded = function () { r.result.createObjectStore("kv"); }; r.onsuccess = function () { db = r.result; res(db); }; r.onerror = function () { rej(r.error); }; }); };
+    var get = function (k) { return open().then(function (d) { return new Promise(function (res) { var q = d.transaction("kv").objectStore("kv").get(k); q.onsuccess = function () { res(q.result); }; q.onerror = function () { res(undefined); }; }); }); };
+    var set = function (k, v) { return open().then(function (d) { return new Promise(function (res, rej) { var tx = d.transaction("kv", "readwrite"); tx.objectStore("kv").put(v, k); tx.oncomplete = function () { res(); }; tx.onerror = function () { rej(tx.error); }; }); }); };
+    var del = function (k) { return open().then(function (d) { return new Promise(function (res) { var tx = d.transaction("kv", "readwrite"); tx.objectStore("kv").delete(k); tx.oncomplete = function () { res(); }; }); }); };
+    return {
+      get: function () { return Promise.all([get("idx"), get("cfg")]).then(function (x) { return { ok: true, isHO: true, myState: "", idx: x[0] || {}, cfg: x[1] || {} }; }); },
+      sums: function () { return get("idx").then(function (idx) { idx = idx || {}; var ms = Object.keys(idx); return Promise.all(ms.map(function (m) { return get("sum:" + m); })).then(function (L) { var o = {}; ms.forEach(function (m, i) { if (L[i]) o[m] = L[i]; }); return { ok: true, sums: o }; }); }); },
+      state: function (mo, st) { return get("st:" + mo + ":" + st).then(function (d) { return Object.assign({ ok: true, vbms: [], ex: {} }, d || {}); }); },
+      stores: function (mo, st) { return get("d:" + mo + ":" + st).then(function (d) { return d || []; }); },
+      save: function (mo, st, p, prog) { return get("sum:" + mo).then(function (S) { S = S || {}; S[st] = Object.assign({}, p.sum, { at: Date.now(), by: "this computer" }); return set("sum:" + mo, S); })
+        .then(function () { return set("st:" + mo + ":" + st, { vbms: p.vbms, ex: p.ex }); }).then(function () { return set("d:" + mo + ":" + st, p.stores); })
+        .then(function () { return get("idx"); }).then(function (idx) { idx = idx || {}; idx[mo] = idx[mo] || {}; idx[mo][st] = { at: Date.now(), by: "this computer", stores: p.stores.length, vbms: p.sum.vbm, vol: p.sum.vol }; if (prog) prog(1); return set("idx", idx); }).then(function () { return { ok: true }; }); },
+      del: function (mo, st) { return get("idx").then(function (idx) { idx = idx || {}; var L = Object.keys(idx[mo] || {}).filter(function (k) { return !st || k === st; }); return get("sum:" + mo).then(function (S) { S = S || {}; return Promise.all(L.map(function (k) { delete S[k]; delete idx[mo][k]; return Promise.all([del("st:" + mo + ":" + k), del("d:" + mo + ":" + k)]); })).then(function () { if (!Object.keys(idx[mo] || {}).length) delete idx[mo]; return Promise.all([set("sum:" + mo, S), set("idx", idx)]); }); }); }).then(function () { return { ok: true }; }); },
+      cfg: function (c) { return set("cfg", c).then(function () { return { ok: true }; }); }
+    };
+  })() : {
+    get: function () { return api({ action: "vmis-get" }); },
+    sums: function () { return api({ action: "vmis-sums" }); },
+    state: function (mo, st) { return api({ action: "vmis-state", mo: mo, st: st }); },
+    stores: function (mo, st) { var n = ((G.idx[mo] || {})[st] || {}).parts || 1, out = [], p = Promise.resolve(); for (var i = 0; i < n; i++) (function (i) { p = p.then(function () { return api({ action: "vmis-stores", mo: mo, st: st, part: i }).then(function (r) { if (r.ok) out = out.concat(r.rows); }); }); })(i); return p.then(function () { return out; }); },
+    save: function (mo, st, p, prog) {
+      var parts = [], size = 0, cur = []; p.stores.forEach(function (r) { var s = JSON.stringify(r).length; if (size + s > 3500000 && cur.length) { parts.push(cur); cur = []; size = 0; } cur.push(r); size += s; }); if (cur.length) parts.push(cur);
+      return api({ action: "vmis-up", mo: mo, st: st, sum: p.sum, vbms: p.vbms, ex: p.ex, nStores: p.stores.length, parts: parts.length }).then(function (r) {
+        if (!r.ok) return r; var q = Promise.resolve(r);
+        parts.forEach(function (rows, i) { q = q.then(function (x) { if (!x.ok) return x; return api({ action: "vmis-up-stores", mo: mo, st: st, part: i, rows: rows }).then(function (y) { if (prog) prog((i + 1) / parts.length); return y; }); }); });
+        return q; }); },
+    del: function (mo, st) { return api({ action: "vmis-del", mo: mo, st: st || "" }); },
+    cfg: function (c) { return api({ action: "vmis-cfg", cfg: c }); }
+  };
+
+  // ---------------- indicators per state-month (with last month for growth) ----------------
+  var IND = {};   // IND[mo][st] = indicators (incl. A Cat / B Cat / C Cat / National)
+  function computeInd() {
+    IND = {}; var ms = Object.keys(SUMS).sort();
+    ms.forEach(function (m, i) {
+      var S = SUMS[m], P = i ? SUMS[ms[i - 1]] : null, pm = i ? ms[i - 1] : null, o = {};
+      var prevOk = pm && (function () { var a = new Date(m + "-01"), b = new Date(pm + "-01"); return (a.getFullYear() - b.getFullYear()) * 12 + a.getMonth() - b.getMonth() === 1; })();
+      Object.keys(S).forEach(function (st) { var s = Object.assign({}, S[st], { cat: CFG.cats[st] || S[st].cat || "" }); o[st] = E.ind(s, prevOk && P && P[st] ? P[st] : null); });
+      ["A", "B", "C"].forEach(function (c) { var L = Object.keys(S).filter(function (st) { return (CFG.cats[st] || "") === c; }); if (!L.length) return; var pr = prevOk && P ? E.sumRows(L.filter(function (st) { return P[st]; }).map(function (st) { return P[st]; }), c + " Cat", c) : null; o[c + " Cat"] = E.ind(E.sumRows(L.map(function (st) { return S[st]; }), c + " Cat", c), pr && pr.vbm ? pr : null); o[c + " Cat"].agg = 1; });
+      var all = Object.keys(S), pr = prevOk && P ? E.sumRows(all.filter(function (st) { return P[st]; }).map(function (st) { return P[st]; }), "National") : null;
+      o.National = E.ind(E.sumRows(all.map(function (st) { return S[st]; }), "National"), pr && pr.vbm ? pr : null); o.National.agg = 2;
+      IND[m] = o;
+    });
+  }
+  var statesIn = function (m) { return Object.keys(SUMS[m] || {}).filter(function (s) { return !CAT || (CFG.cats[s] || "") === CAT; }).sort(function (a, b) { return CODES.indexOf(a) - CODES.indexOf(b); }); };
+  var scopeKey = function () { return ST || (CAT ? CAT + " Cat" : "National"); };
+
+  // ---------------- charts ----------------
+  function legend(L) { return '<div class="lg">' + L.map(function (x) { return '<span><i style="background:' + x[1] + '"></i>' + esc(x[0]) + "</span>"; }).join("") + "</div>"; }
+  function gbar(cats, series, fmt) {
+    var n = cats.length, k = series.length; if (!n || !k) return '<div class="help">No data.</div>';
+    var bw = Math.max(5, Math.min(18, 70 / k)), gw = bw * k + 10, W = Math.max(320, 34 + n * gw), H = 170, P = 34, mx = 0;
+    series.forEach(function (s) { s.values.forEach(function (v) { mx = Math.max(mx, v || 0); }); }); mx = mx || 1;
+    var g = '<svg viewBox="0 0 ' + W + " " + (H + 34) + '" width="' + W + '" height="' + (H + 34) + '" style="max-width:none">';
+    [0, .5, 1].forEach(function (f) { var y = H - f * (H - 14); g += '<line x1="' + P + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="#ECEEF5"/><text x="' + (P - 3) + '" y="' + (y + 3) + '" font-size="8" text-anchor="end" fill="#9AA0B8">' + (fmt === "%" ? Math.round(mx * f * 100) + "%" : nf(mx * f)) + "</text>"; });
+    cats.forEach(function (c, i) { var x0 = P + i * gw + 5;
+      series.forEach(function (s, j) { var v = s.values[i] || 0, h = Math.max(0, v / mx * (H - 14)), x = x0 + j * bw;
+        g += '<rect x="' + x.toFixed(1) + '" y="' + (H - h).toFixed(1) + '" width="' + (bw - 1.5).toFixed(1) + '" height="' + h.toFixed(1) + '" rx="1.5" fill="' + (s.color || COL[j % COL.length]) + '"><title>' + esc(c + " · " + s.name + ": " + fv(v, fmt)) + "</title></rect>"; });
+      if (k <= 3 && series[k - 1].values[i]) { var v = series[k - 1].values[i], h = v / mx * (H - 14); g += '<text x="' + (x0 + (k - .5) * bw).toFixed(1) + '" y="' + (H - h - 3).toFixed(1) + '" font-size="7.5" text-anchor="middle" fill="#141833">' + (fmt === "%" ? Math.round(v * 100) + "%" : nf(v)) + "</text>"; }
+      g += '<text transform="translate(' + (x0 + bw * k / 2).toFixed(1) + "," + (H + 10) + ') rotate(-35)" font-size="9" text-anchor="end" fill="#141833">' + esc(String(c).slice(0, 10)) + "</text>"; });
+    return '<div class="sx">' + g + "</svg></div>" + legend(series.map(function (s, j) { return [s.name, s.color || COL[j % COL.length]]; }));
+  }
+  function stack(cats, keys, rows, pct) {
+    var n = cats.length; if (!n) return '<div class="help">No data.</div>';
+    var gw = 30, W = Math.max(320, 34 + n * gw), H = 160, P = 30, tot = rows.map(function (r) { return keys.reduce(function (a, k) { return a + (r[k[0]] || 0); }, 0); }), mx = pct ? 1 : Math.max.apply(null, tot.concat([1]));
+    var g = '<svg viewBox="0 0 ' + W + " " + (H + 34) + '" width="' + W + '" height="' + (H + 34) + '" style="max-width:none">';
+    rows.forEach(function (r, i) { var x = P + i * gw + 5, y = H, T = pct ? tot[i] || 1 : 1;
+      keys.forEach(function (k) { var v = (r[k[0]] || 0) / T, h = v / mx * (H - 10); y -= h; if (h > 0) g += '<rect x="' + x + '" y="' + y.toFixed(1) + '" width="' + (gw - 8) + '" height="' + h.toFixed(1) + '" fill="' + k[2] + '"><title>' + esc(cats[i] + " · " + k[1] + ": " + (pct ? Math.round(v * 1000) / 10 + "%" : fv(r[k[0]]))) + "</title></rect>" + (pct && h > 12 ? '<text x="' + (x + (gw - 8) / 2) + '" y="' + (y + h / 2 + 3).toFixed(1) + '" font-size="7.5" text-anchor="middle" fill="#fff">' + Math.round(v * 100) + "</text>" : ""); });
+      g += '<text transform="translate(' + (x + (gw - 8) / 2) + "," + (H + 10) + ') rotate(-35)" font-size="9" text-anchor="end" fill="#141833">' + esc(String(cats[i]).slice(0, 10)) + "</text>"; });
+    return '<div class="sx">' + g + "</svg></div>" + legend(keys.map(function (k) { return [k[1], k[2]]; }));
+  }
+  function line(cats, series, fmt) {
+    var n = cats.length; if (n < 1) return '<div class="help">No data.</div>';
+    var W = Math.max(320, 40 + n * 60), H = 150, P = 34, mx = 0; series.forEach(function (s) { s.values.forEach(function (v) { mx = Math.max(mx, v || 0); }); }); mx = mx || 1;
+    var x = function (i) { return P + 10 + (n === 1 ? (W - P - 20) / 2 : i * (W - P - 30) / (n - 1)); }, y = function (v) { return H - (v || 0) / mx * (H - 16); };
+    var g = '<svg viewBox="0 0 ' + W + " " + (H + 24) + '" width="100%" style="max-height:230px">';
+    [0, .5, 1].forEach(function (f) { var yy = H - f * (H - 16); g += '<line x1="' + P + '" x2="' + W + '" y1="' + yy + '" y2="' + yy + '" stroke="#ECEEF5"/><text x="' + (P - 3) + '" y="' + (yy + 3) + '" font-size="8" text-anchor="end" fill="#9AA0B8">' + (fmt === "%" ? Math.round(mx * f * 100) + "%" : nf(mx * f)) + "</text>"; });
+    series.forEach(function (s, j) { var c = s.color || COL[(j + 2) % COL.length]; g += '<polyline fill="none" stroke="' + c + '" stroke-width="2" points="' + s.values.map(function (v, i) { return x(i).toFixed(1) + "," + y(v).toFixed(1); }).join(" ") + '"/>';
+      s.values.forEach(function (v, i) { g += '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(v).toFixed(1) + '" r="3" fill="' + c + '"><title>' + esc(cats[i] + " · " + s.name + ": " + fv(v, fmt)) + '</title></circle><text x="' + x(i).toFixed(1) + '" y="' + (y(v) - 6).toFixed(1) + '" font-size="8" text-anchor="middle" fill="#141833">' + (fmt === "%" ? Math.round(v * 1000) / 10 + "%" : nf(v)) + "</text>"; }); });
+    cats.forEach(function (c, i) { g += '<text x="' + x(i).toFixed(1) + '" y="' + (H + 14) + '" font-size="9" text-anchor="middle" fill="#141833">' + esc(c) + "</text>"; });
+    return g + "</svg>" + (series.length > 1 ? legend(series.map(function (s, j) { return [s.name, s.color || COL[(j + 2) % COL.length]]; })) : "");
+  }
+
+  // ---------------- page ----------------
+  function draw() {
+    var tabs = [["dash", "📊 Dashboard"], ["up", "📥 Upload vWork data"], ["tbl", "📚 Tables"], ["exc", "⚠️ Exceptions"]].concat(HO ? [["set", "⚙️ Settings"]] : []).concat([["fx", "📐 Formulas & sources"]]);
+    VIEW.innerHTML = (OFF ? '<div class="off-banner">Offline file — data stays in this browser on this computer.</div>' : "") + '<div class="seg" style="flex-wrap:wrap">' + tabs.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (TAB === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + '</div><div id="tp"></div>';
+    [].forEach.call(VIEW.querySelectorAll("[data-t]"), function (b) { b.onclick = function () { TAB = b.dataset.t; draw(); }; });
+    ({ dash: tDash, up: tUp, tbl: tTbl, exc: tExc, set: tSet, fx: tFx })[TAB]();
+  }
+  var months = function () { return Object.keys(SUMS).sort(); };
+
+  // ======== DASHBOARD ========
+  var CARDS = [
+    ["Manpower", ["VBM", "VBM_GROWTH_PCT", "ATTR", "ATTR_PCT", "JOIN", "VACANT", "PROM_IN", "PROM_OUT"]],
+    ["Sales", ["VOL", "VAL", "ASP", "PROD_VOL", "PROD_VAL", "PO_SHARE", "BUDS_ATT", "INV"]],
+    ["V-Shield", ["PO_VS", "NPO_VS", "VS", "VS_WOD", "VS_PROD", "ACH_VS"]],
+    ["WOD", ["WOD", "SALE_WOD", "SALE_WOD_PCT", "PO_WOD", "NPO_WOD", "UNMAPPED_WOD", "VACANT_WOD", "DUAL"]],
+    ["Visit coverage & frequency", ["VISIT_COV", "VISIT_FREQ", "DUR_PER_VISIT", "B35_COV", "B10_COV", "B5_COV", "B35_FREQ", "B10_FREQ", "B5_FREQ"]]];
+  var CHARTS = [   // charts of the national dashboard (states × months)
+    ["Manpower", [["VBM", "VBM Headcount"], ["ATTR", "VBM Attrition"], ["JOIN", "VBM New Joined"], ["VACANT", "VBM Vacant Position"]]],
+    ["Sales", [["VOL", "Vol Sale"], ["VAL", "Val Sale"], ["PROD_VOL", "VBM Productivity (Vol)"], ["PROD_VAL", "VBM Productivity (Val)"], ["PO_SHARE", "VBA (PO) Sale Share"]]],
+    ["V-Shield", [["VS", "V-Shield Sale"], ["PO_VS", "V-Shield PO Sale"], ["NPO_VS", "V-Shield NPO Sale"]]],
+    ["WOD", [["WOD", "WOD"], ["SALE_WOD_PCT", "Sale WOD %"], ["PO_WOD", "VBA WOD (PO)"], ["UNMAPPED_WOD", "WOD with no VBM"]]],
+    ["Visit", [["B35_COV", ">35 Unit Sale WOD Coverage"], ["B10_COV", "10-35 Unit Sale WOD Coverage"], ["B5_COV", "5-9 Unit Sale WOD Coverage"], ["B35_FREQ", ">35 Unit WOD Visit Frequency"], ["B10_FREQ", "10-35 Unit WOD Visit Frequency"], ["B5_FREQ", "5-9 Unit WOD Visit Frequency"]]]];
+  function tDash() {
+    var ms = months();
+    if (!ms.length) { $("tp").innerHTML = '<div class="card"><b>No data yet.</b><div class="help">Open <b>📥 Upload vWork data</b> and pick the vWork exports exactly as downloaded (Store, Store relationship, Retailer, Personnel info, Sales report, Inventory, Customer visit). The Store base, VBM base, State summary, Final raw data and this dashboard are made automatically.</div><button class="btn pri block" id="go" style="margin-top:10px">📥 Upload vWork data</button></div>'; $("go").onclick = function () { TAB = "up"; draw(); }; return; }
+    if (ms.indexOf(MO) < 0) MO = ms[ms.length - 1];
+    if (!HO) ST = MY;
+    var sts = statesIn(MO);
+    $("tp").innerHTML = '<div class="card ctl" style="padding:10px 12px"><div class="g4"><div><label class="lb" style="margin-top:0">Month</label><select class="tx" id="cm">' + ms.slice().reverse().map(function (m) { return '<option value="' + m + '"' + (m === MO ? " selected" : "") + ">" + mLab(m) + "</option>"; }).join("") + "</select></div>" +
+      (HO ? '<div><label class="lb" style="margin-top:0">State category</label><select class="tx" id="cc"><option value="">All</option>' + ["A", "B", "C"].map(function (c) { return '<option value="' + c + '"' + (CAT === c ? " selected" : "") + ">" + c + " category</option>"; }).join("") + '</select></div><div><label class="lb" style="margin-top:0">State</label><select class="tx" id="cs"><option value="">' + (CAT ? CAT + " category" : "National") + "</option>" + sts.map(function (s) { return "<option" + (s === ST ? " selected" : "") + ">" + s + "</option>"; }).join("") + "</select></div>" : '<div><label class="lb" style="margin-top:0">State</label><select class="tx" disabled><option>' + esc(MY) + "</option></select></div><div></div>") +
+      '<div><label class="lb" style="margin-top:0">Trend</label><select class="tx" id="ct">' + [3, 6, 12].map(function (n) { return '<option value="' + n + '"' + (TN === n ? " selected" : "") + ">Last " + n + " months</option>"; }).join("") + "</select></div></div></div>" +
+      '<div class="crumb">' + (HO ? '<a data-go="">🇮🇳 National</a>' : "") + (CAT && !ST ? " › " + CAT + " category" : "") + (ST ? " › " + esc(ST) : "") + '<span style="margin-left:auto;color:var(--mut);font-weight:600">VBM Dashboard · ' + mLab(MO) + "</span></div>" +
+      '<div id="cards"></div><div id="charts"></div><div id="raw"></div><div id="stx"></div>' +
+      '<div class="tools"><button class="btn sec" id="xl">⬇ Excel (Final raw data + bases)</button><button class="btn sec" id="png">🖼 Save picture</button></div>';
+    $("cm").onchange = function () { MO = this.value; tDash(); };
+    if ($("cc")) $("cc").onchange = function () { CAT = this.value; ST = ""; tDash(); };
+    if ($("cs")) $("cs").onchange = function () { ST = this.value; tDash(); };
+    $("ct").onchange = function () { TN = +this.value; tDash(); };
+    [].forEach.call($("tp").querySelectorAll("[data-go]"), function (a) { a.onclick = function () { ST = ""; CAT = ""; tDash(); }; });
+    $("xl").onclick = function () { exportPack(MO, ST ? [ST] : statesIn(MO)); };
+    $("png").onclick = snap;
+    var key = scopeKey(), cur = (IND[MO] || {})[key];
+    if (!cur) { $("cards").innerHTML = '<div class="help">No data for ' + esc(key) + " in " + mLab(MO) + ".</div>"; return; }
+    var tm = ms.filter(function (m) { return m <= MO; }).slice(-TN);
+    // KPI cards with change vs last month
+    $("cards").innerHTML = CARDS.map(function (sec) { return '<div class="sec">' + sec[0] + "<span></span></div><div class=\"kp\">" + sec[1].map(function (k) { var m = M(k), v = cur[k], pi = tm.indexOf(MO) > 0 ? (IND[tm[tm.indexOf(MO) - 1]] || {})[key] : null, pv = pi ? pi[k] : null, d = "";
+      if (pv != null && v != null && typeof v === "number") { var df = v - pv, up = df > 0, good = /ATTR|VACANT|UNMAPPED|DUAL|NPO/.test(k) ? !up : up; d = '<div class="d ' + (df === 0 ? "" : good ? "up" : "dn") + '">' + (df > 0 ? "▲ " : df < 0 ? "▼ " : "") + (m.fmt === "%" ? (Math.round(Math.abs(df) * 1000) / 10) + " pts" : fv(Math.abs(df), m.fmt)) + " vs " + mLab(tm[tm.indexOf(MO) - 1]) + "</div>"; }
+      return '<div class="kc" data-k="' + k + '" title="' + esc(m.how) + '"><div class="t">' + esc(m.name) + '</div><div class="v">' + fv(v, m.fmt) + "</div>" + d + "</div>"; }).join("") + "</div>"; }).join("");
+    [].forEach.call($("cards").querySelectorAll("[data-k]"), function (c) { c.onclick = function () { CK = c.dataset.k; drawRaw(tm); toastLong(M(CK).name + ": " + M(CK).how); try { $("raw").scrollIntoView({ behavior: "smooth" }); } catch (e) { } }; });
+    // charts
+    var states = ST ? [ST] : statesIn(MO), cats = ST ? tm.map(mLab) : states.concat(HO && !CAT ? ["A Cat", "B Cat", "C Cat"] : []);
+    $("charts").innerHTML = CHARTS.map(function (sec) { return '<div class="sec">' + sec[0] + "<span></span></div><div class=\"cg\">" + sec[1].map(function (c) { var m = M(c[0]), body;
+      if (ST) body = line(tm.map(mLab), [{ name: c[1], values: tm.map(function (mm) { var x = (IND[mm] || {})[ST]; return x ? x[c[0]] || 0 : 0; }) }], m.fmt);
+      else body = gbar(cats, tm.map(function (mm, j) { return { name: mLab(mm), values: cats.map(function (s) { var x = (IND[mm] || {})[s]; return x ? x[c[0]] || 0 : 0; }), color: COL[(COL.length - tm.length + j) % COL.length] }; }), m.fmt);
+      return '<div class="cw"><div class="ct"><span>' + esc(c[1]) + '</span><button class="q" data-q="' + c[0] + '">?</button></div>' + body + "</div>"; }).join("") + "</div>"; }).join("") +
+      '<div class="sec">Sale mix<span></span></div><div class="cg"><div class="cw"><div class="ct"><span>Series wise sale share</span></div>' + stack(ST ? tm.map(mLab) : cats, [["SER_Y", "Y", "#415FFF"], ["SER_T", "T", "#13A89E"], ["SER_V", "V", "#F5A623"], ["SER_iQOO", "iQOO", "#7B61FF"], ["SER_S", "S", "#2D9CDB"], ["SER_X", "X", "#E0457B"]], (ST ? tm.map(function (mm) { return (IND[mm] || {})[ST] || {}; }) : cats.map(function (s) { return (IND[MO] || {})[s] || {}; })), true) + "</div>" +
+      '<div class="cw"><div class="ct"><span>Channel sale share (GT · NMT · RMT · Exclusive)</span></div>' + stack(ST ? tm.map(mLab) : cats, [["GT_U", "GT", "#415FFF"], ["NMT_U", "NMT", "#F5A623"], ["RMT_U", "RMT", "#13A89E"], ["EXC_U", "Exclusive", "#E0457B"]], (ST ? tm.map(function (mm) { return (IND[mm] || {})[ST] || {}; }) : cats.map(function (s) { return (IND[MO] || {})[s] || {}; })), true) + "</div></div>";
+    [].forEach.call($("charts").querySelectorAll("[data-q]"), function (b) { b.onclick = function () { toastLong(M(b.dataset.q).name + ": " + M(b.dataset.q).how); }; });
+    drawRaw(tm);
+    if (ST) stateExtra();
+  }
+  function drawRaw(tm) {   // Final raw data for one indicator: states (+ categories + national) × months
+    var opts = E.VIND.map(function (m) { return '<option value="' + m[0] + '"' + (m[0] === CK ? " selected" : "") + ">" + esc(m[1]) + "</option>"; }).join("");
+    var rows = (ST ? [ST] : statesIn(MO)).concat(ST ? [] : ["A Cat", "B Cat", "C Cat", "National"].filter(function (k) { return !CAT || k === CAT + " Cat" || k === "National"; })), m = M(CK);
+    $("raw").innerHTML = '<div class="sec">Final raw data<span></span></div><div class="cw"><div class="row" style="gap:8px;margin-bottom:6px"><select class="tx" id="ck" style="flex:1">' + opts + '</select></div><div class="tbw"><table class="tb"><tr><th>State</th><th>Cat</th>' + tm.map(function (mm) { return "<th>" + mLab(mm) + "</th>"; }).join("") + "<th>Average</th></tr>" +
+      rows.map(function (s) { var vals = tm.map(function (mm) { var x = (IND[mm] || {})[s]; return x ? x[CK] : null; }), ok = vals.filter(function (v) { return v != null; }), av = ok.length ? ok.reduce(function (a, b) { return a + b; }, 0) / ok.length : null, agg = /Cat$/.test(s) ? "cat" : s === "National" ? "nat" : "";
+        return '<tr class="' + agg + (agg ? "" : " ck") + '"' + (agg ? "" : ' data-st="' + s + '"') + "><td><b>" + esc(s) + "</b></td><td>" + esc(agg ? "" : CFG.cats[s] || "") + "</td>" + vals.map(function (v) { return "<td>" + fv(v, m.fmt) + "</td>"; }).join("") + "<td>" + fv(av, m.fmt) + "</td></tr>"; }).join("") + '</table></div><div class="help">' + esc(m.how) + "</div></div>";
+    $("ck").onchange = function () { CK = this.value; drawRaw(tm); };
+    [].forEach.call($("raw").querySelectorAll("tr[data-st]"), function (r) { r.onclick = function () { if (HO) { ST = r.dataset.st; tDash(); } }; });
+  }
+  function stateExtra() {   // state view: VBM base + exceptions of the month
+    $("stx").innerHTML = '<div class="loading"><div class="spin"></div>Loading VBMs…</div>';
+    DS.state(MO, ST).then(function (r) {
+      if (!r.ok) { $("stx").innerHTML = '<div class="err">' + esc(r.error) + "</div>"; return; }
+      var V = (r.vbms || []).filter(function (x) { return x.on || x.left; }).sort(function (a, b) { return (b.u || 0) - (a.u || 0); }), ex = r.ex || {};
+      $("stx").innerHTML = '<div class="sec">VBMs of ' + esc(ST) + " · " + mLab(MO) + '<span></span></div><div class="cw"><input class="tx" id="vq" placeholder="Search VBM name / ID"><div class="tbw" style="margin-top:6px"><table class="tb" id="vt"></table></div></div>' +
+        '<div class="sec">Exceptions<span></span></div><div class="kp">' + [["Stores with 2+ VBMs", (ex.dual || []).length], ["Enabled WOD with no VBM", (ex.unmapped || []).length], ["WOD on vacant ID", (ex.vacant || []).length], ["Sale stores not in Store master", (ex.noMaster || []).length]].map(function (x) { return '<div class="kc" data-ex="1"><div class="t">' + x[0] + '</div><div class="v">' + fmtN(x[1]) + "</div></div>"; }).join("") + "</div>";
+      var drawV = function () { var q = ($("vq").value || "").toLowerCase(), L = V.filter(function (x) { return !q || (x.nm + " " + x.id).toLowerCase().indexOf(q) >= 0; });
+        $("vt").innerHTML = "<tr><th>VBM</th><th>Sub-post</th><th>VBA</th><th>Mapped WOD</th><th>Active WOD</th><th>Coverage</th><th>Visited</th><th>Visits</th><th>Min/visit</th><th>GT</th><th>LKA/RKA</th><th>NKA</th><th>Excl.</th><th>Vol</th><th>Val</th><th>ASP</th><th>V-Shield</th><th>Target ach.</th></tr>" +
+          L.map(function (x) { return "<tr><td><b>" + esc(x.nm) + '</b><br><span class="mono" style="color:var(--mut)">' + esc(x.id) + "</span>" + (x.left ? ' <span class="pill r">left</span>' : "") + (x.join ? ' <span class="pill">new</span>' : "") + (x.promIn ? ' <span class="pill">promoted</span>' : "") + "</td><td>" + esc(x.sub) + "</td><td>" + x.vba + "</td><td>" + x.mw + "</td><td>" + x.aw + "</td><td>" + fv(x.cov, "%") + "</td><td>" + x.wv + "</td><td>" + x.ov + "</td><td>" + fv(x.dpv, "d") + "</td><td>" + x.gt + "</td><td>" + x.rmt + "</td><td>" + x.nmt + "</td><td>" + x.exc + "</td><td>" + fmtN(x.u) + "</td><td>" + inr(x.v) + "</td><td>" + inr(x.asp) + "</td><td>" + fmtN(x.vs) + "</td><td>" + (x.tu ? fv(x.achU, "%") : "—") + "</td></tr>"; }).join(""); };
+      $("vq").oninput = drawV; drawV();
+      [].forEach.call($("stx").querySelectorAll("[data-ex]"), function (c) { c.onclick = function () { TAB = "exc"; EXST = ST; EXMO = MO; draw(); }; });
+    });
+  }
+  function toastLong(m) { var t = document.createElement("div"); t.className = "toast"; t.style.maxWidth = "92vw"; t.style.whiteSpace = "normal"; t.textContent = m; document.body.appendChild(t); setTimeout(function () { t.classList.add("on"); }, 10); setTimeout(function () { t.classList.remove("on"); setTimeout(function () { t.remove(); }, 300); }, 7000); }
+  function snap() {
+    var el = $("tp"); toast("Making the picture…");
+    var go = function () { window.htmlToImage.toPng(el, { pixelRatio: 2, backgroundColor: "#F3F4FA" }).then(function (url) { var a = document.createElement("a"); a.href = url; a.download = "VBM_Dashboard_" + (ST || CAT || "National") + "_" + MO + ".png"; a.click(); }).catch(function () { toast("Could not make the picture — use Excel."); }); };
+    if (window.htmlToImage) go(); else { var s = document.createElement("script"); s.src = "/vendor/html-to-image.js"; s.onload = go; s.onerror = function () { toast("Picture not available offline — use Excel."); }; document.head.appendChild(s); }
+  }
+
+  // ======== EXPORTS (Excel in the MIS format) ========
+  function finalRawRows(ms) {   // like the "Final raw data" sheet: one row per state, every indicator × month
+    var sts = []; ms.forEach(function (m) { Object.keys(SUMS[m] || {}).forEach(function (s) { if (sts.indexOf(s) < 0) sts.push(s); }); }); sts.sort(function (a, b) { return CODES.indexOf(a) - CODES.indexOf(b); });
+    var rows = sts.concat(["A Cat", "B Cat", "C Cat", "National"]), head = ["Category", "State Name"];
+    E.VIND.forEach(function (k) { ms.forEach(function (m) { head.push(k[1] + " " + mLab(m)); }); });
+    return [head].concat(rows.map(function (s) { var r = [/Cat$/.test(s) ? s[0] : s === "National" ? "National" : CFG.cats[s] || "", s];
+      E.VIND.forEach(function (k) { ms.forEach(function (m) { var x = (IND[m] || {})[s], v = x ? x[k[0]] : null; r.push(v == null ? "" : k[2] === "%" ? Math.round(v * 10000) / 10000 : Math.round(v * 100) / 100); }); }); return r; }));
+  }
+  function summaryDataRows() {   // paste these rows into the Excel dashboard's "Summary Data" sheet
+    var rows = [["Month", "State", "Category"].concat(E.SUMCOLS.map(function (c) { return c[1]; }))];
+    months().forEach(function (m) { Object.keys(SUMS[m]).sort(function (a, b) { return CODES.indexOf(a) - CODES.indexOf(b); }).forEach(function (st) { var f = E.sumFlat(SUMS[m][st]); rows.push([m, st, CFG.cats[st] || ""].concat(E.SUMCOLS.map(function (c) { return f[c[0]]; }))); }); });
+    return rows;
+  }
+  var cell = function (r, k) { if (k.indexOf(".") > 0) { var p = k.split("."); return (r[p[0]] || {})[p[1]] || 0; } if (k === "bkName") return E.BKT[r.bk]; var v = r[k]; return typeof v === "number" && k !== "u" && /^(cov|vp|vsAch|achU|achV|vsAtt)$/.test(k) ? Math.round(v * 10000) / 10000 : v === undefined ? "" : v; };
+  function exportPack(mo, states) {
+    toast("Preparing the Excel…");
+    var sh = [{ name: "Final raw data", rows: finalRawRows(months()) }], out = [], p = Promise.resolve(), models = {};
+    sh.push({ name: "Summary Data", rows: summaryDataRows() });
+    sh.push({ name: "State Summary " + mLab(mo).replace("'", ""), rows: [["Indicator", "Code"].concat(states).concat(["National"])].concat(E.VIND.map(function (k) { return [k[1], k[0]].concat(states.concat(["National"]).map(function (s) { var x = (IND[mo] || {})[s]; return x && x[k[0]] != null ? x[k[0]] : ""; })); })) });
+    var vb = [E.VBM_COLS.map(function (c) { return c[1]; })], st = [], dual = [["State", "Store code", "Store name", "Store type", "VBMs mapped (all)", "VBM kept", "Kept by"]], un = [["State", "Store code", "Store name", "Store type", "Zone", "Units"]], vac = [["State", "Store code", "Store name", "Vacant ID", "Units"]], nm = [["State", "Store code", "Store name", "Units", "Value"]];
+    states.forEach(function (s) { p = p.then(function () { return Promise.all([DS.state(mo, s), DS.stores(mo, s)]).then(function (x) { var r = x[0] || {}, S = x[1] || [], ex = r.ex || {};
+      (r.vbms || []).forEach(function (v) { vb.push(E.VBM_COLS.map(function (c) { return cell(v, c[0]); })); });
+      S.forEach(function (row) { Object.keys(row.mod || {}).forEach(function (k) { models[k] = 1; }); }); st = st.concat(S);
+      (ex.dual || []).forEach(function (d) { dual.push([s, d.sc, d.sn, d.ty, d.vbms, d.keep, d.how]); }); (ex.unmapped || []).forEach(function (d) { un.push([s, d.sc, d.sn, d.ty, d.z, d.u]); }); (ex.vacant || []).forEach(function (d) { vac.push([s, d.sc, d.sn, d.vbm, d.u]); }); (ex.noMaster || []).forEach(function (d) { nm.push([s, d.sc, d.n, d.u, d.v]); }); }); }); });
+    p.then(function () {
+      var ML = Object.keys(models).sort(), base = [E.STORE_COLS.map(function (c) { return c[1]; }).concat(ML).concat(["Zero Device Sale WOD", "0-4 Units Device Sale WOD", "5-9 Unit Device Sale WOD", "10-35 Units Device Sale WOD", "More than 35 Units Device Sale WOD"])];
+      st.forEach(function (r) { base.push(E.STORE_COLS.map(function (c) { return cell(r, c[0]); }).concat(ML.map(function (k) { return (r.mod || {})[k] || ""; })).concat([4, 3, 2, 1, 0].map(function (b) { return r.bk === b ? "Yes" : "No"; }))); });
+      sh.push({ name: "Manpower Base", rows: vb }); sh.push({ name: "Format Required for Base", rows: base }); sh.push({ name: "Dual mapping", rows: dual }); sh.push({ name: "WOD with no VBM", rows: un }); sh.push({ name: "WOD on vacant ID", rows: vac }); sh.push({ name: "Not in Store master", rows: nm });
+      sh.push({ name: "Formulas", rows: [["Indicator", "Code", "How it is worked out"]].concat(E.VIND.map(function (k) { return [k[1], k[0], k[3]]; })) });
+      download(xlsx(sh), "VBM_Dashboard_" + (states.length === 1 ? states[0] : "National") + "_" + mo + ".xlsx");
+    });
+  }
+
+  // ======== UPLOAD ========
+  var BUILT = null, FOUND = null, FILES = [];
+  function tUp() {
+    $("tp").innerHTML = '<div class="card"><b>Pick the vWork exports exactly as downloaded</b><div class="help">' +
+      "Masters (download fresh each month): <b>Homepage › Store</b> · <b>Store › Store relationship</b> · <b>Retailer</b> (with Human business relationship sheet) · <b>Personnel › Personnel Management</b> (Personnel info — include resigned staff, with Store relationship sheet) · <b>Store operator</b> · <b>Shop management staff</b>.<br>" +
+      "Month data: <b>Report › Purchase-sale-stock details › Sale</b> (one or more months) · <b>…› Inventory › Background inventory</b> · <b>Customer › Customer Visit</b> (visit detail export).<br>" +
+      "Optional templates: V-Shield sales, store targets, VBM mapping fix. Pick all files together — big files are read piece by piece, so even a 2-lakh-row sales report works.</div>" +
+      '<div class="g2" style="margin-top:8px"><div><label class="lb">State company</label><select class="tx" id="ust"' + (HO ? "" : " disabled") + ">" + (HO ? '<option value="">Auto — from the data (national files)</option>' : "") + CODES.map(function (c) { return '<option value="' + c + '"' + (!HO && c === MY ? " selected" : "") + ">" + c + " — " + E.STATE_CO.filter(function (s) { return s[0] === c; })[0][2] + "</option>"; }).join("") + '</select></div><div><label class="lb">Months</label><select class="tx" id="umo"><option value="">Every month in the files</option></select></div></div>' +
+      '<div class="g2" style="margin-top:10px"><button class="btn pri" id="upb">📂 Choose vWork files</button><a class="btn sec" href="/vbm-vwork-templates.xlsx" download>⬇ Optional templates</a></div><div id="ur"></div></div>' +
+      (OFF ? "" : '<div class="card"><b>Same dashboard in other formats</b><div class="help">📊 <b>Excel dashboard</b> — paste the vWork exports into its yellow sheets and the Store base, Manpower base, State summary, Final raw data, National dashboard and charts calculate by formulas (one state per file; national from Summary Data).<br>🌐 <b>Offline HTML file</b> — this same tool as one file: open it in Chrome on any computer, drop the vWork files, nothing leaves the computer.</div><div class="g2" style="margin-top:8px"><a class="btn sec" href="/vbm-dashboard-excel.xlsx" download>⬇ Excel dashboard</a><a class="btn sec" href="/vbm-dashboard-offline.html" download>⬇ Offline HTML file</a></div></div>') +
+      '<div class="sec">Saved months<span></span></div>' + (months().length ? months().slice().reverse().map(function (m) { var S = G.idx[m] || {}; return '<div class="card" style="padding:10px 12px;margin-top:6px"><div class="row"><b style="flex:1">' + mLab(m) + "</b>" + (HO ? '<a href="#" data-dm="' + m + '" style="color:#B42318;font-size:12px">delete month</a>' : "") + '</div><div style="font-size:12px;color:var(--mut);margin-top:3px">' + Object.keys(S).sort().map(function (s) { return "<b>" + esc(s) + "</b> " + fmtN(S[s].vbms) + " VBMs · " + fmtN(S[s].stores) + " stores · " + fmtN(S[s].vol) + " units · " + dt(S[s].at) + (HO || s === MY ? ' <a href="#" data-ds="' + s + '" data-dm2="' + m + '" style="color:#B42318">✕</a>' : ""); }).join(" &nbsp;·&nbsp; ") + "</div></div>"; }).join("") : '<div class="help">Nothing saved yet.</div>');
+    [].forEach.call($("tp").querySelectorAll("[data-dm]"), function (a) { a.onclick = function (e) { e.preventDefault(); if (!confirm("Delete all VBM data of " + mLab(a.dataset.dm) + "?")) return; DS.del(a.dataset.dm).then(function () { init(); }); }; });
+    [].forEach.call($("tp").querySelectorAll("[data-ds]"), function (a) { a.onclick = function (e) { e.preventDefault(); if (!confirm("Delete " + a.dataset.ds + " of " + mLab(a.dataset.dm2) + "?")) return; DS.del(a.dataset.dm2, a.dataset.ds).then(function () { init(); }); }; });
+    $("upb").onclick = function () { var i = document.createElement("input"); i.type = "file"; i.multiple = true; i.accept = ".xlsx,.csv"; i.onchange = function () { if (i.files.length) readFiles([].slice.call(i.files)); }; i.click(); };
+  }
+  function readFiles(files) {
+    FILES = files; var out = $("ur"), tot = files.reduce(function (a, f) { return a + f.size; }, 0), done = 0;
+    out.innerHTML = '<div class="help">Reading <b id="rf"></b>…</div><div class="bar"><i id="rb"></i></div>';
+    var rd = E.vwReader(CFG), p = Promise.resolve();
+    files.forEach(function (f) { p = p.then(function () { $("rf").textContent = f.name; return XS.streamBook(f, { onSheet: function (n) { return rd.sheet(f.name.replace(/\.\w+$/, "") + " · " + n); }, onProgress: function (g, t) { $("rb").style.width = Math.min(100, Math.round((done + f.size * Math.min(1, g / (t || 1))) / tot * 100)) + "%"; } }).then(function () { done += f.size; }); }); });
+    p.then(function () { FOUND = rd.done(); afterRead(); }).catch(function (e) { out.innerHTML = '<div class="err">Could not read ' + esc($("rf") ? $("rf").textContent : "the file") + ": " + esc(e.message || e) + "</div>"; });
+  }
+  function prevIdsFor(firstMo) { var ms = months().filter(function (m) { return m < firstMo; }); if (!ms.length) return {}; var S = SUMS[ms[ms.length - 1]] || {}, o = {}; Object.keys(S).forEach(function (s) { o[s] = S[s].vbmIds || []; }); return o; }
+  function afterRead() {
+    var raw = FOUND, force = $("ust").value || (HO ? "" : MY);
+    var mlist = [].concat(Array.from(raw.months)); raw.visit.forEach(function (v) { if (mlist.indexOf(v.mo) < 0) mlist.push(v.mo); }); mlist.sort();
+    $("umo").innerHTML = '<option value="">Every month in the files (' + mlist.map(mLab).join(", ") + ")</option>" + mlist.map(function (m) { return '<option value="' + m + '">' + mLab(m) + " only</option>"; }).join("");
+    var build = function () {
+      var mo = $("umo").value, opt = { force: force || "", months: mo ? [mo] : null };
+      opt.prevVbm = prevIdsFor((mo ? [mo] : mlist)[0] || "9999");
+      BUILT = E.buildVw(raw, CFG, opt); showBuilt();
+    };
+    $("umo").onchange = build; $("ust").onchange = function () { force = this.value || (HO ? "" : MY); build(); };
+    build();
+  }
+  function showBuilt() {
+    var raw = FOUND, B = BUILT, rows = [];
+    Object.keys(B.months).sort().forEach(function (m) { Object.keys(B.months[m]).sort().forEach(function (s) { var g = B.months[m][s]; rows.push({ m: m, s: s, g: g, ok: s !== "Unknown" && (HO || s === MY) && CODES.indexOf(s) >= 0 }); }); });
+    var miss = [["store", "Store"], ["rel", "Store relationship"], ["emp", "Personnel info"], ["sales", "Sales report"], ["visit", "Customer visit"], ["ret", "Retailer"]].filter(function (k) { return !raw.found.some(function (f) { return f.kind === k[0] || (k[0] === "rel" && (f.kind === "emprel" || f.kind === "shop")); }); });
+    $("ur").innerHTML = '<div class="sec">Files read<span></span></div><div class="tbw"><table class="tb"><tr><th>Sheet</th><th style="text-align:left">Read as</th><th>Rows</th></tr>' + raw.found.map(function (f) { return "<tr><td>" + esc(f.sheet) + '</td><td style="text-align:left">' + (f.kind ? esc(E.KIND_NAME[f.kind]) : '<span class="pill r">not recognised</span>') + "</td><td>" + fmtN(f.rows) + "</td></tr>"; }).join("") + "</table></div>" +
+      (miss.length ? '<div class="help w">⚠️ Not in these files: <b>' + miss.map(function (x) { return x[1]; }).join(", ") + "</b> — the indicators that need them will be 0. Add those exports and read again.</div>" : "") +
+      (B.warn.length ? '<div class="help w">' + B.warn.map(function (w) { return "⚠️ " + esc(w); }).join("<br>") + "</div>" : "") +
+      '<div class="sec">Ready to save<span></span></div><div class="tbw"><table class="tb"><tr><th></th><th>Month</th><th>State</th><th>VBMs</th><th>Attrition</th><th>Joined</th><th>WOD</th><th>Sale WOD %</th><th>No VBM</th><th>2+ VBMs</th><th>Vol</th><th>Val</th><th>Visits</th></tr>' + rows.map(function (r, i) { var x = E.ind(r.g.sum); return '<tr><td><input type="checkbox" data-r="' + i + '"' + (r.ok ? " checked" : " disabled") + "></td><td>" + mLab(r.m) + "</td><td><b>" + esc(r.s) + "</b>" + (r.ok ? "" : ' <span class="pill n">' + (r.s === "Unknown" ? "no state" : "not yours") + "</span>") + "</td><td>" + x.VBM + "</td><td>" + x.ATTR + "</td><td>" + x.JOIN + "</td><td>" + fmtN(x.WOD) + "</td><td>" + fv(x.SALE_WOD_PCT, "%") + "</td><td>" + x.UNMAPPED_WOD + "</td><td>" + x.DUAL + "</td><td>" + fmtN(x.VOL) + "</td><td>" + inr(x.VAL) + "</td><td>" + fmtN(x.VISITS) + "</td></tr>"; }).join("") + "</table></div>" +
+      '<div class="help">Saving replaces those state-months. Masters are snapshots: past months use Date on board / Resignation date, so re-saving an old month with today\'s masters is fine for headcount but store mappings will be today\'s.</div>' +
+      '<button class="btn pri block" id="sv" style="margin-top:10px">💾 Save to dashboard</button><div class="bar" id="pb" style="display:none"><i></i></div>';
+    $("sv").onclick = function () { var pick = rows.filter(function (r, i) { var c = $("ur").querySelector('[data-r="' + i + '"]'); return c && c.checked; }); if (!pick.length) return toast("Tick at least one row"); save(pick); };
+  }
+  function save(rows) {
+    var b = $("sv"); b.disabled = true; $("pb").style.display = "block"; var n = rows.length, k = 0, errs = [];
+    var p = Promise.resolve();
+    rows.forEach(function (r) { p = p.then(function () { var g = r.g, sum = Object.assign({}, g.sum);
+      return DS.save(r.m, r.s, { sum: sum, vbms: g.vbms, ex: g.ex, stores: g.stores }, function (f) { $("pb").firstChild.style.width = Math.round((k + f) / n * 100) + "%"; }).then(function (x) { k++; b.textContent = "Saving " + k + " / " + n + "…"; $("pb").firstChild.style.width = Math.round(k / n * 100) + "%"; if (!x || !x.ok) errs.push(mLab(r.m) + " " + r.s + ": " + ((x && x.error) || "failed")); }); }); });
+    p.then(function () { if (errs.length) { b.disabled = false; b.textContent = "Save again"; $("ur").insertAdjacentHTML("beforeend", '<div class="err">' + errs.map(esc).join("<br>") + "</div>"); return; }
+      toast("✅ Saved " + n + " state-month(s)"); MO = rows[rows.length - 1].m; TAB = "dash"; if (new Set(rows.map(function (r) { return r.s; })).size === 1) ST = rows[0].s; init(); });
+  }
+
+  // ======== TABLES (BI view of every table) ========
+  var TB = { t: "sum", mo: "", st: "", q: "", data: null };
+  var TBL = [["sum", "State Summary (all states, one month)"], ["raw", "Final raw data (states × months)"], ["sd", "Summary Data (rows for the Excel dashboard)"], ["vbm", "Manpower Base (VBM base)"], ["store", "Format Required for Base (store base)"], ["dual", "Dual VBM mapping"], ["unm", "Enabled WOD with no VBM"], ["vac", "WOD on vacant ID"], ["nom", "Sale stores not in Store master"]];
+  function tTbl() {
+    var ms = months(); if (!ms.length) { $("tp").innerHTML = '<div class="help">Upload vWork data first.</div>'; return; }
+    if (ms.indexOf(TB.mo) < 0) TB.mo = ms[ms.length - 1]; var sts = Object.keys(SUMS[TB.mo] || {}).sort(); if (!HO) TB.st = MY; if (sts.indexOf(TB.st) < 0) TB.st = sts[0] || "";
+    var perState = ["vbm", "store", "dual", "unm", "vac", "nom"].indexOf(TB.t) >= 0;
+    $("tp").innerHTML = '<div class="card ctl" style="padding:10px 12px"><div class="g4"><div style="grid-column:span 2"><label class="lb" style="margin-top:0">Table</label><select class="tx" id="tt">' + TBL.map(function (x) { return '<option value="' + x[0] + '"' + (TB.t === x[0] ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + '</select></div><div><label class="lb" style="margin-top:0">Month</label><select class="tx" id="tm">' + ms.slice().reverse().map(function (m) { return '<option value="' + m + '"' + (m === TB.mo ? " selected" : "") + ">" + mLab(m) + "</option>"; }).join("") + "</select></div>" +
+      '<div><label class="lb" style="margin-top:0">State</label><select class="tx" id="ts"' + (perState && HO ? "" : " disabled") + ">" + sts.map(function (s) { return "<option" + (s === TB.st ? " selected" : "") + ">" + s + "</option>"; }).join("") + "</select></div></div>" +
+      '<input class="tx" id="tq" placeholder="Search in the table" style="margin-top:8px" value="' + esc(TB.q) + '"></div><div id="tbo"><div class="loading"><div class="spin"></div></div></div>';
+    $("tt").onchange = function () { TB.t = this.value; tTbl(); }; $("tm").onchange = function () { TB.mo = this.value; tTbl(); }; if ($("ts")) $("ts").onchange = function () { TB.st = this.value; tTbl(); };
+    var show = function (head, rows) {
+      var q = ($("tq").value || "").toLowerCase(), L = q ? rows.filter(function (r) { return r.join(" ").toLowerCase().indexOf(q) >= 0; }) : rows;
+      $("tbo").innerHTML = '<div class="cw" style="margin-top:8px"><div class="ct"><span>' + fmtN(L.length) + " rows" + (L.length > 400 ? " · first 400 shown, Excel has all" : "") + '</span><button class="btn sec sm" id="tx">⬇ Excel</button></div><div class="tbw"><table class="tb"><tr>' + head.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr>" + L.slice(0, 400).map(function (r) { return "<tr>" + r.map(function (c) { return "<td>" + esc(c == null ? "" : typeof c === "number" ? (Math.round(c * 100) / 100).toLocaleString("en-IN") : c) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div></div>";
+      $("tx").onclick = function () { download(xlsx([{ name: TBL.filter(function (x) { return x[0] === TB.t; })[0][1].slice(0, 30), rows: [head].concat(L) }]), "VBM_" + TB.t + "_" + (perState ? TB.st + "_" : "") + TB.mo + ".xlsx"); };
+      $("tq").oninput = function () { TB.q = this.value; show(head, rows); };
+    };
+    if (TB.t === "raw") { var R = finalRawRows(ms); return show(R[0], R.slice(1)); }
+    if (TB.t === "sd") { var R2 = summaryDataRows(); return show(R2[0], R2.slice(1)); }
+    if (TB.t === "sum") { var cols = sts.concat(["A Cat", "B Cat", "C Cat", "National"]); return show(["Indicator", "Code"].concat(cols), E.VIND.map(function (k) { return [k[1], k[0]].concat(cols.map(function (s) { var x = (IND[TB.mo] || {})[s], v = x ? x[k[0]] : null; return v == null ? "" : k[2] === "%" ? fv(v, "%") : Math.round(v * 100) / 100; })); })); }
+    if (TB.t === "store") return DS.stores(TB.mo, TB.st).then(function (S) { var ML = {}; S.forEach(function (r) { Object.keys(r.mod || {}).forEach(function (k) { ML[k] = 1; }); }); ML = Object.keys(ML).sort();
+      show(E.STORE_COLS.map(function (c) { return c[1]; }).concat(ML), S.map(function (r) { return E.STORE_COLS.map(function (c) { return cell(r, c[0]); }).concat(ML.map(function (k) { return (r.mod || {})[k] || ""; })); })); });
+    DS.state(TB.mo, TB.st).then(function (r) { var ex = r.ex || {};
+      if (TB.t === "vbm") return show(E.VBM_COLS.map(function (c) { return c[1]; }), (r.vbms || []).map(function (v) { return E.VBM_COLS.map(function (c) { return cell(v, c[0]); }); }));
+      if (TB.t === "dual") return show(["Store code", "Store name", "Store type", "VBMs mapped (all)", "VBM kept", "Kept by"], (ex.dual || []).map(function (d) { return [d.sc, d.sn, d.ty, d.vbms, d.keep, d.how]; }));
+      if (TB.t === "unm") return show(["Store code", "Store name", "Store type", "Zone", "Units"], (ex.unmapped || []).map(function (d) { return [d.sc, d.sn, d.ty, d.z, d.u]; }));
+      if (TB.t === "vac") return show(["Store code", "Store name", "Vacant ID", "Units"], (ex.vacant || []).map(function (d) { return [d.sc, d.sn, d.vbm, d.u]; }));
+      if (TB.t === "nom") return show(["Store code", "Store name", "Units", "Value"], (ex.noMaster || []).map(function (d) { return [d.sc, d.n, d.u, d.v]; }));
+    });
+  }
+
+  // ======== EXCEPTIONS (the requirement list) ========
+  var EXST = "", EXMO = "";
+  function tExc() {
+    var ms = months(); if (!ms.length) { $("tp").innerHTML = '<div class="help">Upload vWork data first.</div>'; return; }
+    if (ms.indexOf(EXMO) < 0) EXMO = ms[ms.length - 1]; var sts = Object.keys(SUMS[EXMO] || {}).sort(function (a, b) { return CODES.indexOf(a) - CODES.indexOf(b); });
+    $("tp").innerHTML = '<div class="card ctl" style="padding:10px 12px"><div class="g2"><div><label class="lb" style="margin-top:0">Month</label><select class="tx" id="em">' + ms.slice().reverse().map(function (m) { return '<option value="' + m + '"' + (m === EXMO ? " selected" : "") + ">" + mLab(m) + "</option>"; }).join("") + '</select></div><div></div></div></div>' +
+      '<div class="cw" style="margin-top:8px"><div class="ct"><span>Data checks by state — tap a state for its lists</span></div><div class="tbw"><table class="tb"><tr><th>State</th><th>Stores with 2+ VBMs</th><th>Enabled WOD with no VBM</th><th>WOD on vacant ID</th><th>Excluded store types</th><th>Sale stores not in master</th><th>Units of those</th></tr>' +
+      sts.map(function (s) { var x = SUMS[EXMO][s]; return '<tr class="ck" data-s="' + s + '"><td><b>' + s + "</b></td><td>" + pill(x.dual) + "</td><td>" + pill(x.unmapped) + "</td><td>" + pill(x.vacWod) + "</td><td>" + fmtN(x.excluded) + "</td><td>" + pill(x.noMaster) + "</td><td>" + fmtN(x.noMasterU) + "</td></tr>"; }).join("") + "</table></div></div>" +
+      '<div class="help"><b>How each requirement is handled</b><br>' + REQ.map(function (r, i) { return (i + 1) + ". <b>" + esc(r[0]) + "</b> — " + esc(r[1]); }).join("<br>") + "</div>";
+    $("em").onchange = function () { EXMO = this.value; tExc(); };
+    [].forEach.call($("tp").querySelectorAll("tr[data-s]"), function (r) { r.onclick = function () { TB.t = "dual"; TB.mo = EXMO; TB.st = r.dataset.s; TAB = "tbl"; draw(); }; });
+    if (EXST) { var s = EXST; EXST = ""; TB.t = "dual"; TB.mo = EXMO; TB.st = s; TAB = "tbl"; draw(); }
+  }
+  var pill = function (n) { return n ? '<span class="pill ' + (n > 20 ? "r" : "o") + '">' + fmtN(n) + "</span>" : '<span class="pill">0</span>'; };
+  var REQ = [
+    ["Multiple VBMs mapped on a single store", "Every store with 2+ VBMs in Store relationship is listed (Dual VBM mapping). One VBM is kept automatically: an active VBM before a resigned / vacant one, then the “Store bound with permissions” relationship, then the VBM who visited the store most. Fix it in vWork, or put the right VBM in the optional “VBM mapping fix” sheet."],
+    ["Store type B2B / After-sales maintenance / Operator / Service centre excluded", "Store type matching Settings › Excluded store types is left out of WOD and sales."],
+    ["Store type Others (virtual) excluded", "“Others” / virtual store types are in the same exclusion list."],
+    ["Sales report — SPU demo exclusion", "Rows with Machine type = Demo phone or Warehouse type = Demo are left out (count shown on upload)."],
+    ["Sale report value validation", "Value = Sales amount; where it is blank, Retail guide price × Quantity. Only Statistics identification = Background is counted (setting), so System rows are not added twice."],
+    ["Sale report: B2B / After-sales / Operator / Service centre excluded", "Their sales are left out of every sale number."],
+    ["VBM vacant position — every store needs a VBM", "Enabled WOD with no VBM and WOD mapped to a vacant ID are listed; vacant IDs are counted as VBM Vacant Position."],
+    ["Store category GT, NKA, RKA, LKA, EKA1, EKA2, Experience", "Only these store types count as WOD: GT, NMT (NKA), RMT (LKA/RKA/EKA 1/EKA 2) and Exclusive (Experience/franchise)."],
+    ["EOL column in Purchase-sale-stock details", "Not in vWork yet (SCM to declare EOL). The store base keeps model-wise sale, so EOL series can be added once vWork has the column."]];
+
+  // ======== SETTINGS ========
+  function tSet() {
+    var C = CFG;
+    $("tp").innerHTML = '<div class="card"><b>State companies & categories</b><div class="help">Which state company a store belongs to: the VBM\'s First-level organisation (Personnel info), then any employee on the store, then Level I area of the Sales report, then the store\'s State. Rules are tried top to bottom — <span class="mono">text pattern =&gt; CODE</span>.</div>' +
+      '<textarea class="tx mono" id="smap" style="min-height:160px">' + esc(C.stateMap.map(function (r) { return r[0] + " => " + r[1]; }).join("\n")) + "</textarea>" +
+      '<label class="lb">Categories</label><div class="g4">' + CODES.map(function (c) { return '<div class="row" style="gap:6px"><b style="width:46px">' + c + '</b><select class="tx" data-cat="' + c + '" style="padding:6px">' + ["A", "B", "C"].map(function (k) { return "<option" + (C.cats[c] === k ? " selected" : "") + ">" + k + "</option>"; }).join("") + "</select></div>"; }).join("") + "</div></div>" +
+      '<div class="card"><b>Rules</b>' +
+      '<label class="lb">Excluded store types (not WOD, sales left out)</label><input class="tx mono" id="sx" value="' + esc(C.exclTypes) + '">' +
+      '<div class="g2"><div><label class="lb">GT store types</label><input class="tx mono" id="sg" value="' + esc(C.chGT) + '"></div><div><label class="lb">NMT (NKA) store types</label><input class="tx mono" id="sn" value="' + esc(C.chNMT) + '"></div><div><label class="lb">RMT (LKA / RKA / EKA) store types</label><input class="tx mono" id="sr" value="' + esc(C.chRMT) + '"></div><div><label class="lb">Exclusive store types</label><input class="tx mono" id="se" value="' + esc(C.chEXC) + '"></div>' +
+      '<div><label class="lb">Count sales with Statistics identification</label><select class="tx" id="si"><option value="background"' + (C.statId === "background" ? " selected" : "") + '>Background (default)</option><option value="system"' + (C.statId === "system" ? " selected" : "") + '>System</option><option value=""' + (!C.statId ? " selected" : "") + '>All rows</option></select></div>' +
+      '<div><label class="lb">Demo sets</label><select class="tx" id="sd"><option value="1"' + (C.demo ? " selected" : "") + '>Leave out (default)</option><option value="0"' + (!C.demo ? " selected" : "") + ">Count them</option></select></div>" +
+      '<div><label class="lb">Visits counted</label><select class="tx" id="sv1"><option value="1"' + (C.validVisit ? " selected" : "") + '>Only Valid visit = Yes</option><option value="0"' + (!C.validVisit ? " selected" : "") + ">All visits</option></select></div>" +
+      '<div><label class="lb">Visits made by</label><select class="tx" id="sv2"><option value="vbm"' + (C.visitBy === "vbm" ? " selected" : "") + '>VBMs only</option><option value="all"' + (C.visitBy === "all" ? " selected" : "") + ">Anyone</option></select></div>" +
+      '<div><label class="lb">Two VBMs on one store — keep</label><select class="tx" id="sdu"><option value="source"' + (C.dualRule === "source" ? " selected" : "") + '>Store-bound relationship, then most visits</option><option value="visits"' + (C.dualRule === "visits" ? " selected" : "") + ">The VBM with most visits</option></select></div>" +
+      '<div><label class="lb">Store with no VBM in Store relationship</label><select class="tx" id="shb"><option value="0"' + (!C.hbr ? " selected" : "") + '>List it as unmapped (default)</option><option value="1"' + (C.hbr ? " selected" : "") + ">Use the retailer's VBM (Human business relationship)</option></select></div>" +
+      '<div><label class="lb">Attrition red line (% of average headcount per quarter)</label><input class="tx" type="number" step="0.5" id="srp" value="' + C.redPct + '"></div></div>' +
+      '<div class="help">After changing rules, upload the files again so the saved months use them.</div><button class="btn pri block" id="ssv" style="margin-top:10px">💾 Save settings</button></div>';
+    $("ssv").onclick = function () {
+      var sm = $("smap").value.split("\n").map(function (l) { var p = l.split("=>"); return p.length === 2 ? [p[0].trim(), p[1].trim()] : null; }).filter(Boolean);
+      var bad = sm.filter(function (r) { try { new RegExp(r[0]); return CODES.indexOf(r[1]) < 0; } catch (e) { return true; } }); if (bad.length) return toast("Check rule: " + bad[0].join(" => "));
+      var cats = {}; [].forEach.call($("tp").querySelectorAll("[data-cat]"), function (s) { cats[s.dataset.cat] = s.value; });
+      var c = { stateMap: sm, cats: cats, exclTypes: $("sx").value, chGT: $("sg").value, chNMT: $("sn").value, chRMT: $("sr").value, chEXC: $("se").value, statId: $("si").value, demo: $("sd").value === "1", validVisit: $("sv1").value === "1", visitBy: $("sv2").value, dualRule: $("sdu").value, hbr: $("shb").value === "1", redPct: +$("srp").value };
+      DS.cfg(c).then(function (r) { if (!r.ok) return toast(r.error); toast("✅ Settings saved"); init(); });
+    };
+  }
+
+  // ======== FORMULAS & SOURCES ========
+  var SRC = [["State, Store code / name, Agent, Retailer code / name, Store type, Operation status, Store personnel attribute, Store status", "Homepage › Store (Store info)"], ["Retailer type, Retailer status, Retailer suspend status", "Homepage › Retailer (Enable/Disabled, Whether to suspend business)"], ["VBM V-Work ID, VBM name, Mapped VBA count", "Homepage › Store › Store relationship (Employee ID, Sub-post)"], ["State designation (Sub-post), VBM headcount, attrition, new joined, promotion", "Homepage › Personnel › Personnel Management (Personnel info: First date on board, Resignation date, Sub-post, Effective date)"], ["Visit frequency, visit duration, visit status", "Homepage › Customer › Customer Visit (Check-in time, Visit duration (min), Valid visit?)"], ["Store inventory", "Homepage › Report › Purchase-sale-stock details › Inventory › Inventory type › Background inventory"], ["Vol sale, value sale, series, IoT, model-wise sale", "Homepage › Report › Purchase-sale-stock details › Sale › Statistics identification › Background (System as option)"], ["Store type of each sale", "Purchase-sale-stock details › Sale › Store type"], ["V-Shield sale, plan types, V-Shield partner; store targets", "Not in vWork yet — optional template sheets until vWork adds them"]];
+  function tFx() {
+    $("tp").innerHTML = '<div class="card"><b>Where each piece comes from in vWork</b><div class="tbw" style="max-height:none;margin-top:6px"><table class="tb"><tr><th>Data</th><th style="text-align:left">vWork path</th></tr>' + SRC.map(function (r) { return "<tr><td style=\"white-space:normal;min-width:200px\">" + esc(r[0]) + '</td><td style="text-align:left;white-space:normal">' + esc(r[1]) + "</td></tr>"; }).join("") + "</table></div></div>" +
+      '<div class="card"><b>How every indicator is worked out</b><div class="ks" style="font-size:12px;color:var(--mut)">Same rules in the app, the web portal, the offline HTML file and the Excel dashboard.</div><div class="tbw" style="max-height:none;margin-top:6px"><table class="tb"><tr><th>Indicator</th><th>Code</th><th style="text-align:left">Formula / logic</th></tr>' + E.VIND.map(function (m) { return "<tr><td><b>" + esc(m[1]) + '</b></td><td class="mono">' + m[0] + '</td><td style="text-align:left;white-space:normal;min-width:260px">' + esc(m[3]) + "</td></tr>"; }).join("") + "</table></div>" +
+      '<button class="btn sec block" id="fxx" style="margin-top:10px">⬇ Formulas (Excel)</button></div>';
+    $("fxx").onclick = function () { download(xlsx([{ name: "Formulas", rows: [["Indicator", "Code", "Formula / logic"]].concat(E.VIND.map(function (m) { return [m[1], m[0], m[3]]; })) }, { name: "vWork sources", rows: [["Data", "vWork path"]].concat(SRC) }]), "VBM_Dashboard_formulas.xlsx"); };
+  }
+
+  function init() {
+    return DS.get().then(function (r) {
+      if (!r.ok) { VIEW.innerHTML = '<div class="err">' + esc(r.error) + "</div>"; return; }
+      G = r; HO = r.isHO; MY = r.myState || ""; CFG = E.vcfgOf(r.cfg || {});
+      return DS.sums().then(function (s) { SUMS = (s && s.sums) || {}; computeInd(); draw(); });
+    });
+  }
+  if (!E || !XS) { VIEW.innerHTML = '<div class="err">Could not load the dashboard engine. Check the internet and reopen.</div>'; return; }
+  if (!OFF && (!AUTH || !AUTH.token)) { VIEW.innerHTML = '<div class="err">Please log in first.</div>'; return; }
+  init();
+})();
+</script>
+</body>
+</html>

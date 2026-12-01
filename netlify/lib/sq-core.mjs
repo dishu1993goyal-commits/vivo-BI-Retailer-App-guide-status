@@ -30,22 +30,32 @@ const safeSql = (s) => { const q = txt(s, 34000).trim().replace(/;+\s*$/, ""); r
 export async function sqAction(b, ctx) {
   const { store, t, app, rec, key, pool, env = {}, askAI, aiFetch } = ctx;
   if (app !== "admin") return J(403, { ok: false, error: "Only HO can use this tool" });
+  const EXTRA = ((await store.get("sq:tables:extra")) || []).filter((x) => x && x.name);   // tables HO added (e.g. store relationship, visits, inventory)
+  const ALLT = SQ_TABLES.concat(EXTRA.filter((x) => !SQ_TABLES.some((y) => y[0] === x.name)).map((x) => [x.name, x.en, x.zh || "", x.about || "", 1])), TNX = ALLT.map((x) => x[0]);
   const uk = app + ":" + key, by = rec.fullName || rec.username || "";
-  const allCols = async () => { const M = {}; (await pool(TN, 14, (n) => store.get("sq:cols:" + n))).forEach((c) => { if (c && c.cols && c.cols.length) M[c.table] = c; }); return M; };
+  const allCols = async () => { const M = {}; (await pool(TNX, 14, (n) => store.get("sq:cols:" + n))).forEach((c) => { if (c && c.cols && c.cols.length) M[c.table] = c; }); return M; };
 
   if (b.action === "sq-get") {
     const M = await allCols(), mine = (await pool(await store.list("sq:q:" + uk + ":"), 30, (k) => store.get(k))).filter(Boolean).sort((x, y) => y.at - x.at).slice(0, 100);
-    return J(200, { ok: true, db: DB, tables: SQ_TABLES.map((x) => ({ name: x[0], en: x[1], zh: x[2], about: x[3], cols: M[x[0]] ? M[x[0]].cols : [], at: M[x[0]] ? M[x[0]].at : 0 })), saved: mine, ai: !!askAI });
+    return J(200, { ok: true, db: DB, tables: ALLT.map((x) => ({ name: x[0], en: x[1], zh: x[2], about: x[3], added: !!x[4], cols: M[x[0]] ? M[x[0]].cols : [], at: M[x[0]] ? M[x[0]].at : 0 })), saved: mine, ai: !!askAI });
   }
   if (b.action === "sq-cols") {   // { sets: { table: [{n,t,c}] } }
     const sets = b.sets && typeof b.sets === "object" ? b.sets : {}; let n = 0;
     for (const tb of Object.keys(sets)) {
-      const name = String(tb).toLowerCase().replace(/^.*\./, ""); if (!TN.includes(name)) continue;
+      const name = String(tb).toLowerCase().replace(/^.*\./, ""); if (!TNX.includes(name)) continue;
       const seen = {}, cols = (Array.isArray(sets[tb]) ? sets[tb] : []).map((c) => ({ n: str(c.n, 64).replace(/[^\w]/g, ""), t: str(c.t, 30).toLowerCase(), c: str(c.c, 80) })).filter((c) => c.n && !seen[c.n] && (seen[c.n] = 1)).slice(0, 300);
       if (!cols.length) { await store.delete("sq:cols:" + name); continue; }
       await store.set("sq:cols:" + name, { table: name, cols, at: t, by }); n++;
     }
     return J(200, { ok: true, saved: n });
+  }
+  if (b.action === "sq-addtable") {   // HO adds a warehouse table that IT has opened (name as in Agile BI)
+    const name = str(b.name, 80).toLowerCase().replace(/^.*\./, "").replace(/[^a-z0-9_]/g, "");
+    if (!/^[a-z][a-z0-9_]{2,79}$/.test(name)) return J(400, { ok: false, error: "Type the table name as Agile BI shows it, e.g. v_tf_vk_store_relationship" });
+    if (b.remove) { await store.set("sq:tables:extra", EXTRA.filter((x) => x.name !== name)); return J(200, { ok: true }); }
+    if (SQ_TABLES.some((x) => x[0] === name)) return J(400, { ok: false, error: "That table is already in the list" });
+    const L = EXTRA.filter((x) => x.name !== name).concat([{ name, en: str(b.en, 60) || name, about: str(b.about, 160), at: t, by }]).slice(-40);
+    await store.set("sq:tables:extra", L); return J(200, { ok: true });
   }
   if (b.action === "sq-save") {
     const sql = txt(b.sql, 34000).trim(); if (!sql) return J(400, { ok: false, error: "Nothing to save" });
@@ -56,13 +66,13 @@ export async function sqAction(b, ctx) {
 
   if (b.action === "sq-ai") {
     if (!askAI) return J(400, { ok: false, error: "AI is not set up yet." });
-    const M = await allCols(), mode = b.mode, pick = (Array.isArray(b.tables) ? b.tables : []).filter((n) => TN.includes(n));
-    const use = pick.length ? pick : TN;
-    let schema = SQ_TABLES.filter((x) => use.includes(x[0])).map((x) => {
+    const M = await allCols(), mode = b.mode, pick = (Array.isArray(b.tables) ? b.tables : []).filter((n) => TNX.includes(n));
+    const use = pick.length ? pick : TNX;
+    let schema = ALLT.filter((x) => use.includes(x[0])).map((x) => {
       const c = M[x[0]];
       return DB + "." + x[0] + " — " + x[1] + " (" + x[2] + "). " + x[3] + "\n  " + (c ? "COLUMNS: " + c.cols.map((k) => k.n + (k.t ? ":" + k.t : "") + (k.c ? "[" + k.c + "]" : "")).join(", ") : "COLUMNS: NOT KNOWN YET");
     }).join("\n");
-    if (schema.length > 13500) schema = SQ_TABLES.filter((x) => use.includes(x[0])).map((x) => { const c = M[x[0]]; return DB + "." + x[0] + " — " + x[1] + "\n  " + (c ? "COLUMNS: " + c.cols.map((k) => k.n + (k.c ? "[" + k.c.slice(0, 18) + "]" : "")).join(", ") : "COLUMNS: NOT KNOWN YET"); }).join("\n").slice(0, 13500);
+    if (schema.length > 13500) schema = ALLT.filter((x) => use.includes(x[0])).map((x) => { const c = M[x[0]]; return DB + "." + x[0] + " — " + x[1] + "\n  " + (c ? "COLUMNS: " + c.cols.map((k) => k.n + (k.c ? "[" + k.c.slice(0, 18) + "]" : "")).join(", ") : "COLUMNS: NOT KNOWN YET"); }).join("\n").slice(0, 13500);
     const base = "You write SQL for vivo India's Agile BI tool. Database engine: StarRocks (MySQL-style syntax; use date_format, date_trunc, datediff, ifnull, count(distinct …)). The user knows no SQL and is on the sales Business Innovation team. RULES: only SELECT statements. Always write tables with the full name " + DB + ".table_name and give short aliases. Use ONLY tables and columns listed under TABLES, spelled exactly; the text in [brackets] is the column's meaning (often Chinese). Columns listed under a table are exact — use them as spelled. If a table you need shows COLUMNS: NOT KNOWN YET (or a needed column is missing), STILL write the full query using the most likely vWork warehouse column names (lower snake_case, e.g. imei, model_name, product_code, brand_name, state_name, city_name, agency_code, agency_name, store_code, store_name, retailer_code, employee_code, qty, active_date / sale_date / report_date, create_time, status, price), put EVERY such guessed column in \"guessed\" as table.column, and list the table in \"need\". Never guess when the real column list is given. Give result columns clear English names with AS. A dataset should be aggregated or limited to the needed columns and a sensible date range, not select * on a big table. Reply with JSON only.";
     let sys, q, ctxText = schema, max = 2200;
     if (mode === "write") { sys = base + ' JSON shape: {"title":"short name for the dataset","sql":"the query, formatted on several lines","explain":"3-5 short plain-English sentences: what it returns and how","uses":["table_name"],"chart":"which chart to build in Agile BI with which column as dimension and which as value","checks":["things the user should verify, e.g. an assumed status value or join key"],"need":["table_name whose columns are needed first"],"guessed":["table.column names you guessed"]}'; q = txt(b.q, 700); if (q.length < 6) return J(400, { ok: false, error: "Describe what you want to see" }); }
@@ -76,14 +86,14 @@ export async function sqAction(b, ctx) {
     if (mode === "ideas") return J(200, { ok: true, ideas: (Array.isArray(j.ideas) ? j.ideas : []).slice(0, 10).map((x) => ({ title: str(x.title, 70), ask: str(x.ask, 240), why: str(x.why, 140) })).filter((x) => x.ask) });
     const list = (a, n, len) => (Array.isArray(a) ? a : []).map((x) => str(x, len)).filter(Boolean).slice(0, n);
     if (mode === "explain") return J(200, { ok: true, out: { explain: txt(j.explain, 1500), checks: list(j.checks, 6, 200) } });
-    let sql = safeSql(j.sql || ""); const need = list(j.need, 14, 60).map((n) => n.replace(/^.*\./, "")).filter((n) => TN.includes(n));
+    let sql = safeSql(j.sql || ""); const need = list(j.need, 14, 60).map((n) => n.replace(/^.*\./, "")).filter((n) => TNX.includes(n));
     // a column the AI used that is not in the saved list is flagged, never silently accepted
     const warn = [];
     if (sql) {
-      const used = TN.filter((n) => new RegExp("\\b" + n + "\\b", "i").test(sql));
+      const used = TNX.filter((n) => new RegExp("\\b" + n + "\\b", "i").test(sql));
       used.forEach((n) => { if (!M[n] && !need.includes(n)) need.push(n); });
       if (j.sql && !sql) warn.push("The AI returned something that is not a plain SELECT, so it was dropped.");
-      const other = (sql.match(new RegExp(DB + "\\.(\\w+)", "gi")) || []).map((x) => x.split(".")[1].toLowerCase()).filter((n) => !TN.includes(n));
+      const other = (sql.match(new RegExp(DB + "\\.(\\w+)", "gi")) || []).map((x) => x.split(".")[1].toLowerCase()).filter((n) => !TNX.includes(n));
       if (other.length) { warn.push("It used a table that is not in your list: " + [...new Set(other)].join(", ")); }
     } else if (j.sql) warn.push("The AI returned something that is not a plain SELECT, so it was dropped.");
     return J(200, { ok: true, out: { title: str(j.title, 80), sql, explain: txt(j.explain, 1500), uses: list(j.uses, 14, 60), chart: str(j.chart, 300), checks: list(j.checks, 8, 220).concat(warn), need, guessed: list(j.guessed, 40, 80) } });

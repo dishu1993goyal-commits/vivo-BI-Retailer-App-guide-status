@@ -320,10 +320,52 @@ export const LINK_CATALOG = {
 ]
 ]
 },
+"vbmmis.html": {
+"id": "vbmmis",
+"icon": "🧑‍💼",
+"name": "VBM Dashboard · from vWork raw data (MIS)",
+"ho": false,
+"acts": [
+"vmis-cfg",
+"vmis-del",
+"vmis-get",
+"vmis-state",
+"vmis-stores",
+"vmis-sums",
+"vmis-up",
+"vmis-up-stores"
+],
+"tabs": [
+[
+"dash",
+"📊 Dashboard"
+],
+[
+"up",
+"📥 Upload vWork data"
+],
+[
+"tbl",
+"📚 Tables"
+],
+[
+"exc",
+"⚠️ Exceptions"
+],
+[
+"set",
+"⚙️ Settings"
+],
+[
+"fx",
+"📐 Formulas & sources"
+]
+]
+},
 "vbmdash.html": {
 "id": "vbmdash",
-"icon": "🧑‍💼",
-"name": "VBM Dashboard (National · State · VBM)",
+"icon": "🎯",
+"name": "VBM KPI scorecard (National · State · VBM)",
 "ho": false,
 "acts": [
 "vbm-cfg",
@@ -2011,6 +2053,7 @@ export const LINK_CATALOG = {
 "name": "Agile BI SQL helper",
 "ho": true,
 "acts": [
+"sq-addtable",
 "sq-ai",
 "sq-cols",
 "sq-del",
@@ -2021,6 +2064,10 @@ export const LINK_CATALOG = {
 [
 "ask",
 "✨ Write SQL"
+],
+[
+"vbm",
+"🧑‍💼 VBM dashboard"
 ],
 [
 "ideas",
