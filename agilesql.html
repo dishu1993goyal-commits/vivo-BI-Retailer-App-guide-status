@@ -521,7 +521,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
         return '<div class="idea"><div style="flex:1"><b>' + esc(t.name) + "</b> " + (have ? '<span class="pill g">in list</span> <span class="pill o">check all columns</span>' : /^Exists/.test(t.status) ? '<span class="pill o">add columns</span>' : '<span class="pill r">table missing</span>') +
           '<div class="muted" style="font-size:12px;margin-top:2px">' + esc(t.path) + '</div><div style="font-size:12px;margin-top:2px"><span class="mono">' + esc(t.table) + "</span> · " + t.n + " columns · " + esc(t.refresh) + '</div><div style="font-size:12px;margin-top:2px;color:#13693F">KPIs: ' + esc(t.kpi) + '</div></div><button class="btn ghost sm" data-fv="' + i + '">👁 Columns</button></div>';
       }).join("") +
-      '<div class="bar2"><button class="btn pri" id="fit" style="flex:1">📋 Copy request for IT (all columns)</button><a class="btn sec" style="flex:1;text-align:center" href="/vbm-agilebi-requirement.xlsx" download>⬇ Requirement (Excel)</a></div></div>';
+      '<div class="bar2"><button class="btn pri" id="fit" style="flex:1">📋 Copy request for IT (all columns)</button><a class="btn sec" style="flex:1;text-align:center" href="/vbm-agilebi-requirement.xlsx" download>⬇ Requirement (Excel)</a></div><div class="bar2"><a class="btn sec" style="flex:1;text-align:center" href="/vbm-agilebi-tables-onepager.xlsx" download>📄 One-page table list (Excel)</a></div></div>';
   }
   function fullWire() {
     var F = window.VBM_FULL; if (!F) return;
