@@ -228,22 +228,24 @@ async function docLink(store) { let l = await store.get("eapidoclink"); if (!l) 
 const docPub = (d) => ({ id: d.id, biz: d.biz, title: d.title, version: d.version, env: d.env, notes: d.notes, name: d.name, mime: d.mime, size: d.size, chunks: d.chunks, published: !!d.published, at: d.at, upd: d.upd, by: d.by });
 // the business-wise documents made by vivo BI (v1.0) are bundled with the function and added once, published
 const SEED = [["Installment", "Installment (EMI)"], ["Trade-in", "Trade-in"], ["Service-protection", "Service protection"], ["ABB-Buyback", "ABB (assured buyback)"], ["Student-authentication", "Student authentication"], ["Enterprise-discount", "Enterprise discount"]];
-const SEED_VER = "v1.2", SEED_FLAG = "eapidocseed4";   // a new SEED_VER replaces the earlier ready-made files (files HO uploaded are never touched)
+const SEED_VER = "v1.2", SEED_FLAG = "eapidocseed5";
+const SEED_V = { Installment: ["v1.3", "02 Dec 2026"] };   // per-document version (default SEED_VER · 17 Nov 2026)
+const seedVer = (key) => (SEED_V[key] || [SEED_VER, "17 Nov 2026"]);   // a new SEED_VER replaces the earlier ready-made files (files HO uploaded are never touched)
 async function seedDocs(store, t, env) {
   if (await store.get(SEED_FLAG)) return 0;
   const fs = await import("node:fs"), path = await import("node:path");
   let here = ""; try { here = path.dirname(new URL(import.meta.url).pathname); } catch (e) { }
   const dirs = [env.SEED_DIR, here && path.join(here, "../seed/apidocs"), path.join(process.cwd(), "netlify/seed/apidocs"), path.join(process.cwd(), "../netlify/seed/apidocs"), "/var/task/netlify/seed/apidocs"].filter(Boolean);
-  const dir = dirs.find((d) => { try { return fs.existsSync(path.join(d, "vivo_Installment_API_Documentation_" + SEED_VER + ".pdf")); } catch (e) { return false; } });
+  const dir = dirs.find((d) => { try { return fs.existsSync(path.join(d, "vivo_Installment_API_Documentation_" + seedVer("Installment")[0] + ".pdf")); } catch (e) { return false; } });
   if (!dir) return 0;
   for (const k of await store.list("eapidoc:")) { const d = await store.get(k); if (d && d.seed) { for (let i = 0; i < (d.chunks || 8); i++) await store.delete(`eapidocb:${d.id}:${i}`); await store.delete(k); } }
   let n = 0;
   for (const [key, biz] of SEED) for (const [ext, mime, kind] of [["pdf", "application/pdf", "PDF"], ["docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "Word"]]) {
-    const name = `vivo_${key}_API_Documentation_${SEED_VER}.${ext}`; let buf; try { buf = fs.readFileSync(path.join(dir, name)); } catch (e) { continue; }
+    const [ver, vdate] = seedVer(key), name = `vivo_${key}_API_Documentation_${ver}.${ext}`; let buf; try { buf = fs.readFileSync(path.join(dir, name)); } catch (e) { continue; }
     const b64s = buf.toString("base64"), parts = []; for (let i = 0; i < b64s.length; i += 1400000) parts.push(b64s.slice(i, i + 1400000));
     const id = "D" + (t + n).toString(36).toUpperCase() + randomBytes(2).toString("hex");
     for (let i = 0; i < parts.length; i++) await store.set(`eapidocb:${id}:${i}`, { d: parts[i] });
-    await store.set("eapidoc:" + id, { id, at: t + n, upd: t + n, by: "vivo BI team", done: true, seed: name, name, mime, size: buf.length, chunks: parts.length, biz, title: biz.replace(/ \(.*\)/, (m) => m) + " API Documentation (" + kind + ")", version: SEED_VER + " · 17 Nov 2026", env: "both", notes: "UAT and Production endpoints, gwSignature authentication, request fields in vivo's order, success rule (code 200 + processStatus true), sample requests / responses, error scenarios, UAT vs Production differences and a UAT testing checklist.", published: true });
+    await store.set("eapidoc:" + id, { id, at: t + n, upd: t + n, by: "vivo BI team", done: true, seed: name, name, mime, size: buf.length, chunks: parts.length, biz, title: biz.replace(/ \(.*\)/, (m) => m) + " API Documentation (" + kind + ")", version: ver + " · " + vdate, env: "both", notes: "UAT and Production endpoints, gwSignature authentication, request fields in vivo's order, success rule (code 200 + processStatus true), sample requests / responses, error scenarios, UAT vs Production differences and a UAT testing checklist." + (key === "Installment" ? " New in v1.3: partner-side Student / Corporate offer checks (specialBusinessList 5 / 6) and the CD / SD scheme format for Query and Process Installment." : ""), published: true });
     n++;
   }
   await store.set(SEED_FLAG, { at: t, n });
