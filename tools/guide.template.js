@@ -181,12 +181,32 @@
     closeVid(); var vl = lang, T = TLX[vl] || [], cur = -1, wait = false;
     vid = document.createElement("div"); vid.id = "bg-vid";
     vid.innerHTML = '<div class="vb"><b style="flex:1">🎬 ' + (vl === "zh" ? "视频手册 · 有声讲解" : "Video manual · narrated") + '</b><button data-vl="en" class="' + (vl === "en" ? "on" : "") + '">EN</button><button data-vl="zh" class="' + (vl === "zh" ? "on" : "") + '">中文</button><button data-vv class="' + (voice ? "on" : "") + '">🔊</button><button data-vx>✕</button></div>' +
+      '<div class="vb" style="padding-top:0"><button data-vexp style="flex:1;background:#13693F">⬇ ' + (vl === "zh" ? "导出带语音的视频 (MP4)" : "Export video with voice (MP4)") + '</button></div><div class="xp" style="display:none;padding:0 12px 8px;color:#C9F2D9;font:13px Arial,\'PingFang SC\',sans-serif"><div class="xt"></div><div style="height:6px;background:#23286A;border-radius:9px;margin-top:6px;overflow:hidden"><i style="display:block;height:100%;width:0;background:#3DD68C"></i></div></div>' +
       '<video playsinline controls preload="metadata" src="/media/vbi-tools-manual-' + vl + '.mp4"></video><div class="cap"></div><div class="vb"><select data-vc style="flex:1"></select></div><div style="color:#9AA0D0;font:12px Arial;padding:0 12px 10px">' + (vl === "zh" ? "横屏观看效果更好 · 语音由手机朗读" : "Turn the phone sideways for a bigger picture · the phone reads every step aloud") + '</div><div class="vp">' + PRES + "</div>";
     document.body.appendChild(vid);
     var v = vid.querySelector("video"), cap = vid.querySelector(".cap"), sel = vid.querySelector("[data-vc]");
     T.forEach(function (x, k) { if (x[3]) { var o = document.createElement("option"); o.value = k; o.textContent = "▶ " + x[2]; sel.appendChild(o); } });
     sel.onchange = function () { var k = +sel.value; cur = -1; wait = false; hush(); v.currentTime = T[k][0] + 0.05; v.play().catch(function () { }); };
     vid.querySelector("[data-vx]").onclick = closeVid;
+    var xp = vid.querySelector(".xp"), xt = vid.querySelector(".xt"), xbar = xp.querySelector("i"), xb = vid.querySelector("[data-vexp]");
+    xb.onclick = function () {
+      var zh = vl === "zh";
+      if (!(window.BITTS && window.BITTS.canExport && +window.BITTS.canExport() >= 2)) {
+        xp.style.display = ""; xt.textContent = zh ? "导出带语音的视频需要 BI 应用 9.2 或更高版本（应用内使用手机语音生成）。请在应用中更新后，从这里导出。" : "Export with voice works in the BI app (version 9.2 or later) — it uses the phone's voice. Update the app, then export from here.";
+        return;
+      }
+      try { v.pause(); } catch (e) { } hush();
+      window.__bivx = function (type, a) {
+        if (!vid) return; xp.style.display = "";
+        if (type === "prog") { var q = String(a).split("|"); xt.textContent = q[0]; xbar.style.width = (+q[1] || 0) + "%"; }
+        else if (type === "done") { xbar.style.width = "100%"; xt.textContent = (zh ? "✅ 已保存到“下载”：" : "✅ Saved to Downloads: ") + a; xb.disabled = false; }
+        else if (type === "error") { xt.textContent = a === "nolang" ? (zh ? "此手机没有中文语音。请在 设置 → 文字转语音 中安装中文语音后重试。" : "This phone has no voice for this language — install it in Settings → Text-to-speech, then try again.") : (zh ? "导出失败：" : "Export failed: ") + a; xb.disabled = false; }
+      };
+      var r = window.BITTS.exportVideo(location.origin + "/media/vbi-tools-manual-" + vl + ".mp4", vl, JSON.stringify(T.map(function (x) { return [x[0], x[1], x[2]]; })), "vivo_BI_Tools_Manual_" + vl.toUpperCase() + "_voice.mp4");
+      if (r === "busy") { xp.style.display = ""; xt.textContent = zh ? "正在导出中，请稍候。" : "An export is already running — please wait."; return; }
+      if (r !== "ok") { xp.style.display = ""; xt.textContent = zh ? "无法开始导出。" : "Couldn't start the export."; return; }
+      xb.disabled = true; xp.style.display = ""; xt.textContent = zh ? "正在开始… 约需 3–6 分钟，请保持应用打开。" : "Starting… takes about 3–6 minutes — keep the app open.";
+    };
     vid.querySelector("[data-vv]").onclick = function () { voice = !voice; LS("biw-guide-voice", voice ? "1" : "0"); this.classList.toggle("on", voice); if (!voice) { hush(); if (wait) { wait = false; v.play(); } } };
     [].forEach.call(vid.querySelectorAll("[data-vl]"), function (b) { b.onclick = function () { lang = b.dataset.vl; LS("biw-guide-lang", lang); openVid(); }; });
     v.addEventListener("seeking", function () { if (!wait) { cur = -1; hush(); } });
