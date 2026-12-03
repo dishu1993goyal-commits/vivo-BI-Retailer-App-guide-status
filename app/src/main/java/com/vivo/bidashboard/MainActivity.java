@@ -5172,17 +5172,184 @@ public class MainActivity extends FragmentActivity {
         final String js = "window.__bitts&&window.__bitts(" + JSONObject.quote(type) + "," + JSONObject.quote(a == null ? "" : a) + ")";
         ui.post(() -> { if (surveyWeb != null) surveyWeb.evaluateJavascript(js, null); if (webView != null) webView.evaluateJavascript(js, null); });
     }
+    // utterances whose id starts with "x" belong to the video export (synthesizeToFile) and are not sent to the page
+    private final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CountDownLatch> xWait = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentHashMap<String, Boolean> xFail = new java.util.concurrent.ConcurrentHashMap<>();
+    private android.speech.tts.UtteranceProgressListener ttsListener() {
+        return new android.speech.tts.UtteranceProgressListener() {
+            @Override public void onStart(String id) { if (id != null && id.startsWith("x")) return; ttsJs("start", id); }
+            @Override public void onDone(String id) { java.util.concurrent.CountDownLatch l = id == null ? null : xWait.remove(id); if (l != null) { l.countDown(); return; } ttsJs("end", id); }
+            @Override public void onError(String id) { java.util.concurrent.CountDownLatch l = id == null ? null : xWait.remove(id); if (l != null) { xFail.put(id, true); l.countDown(); return; } ttsJs("error", id); }
+        };
+    }
+    private volatile boolean xBusy = false;
+    private void xJs(String type, String a) {
+        final String js = "window.__bivx&&window.__bivx(" + JSONObject.quote(type) + "," + JSONObject.quote(a == null ? "" : a) + ")";
+        ui.post(() -> { if (surveyWeb != null) surveyWeb.evaluateJavascript(js, null); if (webView != null) webView.evaluateJavascript(js, null); });
+    }
+    /** Narrated video export: phone voice reads every timeline line (synthesizeToFile), lines are placed at their times,
+     *  encoded to AAC and muxed with the video track of the manual → saved to Downloads. timeline = [[start, end, text], …] */
+    private void exportVoiceVideo(String url, String lang, String timeline, String outName) {
+        java.io.File work = new java.io.File(getCacheDir(), "vx"); java.io.File mp4 = new java.io.File(work, "in.mp4"), out = new java.io.File(work, "out.mp4");
+        try {
+            work.mkdirs(); for (java.io.File f : work.listFiles()) f.delete();
+            org.json.JSONArray T = new org.json.JSONArray(timeline);
+            xJs("prog", "Downloading the video…|0");
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection(); c.setConnectTimeout(15000); c.setReadTimeout(30000);
+            if (c.getResponseCode() != 200) throw new Exception("video download " + c.getResponseCode());
+            long total = c.getContentLength(), got = 0; byte[] bb = new byte[65536]; int n; long lastP = 0;
+            try (java.io.InputStream in = c.getInputStream(); java.io.FileOutputStream fo = new java.io.FileOutputStream(mp4)) {
+                while ((n = in.read(bb)) > 0) { fo.write(bb, 0, n); got += n; if (total > 0 && System.currentTimeMillis() - lastP > 700) { lastP = System.currentTimeMillis(); xJs("prog", "Downloading the video…|" + (got * 20 / total)); } }
+            }
+            // TTS ready?
+            if (tts == null || !ttsReady) {
+                java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(1);
+                ui.post(() -> { if (tts == null) tts = new android.speech.tts.TextToSpeech(this, st -> { ttsReady = st == android.speech.tts.TextToSpeech.SUCCESS; if (ttsReady) tts.setOnUtteranceProgressListener(ttsListener()); ready.countDown(); }); else ready.countDown(); });
+                ready.await(15, java.util.concurrent.TimeUnit.SECONDS);
+                if (!ttsReady) throw new Exception("text-to-speech is not available on this phone");
+            }
+            java.util.Locale loc = java.util.Locale.forLanguageTag("zh".equals(lang) ? "zh-CN" : "en-IN");
+            int lr = tts.setLanguage(loc);
+            if (lr == android.speech.tts.TextToSpeech.LANG_MISSING_DATA || lr == android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED) {
+                if ("zh".equals(lang)) throw new Exception("NOLANG"); tts.setLanguage(java.util.Locale.US);
+            }
+            // video duration
+            android.media.MediaExtractor ex = new android.media.MediaExtractor(); ex.setDataSource(mp4.getAbsolutePath());
+            int vTrack = -1; android.media.MediaFormat vFmt = null;
+            for (int k = 0; k < ex.getTrackCount(); k++) { android.media.MediaFormat f = ex.getTrackFormat(k); if (f.getString(android.media.MediaFormat.KEY_MIME).startsWith("video/")) { vTrack = k; vFmt = f; break; } }
+            if (vTrack < 0) throw new Exception("no video track");
+            long durUs = vFmt.getLong(android.media.MediaFormat.KEY_DURATION);
+            // synthesize every line, fit it into its slot
+            int SR = 0; short[] mix = null;
+            for (int k = 0; k < T.length(); k++) {
+                org.json.JSONArray row = T.getJSONArray(k); double t0 = row.getDouble(0), t1 = row.getDouble(1); String text = row.getString(2).replaceAll("[\\x{1F300}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{FE0F}]", "");
+                double slot = Math.max(0.8, t1 - t0 - 0.35); float rate = 1f; short[] pcm = null; int sr = 0;
+                for (int tries = 0; tries < 3; tries++) {
+                    java.io.File wf = new java.io.File(work, "l" + k + ".wav"); String id = "x" + k + "_" + tries;
+                    java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1); xWait.put(id, l);
+                    tts.setSpeechRate(rate);
+                    android.os.Bundle pb = new android.os.Bundle();
+                    int rc = tts.synthesizeToFile(text, pb, wf, id);
+                    if (rc != android.speech.tts.TextToSpeech.SUCCESS) { xWait.remove(id); break; }
+                    l.await(60, java.util.concurrent.TimeUnit.SECONDS);
+                    if (xFail.remove(id) != null || !wf.exists()) break;
+                    int[] srOut = new int[1]; pcm = readWav(wf, srOut); sr = srOut[0];
+                    if (pcm == null || sr <= 0) break;
+                    double len = pcm.length / (double) sr;
+                    if (len <= slot || rate >= 1.6f) break;
+                    rate = (float) Math.min(1.6, rate * len / slot * 1.04);
+                }
+                if (pcm == null) continue;
+                if (SR == 0) { SR = sr; mix = new short[(int) ((durUs / 1e6 + 1) * SR)]; }
+                if (sr != SR) pcm = resample(pcm, sr, SR);
+                int at = (int) ((t0 + 0.15) * SR), maxEnd = Math.min(mix.length, (int) ((t1 - 0.05) * SR));
+                for (int j = 0; j < pcm.length && at + j < maxEnd; j++) {
+                    int left = maxEnd - (at + j); float g = left < SR / 30 ? left / (SR / 30f) : 1f;
+                    mix[at + j] = (short) Math.max(-32768, Math.min(32767, mix[at + j] + pcm[j] * g));
+                }
+                xJs("prog", ("zh".equals(lang) ? "正在生成语音… " : "Making the voice… ") + (k + 1) + "/" + T.length() + "|" + (20 + (k + 1) * 60 / T.length()));
+            }
+            if (mix == null) throw new Exception("no voice was produced");
+            // AAC encode
+            xJs("prog", ("zh".equals(lang) ? "正在合成视频…" : "Putting voice and video together…") + "|82");
+            android.media.MediaFormat aIn = android.media.MediaFormat.createAudioFormat("audio/mp4a-latm", SR, 1);
+            aIn.setInteger(android.media.MediaFormat.KEY_AAC_PROFILE, android.media.MediaCodecInfo.CodecProfileLevel.AACObjectLC);
+            aIn.setInteger(android.media.MediaFormat.KEY_BIT_RATE, 96000); aIn.setInteger(android.media.MediaFormat.KEY_MAX_INPUT_SIZE, 16384);
+            android.media.MediaCodec enc = android.media.MediaCodec.createEncoderByType("audio/mp4a-latm");
+            enc.configure(aIn, null, null, android.media.MediaCodec.CONFIGURE_FLAG_ENCODE); enc.start();
+            java.util.ArrayList<byte[]> aData = new java.util.ArrayList<>(); java.util.ArrayList<long[]> aInfo = new java.util.ArrayList<>(); android.media.MediaFormat aOut = null;
+            int pos = 0; boolean inDone = false, outDone = false; android.media.MediaCodec.BufferInfo bi = new android.media.MediaCodec.BufferInfo();
+            while (!outDone) {
+                if (!inDone) {
+                    int ii = enc.dequeueInputBuffer(10000);
+                    if (ii >= 0) {
+                        java.nio.ByteBuffer ib = enc.getInputBuffer(ii); ib.clear();
+                        int cnt = Math.min(ib.remaining() / 2, Math.min(4096, mix.length - pos));
+                        long pts = pos * 1000000L / SR;
+                        if (cnt <= 0) { enc.queueInputBuffer(ii, 0, 0, pts, android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM); inDone = true; }
+                        else { ib.order(java.nio.ByteOrder.LITTLE_ENDIAN); for (int j = 0; j < cnt; j++) ib.putShort(mix[pos + j]); enc.queueInputBuffer(ii, 0, cnt * 2, pts, 0); pos += cnt; }
+                    }
+                }
+                int oi = enc.dequeueOutputBuffer(bi, 10000);
+                if (oi == android.media.MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) aOut = enc.getOutputFormat();
+                else if (oi >= 0) {
+                    if ((bi.flags & android.media.MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && bi.size > 0) {
+                        java.nio.ByteBuffer ob = enc.getOutputBuffer(oi); byte[] d = new byte[bi.size]; ob.position(bi.offset); ob.get(d);
+                        aData.add(d); aInfo.add(new long[]{bi.presentationTimeUs, bi.flags});
+                    }
+                    if ((bi.flags & android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outDone = true;
+                    enc.releaseOutputBuffer(oi, false);
+                }
+            }
+            enc.stop(); enc.release();
+            if (aOut == null) throw new Exception("audio encoder gave no format");
+            // mux: copy the video track + the new voice track
+            android.media.MediaMuxer mux = new android.media.MediaMuxer(out.getAbsolutePath(), android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+            int mv = mux.addTrack(vFmt), ma = mux.addTrack(aOut); mux.start();
+            ex.selectTrack(vTrack); java.nio.ByteBuffer vb = java.nio.ByteBuffer.allocate(4 * 1024 * 1024); android.media.MediaCodec.BufferInfo vi = new android.media.MediaCodec.BufferInfo();
+            int ai = 0;
+            while (true) {
+                int sz = ex.readSampleData(vb, 0); if (sz < 0) break;
+                vi.offset = 0; vi.size = sz; vi.presentationTimeUs = ex.getSampleTime(); vi.flags = (ex.getSampleFlags() & android.media.MediaExtractor.SAMPLE_FLAG_SYNC) != 0 ? android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME : 0;
+                while (ai < aData.size() && aInfo.get(ai)[0] <= vi.presentationTimeUs) { android.media.MediaCodec.BufferInfo ab = new android.media.MediaCodec.BufferInfo(); byte[] d = aData.get(ai); ab.set(0, d.length, aInfo.get(ai)[0], 0); mux.writeSampleData(ma, java.nio.ByteBuffer.wrap(d), ab); ai++; }
+                mux.writeSampleData(mv, vb, vi); ex.advance();
+            }
+            for (; ai < aData.size(); ai++) { android.media.MediaCodec.BufferInfo ab = new android.media.MediaCodec.BufferInfo(); byte[] d = aData.get(ai); ab.set(0, d.length, aInfo.get(ai)[0], 0); mux.writeSampleData(ma, java.nio.ByteBuffer.wrap(d), ab); }
+            mux.stop(); mux.release(); ex.release();
+            xJs("prog", ("zh".equals(lang) ? "正在保存到下载…" : "Saving to Downloads…") + "|96");
+            String name = (outName == null || outName.trim().isEmpty() ? "vivo_BI_manual_voice.mp4" : outName.replaceAll("[\\\\/:*?\"<>|]", "_"));
+            Uri saved = null;
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentValues cv = new ContentValues(); cv.put(MediaStore.MediaColumns.DISPLAY_NAME, name); cv.put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4"); cv.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                saved = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                if (saved == null) throw new Exception("could not create the file in Downloads");
+                try (OutputStream os = getContentResolver().openOutputStream(saved); java.io.FileInputStream fi = new java.io.FileInputStream(out)) { while ((n = fi.read(bb)) > 0) os.write(bb, 0, n); }
+            } else {
+                File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS); if (dir != null && !dir.exists()) dir.mkdirs();
+                File f = new File(dir, name);
+                try (FileOutputStream os = new FileOutputStream(f); java.io.FileInputStream fi = new java.io.FileInputStream(out)) { while ((n = fi.read(bb)) > 0) os.write(bb, 0, n); }
+            }
+            final Uri uri = saved; final String fname = name;
+            runOnUiThread(() -> afterSave(uri, fname, "video/mp4"));
+            xJs("done", name);
+        } catch (Throwable e) {
+            String m = String.valueOf(e.getMessage());
+            xJs("error", "NOLANG".equals(m) ? "nolang" : m);
+        } finally {
+            try { tts.setSpeechRate(1f); } catch (Throwable ignored) { }
+            try { mp4.delete(); out.delete(); java.io.File[] L = work.listFiles(); if (L != null) for (java.io.File f : L) f.delete(); } catch (Throwable ignored) { }
+            xBusy = false;
+        }
+    }
+    private static short[] readWav(java.io.File f, int[] srOut) {
+        try {
+            byte[] b = new byte[(int) f.length()]; try (java.io.FileInputStream fi = new java.io.FileInputStream(f)) { int o = 0, r; while (o < b.length && (r = fi.read(b, o, b.length - o)) > 0) o += r; } java.nio.ByteBuffer B = java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            if (b.length < 44 || b[0] != 'R' || b[8] != 'W') return null;
+            int p = 12, ch = 1, sr = 0, bits = 16, dataAt = -1, dataLen = 0;
+            while (p + 8 <= b.length) {
+                String id = new String(b, p, 4, "US-ASCII"); int len = B.getInt(p + 4);
+                if (id.equals("fmt ")) { ch = B.getShort(p + 10); sr = B.getInt(p + 12); bits = B.getShort(p + 22); }
+                else if (id.equals("data")) { dataAt = p + 8; dataLen = Math.min(len < 0 ? b.length : len, b.length - dataAt); break; }
+                p += 8 + len + (len & 1);
+            }
+            if (dataAt < 0 || bits != 16 || sr <= 0) return null;
+            int frames = dataLen / (2 * ch); short[] o = new short[frames];
+            for (int i = 0; i < frames; i++) { int s = 0; for (int c = 0; c < ch; c++) s += B.getShort(dataAt + (i * ch + c) * 2); o[i] = (short) (s / ch); }
+            srOut[0] = sr; return o;
+        } catch (Throwable e) { return null; }
+    }
+    private static short[] resample(short[] in, int from, int to) {
+        int n = (int) ((long) in.length * to / from); short[] o = new short[n];
+        for (int i = 0; i < n; i++) { double x = i * (double) from / to; int a = (int) x; double fr = x - a; int b = Math.min(in.length - 1, a + 1); o[i] = (short) (in[Math.min(a, in.length - 1)] * (1 - fr) + in[b] * fr); }
+        return o;
+    }
     private void ttsSpeak(String text, String lang, float rate) {
         if (tts == null) {
             pendingTts = new String[]{text, lang, String.valueOf(rate)};
             tts = new android.speech.tts.TextToSpeech(this, status -> {
                 ttsReady = status == android.speech.tts.TextToSpeech.SUCCESS;
                 if (!ttsReady) { ttsJs("error", "unavailable"); return; }
-                tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
-                    @Override public void onStart(String id) { ttsJs("start", id); }
-                    @Override public void onDone(String id) { ttsJs("end", id); }
-                    @Override public void onError(String id) { ttsJs("error", id); }
-                });
+                tts.setOnUtteranceProgressListener(ttsListener());
                 String[] p = pendingTts; pendingTts = null;
                 if (p != null) ui.post(() -> ttsSpeak(p[0], p[1], Float.parseFloat(p[2])));
             });
@@ -5205,6 +5372,15 @@ public class MainActivity extends FragmentActivity {
         @JavascriptInterface public String version() { return "1"; }
         @JavascriptInterface public void speak(String text, String lang, float rate) { ui.post(() -> ttsSpeak(text, lang, rate)); }
         @JavascriptInterface public void stop() { ui.post(() -> { try { if (tts != null) tts.stop(); } catch (Throwable ignored) { } ttsJs("end", "stop"); }); }
+        /** "2" = this app can export the narrated video manual (exportVideo). */
+        @JavascriptInterface public String canExport() { return "2"; }
+        @JavascriptInterface public String exportVideo(String url, String lang, String timeline, String name) {
+            if (xBusy) return "busy";
+            try { Uri u = Uri.parse(url); if (!"https".equals(u.getScheme()) || u.getHost() == null || !u.getPath().startsWith("/media/")) return "bad"; } catch (Throwable e) { return "bad"; }
+            xBusy = true;
+            new Thread(() -> exportVoiceVideo(url, lang, timeline, name), "vx-export").start();
+            return "ok";
+        }
     }
     private void startSpeech(String lang, boolean partial) {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
