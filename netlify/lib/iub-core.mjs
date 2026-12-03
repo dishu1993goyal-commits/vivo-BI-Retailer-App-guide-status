@@ -383,6 +383,21 @@ export async function iubAction(b, ctx) {
       const all = fresh.concat(rows).slice(0, 5000); await store.set("iubm:rows", all);
       return json(200, { ok: true, added: fresh.length, mails: new Set(fresh.map((r) => r.mk)).size, skipped, rows: all });
     }
+    if (b.action === "iub-mail-imeis") {   // IMEIs pasted straight in (no mail): one row per IMEI, ready for 🔍 check and 🔓 unblock
+      const luhn = (x) => { let s2 = 0; for (let i = 0; i < 15; i++) { let d = +x[14 - i]; if (i % 2) { d *= 2; if (d > 9) d -= 9; } s2 += d; } return s2 % 10 === 0; };
+      const rows = await rowsOf(), have = new Set(rows.map((r) => r.imei));
+      const from = low(b.from).replace(/^.*<|>.*$/g, "").slice(0, 120), partner = str(b.partner, 60) || (from.includes("@") ? (from.split("@")[1] || "").split(".").slice(-2, -1)[0] || "" : ""), remark = str(b.remark, 160) || "Pasted IMEIs";
+      const mk = "paste|" + t + "|" + (from || "manual"), fresh = []; let dup = 0, bad = 0;
+      for (const x of (Array.isArray(b.imeis) ? b.imeis : []).slice(0, 2000)) {
+        const imei = String(x || "").replace(/\D/g, "");
+        if (imei.length !== 15 || !luhn(imei)) { bad++; continue; }
+        if (have.has(imei)) { dup++; continue; }
+        have.add(imei);
+        fresh.push({ id: nid(t), imei, from, fromName: "", partner: partner ? partner.charAt(0).toUpperCase() + partner.slice(1) : "Pasted", at: t, subject: str(b.subject, 200) || "IMEIs pasted in the tool", remark, mk, added: t, act: null, chk: "", chkAt: 0, unb: "", unbAt: 0, unbMsg: "", pasted: true });
+      }
+      const all = fresh.concat(rows).slice(0, 5000); await store.set("iubm:rows", all);
+      return json(200, { ok: true, added: fresh.length, dup, bad, rows: all });
+    }
     if (b.action === "iub-mail-chk") {   // results of the portal activation check { imei: { found, act, model } }
       const R = b.res || {}, rows = await rowsOf(); let n = 0;
       rows.forEach((r) => { const x = R[r.imei]; if (!x) return; n++; r.chkAt = t; r.act = x.found ? str(x.act, 40) : null; r.model = str(x.model, 60); r.chk = !x.found ? "not_found" : x.act ? "activated" : "not_activated"; });

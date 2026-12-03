@@ -644,7 +644,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     var L = mlRows(), sel = L.filter(function (x) { return MSEL[x.id]; }), cnt = function (f) { return (MR || []).filter(f).length; };
     var tiles = [["all", "All rows", MR.length, ""], ["new", "Not checked", cnt(function (x) { return !x.chk; }), ""], ["not_activated", "Not activated", cnt(function (x) { return x.chk === "not_activated"; }), "o"], ["activated", "Activated", cnt(function (x) { return x.chk === "activated"; }), "g"], ["not_found", "Not found", cnt(function (x) { return x.chk === "not_found"; }), "r"], ["unb", "Unblock done / tried", cnt(function (x) { return !!x.unb; }), "g"], ["rep", "Unblocked · reply due", cnt(function (x) { return x.unb === "unblocked" && !x.rep; }), "o"]];
     $("tp").innerHTML = '<div class="card"><b>📥 Unblock request mails</b><div class="muted" style="font-size:12.5px;line-height:1.55;margin-top:3px">Reads your Outlook for unblock / unflag / release mails from the senders in ✉️ Set-up and makes <b>one row per IMEI</b>. Then: 🔍 check activation on the IMEI Query System → 🔓 unblock the <b>not activated</b> ones → ↩️ reply to the same mail. You sign in to Outlook and the portal yourself; nothing is sent without you tapping Send.</div>' +
-      '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn pri sm" id="mread">📥 Read Outlook now</button><button class="btn ghost sm" id="mpaste">📋 Paste / upload mails</button><button class="btn ghost sm" id="mcfg">✉️ Set-up</button></div><div id="mdk"></div></div>' +
+      '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn pri sm" id="mread">📥 Read Outlook now</button><button class="btn ghost sm" id="mimei" style="background:#E6F4EA;color:#13693F;font-weight:700">🔢 Paste IMEIs</button><button class="btn ghost sm" id="mpaste">📋 Paste / upload mails</button><button class="btn ghost sm" id="mcfg">✉️ Set-up</button></div><div id="mdk"></div></div>' +
       '<div class="kp" style="margin-top:10px">' + tiles.map(function (t) { return '<div class="kt ' + t[3] + (MF.st === t[0] ? " on" : "") + '" data-mst="' + t[0] + '" style="cursor:pointer' + (MF.st === t[0] ? ";outline:2px solid #4D5BF9" : "") + '"><div class="l">' + t[1] + '</div><div class="v">' + t[2] + "</div></div>"; }).join("") + "</div>" +
       '<div class="row" style="gap:6px;margin-top:8px"><input class="tx" id="mq" placeholder="Search IMEI, sender, partner…" value="' + esc(MF.q) + '" style="flex:1"><label style="display:flex;gap:6px;align-items:center;font-size:12.5px;white-space:nowrap"><input type="checkbox" id="mall"' + (L.length && sel.length === L.length ? " checked" : "") + "> All " + L.length + "</label></div>" +
       '<div class="card" style="position:sticky;top:0;z-index:4;margin-top:8px;padding:10px"><div class="muted" style="font-size:12px;margin-bottom:6px"><b>' + sel.length + "</b> selected</div>" +
@@ -657,7 +657,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     [].forEach.call($("tp").querySelectorAll("[data-ms]"), function (c) { c.onchange = function () { if (c.checked) MSEL[c.dataset.ms] = 1; else delete MSEL[c.dataset.ms]; mlDraw(); }; });
     $("mq").oninput = function () { MF.q = $("mq").value; clearTimeout(mlDraw.t); mlDraw.t = setTimeout(function () { var p = $("mq").selectionStart; mlDraw(); $("mq").focus(); try { $("mq").setSelectionRange(p, p); } catch (e) { } }, 350); };
     $("mall").onchange = function () { MSEL = {}; if ($("mall").checked) L.forEach(function (x) { MSEL[x.id] = 1; }); mlDraw(); };
-    $("mcfg").onclick = mlCfg; $("mread").onclick = mlRead; $("mpaste").onclick = mlPaste;
+    $("mcfg").onclick = mlCfg; $("mread").onclick = mlRead; $("mpaste").onclick = mlPaste; $("mimei").onclick = mlImeis;
     $("mxl").onclick = function () { var R = sel.length ? sel : L; download(xlsx([{ name: "Unblock requests", rows: [["IMEI", "Sender e-mail", "Sender name", "Partner", "Mail received", "Subject", "Remark", "Portal status", "Activation date", "Model", "Checked at", "Unblock", "Unblock message", "Reply drafted"]].concat(R.map(function (x) { return [x.imei, x.from, x.fromName || "", x.partner, when(x.at), x.subject, x.remark, x.chk ? CHK_L[x.chk][1] : "Not checked", x.act || "", x.model || "", x.chkAt ? when(x.chkAt) : "", x.unb ? UNB_L[x.unb][1].replace(" ✅", "") : "", x.unbMsg || "", x.rep ? when(x.rep) : ""]; })) }]), "IMEI_unblock_requests_" + new Date().toISOString().slice(0, 10) + ".xlsx"); };
     $("mdel").onclick = function () { if (!confirm("Remove " + sel.length + " row(s) from this list? (Nothing changes in Outlook or the portal.)")) return; api({ action: "iub-mail-del", ids: sel.map(function (x) { return x.id; }) }).then(function (r) { mlSet(r); MSEL = {}; mlDraw(); }); };
     $("mchk").onclick = function () { mlCheck(sel); };
@@ -752,6 +752,9 @@ td.n,th.n{text-align:right;white-space:nowrap}
   }
   // ---- ↩️ reply to the same mail ----
   function mlReply(sel) {
+    var noMail = sel.filter(function (x) { return !/@/.test(x.from || ""); }).length; sel = sel.filter(function (x) { return /@/.test(x.from || ""); });
+    if (!sel.length) return toast("These rows were pasted without a sender e-mail — nothing to reply to");
+    if (noMail) toast(noMail + " pasted row(s) have no sender e-mail — skipped");
     var by = {}; sel.forEach(function (x) { (by[x.mk] = by[x.mk] || []).push(x); });
     var G = Object.keys(by).map(function (k) { var L = by[k], f = L[0], first = /^[A-Z][a-z]+$/.test((f.fromName || "").split(/\s+/)[0]) ? f.fromName.split(/\s+/)[0] : "Team", ims = L.map(function (x) { return x.imei; }).filter(function (v, i, a) { return a.indexOf(v) === i; });
       return { mk: k, rows: L, from: f.from, subject: f.subject, notDone: L.filter(function (x) { return x.unb !== "unblocked"; }).length,
@@ -765,6 +768,42 @@ td.n,th.n{text-align:right;white-space:nowrap}
     [].forEach.call(ov.querySelectorAll("[data-rc]"), function (b) { b.onclick = function () { var t = txtOf(+b.dataset.rc); try { navigator.clipboard.writeText(t).then(function () { toast("Copied"); }); } catch (e) { prompt("Copy:", t); } }; });
   }
   // ---- 📋 paste or upload mails (when Outlook can't be read automatically) ----
+  // ---- 🔢 paste IMEIs directly: commas, one per row, spaces, or all run together in one line → one row per IMEI ----
+  function imeiParse(t) {
+    var out = [];
+    String(t || "").split(/[^0-9]+/).forEach(function (tok) {
+      if (!tok) return;
+      if (tok.length === 15) out.push(tok);
+      else if (tok.length > 15 && tok.length % 15 === 0) for (var i = 0; i < tok.length; i += 15) out.push(tok.slice(i, i + 15));   // IMEIs typed together without a gap
+      else if (tok.length >= 8) out.push(tok);   // wrong length — shown as invalid
+    });
+    return out;
+  }
+  function imeiLuhn(x) { if (!/^\d{15}$/.test(x)) return false; var s = 0; for (var i = 0; i < 15; i++) { var d = +x[14 - i]; if (i % 2) { d *= 2; if (d > 9) d -= 9; } s += d; } return s % 10 === 0; }
+  function mlImeis() {
+    var ov = sheet("🔢 Paste IMEIs", "Each IMEI becomes its own row — then 🔍 Check activation and 🔓 Unblock", [["➕", "Add rows", function (ov) {
+      var L = imeiParse(ov.querySelector("#ii").value), seen = {}, good = [];
+      L.forEach(function (x) { if (imeiLuhn(x) && !seen[x]) { seen[x] = 1; good.push(x); } });
+      if (!good.length) { toast("No valid 15-digit IMEI found"); return false; }
+      api({ action: "iub-mail-imeis", imeis: good, from: ov.querySelector("#if").value.trim(), partner: ov.querySelector("#ip").value.trim(), remark: ov.querySelector("#ir").value.trim() }).then(function (r) {
+        if (!r.ok) return toast(r.error);
+        mlSet(r); MF.st = "all"; MF.q = ""; MSEL = {};
+        var newIds = r.rows.slice(0, r.added).map(function (x) { return x.id; }); newIds.forEach(function (id) { MSEL[id] = 1; });
+        mlDraw();
+        toast("➕ " + r.added + " row(s) added and selected" + (r.dup ? " · " + r.dup + " already in the list" : "") + (r.bad ? " · " + r.bad + " not valid" : "") + " — tap 🔍 Check activation");
+      });
+    }, "pri"]],
+      '<label class="lb">IMEIs <small class="muted">separated by commas, one per row, spaces, or all in one line</small></label><textarea class="tx" id="ii" rows="7" placeholder="865238087887873, 865238086680238\n860327085287494\n865238083739318 865238087887873"></textarea><div class="help" id="iinf" style="margin-top:6px">Paste IMEIs above.</div>' +
+      '<details style="margin-top:8px"><summary class="muted" style="font-size:12.5px;cursor:pointer">Optional: partner, sender e-mail, remark</summary><label class="lb">Finance partner</label><input class="tx" id="ip" placeholder="e.g. Bajaj Finserv"><label class="lb">Sender e-mail <small class="muted">(only if you want ↩️ Reply to mail for these rows)</small></label><input class="tx" id="if" placeholder="someone@partner.com"><label class="lb">Remark</label><input class="tx" id="ir" placeholder="e.g. Partner call — loan cancelled"></details>');
+    var ta = ov.querySelector("#ii"), inf = ov.querySelector("#iinf");
+    ta.oninput = function () {
+      var L = imeiParse(ta.value), seen = {}, ok = 0, bad = [], dupIn = 0, inList = 0, have = {};
+      (MR || []).forEach(function (x) { have[x.imei] = 1; });
+      L.forEach(function (x) { if (seen[x]) { dupIn++; return; } seen[x] = 1; if (!imeiLuhn(x)) bad.push(x); else if (have[x]) inList++; else ok++; });
+      inf.innerHTML = L.length ? "<b>" + ok + "</b> new row(s) will be added" + (inList ? " · " + inList + " already in the list" : "") + (dupIn ? " · " + dupIn + " repeated" : "") + (bad.length ? ' · <b style="color:#B42318">' + bad.length + " not valid</b> <small>(" + esc(bad.slice(0, 4).join(", ")) + (bad.length > 4 ? "…" : "") + ")</small>" : "") : "Paste IMEIs above.";
+    };
+    setTimeout(function () { try { ta.focus(); } catch (e) { } }, 200);
+  }
   function mlPaste() {
     sheet("📋 Paste or upload mails", "Each block becomes one mail", [["➕", "Add", function (ov) {
       var mails = [], from = ov.querySelector("#pf").value.trim(), subj = ov.querySelector("#ps").value.trim(), t = ov.querySelector("#pt").value;

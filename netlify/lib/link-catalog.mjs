@@ -1443,6 +1443,7 @@ export const LINK_CATALOG = {
 "iub-mail-cfg",
 "iub-mail-chk",
 "iub-mail-del",
+"iub-mail-imeis",
 "iub-mail-list",
 "iub-mail-mark",
 "iub-mail-unb",
