@@ -14,7 +14,7 @@ export async function ppAction(b, ctx) {
   if (b.action === "pp-get") {
     const cfg = (await store.get("pp:cfg")) || {};
     const runs = (await pool(await store.list("pp:run:"), 30, (k) => store.get(k))).filter(Boolean).sort((x, y) => y.at - x.at).slice(0, 40)
-      .map((r) => ({ id: r.id, at: r.at, by: r.by, dry: r.dry, read: !!r.read, state: r.state, roles: r.roles.length, models: r.models.length, ticked: r.res.reduce((a, x) => a + x.ticked, 0), listed: r.read ? r.res.reduce((a, x) => a + x.already, 0) : 0, failed: r.res.reduce((a, x) => a + x.failed, 0) }));
+      .map((r) => ({ id: r.id, at: r.at, by: r.by, dry: r.dry, read: !!r.read, rm: !!r.rm, state: r.state, roles: r.roles.length, models: r.models.length, ticked: r.res.reduce((a, x) => a + x.ticked, 0), listed: r.read ? r.res.reduce((a, x) => a + x.already, 0) : 0, failed: r.res.reduce((a, x) => a + x.failed, 0) }));
     return J(200, { ok: true, cfg: { roles: cfg.roles || [], lastRoles: cfg.lastRoles || [], lastModels: cfg.lastModels || [], exact: !!cfg.exact }, runs });
   }
   // ---- vWork: EMI product permissions by Import (State Agent · EMI · Category · Brand · Model Version/SPU)
@@ -53,7 +53,7 @@ export async function ppAction(b, ctx) {
     const id = str(b.id, 24); if (!/^[A-Za-z0-9_-]{4,24}$/.test(id)) return J(400, { ok: false, error: "Bad run id" });
     const s = b.status || {}, old = await store.get("pp:run:" + id), READ = !!(s.read || b.read);
     const run = {
-      id, at: old ? old.at : t, by: old ? old.by : rec.fullName || rec.username || "", dry: !!(s.dry || b.dry), read: READ, state: ["done", "stopped", "err"].includes(s.s) ? s.s : "stopped", msg: str(s.msg, 300),
+      id, at: old ? old.at : t, by: old ? old.by : rec.fullName || rec.username || "", dry: !!(s.dry || b.dry), read: READ, rm: !READ && !!(s.rm || b.rm), state: ["done", "stopped", "err"].includes(s.s) ? s.s : "stopped", msg: str(s.msg, 300),
       roles: list(b.roles, 80, 60), models: list(b.models, 200, 60),
       res: (Array.isArray(s.res) ? s.res : []).slice(0, 4000).map((x) => ({ role: str(x.role, 60), model: str(x.model, 60), found: num(x.found), ticked: num(x.ticked), already: num(x.already), failed: num(x.failed), states: num(x.states), note: str(x.note, 240), names: list(x.names, READ ? 5000 : 120, 80),
         cols: READ ? (Array.isArray(x.cols) ? x.cols : []).slice(0, 10).map((v) => str(v, 40)) : undefined,

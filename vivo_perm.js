@@ -3,6 +3,8 @@
 // It presses the same things a person presses: Role Permission → tick the role → Set Product Permission →
 // type the model in TypeName → Search → tick each product that is not ticked → in the state window tick all → close.
 // It never clicks a box that is already ticked, so it can only add permissions, never remove them.
+// REMOVE mode ({ remove:true }) is the opposite: it only clicks boxes that ARE ticked (untick = take the permission away);
+// a box that is not ticked is never touched. If the portal asks to confirm, it confirms; if a state window opens, it unticks every state.
 //   window.__biPermRun({ id, roles:[…], models:[…], exact:false, dry:false, fill:{u,p}, stop:false, panel:false })
 // READ mode ({ read:true, allRoles, roles, models }) only looks: for each role it opens Set Product Permission, searches
 // (all products, or the given models) and lists every product that is already ticked. It never clicks a tick box.
@@ -43,13 +45,13 @@ window.__biPermRun = function (c) {
   try { S = JSON.parse(sessionStorage.getItem(KEY) || "null"); } catch (e) { }
   if (!S) S = { done: {}, log: [], roles: [], state: "run" };
   var R = W.__biPerm = { id: c.id, stop: false, msg: "Starting…", state: S.state === "done" ? "done" : "run", cur: 0 };
-  var READ = !!c.read;
+  var READ = !!c.read, RM = !!c.remove && !c.read;
   var roles = (c.roles || []).map(function (x) { return String(x).trim(); }).filter(Boolean), models = (c.models || []).map(function (x) { return String(x).trim(); }).filter(Boolean), total = (roles.length || 1) * (READ ? (models.length || 1) : models.length) || 1;
   var save = function () { S.state = R.state; if (S.log.length > 600) S.log = S.log.slice(-600); try { sessionStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } };
   var log = function (t) { var d = new Date(); S.log.push(("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) + ":" + ("0" + d.getSeconds()).slice(-2) + " " + t); R.msg = t; paint(); };
   var res = function () { var L = []; roles.forEach(function (r) { models.forEach(function (m) { var x = S.done[r + "|" + m]; if (x) L.push(x); }); }); return L; };
   if (READ) res = function () { var L = []; Object.keys(S.done).forEach(function (k) { L.push(S.done[k]); }); return L; };
-  R.status = function () { var fin = R.state !== "run", r = res(); if (READ && !fin) r = r.map(function (x) { return Object.assign({}, x, { rows: [], names: [], all: [], on: [] }); }); return JSON.stringify({ s: R.state, msg: R.msg, pct: Math.min(100, Math.round(Object.keys(S.done).length * 100 / total)), res: r, roles: S.roles, log: S.log.slice(-250), dry: !!c.dry, read: READ }); };
+  R.status = function () { var fin = R.state !== "run", r = res(); if (READ && !fin) r = r.map(function (x) { return Object.assign({}, x, { rows: [], names: [], all: [], on: [] }); }); return JSON.stringify({ s: R.state, msg: R.msg, pct: Math.min(100, Math.round(Object.keys(S.done).length * 100 / total)), res: r, roles: S.roles, log: S.log.slice(-250), dry: !!c.dry, read: READ, rm: RM }); };
 
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   function Stop() { this.stop = true; }
@@ -269,6 +271,38 @@ window.__biPermRun = function (c) {
     }
     return err;
   }
+  async function confirmBox() {   // a "Are you sure?" pop-up after unticking: press its OK / Yes
+    var ok = null;
+    docs().forEach(function (d) { if (ok) return; [].forEach.call(d.querySelectorAll(".messager-window,.messager-body,.window,.panel.window,.layui-layer,.modal,.dialog"), function (w) { if (ok || !vis(w) || w.querySelector(".datagrid-view")) return; var b = find(/^(ok|yes|confirm|sure|确定|确认|是)$/i, w); if (b) ok = b; }); });
+    if (ok) { tap(ok); await settle(); await sleep(300); return true; }
+    return false;
+  }
+  async function untickStates(x) {   // the state window, if the portal opens it on untick: untick every state, then close
+    var g = compGrid(); if (!g) return "";
+    await settle(); await biggestPage(compGrid);
+    var err = "";
+    for (var p = 0; p < 20; p++) {
+      chk(); g = compGrid(); if (!g) break;
+      var on = g.rows().filter(function (r) { var b = r.cb(); return b && b.checked; });
+      if (on.length) {
+        var h = g.headCb();
+        if (h && vis(h) && h.checked) { tap(h); await settle(); await sleep(350); await confirmBox(); }
+        g = compGrid(); on = g ? g.rows().filter(function (r) { var b = r.cb(); return b && b.checked; }) : [];
+        for (var i = 0; i < on.length && i < 80; i++) { chk(); var b = on[i].cb(); if (b && b.checked) { tap(b); await settle(); await sleep(150); await confirmBox(); } }
+        g = compGrid(); var left = g ? g.rows().filter(function (r) { var b = r.cb(); return b && b.checked; }).length : 0;
+        if (left) err = left + " state(s) could not be unticked";
+        x.states += g ? g.rows().length - left : 0;
+      }
+      if (!(await nextPage(compGrid))) break;
+    }
+    g = compGrid();
+    if (g) {
+      var w = g.v.closest(".window") || g.win, cl = w && w.querySelector(".panel-tool-close,.window-header .panel-tool a,.dialog-close");
+      if (cl) tap(cl); else { var cb = find(/^(close|关闭)$/i, w); if (cb) tap(cb); }
+      await until(function () { return !compGrid(); }, 6000);
+    }
+    return err;
+  }
   async function doModel(role, model) {
     var x = { role: role, model: model, found: 0, ticked: 0, already: 0, failed: 0, states: 0, note: "", names: [] }, g = prodGrid();
     if (!g) { x.note = "Product list is not on the screen"; x.failed = 1; return x; }
@@ -292,17 +326,20 @@ window.__biPermRun = function (c) {
         var id = row.cell("typeid") || row.cell("typename"), name = row.cell("typename"), cb = row.cb();
         seen[id] = 1; x.found++;
         if (!cb) { x.failed++; x.note = "No tick box on " + name; continue; }
-        if (cb.checked) { x.already++; continue; }
+        if (RM ? !cb.checked : cb.checked) { x.already++; continue; }   // add: already ticked · remove: already not ticked
         if (c.dry) { x.ticked++; x.names.push(name); continue; }
         if (norm(roleOnScreen()) !== norm(role)) { x.failed++; x.note = "Role on the screen changed — stopped this role"; return x; }
         R.msg = role + " · " + name; paint();
         tap(cb); await settle(); await sleep(200);
-        var e = await tickStates(x);
+        var e;
+        if (RM) { await confirmBox(); await sleep(250); e = (await until(compGrid, 1500)) ? await untickStates(x) : ""; await confirmBox(); }
+        else e = await tickStates(x);
         await settle(); await sleep(250);
-        var g2 = prodGrid(), again = g2 && g2.rows().filter(function (r) { return (r.cell("typeid") || r.cell("typename")) === id; })[0], ok = again && again.cb() && again.cb().checked;
-        if (!ok) { x.failed++; x.note = name + ": tick did not stay"; log("✗ " + role + " · " + name + " — tick did not stay"); }
+        var g2 = prodGrid(), again = g2 && g2.rows().filter(function (r) { return (r.cell("typeid") || r.cell("typename")) === id; })[0], ok = again && again.cb() && (RM ? !again.cb().checked : again.cb().checked);
+        if (!ok && RM && again && sr.ok) { var s3 = await searchModel(prodGrid(), model); g2 = prodGrid(); again = g2 && g2.rows().filter(function (r) { return (r.cell("typeid") || r.cell("typename")) === id; })[0]; ok = !again || (again.cb() && !again.cb().checked); }
+        if (!ok) { x.failed++; x.note = name + (RM ? ": still ticked after untick" : ": tick did not stay"); log("✗ " + role + " · " + name + (RM ? " — still ticked after untick" : " — tick did not stay")); }
         else if (e) { x.ticked++; x.failed++; x.note = name + ": " + e; log("⚠ " + role + " · " + name + " — " + e); }
-        else { x.ticked++; x.names.push(name); log("✓ " + role + " · " + name); }
+        else { x.ticked++; x.names.push(name); log((RM ? "➖ " : "✓ ") + role + " · " + name); }
         if (x.failed >= 5) { x.note += " · too many problems, stopped this model"; return x; }
       }
       if (!(await nextPage(prodGrid))) break;
@@ -370,7 +407,7 @@ window.__biPermRun = function (c) {
   async function main() {
     try {
       if (!roles.length || !models.length) throw new Error("No roles or models in this job");
-      log((c.dry ? "Check only (no changes) — " : "") + roles.length + " role(s) × " + models.length + " model(s)");
+      log((c.dry ? "Check only (no changes) — " : "") + (RM ? "REMOVE permissions — " : "") + roles.length + " role(s) × " + models.length + " model(s)");
       if (!(await openRoleScreen())) throw new Error("Could not open System Config → Permissions Config → Role Permission. Open it yourself and run again. Seen: " + diag());
       await settle();
       try { S.roles = await readRoles(); } catch (e) { if (e instanceof Stop) throw e; }
@@ -392,7 +429,7 @@ window.__biPermRun = function (c) {
           R.msg = role + " · searching " + m; paint();
           var x = await doModel(role, m);
           S.done[role + "|" + m] = x; save();
-          log((x.failed ? "⚠ " : "● ") + role + " · " + m + ": " + x.found + " found, " + (c.dry ? x.ticked + " to tick" : x.ticked + " ticked") + ", " + x.already + " already ticked" + (x.failed ? ", " + x.failed + " problem(s)" : "") + (x.note ? " — " + x.note : ""));
+          log((x.failed ? "⚠ " : "● ") + role + " · " + m + ": " + x.found + " found, " + (RM ? (c.dry ? x.ticked + " to untick" : x.ticked + " unticked") + ", " + x.already + " not ticked" : (c.dry ? x.ticked + " to tick" : x.ticked + " ticked") + ", " + x.already + " already ticked") + (x.failed ? ", " + x.failed + " problem(s)" : "") + (x.note ? " — " + x.note : ""));
         }
         var b = find(/^back$/i); if (b) { tap(b); await settle(); await sleep(500); }
       }
@@ -411,7 +448,7 @@ window.__biPermRun = function (c) {
     try {
       if (!box) {
         box = document.createElement("div"); box.style.cssText = "position:fixed;right:12px;bottom:12px;z-index:2147483647;width:340px;max-width:92vw;background:#141833;color:#fff;font:13px/1.45 Arial,sans-serif;border-radius:12px;padding:12px 14px;box-shadow:0 8px 30px rgba(0,0,0,.35)";
-        box.innerHTML = '<b>vivo BI · product permissions</b><div data-m style="margin:6px 0;word-break:break-word"></div><div style="height:6px;background:#2c3266;border-radius:9px;overflow:hidden"><div data-p style="height:100%;width:0;background:#7CF5C3"></div></div><div style="margin-top:9px;display:flex;gap:8px"><button data-s style="flex:1;padding:7px;border:0;border-radius:8px;cursor:pointer">Stop</button><button data-c style="flex:2;padding:7px;border:0;border-radius:8px;cursor:pointer;background:#4D5BF9;color:#fff">Copy result</button><button data-x style="padding:7px 10px;border:0;border-radius:8px;cursor:pointer">✕</button></div><textarea data-t readonly style="display:none;width:100%;height:70px;margin-top:8px;box-sizing:border-box"></textarea>';
+        box.innerHTML = '<b>vivo BI · product permissions' + (RM ? " — REMOVE" : "") + '</b><div data-m style="margin:6px 0;word-break:break-word"></div><div style="height:6px;background:#2c3266;border-radius:9px;overflow:hidden"><div data-p style="height:100%;width:0;background:#7CF5C3"></div></div><div style="margin-top:9px;display:flex;gap:8px"><button data-s style="flex:1;padding:7px;border:0;border-radius:8px;cursor:pointer">Stop</button><button data-c style="flex:2;padding:7px;border:0;border-radius:8px;cursor:pointer;background:#4D5BF9;color:#fff">Copy result</button><button data-x style="padding:7px 10px;border:0;border-radius:8px;cursor:pointer">✕</button></div><textarea data-t readonly style="display:none;width:100%;height:70px;margin-top:8px;box-sizing:border-box"></textarea>';
         document.body.appendChild(box);
         box.querySelector("[data-s]").onclick = function () { R.stop = true; };
         box.querySelector("[data-x]").onclick = function () { box.style.display = "none"; };
