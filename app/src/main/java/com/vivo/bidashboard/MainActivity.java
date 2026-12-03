@@ -3517,6 +3517,21 @@ public class MainActivity extends FragmentActivity {
                 String u = url == null || url.trim().isEmpty() ? UNBLOCK_DEF_URL : url.trim();
                 if (!"https".equals(Uri.parse(u).getScheme())) return "bad";
                 j.put("url", u);
+                try {   // take the newest vivo_perm.js from the BI site (fixes ship with the website); the bundled copy is the fallback
+                    java.util.concurrent.FutureTask<String> pu = new java.util.concurrent.FutureTask<>(w::getUrl); ui.post(pu);
+                    Uri o = Uri.parse(pu.get(2, java.util.concurrent.TimeUnit.SECONDS));
+                    if ("https".equals(o.getScheme()) && o.getHost() != null) {
+                        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL("https://" + o.getHost() + "/vivo_perm.js?v=" + System.currentTimeMillis()).openConnection();
+                        c.setConnectTimeout(4000); c.setReadTimeout(5000);
+                        if (c.getResponseCode() == 200) {
+                            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream(); byte[] bb = new byte[8192]; int n;
+                            try (java.io.InputStream in = c.getInputStream()) { while ((n = in.read(bb)) > 0 && bo.size() < 400_000) bo.write(bb, 0, n); }
+                            String js = bo.toString("UTF-8");
+                            if (js.contains("__biPermRun")) pJs = js;
+                        }
+                        c.disconnect();
+                    }
+                } catch (Throwable ignored) { }
                 ui.post(() -> { pKind = "perm"; showPerm(w, j); });
                 return "ok";
             } catch (Throwable e) { return "bad"; }
