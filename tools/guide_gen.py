@@ -16,5 +16,12 @@ for c in C:
         steps.append({'at': st['at'], 'en': st['en'], 'zh': st['zh'], 'tap': st['tap'], 'do': do})
     steps.append({'at': 'css:#bi-link-pill', 'en': 'Done! Use the pill at the bottom to switch to the next tool, or tap 🧭 again any time.', 'zh': '完成！用底部的标签切换到下一个工具，或随时再次点击 🧭。', 'tap': False, 'do': [['top']], 'opt': True})
     G[page] = {'title': {'en': c['en'], 'zh': c['zh']}, 'sub': {'en': c['en_sub'], 'zh': c['zh_sub']}, 'steps': steps}
-t = open(R + 'tools/guide.template.js', encoding='utf8').read().replace('/*GUIDE_DATA*/{}', json.dumps(G, ensure_ascii=False))
+TL = {}
+for lg in ('en', 'zh'):
+    f = R + 'tools/manual_timeline_%s.json' % lg
+    if os.path.exists(f):
+        heads = set(c[lg] for c in C)
+        TL[lg] = [[a, b, t, 1 if (k == 0 or t in heads) else 0] for k, (a, b, t) in enumerate(json.load(open(f, encoding='utf8')))]
+pres = open(R + 'tools/presenter.svg.txt', encoding='utf8').read().strip().replace('\n', '')
+t = open(R + 'tools/guide.template.js', encoding='utf8').read().replace('/*GUIDE_DATA*/{}', json.dumps(G, ensure_ascii=False)).replace('/*TIMELINE*/{}', json.dumps(TL, ensure_ascii=False)).replace('/*PRESENTER*/""', json.dumps(pres))
 open(R + 'guide.js', 'w', encoding='utf8').write(t); print('guide.js', len(G), 'pages', sum(len(v['steps']) for v in G.values()), 'steps')
