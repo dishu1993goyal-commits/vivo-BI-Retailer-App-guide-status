@@ -181,7 +181,7 @@
     closeVid(); var vl = lang, T = TLX[vl] || [], cur = -1, wait = false;
     vid = document.createElement("div"); vid.id = "bg-vid";
     vid.innerHTML = '<div class="vb"><b style="flex:1">🎬 ' + (vl === "zh" ? "视频手册 · 有声讲解" : "Video manual · narrated") + '</b><button data-vl="en" class="' + (vl === "en" ? "on" : "") + '">EN</button><button data-vl="zh" class="' + (vl === "zh" ? "on" : "") + '">中文</button><button data-vv class="' + (voice ? "on" : "") + '">🔊</button><button data-vx>✕</button></div>' +
-      '<video playsinline controls preload="metadata" src="/media/vbi-tools-manual-' + vl + '.mp4"></video><div class="cap"></div><div class="vb"><select data-vc style="flex:1"></select></div><div style="color:#9AA0D0;font:12px Arial;padding:0 12px 10px">' + (vl === "zh" ? "横屏观看效果更好 · 语音由手机朗读" : "Turn the phone sideways for a bigger picture · the phone reads every step aloud") + "</div><div class="vp">' + PRES + "</div>";
+      '<video playsinline controls preload="metadata" src="/media/vbi-tools-manual-' + vl + '.mp4"></video><div class="cap"></div><div class="vb"><select data-vc style="flex:1"></select></div><div style="color:#9AA0D0;font:12px Arial;padding:0 12px 10px">' + (vl === "zh" ? "横屏观看效果更好 · 语音由手机朗读" : "Turn the phone sideways for a bigger picture · the phone reads every step aloud") + '</div><div class="vp">' + PRES + "</div>";
     document.body.appendChild(vid);
     var v = vid.querySelector("video"), cap = vid.querySelector(".cap"), sel = vid.querySelector("[data-vc]");
     T.forEach(function (x, k) { if (x[3]) { var o = document.createElement("option"); o.value = k; o.textContent = "▶ " + x[2]; sel.appendChild(o); } });

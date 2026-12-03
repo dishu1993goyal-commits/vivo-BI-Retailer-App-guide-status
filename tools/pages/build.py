@@ -12,7 +12,7 @@ for src, dst in [('chat.src.html', 'chat.html'), ('emiapi.src.html', 'emiapi.htm
     if 'theme.js' not in t: t = t.replace('</head>', '<script src="theme.js?v=8"></script>\n</head>', 1)
     if 'lang.js' not in t: t = t.replace('</head>', '<script src="lang.js?v=3" defer></script>\n</head>', 1)
     if 'access.js' not in t and dst != 'invite.html': t = t.replace('</head>', '<script src="access.js?v=5"></script>\n</head>', 1)
-    if dst in ('affordability.html', 'portals.html', 'payplanner.html', 'retailerpay.html', 'retailerportal.html', 'rhub.html', 'schemeassist.html', 'schemecalc.html', 'schemepolicy.html') and 'guide.js' not in t: t = t.replace('</body>', '<script src="guide.js?v=1" defer></script>\n</body>', 1)   # in-app 🧭 Guide me
+    if dst in ('affordability.html', 'portals.html', 'payplanner.html', 'retailerpay.html', 'retailerportal.html', 'rhub.html', 'schemeassist.html', 'schemecalc.html', 'schemepolicy.html') and 'guide.js' not in t: t = t.replace('</body>', '<script src="guide.js?v=2" defer></script>\n</body>', 1)   # in-app 🧭 Guide me
     if 'cust.js' not in t and dst != 'invite.html': t = t.replace('</head>', '<script src="cust.js?v=65"></script>\n</head>', 1)
     open('/home/claude/site-branch/' + dst, 'w').write(t)
     print('built', dst, len(t))
