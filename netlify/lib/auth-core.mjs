@@ -524,7 +524,7 @@ export function cliOf(req) {
   const model = (/Android[^;)]*;\s*([^;)]+?)(?:\sBuild|\))/.exec(ua) || [])[1] || "";
   return { ip, loc: loc.slice(0, 80), dev: [model && model !== "K" ? model : "", os, br].filter(Boolean).join(" · ").slice(0, 80) };
 }
-export async function handle(req, { store, now = () => Date.now(), tcFetch = fetch, env = {}, aiFetch = fetch, mailFetch = fetch, jobFetch = fetch, imgFetch = fetch, siteFetch = fetch }) {
+export async function handle(req, { store, now = () => Date.now(), payFetch = fetch, tcFetch = fetch, env = {}, aiFetch = fetch, mailFetch = fetch, jobFetch = fetch, imgFetch = fetch, siteFetch = fetch }) {
   // The dashboard's Idea box talks to a "shared board" URL with plain GET / POST (no headers). tools-sync.js points it
   // here as /api/auth?tl=ideas&a=<app>&u=<user>&k=<token>; turn that into a normal session request.
   try {
@@ -565,7 +565,7 @@ export async function handle(req, { store, now = () => Date.now(), tcFetch = fet
   if (/^hr-p-/.test(b.action)) return hrPublic(b, { store, t, pool, env, mailFetch });   // referral link (no login) + candidate status link
   if (/^pc-p-/.test(b.action)) return pcPublic(b, { store, t, pool, env, mailFetch });   // photo contest link (no login)
   if (/^ms-p-/.test(b.action)) return msPublic(b, { store, t, pool, env });   // market survey link (no login)
-  if (/^tlk-p-/.test(b.action)) return tlkPublic(b, { store, t, cli: cliOf(req) });
+  if (/^tlk-p-/.test(b.action)) return tlkPublic(b, { store, t, cli: cliOf(req), payFetch });
   if (/^ux-p-/.test(b.action)) return uxPublic(b, { store, t });
   if (b.action === "vg-p-get") return vgPublic(b, { store, t });
   if (/^cs-p-/.test(b.action)) return csPublic(b, { store, t });   // shared lesson link (no login)   // shared step-by-step guide link   // shared UI prototype: play + user-test results   // one-tool link: sign a device in to that tool only

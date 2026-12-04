@@ -16,6 +16,7 @@
 <div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🔗</span></div>
   <h1 id="h1">Shared tool</h1><p id="hp">vivo Business Innovation</p></div>
 <div class="wrap" id="view"><div class="loading"><div class="spin"></div>Opening…</div></div>
+<script src="/vendor/qrcode/qrcode.js"></script>
 <script>
 (function () {
   "use strict";
@@ -27,25 +28,74 @@
   var cur = null; try { cur = JSON.parse(localStorage.getItem("biw-auth") || "null"); } catch (e) { }
   var id = K.split(".")[0];
   if (!K) { VIEW.innerHTML = '<div class="card empty"><div class="big">🔗</div><b>This link is not complete</b><div class="muted" style="margin-top:6px">Open the full link from the message you received.</div></div>'; return; }
-  if (cur && cur.link && cur.link.id === id && cur.token) { location.replace("/" + cur.link.page); return; }
-  pub({ action: "tlk-p-info", k: K }).then(function (r) {
+  // this browser / app's own key: a device that paid once never pays again for this link
+  var DK = ""; try { DK = localStorage.getItem("biw-dk") || ""; if (!/^[a-f0-9]{32,64}$/.test(DK)) { var a8 = new Uint8Array(20); crypto.getRandomValues(a8); DK = Array.prototype.map.call(a8, function (x) { return ("0" + x.toString(16)).slice(-2); }).join(""); localStorage.setItem("biw-dk", DK); } } catch (e) { }
+  var REJOIN = /[?&]rejoin=1/.test(location.search);
+  if (cur && cur.link && cur.link.id === id && cur.token && !REJOIN) { location.replace("/" + cur.link.page); return; }
+  // ---- 💳 pay first: Razorpay (UPI / card / netbanking) or straight to the sender's UPI ID (sender confirms the UTR) ----
+  function payView(r) {
+    var P = r.pay, amt = "₹" + Number(P.amount).toLocaleString("en-IN");
+    var who = r.ask ? '<label class="lb">Your name</label><input class="tx" id="pnm" autocomplete="name"><label class="lb">Mobile number</label><input class="tx" id="pmb" inputmode="numeric" maxlength="10" autocomplete="tel">' : "";
+    var getWho = function () { var o = { name: $("pnm") ? $("pnm").value.trim() : "", mobile: $("pmb") ? $("pmb").value.trim() : "" }; if (r.ask && (o.name.length < 2 || !/^[6-9]\d{9}$/.test(o.mobile))) { toast("Enter your name and 10-digit mobile"); return null; } return o; };
+    var head = '<div class="card"><div class="big">💳</div><b style="display:block;text-align:center;font-size:17px">Pay ' + amt + " to open " + esc(r.tool) + '</b><div class="muted" style="text-align:center;font-size:12.5px;margin-top:4px">' + (P.note ? esc(P.note.replace(/[.\s]+$/, "")) + ". " : "One-time payment for this device. ") + "Pay once — opening the link again on this phone / browser won't ask again.</div>";
+    var done = function () { toast("✅ Payment received"); setTimeout(function () { location.reload(); }, 900); };
+    if (r.payst === "pending") {
+      VIEW.innerHTML = head + '<div class="help" style="margin-top:12px">⏳ Your UPI payment is waiting for the sender to confirm. This page opens the tool by itself once they do — keep it open or come back later.</div></div>';
+      var iv = setInterval(function () { pub({ action: "tlk-p-paystat", k: K, dk: DK }).then(function (x) { if (x.paid) { clearInterval(iv); done(); } else if (x.st === "rejected") { clearInterval(iv); location.reload(); } }); }, 15000);
+      return;
+    }
+    if (P.method === "razorpay") {
+      VIEW.innerHTML = head + who + (r.payst === "rejected" ? '<div class="help w">Your last payment was not accepted.</div>' : "") + '<div class="bar2" style="margin-top:14px"><button class="btn pri" id="pay" style="width:100%">💳 Pay ' + amt + " — UPI · card · netbanking</button></div>" +
+        '<div class="muted" style="font-size:11.5px;margin-top:8px;text-align:center">Secure payment by Razorpay. Your card / UPI details go only to Razorpay, never to this site.</div></div>';
+      $("pay").onclick = function () {
+        var w = getWho(); if (!w) return; $("pay").disabled = true;
+        var go = function () {
+          pub({ action: "tlk-p-order", k: K, dk: DK }).then(function (o) {
+            $("pay").disabled = false; if (o.paid) return done(); if (!o.ok) return toast(o.error || "Couldn't start the payment");
+            var rz = new window.Razorpay({ key: o.key, order_id: o.order, amount: o.amount, currency: "INR", name: o.name, description: o.desc, prefill: { name: w.name, contact: w.mobile }, theme: { color: "#4D5BF9" },
+              handler: function (res) { pub({ action: "tlk-p-verify", k: K, dk: DK, order_id: res.razorpay_order_id, payment_id: res.razorpay_payment_id, signature: res.razorpay_signature, name: w.name, mobile: w.mobile }).then(function (v) { if (v.ok) done(); else toast(v.error || "Not verified"); }); } });
+            rz.on("payment.failed", function (e) { toast("Payment failed: " + ((e && e.error && e.error.description) || "try again")); });
+            rz.open();
+          });
+        };
+        if (window.Razorpay) go(); else { var sc = document.createElement("script"); sc.src = "https://checkout.razorpay.com/v1/checkout.js"; sc.onload = go; sc.onerror = function () { $("pay").disabled = false; toast("Couldn't load Razorpay — check the internet"); }; document.head.appendChild(sc); }
+      };
+      return;
+    }
+    // UPI to the sender
+    var uri = "upi://pay?pa=" + encodeURIComponent(P.upiId) + "&pn=" + encodeURIComponent(P.payee) + "&am=" + P.amount + "&cu=INR&tn=" + encodeURIComponent(("vivo BI " + (r.label || r.tool)).slice(0, 40));
+    var qr = ""; try { var q = qrcode(0, "M"); q.addData(uri); q.make(); qr = q.createSvgTag({ cellSize: 5, margin: 2 }); } catch (e) { }
+    VIEW.innerHTML = head + (r.payst === "rejected" ? '<div class="help w">The sender could not find your last payment — check the UTR or pay again.</div>' : "") +
+      '<div style="text-align:center;margin-top:12px">' + qr + '<div style="font-size:13px;margin-top:4px">UPI ID <b>' + esc(P.upiId) + "</b> · " + esc(P.payee) + '</div><a class="btn pri" href="' + uri + '" style="display:inline-block;margin-top:10px">📲 Pay ' + amt + " in a UPI app</a></div>" +
+      '<div class="help" style="margin-top:12px">1. Scan the QR (or tap the button on your phone) and pay <b>' + amt + "</b>.<br>2. Copy the <b>UTR / UPI reference no.</b> from the payment app and enter it below.<br>3. The sender confirms it, and the tool opens here.</div>" + who +
+      '<label class="lb">UTR / UPI reference number</label><input class="tx" id="utr" inputmode="numeric" maxlength="22" placeholder="12-digit number">' +
+      '<div class="bar2" style="margin-top:12px"><button class="btn pri" id="paid" style="width:100%">✅ I have paid</button></div></div>';
+    $("paid").onclick = function () {
+      var w = getWho(); if (!w) return; $("paid").disabled = true;
+      pub(Object.assign({ action: "tlk-p-upi", k: K, dk: DK, utr: $("utr").value }, w)).then(function (x) { $("paid").disabled = false; if (!x.ok) return toast(x.error || "Couldn't save"); if (x.paid) return done(); r.payst = "pending"; payView(r); });
+    };
+  }
+  pub({ action: "tlk-p-info", k: K, dk: DK }).then(function (r) {
     if (!r.ok) { VIEW.innerHTML = '<div class="card empty"><div class="big">⛔</div><b>' + esc(r.error || "This link can't be opened") + "</b></div>"; return; }
     $("h1").textContent = r.icon + " " + r.tool; $("hp").textContent = (r.demo ? "Demo · " : "") + "Shared by vivo BI" + (r.label ? " · " + r.label : "");
     var other = cur && cur.token && !cur.link;
+    var mine = cur && cur.link && cur.link.id === id ? cur.link : {};
+    if (r.pay && !r.paid) return payView(r);
     VIEW.innerHTML = '<div class="card"><b>You have been given access to ' + esc(r.tool) + "</b>" +
       '<div class="muted" style="font-size:12.5px;margin-top:4px">' + (r.view === "ho" ? "All-India view" : "Data for " + esc(r.state)) + " · " + (r.demo ? "demo, view only" : r.write ? "you can add and edit" : "view only") + ". " + ((r.tools || []).length > 1 ? "Only these tools open with this link:" : "Only this tool opens with this link.") + "</div>" +
       ((r.tools || []).length > 1 ? '<div style="margin-top:8px">' + r.tools.map(function (x) { return '<div style="padding:6px 0;border-top:1px solid #EEF0F6;font-size:13.5px">' + x.icon + " " + esc(x.name) + "</div>"; }).join("") + "</div>" : "") +
-      (r.ask ? '<label class="lb">Your name</label><input class="tx" id="nm" autocomplete="name"><label class="lb">Mobile number</label><input class="tx" id="mb" inputmode="numeric" maxlength="10" autocomplete="tel">' : "") +
+      (r.pay ? '<div class="help" style="background:#E6F4EA;margin-top:10px">✅ Paid ₹' + r.pay.amount + " — this device won't be asked to pay again.</div>" : "") +
+      (r.ask ? '<label class="lb">Your name</label><input class="tx" id="nm" autocomplete="name" value="' + esc(mine.n || "") + '"><label class="lb">Mobile number</label><input class="tx" id="mb" inputmode="numeric" maxlength="10" autocomplete="tel" value="' + esc(mine.m || "") + '">' : "") +
       (r.pin ? '<label class="lb">PIN (from the sender)</label><input class="tx" id="pn" inputmode="numeric" maxlength="8" type="password">' : "") +
       (other ? '<div class="help w">This browser is logged in to the BI dashboard as <b>' + esc(cur.username) + "</b>. Your own login is kept aside: the normal portal address still opens the dashboard.</div>" : "") +
       '<div class="muted" style="font-size:11.5px;margin-top:10px">🔎 The person who sent this link sees what you do here — ' + (r.ask ? "with your name and mobile" : "as an anonymous user number") + ", your device, IP address and approximate place (city).</div>" +
       '<div class="bar2" style="margin-top:12px"><button class="btn pri" id="go" style="width:100%">Open ' + esc(r.tool) + "</button></div></div>";
     $("go").onclick = function () {
-      var b = { action: "tlk-p-join", k: K }; if (r.ask) { b.name = $("nm").value.trim(); b.mobile = $("mb").value.trim(); if (b.name.length < 2 || !/^[6-9]\d{9}$/.test(b.mobile)) return toast("Enter your name and 10-digit mobile"); } if (r.pin) b.pin = $("pn").value.trim();
+      var b = { action: "tlk-p-join", k: K, dk: DK }; if (r.ask) { b.name = $("nm").value.trim(); b.mobile = $("mb").value.trim(); if (b.name.length < 2 || !/^[6-9]\d{9}$/.test(b.mobile)) return toast("Enter your name and 10-digit mobile"); } if (r.pin) b.pin = $("pn").value.trim();
       $("go").disabled = true;
       pub(b).then(function (x) {
         $("go").disabled = false; if (!x.ok) return toast(x.error || "Couldn't open");
-        try { if (cur && cur.token && !cur.link) localStorage.setItem("biw-auth-main", JSON.stringify(cur)); localStorage.removeItem("biw-auth-link"); localStorage.setItem("biw-auth", JSON.stringify({ app: x.app, username: x.username, token: x.token, link: { id: id, page: x.page, pages: x.pages || [x.page], tools: x.tools || [], demo: !!x.demo, tool: x.tool, label: x.label } })); localStorage.removeItem("biw-role"); } catch (e) { return toast("Please allow this site to store data (turn off private mode)"); }
+        try { if (cur && cur.token && !cur.link) localStorage.setItem("biw-auth-main", JSON.stringify(cur)); localStorage.removeItem("biw-auth-link"); localStorage.setItem("biw-auth", JSON.stringify({ app: x.app, username: x.username, token: x.token, link: { id: id, page: x.page, pages: x.pages || [x.page], tools: x.tools || [], demo: !!x.demo, tool: x.tool, label: x.label, k: K, n: b.name || "", m: b.mobile || "" } })); localStorage.removeItem("biw-role"); } catch (e) { return toast("Please allow this site to store data (turn off private mode)"); }
         location.replace("/" + x.page);
       });
     };

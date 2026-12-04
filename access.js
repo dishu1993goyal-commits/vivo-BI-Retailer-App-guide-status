@@ -40,6 +40,12 @@
       Array.prototype.forEach.call(document.querySelectorAll("[data-t]"), function (b) { var t = b.getAttribute("data-t"); if ((tool.all || []).indexOf(t) < 0) return; if (keep.indexOf(t) < 0) { if (b.style.display !== "none") b.style.display = "none"; hidden.push(b); } else shown.push(b); });
       if (hidden.some(function (b) { return b.classList.contains("on") || b.classList.contains("active") || b.getAttribute("aria-selected") === "true"; }) && shown[0]) shown[0].click();
     };
+    // the sender turned on payment for this link: a device that hasn't paid goes to the payment page (paid once = never again on this device)
+    (function () {
+      var of = window.fetch; if (!of || of.__biPay) return;
+      var nf = function (u, o) { return of.apply(this, arguments).then(function (r) { if (r.status === 402 && String(u).indexOf("/api/auth") >= 0) r.clone().json().then(function (j) { if (j && j.needPay) { var to = L.k ? "/open.html?i=" + L.id + "&rejoin=1#" + L.k : (j.payUrl ? j.payUrl.replace(/^https?:\/\/[^/]+/, "").replace("?i=", "?rejoin=1&i=") : ""); if (to) location.replace(to); else alert(j.error); } }).catch(function () { }); return r; }); };
+      nf.__biPay = 1; window.fetch = nf;
+    })();
     // buttons the sender switched off: hidden, and a click on one is stopped
     var hideCss = function () {
       var st = document.getElementById("bi-link-hide"); if (!st) { st = document.createElement("style"); st.id = "bi-link-hide"; (document.head || document.documentElement).appendChild(st); }
