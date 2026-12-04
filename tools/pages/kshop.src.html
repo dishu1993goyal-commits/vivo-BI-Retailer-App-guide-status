@@ -19,7 +19,7 @@
 </style>
 </head>
 <body>
-<div class="hero"><div class="top"><span class="hic">🛒</span><span class="sp"></span><a class="hic" href="khata.html" title="Back to Khata" style="text-decoration:none">📒</a></div><h1 id="h1">Online shop</h1><p id="hp">Your shop's own delivery app · orders · offers · marketplaces</p></div>
+<div class="hero"><div class="top"><span class="hic">🛒</span><span class="sp"></span><a class="hic" href="khata.html" onclick="if(history.length>1){history.back();return false}" title="Back to Khata" style="text-decoration:none">📒</a></div><h1 id="h1">Online shop</h1><p id="hp">Your shop's own delivery app · orders · offers · marketplaces</p></div>
 <div class="wrap" id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
 <script src="/vendor/qrcode/qrcode.js"></script>
 <script>
@@ -27,8 +27,11 @@
   "use strict";
   /*@@CORE@@*/
   var V = $("view"), KA = null; try { KA = JSON.parse(localStorage.getItem("kh-auth") || "null"); } catch (e) { }
-  var SIDQ = (/[?&]sid=([^&]+)/.exec(location.search) || [])[1] || "", ADM = null; try { ADM = JSON.parse(localStorage.getItem("biw-auth") || "null"); } catch (e) { }
-  if (!(KA && KA.ktok) && !(SIDQ && ADM && ADM.token)) { V.innerHTML = '<div class="card empty"><div class="big">🔐</div><b>Log in to your Khata first</b><div class="muted" style="margin-top:6px">The online shop uses your Shop Khata login.</div><a class="btn pri" style="margin-top:12px;display:inline-block" href="khata.html">Open Khata</a></div>'; return; }
+  var SIDQ = decodeURIComponent((/[?&]sid=([^&#]+)/.exec(location.search) || [])[1] || ""), ADM = null;
+  try { ADM = window.BIApp && window.BIApp.getAuth ? JSON.parse(window.BIApp.getAuth()) : null; } catch (e) { ADM = null; }   // inside the BI app: the app's own login
+  if (!ADM || !ADM.token) { try { ADM = JSON.parse(localStorage.getItem("biw-auth") || "null"); } catch (e) { } }
+  if (SIDQ && ADM && ADM.token) KA = null;   // BI admin helping a shop: use the admin login for that shop
+  if (!(KA && KA.ktok) && !(SIDQ && ADM && ADM.token)) { V.innerHTML = '<div class="card empty"><div class="big">🔐</div><b>Log in to your Khata first</b><div class="muted" style="margin-top:6px">The online shop uses your Shop Khata login.</div><a class="btn pri" style="margin-top:12px;display:inline-block" href="khata.html">Open Khata</a><div class="muted" style="font-size:12px;margin-top:8px">BI admin? Open the shop in Khata first, then tap 🛒 Online shop.</div></div>'; return; }
   var rsx = function (n) { return "₹" + (Math.round((Number(n) || 0) * 100) / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 }); };
   function K(op, b) {
     var body = KA && KA.ktok ? Object.assign({ app: "state", action: "kh-o-" + op, ktok: KA.ktok }, b) : Object.assign({ app: ADM.app, username: ADM.username, token: ADM.token, action: "kh-a-" + op, shop: SIDQ, sid: SIDQ }, b);
