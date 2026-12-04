@@ -5052,9 +5052,20 @@ public class MainActivity extends FragmentActivity {
 
     private void openExternally(Uri uri) {
         try {
+            if ("intent".equals(uri.getScheme())) {   // payment pages (Razorpay) open the chosen UPI app with an intent:// link
+                Intent it = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME);
+                it.addCategory(Intent.CATEGORY_BROWSABLE); it.setComponent(null); it.setSelector(null);
+                try { startActivity(it); } catch (ActivityNotFoundException e2) {
+                    String fb = it.getStringExtra("browser_fallback_url");
+                    if (fb != null) startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(fb))); else Toast.makeText(this, "Install a UPI app to pay", Toast.LENGTH_SHORT).show();
+                }
+                return;
+            }
             startActivity(new Intent(Intent.ACTION_VIEW, uri));
         } catch (ActivityNotFoundException e) {
             Toast.makeText(this, "No app found to open this link", Toast.LENGTH_SHORT).show();
+        } catch (java.net.URISyntaxException e) {
+            Toast.makeText(this, "Couldn't open this link", Toast.LENGTH_SHORT).show();
         }
     }
 
