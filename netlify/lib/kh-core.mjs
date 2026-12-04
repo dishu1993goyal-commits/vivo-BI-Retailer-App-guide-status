@@ -22,6 +22,7 @@ import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypt
 import { readImages } from "./schemecalc-core.mjs";
 import { aiKeys, research } from "./aff-core.mjs";
 import { parseLoose } from "./man-core.mjs";
+import { kstOwner } from "./kst-core.mjs";
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const str = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n);
@@ -393,6 +394,7 @@ export async function runKhJob(store, env, id, fetchImpl, askAIfn) {
 }
 async function ownerOp(op, b, ctx) {
   const { store, t, sid, by } = ctx, today = istDay(t);
+  if (/^st-/.test(op)) return kstOwner(op, b, ctx);   // 🛒 online shop (kst-core.mjs)
   if (op === "job-get") {
     const j = await store.get("kh:job:" + String(b.job || "").replace(/[^a-z0-9]/g, ""));
     if (!j || j.sid !== sid) return json(404, { ok: false, error: "This reading has expired — try again." });
@@ -1188,3 +1190,6 @@ export async function khPublic(b, ctx) {
     orders: docs.filter((d) => d.st === "draft" && d.src === "link" && !d.void).map((d) => ({ id: d.id, at: (d.ord && d.ord.at) || d.at, n: d.items.length, amt: d.amt, items: d.items.map((i) => ({ n: i.n, q: i.q, u: i.u })) })),
     party: { n: p.n, firm: p.firm, k: p.k, conf: p.conf, days: p.days }, s: L2.s, bills: L2.bills, rows: L2.rows, docs: docs.filter((d) => d.st !== "draft").sort((a, c) => (a.d < c.d ? 1 : -1)).slice(0, 200).map(keep) });
 }
+
+// for the online shop (kst-core.mjs)
+export { books as khBooks, sendWa as khSendWa, pimK as khPimK, ownerOp as khOwnerOp };

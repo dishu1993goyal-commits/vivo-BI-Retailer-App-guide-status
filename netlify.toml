@@ -63,6 +63,12 @@
   [headers.values]
     Content-Type = "application/json"
 
+# 🛒 online shops: /s/goyal-kirana opens the shop page (the address stays short)
+[[redirects]]
+  from = "/s/*"
+  to = "/shop.html"
+  status = 200
+
 # Web login QR codes point here; the apps open these links directly when installed.
 [[redirects]]
   from = "/qr"
