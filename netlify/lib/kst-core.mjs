@@ -52,7 +52,7 @@ export function cleanCfg(x, o) {
     hideOos: b("hideOos", false), otpKey: x.otpKey ? str(x.otpKey, 60) : x.clearOtpKey ? "" : o.otpKey || "", otpTest: b("otpTest", true),
     cpns: x.cpns !== undefined ? cleanCpns(x.cpns) : o.cpns || [], deals: x.deals !== undefined ? cleanDeals(x.deals) : o.deals || {},
     banners: x.banners !== undefined ? (Array.isArray(x.banners) ? x.banners : []).slice(0, 6).map((y) => ({ t: str(y.t, 60), s: str(y.s, 90), q: str(y.q, 40), c: /^#[0-9a-f]{6}$/i.test(y.c || "") ? y.c : "" })).filter((y) => y.t) : o.banners || [],
-    mp: cleanMp(x.mp, o.mp), at: Date.now(),
+    mp: cleanMp(x.mp, o.mp), old: o.old || [], at: Date.now(),
   };
 }
 function cleanCpns(a) {
@@ -292,7 +292,7 @@ export async function kstOwner(op, b, ctx) {
     if (x.slug !== undefined) {
       const s = String(x.slug || "").toLowerCase().trim().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
       if (!SLUG_RE.test(s)) return json(400, { ok: false, error: "Web name: 3–40 letters, numbers or - (e.g. goyal-kirana)" });
-      if (s !== C2.slug) { const other = await store.get(K.slug(s)); if (other && other !== sid) return json(400, { ok: false, error: "This web name is taken — try another" }); if (C2.slug) await store.delete(K.slug(C2.slug)); await store.set(K.slug(s), sid); C2.slug = s; }
+      if (s !== C2.slug) { const other = await store.get(K.slug(s)); if (other && other !== sid) return json(400, { ok: false, error: "This web name is taken — try another" }); await store.set(K.slug(s), sid); C2.old = [...new Set([C2.slug].concat(raw.old || []).filter(Boolean))].slice(0, 5); C2.slug = s; }   // the old web name keeps opening the shop (links already shared, the app)
     }
     if (C2.on && !C2.slug) return json(400, { ok: false, error: "Choose the shop's web name first" });
     await store.set(K.cfg(sid), C2); await store.delete(K.cat(sid));

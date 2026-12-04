@@ -471,6 +471,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     $("tb").innerHTML = '<div class="card"><b>🌐 Your shop on the internet</b>' +
       '<div class="tgl"><input type="checkbox" id="on"' + (C.on ? " checked" : "") + '> <b>Shop is online — customers can order</b></div>' +
       '<label class="lb">Web name (your link: ' + esc(location.origin) + '/s/<b>web-name</b>)</label><input class="tx" id="sl" value="' + esc(C.slug || SHOPI.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")) + '">' +
+      (/goyal/i.test(SHOPI.name) && C.slug !== "goyal-kirana" ? '<div class="help w">📱 The <b>Goyal Kirana</b> Android app opens <b>goyal-kirana</b> — type exactly <b>goyal-kirana</b> here and Save. Your old link keeps working too.</div>' : "") +
       '<label class="lb">Tagline</label><input class="tx" id="tg" value="' + esc(C.tag) + '" placeholder="Fresh groceries at your door in 30 minutes">' +
       '<label class="lb">Notice on top (optional)</label><input class="tx" id="nt" value="' + esc(C.notice) + '" placeholder="Diwali offers live! Shop closed on Tuesday">' +
       '<div class="g2"><div><label class="lb">Colour</label><input class="tx" id="co" type="color" value="' + esc(C.color) + '" style="height:42px"></div><div><label class="lb">Hide out-of-stock items</label><select class="tx" id="ho"><option value="0">No — show as "Out"</option><option value="1"' + (C.hideOos ? " selected" : "") + ">Yes — hide</option></select></div></div></div>" +
