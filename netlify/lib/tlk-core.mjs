@@ -14,7 +14,7 @@ const WRITE = /-(add|set|save|edit|del|delete|remove|hide|refresh|keys|upload|im
 export const isWrite = (a, b) => {
   // "…-cfg" / "…-setup" calls only READ the settings unless they carry something to save
   if (/-(cfg|config|setup)$/.test(a) && b && !["save", "cfg", "keys", "set", "newKey", "del", "url", "gasUrl", "smToken"].some((k) => b[k] !== undefined && b[k] !== false && b[k] !== "")) return false;
-  return WRITE.test(a) || /^(support-upload|cust-save|cust-delete|cust-release|cxx-save|tl-push)$/.test(a);
+  return WRITE.test(a) || /^(support-upload|cust-save|cust-delete|cust-release|cxx-save|tl-push)$/.test(a) || /^iub-(mail-(imeis|chk|unb)|raise|batch|cancel|remind|run-mail|run-result|token)$/.test(a);
 };
 
 export const linkPages = (L) => (Array.isArray(L.pages) && L.pages.length ? L.pages : [L.page]).filter((p) => LINK_CATALOG[p]);
@@ -42,21 +42,29 @@ const actName = (a) => String(a).replace(/^[a-z]+-/, "").replace(/-/g, " ");
 export async function tlkLog(store, t, L, who, rows, feed) {
   if (!rows.length) return;
   const k = "tlklog:" + L.id, g = (await store.get(k)) || { rows: [] };
-  rows.forEach((r) => g.rows.push(Object.assign({ at: t, who: who.n || "—", mob: who.m || "" }, r)));
+  rows.forEach((r) => g.rows.push(Object.assign({ at: t, who: who.n || "—", mob: who.m || "", ip: who.ip || "", loc: who.loc || "", dev: who.dev || "" }, r)));
   g.rows = g.rows.slice(-1000); await store.set(k, g);
   L.lastUse = t; L.uses = (L.uses || 0) + rows.length;
   const fr = rows.filter((r) => feed || r.k === "btn" || r.k === "join" || (r.k === "api" && r.w) || r.k === "denied");
   if (!fr.length || !L.byKey) return;
   const fk = "tlkfeed:" + String(L.byKey).toLowerCase(), F = (await store.get(fk)) || { seq: 0, items: [] };
-  fr.forEach((r) => { F.seq++; F.items.push({ seq: F.seq, at: t, id: L.id, label: L.label, tool: r.page ? (LINK_CATALOG[r.page] || {}).name || "" : toolNames(L), who: who.n || "—", mob: who.m || "", k: r.k, what: r.what }); });
+  fr.forEach((r) => { F.seq++; F.items.push({ seq: F.seq, at: t, id: L.id, label: L.label, tool: r.page ? (LINK_CATALOG[r.page] || {}).name || "" : toolNames(L), who: who.n || "—", mob: who.m || "", ip: who.ip || "", loc: who.loc || "", k: r.k, what: r.what }); });
   F.items = F.items.slice(-40); await store.set(fk, F);
 }
 export async function tlkFeed(store, key) { const F = (await store.get("tlkfeed:" + String(key || "").toLowerCase())) || { seq: 0, items: [] }; return { seq: F.seq, items: F.items.slice(-10) }; }
-const devOf = (L, sess) => (sess && sess.n ? { n: sess.n, m: sess.m || "" } : { n: "Link user", m: "" });
+const anonName = (L) => "Anonymous user-" + (L.anonSeq = (L.anonSeq || 0) + 1);
+const devOf = (L, sess) => (sess && sess.n ? { n: sess.n, m: sess.m || "", ip: sess.ip || "", loc: sess.loc || "", dev: sess.dev || "" } : { n: "Link user", m: "" });
 // called for every logged-in request made with a link session
-export async function linkGate(store, t, rec, action, app, b, sess) {
+export async function linkGate(store, t, rec, action, app, b, sess, cli, saveRec) {
   const L = await store.get("tlk:" + rec.linkOnly);
   if (!L || L.off || (L.exp && t > L.exp) || app !== rec.app) return J(401, { ok: false, loggedOut: true, linkEnded: true, error: "This link has expired or was switched off. Ask the person who sent it for a new one." });
+  cli = cli || {};
+  if (sess && (!sess.n || sess.n === "—" || (cli.ip && sess.ip !== cli.ip) || (!sess.dev && cli.dev))) {   // devices that joined before (older links) get a name / IP / place now; a new IP is kept too
+    if (!sess.n || sess.n === "—") { sess.n = anonName(L); sess.anon = true; await store.set("tlk:" + L.id, L); }
+    if (cli.ip && sess.ip !== cli.ip) { if (sess.ip) sess.ips = [...new Set([sess.ip].concat(sess.ips || []))].slice(0, 8); sess.ip = cli.ip; sess.loc = cli.loc || sess.loc || ""; }
+    if (cli.dev) sess.dev = cli.dev;
+    if (saveRec) await saveRec();
+  }
   const who = devOf(L, sess);
   if (action === "tlk-me") return J(200, { ok: true, tools: pubTools(L), pages: linkPages(L), demo: !!L.demo, write: !!L.write });   // the page refreshes tabs / buttons the sender changed
   if (action === "tlk-ev") {   // what the person did on the page (opened, switched tab, pressed a button)
@@ -144,15 +152,24 @@ export async function tlkAction(b, ctx) {
     if (L.off) await store.delete("lnkuser:lnk_" + L.id);   // signs out every device at once
     return J(200, { ok: true, link: pubLink(L) });
   }
-  if (b.action === "tlk-log") { const g = (await store.get("tlklog:" + L.id)) || { rows: [] }; return J(200, { ok: true, rows: g.rows.slice().reverse(), link: pubLink(L) }); }
-  if (b.action === "tlk-devices") return J(200, { ok: true, devices: (L.devices || []).slice().reverse() });
+  if (b.action === "tlk-log") {
+    const g = (await store.get("tlklog:" + L.id)) || { rows: [] }, P = {};   // one line per person: what they added / changed
+    g.rows.forEach((r) => { const k = r.who + "|" + (r.mob || ""); const p = P[k] = P[k] || { who: r.who, mob: r.mob || "", ips: [], loc: "", dev: "", first: r.at, last: r.at, steps: 0, changes: 0, imeis: 0, blocked: 0 };
+      p.steps++; p.last = r.at; if (r.ip && !p.ips.includes(r.ip)) p.ips.push(r.ip); if (r.loc) p.loc = r.loc; if (r.dev) p.dev = r.dev;
+      if (r.k === "api" && /^✏️/.test(r.what)) { p.changes++; const m = /· (\d+) IMEI/.exec(r.what); if (m) p.imeis += +m[1]; } if (r.k === "denied") p.blocked++; });
+    return J(200, { ok: true, rows: g.rows.slice().reverse(), people: Object.values(P).sort((a, c) => c.last - a.last), link: pubLink(L) });
+  }
+  if (b.action === "tlk-devices") {   // devices from the sessions too (they carry the newest IP / place)
+    const u = (await store.get("lnkuser:lnk_" + L.id)) || {}, S = (u.sessions || []).map((x) => ({ n: x.n || "—", m: x.m || "", at: x.at, anon: !!x.anon, ip: x.ip || "", ips: x.ips || [], loc: x.loc || "", dev: x.dev || "" }));
+    return J(200, { ok: true, devices: S.length ? S : (L.devices || []).slice().reverse() });
+  }
   if (b.action === "tlk-del") { await store.delete("tlk:" + L.id); await store.delete("tlklog:" + L.id); await store.delete("lnkuser:lnk_" + L.id); return J(200, { ok: true }); }
   return J(400, { ok: false, error: "Unknown action" });
 }
 
 // ---- no login: the link page asks what the link opens, then signs the device in ----
 export async function tlkPublic(b, ctx) {
-  const { store, t } = ctx;
+  const { store, t } = ctx, cli = ctx.cli || {};
   const m = /^([a-z0-9]{6,20})\.([\w-]{20,40})$/.exec(String(b.k || "").trim()); if (!m) return J(400, { ok: false, error: "This link is not complete — copy the whole link again." });
   const L = await store.get("tlk:" + m[1]);
   if (!L || L.hash !== sha(m[2])) return J(404, { ok: false, error: "This link is not valid." });
@@ -171,10 +188,11 @@ export async function tlkPublic(b, ctx) {
     const uname = "lnk_" + L.id, k = "lnkuser:" + uname;
     const u = (await store.get(k)) || { username: uname, app: L.view === "ho" ? "admin" : "state", state: L.state, fullName: L.label, linkOnly: L.id, vchatId: "LINK", createdAt: t, sessions: [] };
     u.app = L.view === "ho" ? "admin" : "state"; u.state = L.state;
-    const token = randomBytes(32).toString("hex"); u.sessions = [{ h: sha(token), at: t, n: n || "", m: mob }].concat(u.sessions || []).slice(0, 500);
+    const nm = n || anonName(L);   // open link (no name asked): "Anonymous user-1", "-2", … one per device
+    const token = randomBytes(32).toString("hex"); u.sessions = [{ h: sha(token), at: t, n: nm, m: mob, anon: !n, ip: cli.ip || "", loc: cli.loc || "", dev: cli.dev || "" }].concat(u.sessions || []).slice(0, 500);
     await store.set(k, u);
-    L.devices = (L.devices || []).concat([{ n: n || "—", m: mob, at: t }]).slice(-500); L.opens = (L.opens || 0) + 1;
-    await tlkLog(store, t, L, { n: n || "—", m: mob }, [{ k: "join", page: P[0], what: "🔗 Opened the link on a new device" }]);
+    L.devices = (L.devices || []).concat([{ n: nm, m: mob, at: t, anon: !n, ip: cli.ip || "", loc: cli.loc || "", dev: cli.dev || "" }]).slice(-500); L.opens = (L.opens || 0) + 1;
+    await tlkLog(store, t, L, { n: nm, m: mob, ip: cli.ip, loc: cli.loc, dev: cli.dev }, [{ k: "join", page: P[0], what: "🔗 Opened the link on a new device" }]);
     await store.set("tlk:" + L.id, L);
     return J(200, { ok: true, app: u.app, username: uname, token, page: P[0], pages: P, tools, demo: !!L.demo, tool: toolNames(L), label: L.label });
   }

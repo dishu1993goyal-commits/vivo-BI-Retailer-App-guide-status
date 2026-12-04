@@ -127,7 +127,7 @@ export async function iubPublic(b, ctx) {
 
 // ---------- staff (state users + HO) ----------
 export async function iubAction(b, ctx) {
-  const { store, t, app, rec, pool, env = {} } = ctx, isHO = app === "admin", by = rec.fullName || rec.username || "", myState = isHO ? "" : str(rec.state, 40);
+  const { store, t, app, rec, pool, env = {} } = ctx, isHO = app === "admin", by = rec.fullName || rec.username || "", LA = rec.linkActor ? { n: rec.linkActor.n, m: rec.linkActor.m, label: rec.linkActor.label, ip: rec.linkActor.ip, loc: rec.linkActor.loc, dev: rec.linkActor.dev } : null, myState = isHO ? "" : str(rec.state, 40);
   const seeState = (s) => isHO || low(s) === low(myState);
   const cfg = await cfgOf(store), pOf = (id) => cfg.partners.find((p) => p.id === id);
   const allB = async () => (await pool(await store.list("iubb:"), 30, (k) => store.get(k))).filter((x) => x && seeState(x.state));
@@ -364,7 +364,7 @@ export async function iubAction(b, ctx) {
         const ims = [...new Set((text + " " + subject).match(/(?<!\d)\d{15}(?!\d)/g) || [])].filter(luhn);
         if (!ims.length) { skipped.noImei++; continue; }
         let n = 0;
-        ims.forEach((imei) => { if (have.has(mk + "|" + imei)) return; have.add(mk + "|" + imei); n++; fresh.push({ id: nid(t), imei, from, fromName: str(m.fromName, 60), partner: partnerOf(from, m.fromName), at, subject, remark: "", mk, added: t, act: null, chk: "", chkAt: 0, unb: "", unbAt: 0, unbMsg: "" }); });
+        ims.forEach((imei) => { if (have.has(mk + "|" + imei)) return; have.add(mk + "|" + imei); n++; fresh.push({ id: nid(t), imei, from, fromName: str(m.fromName, 60), partner: partnerOf(from, m.fromName), at, subject, remark: "", mk, added: t, addBy: by, addLink: LA, act: null, chk: "", chkAt: 0, unb: "", unbAt: 0, unbMsg: "" }); });
         if (!n) skipped.dup++;
         if (!seenMk.has(mk) && n) { seenMk.add(mk); fresh.filter((r) => r.mk === mk).forEach((r) => { r._ctx = (subject + " — " + text).slice(0, 1500); }); }
       }
@@ -393,19 +393,19 @@ export async function iubAction(b, ctx) {
         if (imei.length !== 15 || !luhn(imei)) { bad++; continue; }
         if (have.has(imei)) { dup++; continue; }
         have.add(imei);
-        fresh.push({ id: nid(t), imei, from, fromName: "", partner: partner ? partner.charAt(0).toUpperCase() + partner.slice(1) : "Pasted", at: t, subject: str(b.subject, 200) || "IMEIs pasted in the tool", remark, mk, added: t, act: null, chk: "", chkAt: 0, unb: "", unbAt: 0, unbMsg: "", pasted: true });
+        fresh.push({ id: nid(t), imei, from, fromName: "", partner: partner ? partner.charAt(0).toUpperCase() + partner.slice(1) : "Pasted", at: t, subject: str(b.subject, 200) || "IMEIs pasted in the tool", remark, mk, added: t, addBy: by, addLink: LA, act: null, chk: "", chkAt: 0, unb: "", unbAt: 0, unbMsg: "", pasted: true });
       }
       const all = fresh.concat(rows).slice(0, 5000); await store.set("iubm:rows", all);
       return json(200, { ok: true, added: fresh.length, dup, bad, rows: all });
     }
     if (b.action === "iub-mail-chk") {   // results of the portal activation check { imei: { found, act, model } }
       const R = b.res || {}, rows = await rowsOf(); let n = 0;
-      rows.forEach((r) => { const x = R[r.imei]; if (!x) return; n++; r.chkAt = t; r.act = x.found ? str(x.act, 40) : null; r.model = str(x.model, 60); r.chk = !x.found ? "not_found" : x.act ? "activated" : "not_activated"; });
+      rows.forEach((r) => { const x = R[r.imei]; if (!x) return; n++; r.chkAt = t; r.chkBy = by; r.chkLink = LA; r.act = x.found ? str(x.act, 40) : null; r.model = str(x.model, 60); r.chk = !x.found ? "not_found" : x.act ? "activated" : "not_activated"; });
       await store.set("iubm:rows", rows); return json(200, { ok: true, updated: n, rows });
     }
     if (b.action === "iub-mail-unb") {   // result of the portal unblock upload for these IMEIs
       const ims = new Set((b.imeis || []).map(String)), failed = new Set((b.failed || []).map(String)), rows = await rowsOf();
-      rows.forEach((r) => { if (!ims.has(r.imei)) return; r.unbAt = t; r.unb = b.result === "success" || (b.result === "partial" && !failed.has(r.imei)) ? "unblocked" : b.result === "queued" ? "uploading" : "failed"; r.unbMsg = str(b.msg, 200); });
+      rows.forEach((r) => { if (!ims.has(r.imei)) return; r.unbAt = t; r.unbBy = by; r.unbLink = LA; r.unb = b.result === "success" || (b.result === "partial" && !failed.has(r.imei)) ? "unblocked" : b.result === "queued" ? "uploading" : "failed"; r.unbMsg = str(b.msg, 200); });
       await store.set("iubm:rows", rows); return json(200, { ok: true, rows });
     }
     if (b.action === "iub-mail-mark") { const ids = new Set(b.ids || []), rows = await rowsOf(); rows.forEach((r) => { if (ids.has(r.id)) { r.rep = b.rep ? t : 0; } }); await store.set("iubm:rows", rows); return json(200, { ok: true, rows }); }

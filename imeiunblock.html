@@ -625,7 +625,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
   }
 
   // ======================= 📥 Mail requests (HO): Outlook → rows per IMEI → portal activation check → unblock → reply =======================
-  var BB = window.BIBot && window.BIBot.version ? window.BIBot : null, MR = null, MSEL = {}, MF = { st: "all", q: "" }, MCFG = null, PORTAL = "https://in-transfer.vivo.xyz/login.htm";
+  var BB = window.BIBot && window.BIBot.version ? window.BIBot : null, MR = null, MSEL = {}, MF = { st: "all", q: "", by: "" }, MCFG = null, PORTAL = "https://in-transfer.vivo.xyz/login.htm";
   var CHK_L = { activated: ["g", "Activated"], not_activated: ["o", "Not activated"], not_found: ["r", "Not found"] }, UNB_L = { unblocked: ["g", "Unblocked ✅"], failed: ["r", "Unblock failed"], uploading: ["", "Uploading…"] };
   var mrid = function (p) { return p + Date.now().toString(36).slice(-7) + Math.random().toString(36).slice(2, 5); };
   var b64j = function (o) { return btoa(unescape(encodeURIComponent(JSON.stringify(o)))); }, unb64j = function (s) { try { return JSON.parse(decodeURIComponent(escape(atob(String(s).trim())))); } catch (e) { return null; } };
@@ -634,11 +634,29 @@ td.n,th.n{text-align:right;white-space:nowrap}
     $("tp").innerHTML = '<div class="loading"><div class="spin"></div></div>';
     api({ action: "iub-mail-list" }).then(function (r) { if (!r.ok) { $("tp").innerHTML = '<div class="err">' + esc(r.error) + "</div>"; return; } MR = r.rows; MCFG = r.cfg; mlDraw(); mlPending(); });
   }
+  // who added the row: a person using a shared link shows as their name / "Anonymous user-N" with the link, highlighted
+  function whoOf(x) { return x.addLink ? x.addLink.n : (x.addBy || ""); }
+  function whoKey(x) { return x.addLink ? "L:" + x.addLink.n + "|" + (x.addLink.m || "") : x.addBy ? "U:" + x.addBy : "-"; }
+  var WCOL = ["#7C3AED", "#0E7490", "#B45309", "#BE185D", "#15803D", "#1D4ED8", "#9333EA", "#C2410C"];
+  function wCol(k) { var h = 0; for (var i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0; return WCOL[h % WCOL.length]; }
+  function whoBadge(x, small) {
+    if (!x.addLink) return x.addBy ? '<br><small class="muted">👤 ' + esc(x.addBy) + "</small>" : "";
+    var a = x.addLink, c = wCol(whoKey(x)), tip = [a.n, a.m, "link: " + a.label, a.ip ? "IP " + a.ip : "", a.loc, a.dev].filter(Boolean).join(" · ");
+    return '<br><span title="' + esc(tip) + '" style="display:inline-block;margin-top:3px;background:' + c + '1A;color:' + c + ';border:1px solid ' + c + '55;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700">🔗 ' + esc(a.n) + "</span>";
+  }
+  function whoChips() {
+    var C = {}; (MR || []).forEach(function (x) { var k = whoKey(x); if (!C[k]) C[k] = { k: k, n: 0, lab: x.addLink ? "🔗 " + x.addLink.n + (x.addLink.m ? " (" + x.addLink.m + ")" : "") : x.addBy ? "👤 " + x.addBy : "Earlier rows", link: !!x.addLink, x: x }; C[k].n++; });
+    var L = Object.keys(C).map(function (k) { return C[k]; }); if (L.length < 2 && !L.some(function (y) { return y.link; })) return "";
+    L.sort(function (a, b) { return (b.link - a.link) || b.n - a.n; });
+    return '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px"><small class="muted"><b>Added by</b></small>' +
+      ['<button class="btn ghost sm" data-mby=""' + (!MF.by ? ' style="outline:2px solid #4D5BF9"' : "") + ">All " + (MR || []).length + "</button>"].concat(L.map(function (y) { var c = y.link ? wCol(y.k) : "#475467"; return '<button class="btn sm" data-mby="' + esc(y.k) + '" style="background:' + c + (MF.by === y.k ? "" : "1A") + ";color:" + (MF.by === y.k ? "#fff" : c) + ";border:1px solid " + c + '66">' + esc(y.lab) + " · " + y.n + "</button>"; })).join("") + "</div>";
+  }
   function mlRows() {
     var q = MF.q.toLowerCase();
     return (MR || []).filter(function (x) {
       var st = MF.st === "all" ? true : MF.st === "new" ? !x.chk : MF.st === "unb" ? !!x.unb : MF.st === "rep" ? x.unb === "unblocked" && !x.rep : x.chk === MF.st;
-      return st && (!q || (x.imei + " " + x.from + " " + x.partner + " " + x.remark + " " + x.subject).toLowerCase().indexOf(q) >= 0);
+      if (MF.by && whoKey(x) !== MF.by) return false;
+      return st && (!q || (x.imei + " " + whoOf(x) + " " + x.from + " " + x.partner + " " + x.remark + " " + x.subject).toLowerCase().indexOf(q) >= 0);
     });
   }
   function mlDraw() {
@@ -646,20 +664,21 @@ td.n,th.n{text-align:right;white-space:nowrap}
     var tiles = [["all", "All rows", MR.length, ""], ["new", "Not checked", cnt(function (x) { return !x.chk; }), ""], ["not_activated", "Not activated", cnt(function (x) { return x.chk === "not_activated"; }), "o"], ["activated", "Activated", cnt(function (x) { return x.chk === "activated"; }), "g"], ["not_found", "Not found", cnt(function (x) { return x.chk === "not_found"; }), "r"], ["unb", "Unblock done / tried", cnt(function (x) { return !!x.unb; }), "g"], ["rep", "Unblocked · reply due", cnt(function (x) { return x.unb === "unblocked" && !x.rep; }), "o"]];
     $("tp").innerHTML = '<div class="card"><b>📥 Unblock request mails</b><div class="muted" style="font-size:12.5px;line-height:1.55;margin-top:3px">Reads your Outlook for unblock / unflag / release mails from the senders in ✉️ Set-up and makes <b>one row per IMEI</b>. Then: 🔍 check activation on the IMEI Query System → 🔓 unblock the <b>not activated</b> ones → ↩️ reply to the same mail. You sign in to Outlook and the portal yourself; nothing is sent without you tapping Send.</div>' +
       '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn pri sm" id="mread">📥 Read Outlook now</button><button class="btn ghost sm" id="mimei" style="background:#E6F4EA;color:#13693F;font-weight:700">🔢 Paste IMEIs</button><button class="btn ghost sm" id="mpaste">📋 Paste / upload mails</button><button class="btn ghost sm" id="mcfg">✉️ Set-up</button></div><div id="mdk">' + hNote() + '</div></div>' +
-      '<div class="kp" style="margin-top:10px">' + tiles.map(function (t) { return '<div class="kt ' + t[3] + (MF.st === t[0] ? " on" : "") + '" data-mst="' + t[0] + '" style="cursor:pointer' + (MF.st === t[0] ? ";outline:2px solid #4D5BF9" : "") + '"><div class="l">' + t[1] + '</div><div class="v">' + t[2] + "</div></div>"; }).join("") + "</div>" +
+      '<div class="kp" style="margin-top:10px">' + tiles.map(function (t) { return '<div class="kt ' + t[3] + (MF.st === t[0] ? " on" : "") + '" data-mst="' + t[0] + '" style="cursor:pointer' + (MF.st === t[0] ? ";outline:2px solid #4D5BF9" : "") + '"><div class="l">' + t[1] + '</div><div class="v">' + t[2] + "</div></div>"; }).join("") + "</div>" + whoChips() +
       '<div class="row" style="gap:6px;margin-top:8px"><input class="tx" id="mq" placeholder="Search IMEI, sender, partner…" value="' + esc(MF.q) + '" style="flex:1"><label style="display:flex;gap:6px;align-items:center;font-size:12.5px;white-space:nowrap"><input type="checkbox" id="mall"' + (L.length && sel.length === L.length ? " checked" : "") + "> All " + L.length + "</label></div>" +
       '<div class="card" style="position:sticky;top:0;z-index:4;margin-top:8px;padding:10px"><div class="muted" style="font-size:12px;margin-bottom:6px"><b>' + sel.length + "</b> selected</div>" +
       '<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn pri sm" id="mchk"' + (sel.length ? "" : " disabled") + '>🔍 Check activation</button><button class="btn sm" id="munb" style="background:#B42318;color:#fff"' + (sel.length ? "" : " disabled") + '>🔓 Unblock not activated</button><button class="btn ghost sm" id="mrep"' + (sel.length ? "" : " disabled") + '>↩️ Reply to mail</button><button class="btn ghost sm" id="mxl">⬇ Excel</button><button class="btn ghost sm" id="mdel"' + (sel.length ? "" : " disabled") + ">🗑</button></div></div>" +
       (L.length ? '<div class="tbw"><table class="tb"><tr><th></th><th>IMEI</th><th>From · partner</th><th>Received</th><th>Remark</th><th>Portal</th><th>Unblock / reply</th></tr>' + L.slice(0, 800).map(function (x) {
         var c = CHK_L[x.chk], u = UNB_L[x.unb];
-        return '<tr><td><input type="checkbox" data-ms="' + x.id + '"' + (MSEL[x.id] ? " checked" : "") + '></td><td><b class="fx">' + x.imei + "</b>" + (x.model ? "<br><small>" + esc(x.model) + "</small>" : "") + "</td><td>" + esc(x.from) + "<br><small><b>" + esc(x.partner) + "</b></small></td><td><small>" + when(x.at) + "</small></td><td><small>" + esc(x.remark) + "</small></td><td>" + (c ? pill("", c[1]).replace('class="pill ', 'class="pill ' + c[0] + " ") + (x.act ? "<br><small>" + esc(x.act) + "</small>" : "") : '<small class="muted">not checked</small>') + "</td><td>" + (u ? '<span class="pill ' + u[0] + '">' + u[1] + "</span>" : "") + (x.rep ? '<br><small class="muted">↩️ reply drafted</small>' : "") + "</td></tr>";
+        return '<tr><td><input type="checkbox" data-ms="' + x.id + '"' + (MSEL[x.id] ? " checked" : "") + '></td><td><b class="fx">' + x.imei + "</b>" + (x.model ? "<br><small>" + esc(x.model) + "</small>" : "") + whoBadge(x) + "</td><td>" + esc(x.from) + "<br><small><b>" + esc(x.partner) + "</b></small></td><td><small>" + when(x.at) + "</small></td><td><small>" + esc(x.remark) + "</small></td><td>" + (c ? pill("", c[1]).replace('class="pill ', 'class="pill ' + c[0] + " ") + (x.act ? "<br><small>" + esc(x.act) + "</small>" : "") : '<small class="muted">not checked</small>') + "</td><td>" + (u ? '<span class="pill ' + u[0] + '">' + u[1] + "</span>" : "") + (x.rep ? '<br><small class="muted">↩️ reply drafted</small>' : "") + "</td></tr>";
       }).join("") + "</table></div>" : '<div class="card empty" style="margin-top:10px"><div class="big">📭</div><b>No rows here</b><div class="muted" style="font-size:12.5px">Tap 📥 Read Outlook now.</div></div>');
     [].forEach.call($("tp").querySelectorAll("[data-mst]"), function (d) { d.onclick = function () { MF.st = d.dataset.mst; MSEL = {}; mlDraw(); }; });
+    [].forEach.call($("tp").querySelectorAll("[data-mby]"), function (d) { d.onclick = function () { MF.by = d.dataset.mby; MSEL = {}; mlDraw(); }; });
     [].forEach.call($("tp").querySelectorAll("[data-ms]"), function (c) { c.onchange = function () { if (c.checked) MSEL[c.dataset.ms] = 1; else delete MSEL[c.dataset.ms]; mlDraw(); }; });
     $("mq").oninput = function () { MF.q = $("mq").value; clearTimeout(mlDraw.t); mlDraw.t = setTimeout(function () { var p = $("mq").selectionStart; mlDraw(); $("mq").focus(); try { $("mq").setSelectionRange(p, p); } catch (e) { } }, 350); };
     $("mall").onchange = function () { MSEL = {}; if ($("mall").checked) L.forEach(function (x) { MSEL[x.id] = 1; }); mlDraw(); };
     $("mcfg").onclick = mlCfg; $("mread").onclick = mlRead; $("mpaste").onclick = mlPaste; $("mimei").onclick = mlImeis;
-    $("mxl").onclick = function () { var R = sel.length ? sel : L; download(xlsx([{ name: "Unblock requests", rows: [["IMEI", "Sender e-mail", "Sender name", "Partner", "Mail received", "Subject", "Remark", "Portal status", "Activation date", "Model", "Checked at", "Unblock", "Unblock message", "Reply drafted"]].concat(R.map(function (x) { return [x.imei, x.from, x.fromName || "", x.partner, when(x.at), x.subject, x.remark, x.chk ? CHK_L[x.chk][1] : "Not checked", x.act || "", x.model || "", x.chkAt ? when(x.chkAt) : "", x.unb ? UNB_L[x.unb][1].replace(" ✅", "") : "", x.unbMsg || "", x.rep ? when(x.rep) : ""]; })) }]), "IMEI_unblock_requests_" + new Date().toISOString().slice(0, 10) + ".xlsx"); };
+    $("mxl").onclick = function () { var R = sel.length ? sel : L; download(xlsx([{ name: "Unblock requests", rows: [["IMEI", "Sender e-mail", "Sender name", "Partner", "Mail received", "Subject", "Remark", "Portal status", "Activation date", "Model", "Checked at", "Unblock", "Unblock message", "Reply drafted", "Added by", "Added at", "Via shared link", "Mobile", "IP address", "Place", "Device", "Checked by", "Unblocked by"]].concat(R.map(function (x) { var a = x.addLink || {}; return [x.imei, x.from, x.fromName || "", x.partner, when(x.at), x.subject, x.remark, x.chk ? CHK_L[x.chk][1] : "Not checked", x.act || "", x.model || "", x.chkAt ? when(x.chkAt) : "", x.unb ? UNB_L[x.unb][1].replace(" ✅", "") : "", x.unbMsg || "", x.rep ? when(x.rep) : "", whoOf(x), x.added ? when(x.added) : "", a.label || "", a.m || "", a.ip || "", a.loc || "", a.dev || "", x.chkLink ? x.chkLink.n : (x.chkBy || ""), x.unbLink ? x.unbLink.n : (x.unbBy || "")]; })) }]), "IMEI_unblock_requests_" + new Date().toISOString().slice(0, 10) + ".xlsx"); };
     $("mdel").onclick = function () { if (!confirm("Remove " + sel.length + " row(s) from this list? (Nothing changes in Outlook or the portal.)")) return; api({ action: "iub-mail-del", ids: sel.map(function (x) { return x.id; }) }).then(function (r) { mlSet(r); MSEL = {}; mlDraw(); }); };
     $("mchk").onclick = function () { mlCheck(sel); };
     $("munb").onclick = function () { mlUnblock(sel); };

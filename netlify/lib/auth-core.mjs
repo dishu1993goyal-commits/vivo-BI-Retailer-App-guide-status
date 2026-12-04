@@ -513,6 +513,17 @@ async function supportAction(b, { store, t, app, rec, key }) {
 // store: { get(key) -> object|null, set(key, object), delete(key) }
 let KEYCACHE = { at: 0, groq: "" };
 export function _resetKeyCache() { KEYCACHE = { at: 0, groq: "" }; }
+// who is calling: IP address, approximate place (from the hosting network) and device — kept for people using shared tool links
+export function cliOf(req) {
+  const h = (k) => { try { return req.headers.get(k) || ""; } catch (e) { return ""; } };
+  const ip = (h("x-nf-client-connection-ip") || h("x-forwarded-for").split(",")[0] || h("x-real-ip")).trim().slice(0, 45);
+  let loc = ""; try { const g = JSON.parse(Buffer.from(h("x-nf-geo"), "base64").toString("utf8") || "{}"); loc = [g.city, g.subdivision && g.subdivision.name, g.country && (g.country.name || g.country.code)].filter(Boolean).join(", "); } catch (e) { }
+  const ua = h("user-agent"), av = (/Android\s([\d.]+)/.exec(ua) || [])[1];
+  const os = /Android/i.test(ua) ? "Android" + (av ? " " + av : "") : /iPhone|iPad/i.test(ua) ? "iPhone/iPad" : /Windows/i.test(ua) ? "Windows" : /Mac OS/i.test(ua) ? "Mac" : /Linux/i.test(ua) ? "Linux" : "";
+  const br = /vivoBI|; wv\)/i.test(ua) ? "vivo BI app" : /Edg\//.test(ua) ? "Edge" : /Chrome\//.test(ua) ? "Chrome" : /Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "";
+  const model = (/Android[^;)]*;\s*([^;)]+?)(?:\sBuild|\))/.exec(ua) || [])[1] || "";
+  return { ip, loc: loc.slice(0, 80), dev: [model && model !== "K" ? model : "", os, br].filter(Boolean).join(" · ").slice(0, 80) };
+}
 export async function handle(req, { store, now = () => Date.now(), tcFetch = fetch, env = {}, aiFetch = fetch, mailFetch = fetch, jobFetch = fetch, imgFetch = fetch, siteFetch = fetch }) {
   // The dashboard's Idea box talks to a "shared board" URL with plain GET / POST (no headers). tools-sync.js points it
   // here as /api/auth?tl=ideas&a=<app>&u=<user>&k=<token>; turn that into a normal session request.
@@ -554,7 +565,7 @@ export async function handle(req, { store, now = () => Date.now(), tcFetch = fet
   if (/^hr-p-/.test(b.action)) return hrPublic(b, { store, t, pool, env, mailFetch });   // referral link (no login) + candidate status link
   if (/^pc-p-/.test(b.action)) return pcPublic(b, { store, t, pool, env, mailFetch });   // photo contest link (no login)
   if (/^ms-p-/.test(b.action)) return msPublic(b, { store, t, pool, env });   // market survey link (no login)
-  if (/^tlk-p-/.test(b.action)) return tlkPublic(b, { store, t });
+  if (/^tlk-p-/.test(b.action)) return tlkPublic(b, { store, t, cli: cliOf(req) });
   if (/^ux-p-/.test(b.action)) return uxPublic(b, { store, t });
   if (b.action === "vg-p-get") return vgPublic(b, { store, t });
   if (/^cs-p-/.test(b.action)) return csPublic(b, { store, t });   // shared lesson link (no login)   // shared step-by-step guide link   // shared UI prototype: play + user-test results   // one-tool link: sign a device in to that tool only
@@ -945,7 +956,12 @@ export async function handle(req, { store, now = () => Date.now(), tcFetch = fet
     const sess = rec && (rec.sessions || []).find((x) => x.h === th);
     if (rec && rec.disabled) return json(401, { ok: false, error: "Your account has been disabled by a BI admin. Please contact your BI admin.", loggedOut: true, disabled: true });
     if (!sess) return json(401, { ok: false, error: lnk ? "This link was switched off or reset by the sender. Ask them for a new one." : "You have been logged out. Please log in again.", loggedOut: true });
-    if (rec.linkOnly || lnk) { if (!rec.linkOnly) return json(401, { ok: false, loggedOut: true, error: "Not allowed" }); const g = await linkGate(store, t, rec, b.action, app, b, sess); if (g) return g; if (b.action === "logout") { const th2 = th; rec.sessions = (rec.sessions || []).filter((x) => x.h !== th2); await store.set(recKey, rec); return json(200, { ok: true }); } }
+    if (rec.linkOnly || lnk) { if (!rec.linkOnly) return json(401, { ok: false, loggedOut: true, error: "Not allowed" }); const g = await linkGate(store, t, rec, b.action, app, b, sess, cliOf(req), () => store.set(recKey, rec)); if (g) return g;
+      // whatever this person adds or changes in a tool is saved under their name ("Anonymous user-2" on an open link) + the link
+      const L0 = await store.get("tlk:" + rec.linkOnly), who0 = (sess.n || "Link user") + (sess.m ? " (" + sess.m + ")" : "") + " · 🔗 " + ((L0 && L0.label) || "shared link");
+      Object.defineProperty(rec, "fullName", { value: who0, enumerable: false, writable: true, configurable: true });
+      Object.defineProperty(rec, "email", { value: "", enumerable: false, writable: true, configurable: true });
+      Object.defineProperty(rec, "linkActor", { value: { n: sess.n || "Link user", m: sess.m || "", ip: sess.ip || "", loc: sess.loc || "", dev: sess.dev || "", link: rec.linkOnly, label: (L0 && L0.label) || "" }, enumerable: false, configurable: true }); if (b.action === "logout") { const th2 = th; rec.sessions = (rec.sessions || []).filter((x) => x.h !== th2); await store.set(recKey, rec); return json(200, { ok: true }); } }
     const save = () => store.set(recKey, rec);
     // Older state accounts must link a vChat ID from the allowed list before using anything else.
     if (app === "state" && !rec.vchatId && !["me", "ping", "vchat-link", "logout", "delete-account", "get-photo"].includes(b.action) && await linkRequired(rec)) {

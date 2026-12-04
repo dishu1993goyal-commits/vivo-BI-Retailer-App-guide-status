@@ -402,6 +402,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
       (r.ask ? '<label class="lb">Your name</label><input class="tx" id="nm" autocomplete="name"><label class="lb">Mobile number</label><input class="tx" id="mb" inputmode="numeric" maxlength="10" autocomplete="tel">' : "") +
       (r.pin ? '<label class="lb">PIN (from the sender)</label><input class="tx" id="pn" inputmode="numeric" maxlength="8" type="password">' : "") +
       (other ? '<div class="help w">This browser is logged in to the BI dashboard as <b>' + esc(cur.username) + "</b>. Your own login is kept aside: the normal portal address still opens the dashboard.</div>" : "") +
+      '<div class="muted" style="font-size:11.5px;margin-top:10px">🔎 The person who sent this link sees what you do here — ' + (r.ask ? "with your name and mobile" : "as an anonymous user number") + ", your device, IP address and approximate place (city).</div>" +
       '<div class="bar2" style="margin-top:12px"><button class="btn pri" id="go" style="width:100%">Open ' + esc(r.tool) + "</button></div></div>";
     $("go").onclick = function () {
       var b = { action: "tlk-p-join", k: K }; if (r.ask) { b.name = $("nm").value.trim(); b.mobile = $("mb").value.trim(); if (b.name.length < 2 || !/^[6-9]\d{9}$/.test(b.mobile)) return toast("Enter your name and 10-digit mobile"); } if (r.pin) b.pin = $("pn").value.trim();
