@@ -16,6 +16,7 @@
 <div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🧩</span></div>
   <h1>Process Center AI builder</h1><p>Step 1 of 2 · capture one sample process</p></div>
 <div class="wrap" id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
+<script src="/bihelper.js?v=1"></script>
 <script>
 (function () {
   "use strict";
@@ -25,21 +26,19 @@
   if (AUTH.app && AUTH.app !== "admin") { VIEW.innerHTML = '<div class="card empty"><div class="big">🔒</div><b>Only HO can use this tool</b></div>'; return; }
   fetch("/pc_capture.js?v=" + Date.now()).then(function (r) { return r.text(); }).then(function (code) {
     var min = code.replace(/\/\*[\s\S]*?\*\//g, "").split("\n").map(function (l) { return l.trim(); }).filter(Boolean).join("\n");
-    var guard = "if(!/vform|vwork|vivo/i.test(location.hostname)){alert('Open the Process Center designer first, then click this bookmark.');}else{" + min + "}";
-    var href = "javascript:" + encodeURIComponent("(function(){" + guard + "})()");
+    var H = window.BIHelper && BIHelper.on;
     VIEW.innerHTML = '<div class="card"><b>What this tool will do</b><div style="font-size:13px;line-height:1.6;margin-top:4px">You describe a form and its approval flow → AI builds the fields, rules, approval nodes, conditions and field permissions → it is loaded into Process Center as a <b>draft</b> → you check it and Release / Publish yourself.<br>To build that, I first need one real sample of how Process Center stores a design. This page helps you capture it — nothing is changed in Process Center.</div></div>' +
       '<div class="card" style="margin-top:12px"><b>Capture a sample (computer, Chrome or Edge)</b>' +
-      '<div class="step"><i>1</i><div>Show the bookmarks bar (Ctrl+Shift+B), then <b>drag</b> this button onto it:<br><a class="bm" id="bm" href="#">📥 vivo BI capture</a></div></div>' +
+      (H ? '<div class="step"><i>1</i><div>🧩 The <b>vivo BI helper</b> is on in this browser — no bookmark needed.</div></div>' : '<div class="step"><i>1</i><div>' + (window.BIHelper ? BIHelper.card("the capture box") : "") + '</div></div>') +
       '<div class="step"><i>2</i><div>In vWork → Office → <b>Process Center</b>, open a <b>test</b> process in the designer (Edit). Best: one with several field types, at least two approval levels and one condition branch.</div></div>' +
-      '<div class="step"><i>3</i><div>Click the <b>📥 vivo BI capture</b> bookmark. A small dark box appears at the bottom right.</div></div>' +
+      '<div class="step"><i>3</i><div>Come back here and tap <button class="btn pri sm" id="cap"' + (H ? "" : " disabled") + '>📥 Start capture on the designer tab</button> — the helper switches to the designer tab and a small dark box appears at the bottom right.</div></div>' +
       '<div class="step"><i>4</i><div>Open the tabs <b>Basic info → Form design → Process design</b>, and in Process design tap one approval node so its settings panel opens. Then tap <b>🔍 Read design</b> in the box.</div></div>' +
       '<div class="step"><i>5</i><div>Optional but very helpful — only on a <b>test</b> process: press the designer\'s own <b>Save</b> (not Release). The box notes how the designer saves.</div></div>' +
       '<div class="step"><i>6</i><div>Tap <b>⬇ Download</b> in the box and send me the <code>process_capture_….json</code> file.</div></div>' +
       '<div class="help">🔒 The helper only reads what is already open on your screen. It removes passwords, tokens and cookies, sends nothing anywhere, and the file is saved on your computer. It may contain names / vWork IDs that appear in the process — fine to share with me, but don\'t post it publicly.</div>' +
-      '<div class="help w">Phone only? In Chrome on Android: add any bookmark, edit it, paste the code from <b>Copy bookmark code</b> as its URL and name it <b>bicapture</b>. On the designer page, type <b>bicapture</b> in the address bar and tap the bookmark suggestion.<div style="margin-top:6px"><button class="btn ghost sm" id="cp">📋 Copy bookmark code</button></div></div>'+'<div class="help"><b>Box did not appear?</b> Use the browser console instead: on the designer page press <b>F12</b> → <b>Console</b> tab → paste the code from the button below → Enter. (If Chrome says pasting is blocked, type <b>allow pasting</b> first, press Enter, then paste again.)<div style="margin-top:6px"><button class="btn ghost sm" id="cc">📋 Copy code for console</button></div></div></div>';
-    $("bm").href = href; $("bm").onclick = function (e) { e.preventDefault(); toast("Drag it to the bookmarks bar (don't click it here)"); };
+      '<div class="help"><b>Box did not appear?</b> Use the browser console instead: on the designer page press <b>F12</b> → <b>Console</b> tab → paste the code from the button below → Enter. (If Chrome says pasting is blocked, type <b>allow pasting</b> first, press Enter, then paste again.)<div style="margin-top:6px"><button class="btn ghost sm" id="cc">📋 Copy code for console</button></div></div></div>';
+    if ($("cap")) $("cap").onclick = function () { var r = BIHelper.once("https://vform-in.vivo.xyz/"); toast(r === "ok" ? "Switching to the designer tab…" : r === "busy" ? "The helper is busy with another run" : "Install the vivo BI helper first"); };
     $("cc").onclick = function () { var ok = function () { toast("Copied — paste it in the Console"); }; try { navigator.clipboard.writeText(min).then(ok, ok); } catch (e) { ok(); } };
-    $("cp").onclick = function () { var ok = function () { toast("Copied"); }; try { navigator.clipboard.writeText(href).then(ok, ok); } catch (e) { ok(); } };
   });
 })();
 </script>

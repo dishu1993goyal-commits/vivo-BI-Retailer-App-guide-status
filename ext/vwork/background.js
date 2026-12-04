@@ -1,3 +1,4 @@
+importScripts("runner.js");   // general runner for the web portal (Outlook mails, IMEI check / unblock, permissions, recorder)
 // Runs the vivo BI vWork helper (vivo_vw.js) inside the person's own vWork tab, about once a second, and hands the result
 // back to the BI page that asked. The person logs in to vWork themselves; nothing is saved, released or changed in vWork.
 const OK_VW = u => /^https:\/\/([a-z0-9-]+\.)*vivo\.xyz\//.test(u) || /^http:\/\/localhost(:\d+)?\//.test(u);
@@ -48,9 +49,12 @@ async function tick() {
   if (RUN === R0) setTimeout(tick, 1000);
 }
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (m && (m.t === "xrun" || m.t === "xstop")) return false;
   (async () => {
+    if (m.t === "xrun" || m.t === "xstop") return;   // handled in runner.js
     if (m.t === "stop") { if (RUN) send({ s: "stopped", mode: "vw", id: RUN.job.id, rep: RUN.job.rep, msg: "Stopped" }, true); return reply({ ok: true }); }
     if (m.t !== "run" || !m.job || !sender.tab) return reply({ ok: false });
+    if (typeof RX !== "undefined" && RX) return reply({ ok: false, why: "busy" });
     const url = OK_VW(m.url || "") ? m.url : "https://in-vwork.vivo.xyz/vwork/";
     const host = new URL(url).origin;
     // reuse an open vWork tab (already logged in), otherwise open one

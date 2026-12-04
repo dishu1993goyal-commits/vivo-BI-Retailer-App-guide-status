@@ -30,6 +30,7 @@
 <div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🤖</span></div>
   <h1>Portal task robot</h1><p>Tell it the task, show it the page once — it repeats the work for every row of your Excel</p></div>
 <div class="wrap"><div class="tabs2" id="tabs"></div><div id="view" style="margin-top:10px"></div></div>
+<script src="/bihelper.js?v=1"></script>
 <script>
 (function () {
   "use strict";
@@ -66,7 +67,7 @@
     VIEW.innerHTML = '<div class="loading"><div class="spin"></div>Loading…</div>';
     api({ action: "bot-list" }).then(function (r) {
       if (!r.ok) return (VIEW.innerHTML = '<div class="card empty"><b>' + esc(r.error) + "</b></div>");
-      VIEW.innerHTML = (BB ? "" : '<div class="help w">You are not in the Admin app. On a computer the recorder works through a bookmark (shown when you record or run). On the phone, open this tool from the <b>Admin app</b>.</div>') +
+      VIEW.innerHTML = (BB ? "" : '<div class="help w">You are not in the Admin app. On a computer the recorder works through the <b>vivo BI helper</b> (one-time install, shown when you record or run). On the phone, open this tool from the <b>Admin app</b>.</div>') +
         '<div class="card">' + (r.rows.length ? r.rows.map(function (x) { return '<div class="li" data-i="' + x.id + '"><span style="font-size:26px">🤖</span><span class="t"><b>' + esc(x.name) + '</b><span class="muted" style="font-size:12px">' + x.n + " steps · " + (x.cols.length ? "Excel columns: " + x.cols.map(esc).join(", ") : "no Excel columns yet") + " · run " + x.runs + " time(s)</span></span></div>"; }).join("") : '<div class="empty"><div class="big">🤖</div><b>No recordings yet</b><div class="muted">Tap “✨ New task” — pick a ready-made task or describe yours, show the robot the portal page, and it learns the clicks.</div></div>') + "</div>" +
         '<div class="card"><b>New here?</b><div class="help">See 🏠 <b>Start here</b> for how it works, ready-made tasks and the benefits.</div><div class="bar2"><button class="btn pri sm" id="nw">✨ New task</button><button class="btn ghost sm" id="hm">🏠 Start here</button></div></div>';
       $("nw").onclick = function () { WZ = null; TAB = "new"; draw(); }; $("hm").onclick = function () { TAB = "home"; draw(); };
@@ -81,7 +82,7 @@
       '<div class="how"><div><b>① Say the task</b>Pick a ready-made task or write it in one or two lines.</div><div><b>② Show the page</b>Open the portal page once and tap 🔍 Scan — AI picks the boxes and buttons. Or record yourself doing it once.</div><div><b>③ Check the Excel</b>The tool checks IMEIs, mobiles, blanks and duplicates and makes a clean file (or an Excel macro).</div><div><b>④ Test 1 row, then run</b>Watch it work, stop any time. Get a result sheet: OK / problem per row.</div></div>' +
       '<div class="help"><b>Benefits:</b> hours of clicking → minutes · same steps every time (fewer mistakes) · a result file you can share · anyone in HO can re-run a saved task.</div><div class="bar2"><button class="btn pri" id="h1">✨ Make a new task</button><button class="btn ghost" id="h2">🤖 My tasks</button></div></div>' +
       '<div class="card"><b>Ready-made tasks</b><div class="muted" style="font-size:12px">Tap one — the wording and Excel columns are filled in; you only show it the page.</div>' + TEMPLATES.map(function (t, i) { return '<div class="tpl" data-tp="' + i + '"><span>' + t[0] + '</span><div><b>' + esc(t[1]) + "</b><small>" + esc(t[2]) + "</small></div></div>"; }).join("") + "</div>" +
-      '<div class="card"><b>Where it works</b><div class="help">📱 <b>Admin app</b> — opens the portal inside the app (best).<br>💻 <b>Computer</b> — Chrome / Edge with a one-time bookmark (shown when you start).<br>Only vivo portal addresses are allowed. Steps that save, submit, release or delete are marked and need your tick before a run.</div></div>';
+      '<div class="card"><b>Where it works</b><div class="help">📱 <b>Admin app</b> — opens the portal inside the app (best).<br>💻 <b>Computer</b> — Chrome / Edge with the <b>vivo BI helper</b> (one-time install; the portal opens in a new tab, you log in, the robot does the rest).<br>Only vivo portal addresses are allowed. Steps that save, submit, release or delete are marked and need your tick before a run.</div></div>';
     $("h1").onclick = function () { WZ = null; TAB = "new"; draw(); }; $("h2").onclick = function () { TAB = "list"; draw(); };
     [].forEach.call(VIEW.querySelectorAll("[data-tp]"), function (d) { d.onclick = function () { var t = TEMPLATES[+d.dataset.tp]; WZ = { step: 1, name: t[1], task: t[3], cols: t[4].slice(), url: PORTALS[t[5]][1] }; TAB = "new"; draw(); }; });
   }
@@ -96,7 +97,7 @@
         '<label class="lb">Describe the task for ONE row, in plain words</label><textarea class="tx" id="tk" rows="4" placeholder="e.g. Open Product permission. Search the role from column Role, tick the model from column Model and press Save.">' + esc(WZ.task) + "</textarea>" +
         '<label class="lb">Excel columns (what changes per row) <small class="muted">comma-separated, or read them from your Excel</small></label><input class="tx" id="cl" value="' + esc(WZ.cols.join(", ")) + '" placeholder="IMEI, Partner code"><div class="bar2"><button class="btn ghost sm" id="rx">📎 Read columns from my Excel</button><input type="file" id="rxf" accept=".xlsx,.xls,.csv" style="display:none"></div>' +
         '<div class="bar2"><button class="btn pri" id="nx" style="flex:1">Next → show the page</button></div></div>' +
-        '<div class="card"><b>Already have a recording code?</b><div class="muted" style="font-size:12px">From the computer bookmark’s “Copy recording”.</div><textarea class="tx" id="pc" rows="2" placeholder="Paste the recording code"></textarea><div class="bar2"><button class="btn ghost sm" id="imp">Import</button></div></div>';
+        '<div class="card"><b>Already have a recording code?</b><div class="muted" style="font-size:12px">A recording shared as a code (older computer bookmark).</div><textarea class="tx" id="pc" rows="2" placeholder="Paste the recording code"></textarea><div class="bar2"><button class="btn ghost sm" id="imp">Import</button></div></div>';
       var grab = function () { WZ.name = $("nm").value.trim(); WZ.url = $("ur").value.trim(); WZ.task = $("tk").value.trim(); WZ.cols = $("cl").value.split(",").map(function (x) { return x.trim(); }).filter(Boolean); };
       [].forEach.call(VIEW.querySelectorAll("[data-tp]"), function (b) { b.onclick = function () { var t = TEMPLATES[+b.dataset.tp]; WZ.name = t[1]; WZ.task = t[3]; WZ.cols = t[4].slice(); if (PORTALS[t[5]][1]) WZ.url = PORTALS[t[5]][1]; drawNew(); }; });
       $("pt").onchange = function () { var p = PORTALS[+$("pt").value]; if (p[1]) $("ur").value = p[1]; else { $("ur").value = ""; $("ur").focus(); } };
@@ -139,19 +140,12 @@
       REC = { name: WZ.name, url: WZ.url, steps: steps, note: WZ.task, ai: r.notes || [] }; WZ.step = 3; TAB = "new"; draw();
     });
   }
-  // computer: bookmark with the runner inside; the job goes over by copy & paste
+  // computer without the vivo BI helper yet: one-time set-up (no bookmarks, no codes)
   function desk(job, kind) {
-    fetch("/vivo_bot.js?v=" + Date.now()).then(function (r) { return r.text(); }).then(function (code) {
-      var boot = "if(!/vivo\\.(xyz|com|in)/i.test(location.hostname)){alert('Open the vivo portal first, then click this bookmark.');}else{" + code.replace(/\/\*[\s\S]*?\*\//g, "") +
-        ";if(!window.__biBotLoop){var S=null;try{S=JSON.parse(sessionStorage.getItem('__bibot')||'null')}catch(e){}var J=null;if(!S||S.done){var c=prompt('Paste the job code from the BI tool');if(!c)return;try{J=JSON.parse(decodeURIComponent(escape(atob(c.trim()))))}catch(e){alert('That code is not valid');return}}window.__biBotLoop=setInterval(function(){var r=JSON.parse(window.__biBotRun(J));J=null;if(r.s==='done'||r.s==='stopped'||r.s==='err'){clearInterval(window.__biBotLoop);window.__biBotLoop=0;var out=btoa(unescape(encodeURIComponent(JSON.stringify(r))));window.__biBotPanelOnly('✅ '+r.msg+' — copy the result and paste it in the BI tool',[['Copy result',function(){navigator.clipboard.writeText(out).then(function(){alert('Copied')},function(){prompt('Copy this',out)})},'#13693F']]);}},1500);}}";
-      var href = "javascript:" + encodeURIComponent("(function(){" + boot + "})()");
-      $("dk").innerHTML = '<div class="help w"><b>On a computer (Chrome / Edge)</b></div><div class="step"><i>1</i><div>Drag this button to the bookmarks bar (Ctrl+Shift+B shows the bar): <a class="bm" id="bm" href="#">🤖 vivo BI robot</a></div></div><div class="step"><i>2</i><div>Copy the job code: <button class="btn ghost sm" id="cj">Copy job code</button></div></div><div class="step"><i>3</i><div>Open <b>' + esc(job.start || REC && REC.url || "") + '</b>, log in, click the bookmark and paste the code. If the portal opens a new page, click the bookmark again — it carries on.</div></div><div class="step"><i>4</i><div>At the end tap <b>Copy result</b> on the portal and paste it here:<textarea class="tx" id="rp" rows="2" placeholder="Paste the result code"></textarea><button class="btn pri sm" id="rb" style="margin-top:6px">Use result</button></div></div>';
-      $("bm").setAttribute("href", href); $("bm").onclick = function (e) { e.preventDefault(); toast("Drag it to the bookmarks bar"); };
-      $("cj").onclick = function () { copy(b64(job), "Job code copied"); };
-      $("rb").onclick = function () { var x = unb64($("rp").value); if (!x) return toast("That code is not valid"); got(x); };
-    });
+    $("dk").innerHTML = window.BIHelper ? BIHelper.card("the robot") : "";
+    toast("Install the vivo BI helper once — then the robot runs by itself");
   }
-  // result from the app or the bookmark
+  // result from the app or the vivo BI helper
   function got(r) {
     if (r.mode === "rec" && r.scan) { if (!r.scan.fields || !r.scan.fields.length) return toast("Nothing found on that page — open the page with the form, then scan"); return aiSteps(r.scan); }
     if (r.mode === "rec" && !r.steps.length && r.s === "stopped") return toast("Scan cancelled");

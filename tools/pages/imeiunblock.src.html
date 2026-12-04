@@ -29,6 +29,7 @@
 <div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🔓</span></div>
   <h1 id="h1">IMEI unblock</h1><p id="hp">State raises → HO checks → partner unblocks → HO final check → unblocked on the vivo portal</p></div>
 <div class="wrap" id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
+<script src="/bihelper.js?v=1"></script>
 <script>
 (function () {
   "use strict";
@@ -204,7 +205,7 @@
     });
   }
   function ubRun(id) {
-    if (!UB) return toast("Open the IMEI unblock tool in the vivo BI app to unblock on the portal automatically");
+    if (!UB) return sheet("🧩 One-time set-up on this computer", "Then 🔓 Unblock works here like in the app", [], window.BIHelper ? BIHelper.card("unblocking on the vivo portal") : "");
     ubFile(id).then(function (f) {
       if (!f) return;
       var fr = new FileReader();
@@ -280,7 +281,7 @@
     var L = mlRows(), sel = L.filter(function (x) { return MSEL[x.id]; }), cnt = function (f) { return (MR || []).filter(f).length; };
     var tiles = [["all", "All rows", MR.length, ""], ["new", "Not checked", cnt(function (x) { return !x.chk; }), ""], ["not_activated", "Not activated", cnt(function (x) { return x.chk === "not_activated"; }), "o"], ["activated", "Activated", cnt(function (x) { return x.chk === "activated"; }), "g"], ["not_found", "Not found", cnt(function (x) { return x.chk === "not_found"; }), "r"], ["unb", "Unblock done / tried", cnt(function (x) { return !!x.unb; }), "g"], ["rep", "Unblocked · reply due", cnt(function (x) { return x.unb === "unblocked" && !x.rep; }), "o"]];
     $("tp").innerHTML = '<div class="card"><b>📥 Unblock request mails</b><div class="muted" style="font-size:12.5px;line-height:1.55;margin-top:3px">Reads your Outlook for unblock / unflag / release mails from the senders in ✉️ Set-up and makes <b>one row per IMEI</b>. Then: 🔍 check activation on the IMEI Query System → 🔓 unblock the <b>not activated</b> ones → ↩️ reply to the same mail. You sign in to Outlook and the portal yourself; nothing is sent without you tapping Send.</div>' +
-      '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn pri sm" id="mread">📥 Read Outlook now</button><button class="btn ghost sm" id="mimei" style="background:#E6F4EA;color:#13693F;font-weight:700">🔢 Paste IMEIs</button><button class="btn ghost sm" id="mpaste">📋 Paste / upload mails</button><button class="btn ghost sm" id="mcfg">✉️ Set-up</button></div><div id="mdk"></div></div>' +
+      '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn pri sm" id="mread">📥 Read Outlook now</button><button class="btn ghost sm" id="mimei" style="background:#E6F4EA;color:#13693F;font-weight:700">🔢 Paste IMEIs</button><button class="btn ghost sm" id="mpaste">📋 Paste / upload mails</button><button class="btn ghost sm" id="mcfg">✉️ Set-up</button></div><div id="mdk">' + hNote() + '</div></div>' +
       '<div class="kp" style="margin-top:10px">' + tiles.map(function (t) { return '<div class="kt ' + t[3] + (MF.st === t[0] ? " on" : "") + '" data-mst="' + t[0] + '" style="cursor:pointer' + (MF.st === t[0] ? ";outline:2px solid #4D5BF9" : "") + '"><div class="l">' + t[1] + '</div><div class="v">' + t[2] + "</div></div>"; }).join("") + "</div>" +
       '<div class="row" style="gap:6px;margin-top:8px"><input class="tx" id="mq" placeholder="Search IMEI, sender, partner…" value="' + esc(MF.q) + '" style="flex:1"><label style="display:flex;gap:6px;align-items:center;font-size:12.5px;white-space:nowrap"><input type="checkbox" id="mall"' + (L.length && sel.length === L.length ? " checked" : "") + "> All " + L.length + "</label></div>" +
       '<div class="card" style="position:sticky;top:0;z-index:4;margin-top:8px;padding:10px"><div class="muted" style="font-size:12px;margin-bottom:6px"><b>' + sel.length + "</b> selected</div>" +
@@ -321,23 +322,18 @@
       '<div class="help" style="margin-top:10px">Only 15-digit numbers that pass the IMEI check digit are taken — order IDs, phone numbers and Excel-style 8.65E+14 are ignored. IMEIs that are only inside a picture or attachment can’t be read — paste them with 📋.</div>');
   }
   function mlQuery() { var K = (MCFG && MCFG.keywords && MCFG.keywords.length ? MCFG.keywords : ["unblock", "unflag", "release", "rollback"]).filter(function (k) { return !/\s/.test(k); }).slice(0, 8); return K.join(" OR "); }
-  // ---- read Outlook: app window, or a bookmark on Outlook web on a computer ----
+  // ---- read Outlook: app window, or the vivo BI helper on a computer (Outlook opens in a new tab) ----
   function mlRead() {
     var job = { id: mrid("mr"), mode: "mail", q: mlQuery(), kw: (MCFG && MCFG.keywords) || [], senders: (MCFG && MCFG.senders) || [], match: (MCFG && MCFG.match) || "both", max: (MCFG && MCFG.max) || 60, days: (MCFG && MCFG.days) || 7 };
     if (BB) { var r = BB.run(JSON.stringify(job), "https://outlook.office.com/mail/"); if (r !== "ok") toast(r === "busy" ? "Another portal window is open" : r === "bad" ? "Update the vivo BI app to 7.9 to read Outlook" : "Couldn't open Outlook (" + r + ")"); return; }
     mlDesk(job, "/vivo_mail.js", "__biMailRun", "Outlook on the web (outlook.office.com)");
   }
-  function mlDesk(job, src, fn, where) {
-    fetch(src + "?v=" + Date.now()).then(function (r) { return r.text(); }).then(function (code) {
-      var boot = code.replace(/\/\*[\s\S]*?\*\//g, "") + ";(function(){if(window.__biL)return;var J=null,c=prompt('Paste the job code from the vivo BI tool');if(!c)return;try{J=JSON.parse(decodeURIComponent(escape(atob(c.trim()))))}catch(e){alert('That code is not valid');return}var bar=document.createElement('div');bar.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:2147483647;background:#12163A;color:#fff;font:14px system-ui;padding:10px 14px;border-radius:12px';document.body.appendChild(bar);var first=J;window.__biL=setInterval(function(){var r=JSON.parse(window." + fn + "(first));first=J;J.stop=false;bar.textContent='vivo BI · '+(r.msg||r.s);if(r.s==='done'||r.s==='stopped'||r.s==='err'){clearInterval(window.__biL);window.__biL=0;var out=btoa(unescape(encodeURIComponent(JSON.stringify(r))));try{navigator.clipboard.writeText(out)}catch(e){}bar.innerHTML='✅ '+r.msg+' — the result code is copied. Paste it in the vivo BI tool. <button id=__bic style=margin-left:8px>Copy again</button>';document.getElementById('__bic').onclick=function(){prompt('Copy this result code',out)};}},1200);})();";
-      var href = "javascript:" + encodeURIComponent("(function(){" + boot + "})()");
-      $("mdk").innerHTML = '<div class="help w" style="margin-top:10px"><b>On a computer (Chrome / Edge)</b><br>1) Drag this to the bookmarks bar: <a class="btn ghost sm" id="mbm" href="#">📥 vivo BI helper</a><br>2) <button class="btn ghost sm" id="mcj">Copy job code</button><br>3) Open <b>' + esc(where) + '</b>, sign in, click the bookmark and paste the code. Keep the tab open until it says ✅.<br>4) Paste the result code here:</div><textarea class="tx" id="mrc" rows="2" placeholder="Result code"></textarea><div class="bar2"><button class="btn pri sm" id="mrb">Use result</button></div>';
-      $("mbm").setAttribute("href", href); $("mbm").onclick = function (e) { e.preventDefault(); toast("Drag it to the bookmarks bar"); };
-      $("mcj").onclick = function () { var t = b64j(job); try { navigator.clipboard.writeText(t).then(function () { toast("Job code copied"); }, function () { prompt("Copy:", t); }); } catch (e) { prompt("Copy:", t); } };
-      $("mrb").onclick = function () { var x = unb64j($("mrc").value); if (!x) return toast("That code is not valid"); mlGot(x); };
-    });
+  function hNote() { return window.BIHelper && BIHelper.on ? '<div class="muted" style="font-size:12px;margin-top:8px">🧩 vivo BI helper is on — Outlook and the portal open in a new tab; you sign in (and type the captcha), the rest is automatic.</div>' : ""; }
+  function mlDesk(job, src, fn, where) {   // no app and no helper yet: the one-time helper set-up (no bookmarks, no codes)
+    $("mdk").innerHTML = '<div style="margin-top:10px">' + (window.BIHelper ? BIHelper.card("reading Outlook, the activation check and unblocking") : "") + "</div>";
+    toast("Install the vivo BI helper once — then this works by itself");
   }
-  // results from the app window / bookmark
+  // results from the app window / the vivo BI helper
   function mlGot(r) {
     if (!r) return;
     if (r.mode === "mail" && r.mails && !(r.s === "err" && r.diag && !r.mails.length)) {
@@ -373,7 +369,7 @@
     try { localStorage.setItem("iubm-run-" + id, JSON.stringify(ims)); } catch (e) { }
     if (!UB) {
       download(blob, name);
-      sheet("Upload it on the portal", "", [["✅", "Portal said success", function () { mlUnbSave(id, ims, "success", [], "Uploaded by hand"); }, "pri"], ["❌", "Portal said failure", function () { mlUnbSave(id, ims, "failure", [], "Uploaded by hand"); }]], '<div class="help">IMEI Query System → <b>Imeis Query → Unblock Imeis</b> → Choose File → <b>' + esc(name) + '</b> → <b>Batch Unblock</b>. Then tell this tool what the portal said.</div>');
+      sheet("Upload it on the portal", "Or install the vivo BI helper once and it uploads by itself", [["✅", "Portal said success", function () { mlUnbSave(id, ims, "success", [], "Uploaded by hand"); }, "pri"], ["❌", "Portal said failure", function () { mlUnbSave(id, ims, "failure", [], "Uploaded by hand"); }]], '<div class="help">IMEI Query System → <b>Imeis Query → Unblock Imeis</b> → Choose File → <b>' + esc(name) + '</b> → <b>Batch Unblock</b>. Then tell this tool what the portal said.</div>' + (window.BIHelper ? BIHelper.card("unblocking (file attached and Batch Unblock pressed for you)") : ""));
       return;
     }
     var fr = new FileReader(); fr.onload = function () { var r = UB.run(id, String(fr.result).split(",")[1], name, UBCFG.url || ""); if (r !== "ok") toast(r === "busy" ? "The vivo portal is already open" : "Couldn't start the vivo portal (" + r + ")"); else api({ action: "iub-mail-unb", imeis: ims, result: "queued" }).then(mlSet); }; fr.readAsDataURL(blob);

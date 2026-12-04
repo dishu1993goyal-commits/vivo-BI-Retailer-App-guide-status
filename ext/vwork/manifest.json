@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "vivo BI vWork helper",
-  "version": "1.0.13",
-  "description": "Lets the vivo BI KPI Dashboard tool open vWork and read the KPI reports for you. Read-only: it never saves, releases or changes anything in vWork.",
+  "name": "vivo BI helper",
+  "version": "2.0.0",
+  "description": "Lets the vivo BI tools on the web work like the Admin app: reads Outlook unblock mails, checks and unblocks IMEIs on the IMEI Query System, sets product permissions, plays portal tasks and reads vWork reports \u2014 in your own browser, after you log in yourself. It never types passwords or captchas.",
   "permissions": [
     "scripting",
     "tabs",
@@ -14,7 +14,14 @@
     "https://*.aliyuncs.com/*",
     "https://vivo-business-innovation-dashboard-22.netlify.app/*",
     "http://localhost/*",
-    "http://127.0.0.1/*"
+    "http://127.0.0.1/*",
+    "https://*.vivo.com/*",
+    "https://*.vivo.in/*",
+    "https://*.vivo.com.cn/*",
+    "https://outlook.office.com/*",
+    "https://outlook.office365.com/*",
+    "https://outlook.live.com/*",
+    "https://outlook.cloud.microsoft/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -36,7 +43,7 @@
     "128": "icon128.png"
   },
   "action": {
-    "default_title": "vivo BI vWork helper",
+    "default_title": "vivo BI helper",
     "default_icon": "icon128.png"
   }
 }
