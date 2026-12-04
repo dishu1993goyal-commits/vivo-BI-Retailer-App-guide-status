@@ -16,6 +16,7 @@ import android.speech.SpeechRecognizer;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import android.content.Intent;
 import android.graphics.Color;
@@ -223,6 +224,7 @@ public class MainActivity extends FragmentActivity {
     protected void onStop() {
         super.onStop();
         backgroundedAt = System.currentTimeMillis();
+        ui.removeCallbacks(linkPoll);
     }
 
     @Override
@@ -3950,6 +3952,7 @@ public class MainActivity extends FragmentActivity {
             JSONObject mx0 = res.optJSONObject("matrix");
             if (mx0 != null && mx0.optBoolean("pending")) tot++;
             authPrefs().edit().putInt("tools_badge", tot).apply();
+            if (!STATE_APP) { JSONArray ln = NotifyWorker.linkNews(this, res); if (ln != null && unlocked) linkPopup(ln); }
             setBadge(supportBadge, su);
             setBadge(surveyBadge, n);
             setBadge(chatBadge, cu);
@@ -4008,6 +4011,30 @@ public class MainActivity extends FragmentActivity {
         }
     }
 
+    // Someone used a tool link this HO user shared: a pop-up inside the app (the phone notification is posted too)
+    private void linkPopup(JSONArray items) {
+        try {
+            StringBuilder sb = new StringBuilder();
+            for (int i = Math.max(0, items.length() - 6); i < items.length(); i++) {
+                JSONObject x = items.getJSONObject(i);
+                String when = new java.text.SimpleDateFormat("dd MMM, hh:mm a", java.util.Locale.ENGLISH).format(new java.util.Date(x.optLong("at")));
+                sb.append("• ").append(x.optString("who")).append(x.optString("mob").isEmpty() ? "" : " (" + x.optString("mob") + ")").append(" — ").append(when).append("\n   ")
+                  .append(x.optString("what")).append("\n   ").append(x.optString("label")).append(x.optString("tool").isEmpty() ? "" : " · " + x.optString("tool")).append("\n\n");
+            }
+            String id = items.getJSONObject(items.length() - 1).optString("id");
+            new AlertDialog.Builder(this)
+                    .setTitle("🔗 " + (items.length() == 1 ? "Your shared link was used" : items.length() + " new actions on your shared links"))
+                    .setMessage(sb.toString().trim())
+                    .setPositiveButton("📜 Activity log", (d, w) -> showToolPage("toollinks.html", "Tool links", "#log=" + id))
+                    .setNegativeButton("OK", null).show();
+        } catch (Exception ignored) { }
+    }
+    // while the Admin app is on screen it checks for shared-link activity about once a minute
+    private final Runnable linkPoll = new Runnable() { @Override public void run() {
+        if (!STATE_APP && sessionToken() != null && System.currentTimeMillis() - lastNotify > 55 * 1000L) refreshNotify();
+        ui.postDelayed(this, 60 * 1000L);
+    } };
+
     // Opens what a phone notification (or a QR link) points to.
     private void handleIntent(Intent intent) {
         if (intent == null) return;
@@ -4043,6 +4070,7 @@ public class MainActivity extends FragmentActivity {
         else if (open.equals("knowledge")) showToolPage("knowledge.html", tr("knowledge"), "#list");
         else if (open.equals("security") && !STATE_APP) showToolPage("security.html", tr("account_security"), "#list");
         else if (open.equals("update")) checkForUpdate(true);
+        else if (open.startsWith("toollinks:") && !STATE_APP) showToolPage("toollinks.html", "Tool links", "#log=" + Uri.encode(open.substring(10)));
     }
 
     @Override
@@ -4217,6 +4245,7 @@ public class MainActivity extends FragmentActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        ui.removeCallbacks(linkPoll); if (!STATE_APP) ui.postDelayed(linkPoll, 20 * 1000L);
         // Back from "Install unknown apps" settings: continue the update.
         if (pendingApk != null && (Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls())) {
             File f = pendingApk;

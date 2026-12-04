@@ -32,15 +32,16 @@ import java.util.concurrent.TimeUnit;
  */
 public class NotifyWorker extends Worker {
     static final String CHANNEL = "bi_updates";
+    static final String CHANNEL_LINKS = "bi_link_activity";   // pop-up (heads-up) notifications: someone used a shared tool link
     private static final String WORK = "bi-notify";
 
     public NotifyWorker(@NonNull Context c, @NonNull WorkerParameters p) { super(c, p); }
 
     static void schedule(Context c) {
         Constraints cons = new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();
-        PeriodicWorkRequest req = new PeriodicWorkRequest.Builder(NotifyWorker.class, 30, TimeUnit.MINUTES)
+        PeriodicWorkRequest req = new PeriodicWorkRequest.Builder(NotifyWorker.class, 15, TimeUnit.MINUTES)
                 .setConstraints(cons).setInitialDelay(10, TimeUnit.MINUTES).build();
-        WorkManager.getInstance(c).enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, req);
+        WorkManager.getInstance(c).enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, req);
     }
 
     static void cancel(Context c) {
@@ -53,6 +54,55 @@ public class NotifyWorker extends Worker {
             ch.setDescription(L.t(c, "notif_channel_desc"));
             c.getSystemService(NotificationManager.class).createNotificationChannel(ch);
         }
+    }
+
+    // Shared tool links: new steps by the people using links this HO user sent → one pop-up notification.
+    // Returns the new items (for the in-app pop-up), or null when there is nothing new. The first call only remembers where we are.
+    static JSONArray linkNews(Context c, JSONObject res) {
+        JSONObject tl = res == null ? null : res.optJSONObject("tlk");
+        if (tl == null) return null;
+        SharedPreferences n = c.getSharedPreferences("notify", Context.MODE_PRIVATE);
+        long seq = tl.optLong("seq"), seen = n.getLong("tlk_seq", -1);
+        n.edit().putLong("tlk_seq", seq).apply();
+        if (seen < 0 || seq <= seen) return null;
+        JSONArray items = tl.optJSONArray("items"), out = new JSONArray();
+        for (int i = 0; items != null && i < items.length(); i++) { JSONObject x = items.optJSONObject(i); if (x != null && x.optLong("seq") > seen) out.put(x); }
+        if (out.length() == 0) return null;
+        JSONObject last = out.optJSONObject(out.length() - 1);
+        StringBuilder sb = new StringBuilder();
+        for (int i = Math.max(0, out.length() - 4); i < out.length(); i++) {
+            JSONObject x = out.optJSONObject(i);
+            if (sb.length() > 0) sb.append("\n");
+            sb.append(x.optString("who")).append(": ").append(x.optString("what")).append(" (").append(x.optString("label")).append(")");
+        }
+        String title = "🔗 " + (out.length() == 1 ? last.optString("who") + " used your link" : out.length() + " new actions on your shared links");
+        postHigh(c, 2600, title, sb.toString(), "toollinks:" + last.optString("id"));
+        return out;
+    }
+
+    static void postHigh(Context c, int id, String title, String text, String open) {
+        if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel ch = new NotificationChannel(CHANNEL_LINKS, "Shared link activity", NotificationManager.IMPORTANCE_HIGH);
+            ch.setDescription("Pop-up when someone opens or uses a tool link you shared");
+            ch.enableVibration(true);
+            c.getSystemService(NotificationManager.class).createNotificationChannel(ch);
+        }
+        Intent i = new Intent(c, MainActivity.class).putExtra("open", open)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent pi = PendingIntent.getActivity(c, id, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        NotificationCompat.Builder b = new NotificationCompat.Builder(c, CHANNEL_LINKS)
+                .setSmallIcon(R.drawable.ic_stat_bi)
+                .setColor(0xFF4D5BF9)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
+                .setAutoCancel(true)
+                .setContentIntent(pi)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setPriority(NotificationCompat.PRIORITY_HIGH);
+        try { NotificationManagerCompat.from(c).notify(id, b.build()); } catch (SecurityException ignored) { }
     }
 
     static void post(Context c, int id, String title, String text, String open) {
@@ -139,6 +189,7 @@ public class NotifyWorker extends Worker {
             n.edit().putInt("pwreq", pr).apply();
             auth.edit().putInt("pwreq_pending", pr).apply();
         }
+        if (!BuildConfig.STATE_APP) linkNews(c, res);
         JSONObject dp = res.optJSONObject("disputes");
         if (dp != null) {
             int du = dp.optInt("unread") + dp.optInt("assigned");
