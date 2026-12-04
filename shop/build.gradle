@@ -1,0 +1,30 @@
+plugins {
+    id 'com.android.application'
+}
+
+// 🛒 Goyal Kirana Merchant — the shop's own customer app: opens the shop's online store (Shop Khata → Online shop)
+android {
+    namespace 'com.goyalkirana.shop'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.goyalkirana.shop'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+        buildConfigField 'String', 'SHOP_URL', '"https://vivo-business-innovation-dashboard-22.netlify.app/s/goyal-kirana"'
+        buildConfigField 'String', 'SHOP_HOST', '"vivo-business-innovation-dashboard-22.netlify.app"'
+    }
+    buildFeatures { buildConfig true }
+    signingConfigs {
+        release {
+            storeFile file('../app/release.keystore')
+            storePassword 'vivobi2026'
+            keyAlias 'vivobi'
+            keyPassword 'vivobi2026'
+        }
+    }
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.release } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

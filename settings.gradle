@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "vivo-bi-dashboard"
-include ':app'
+include ':app', ':shop'
