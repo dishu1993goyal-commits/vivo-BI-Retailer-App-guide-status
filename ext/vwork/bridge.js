@@ -10,6 +10,7 @@
     if (d.biVw === "stop") chrome.runtime.sendMessage({ t: "stop" });
     if (d.biX === "run" && d.job) chrome.runtime.sendMessage({ t: "xrun", kind: d.kind, job: d.job, url: d.url }, function (r) { window.postMessage({ biXAck: Object.assign({ req: d.req }, r || { ok: false }) }, "*"); });
     if (d.biX === "stop") chrome.runtime.sendMessage({ t: "xstop" });
+    if (d.biX === "state") chrome.runtime.sendMessage({ t: "xstate" }, function (r) { window.postMessage({ biXState: r || { ok: false } }, "*"); });
   });
   chrome.runtime.onMessage.addListener(function (m) {
     if (m && m.t === "result") window.postMessage({ biVwResult: m.r }, "*");

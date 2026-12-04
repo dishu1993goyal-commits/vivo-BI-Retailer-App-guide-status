@@ -49,9 +49,9 @@ async function tick() {
   if (RUN === R0) setTimeout(tick, 1000);
 }
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
-  if (m && (m.t === "xrun" || m.t === "xstop")) return false;
+  if (m && (m.t === "xrun" || m.t === "xstop" || m.t === "xstate")) return false;
   (async () => {
-    if (m.t === "xrun" || m.t === "xstop") return;   // handled in runner.js
+    if (m.t === "xrun" || m.t === "xstop" || m.t === "xstate") return;   // handled in runner.js
     if (m.t === "stop") { if (RUN) send({ s: "stopped", mode: "vw", id: RUN.job.id, rep: RUN.job.rep, msg: "Stopped" }, true); return reply({ ok: true }); }
     if (m.t !== "run" || !m.job || !sender.tab) return reply({ ok: false });
     if (typeof RX !== "undefined" && RX) return reply({ ok: false, why: "busy" });

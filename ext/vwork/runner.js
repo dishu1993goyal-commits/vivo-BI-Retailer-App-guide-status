@@ -56,9 +56,17 @@ async function xTick() {
   const R = RX; if (!R) return;
   try {
     let tab; try { tab = await chrome.tabs.get(R.tab); } catch (e) { return xSend(R.kind === "ubl" ? { kind: "ubl", id: R.job.id, state: "closed", text: "" } : { kind: R.kind, id: R.job.id, state: "stopped", status: R.last || JSON.stringify({ s: "stopped", msg: "The portal tab was closed" }) }, true); }
-    if (tab.status === "complete" && okUrl(R, tab.url || "")) {
+    const onUrl = okUrl(R, tab.url || ""); R.onUrl = onUrl ? (R.onUrl || 0) + 1 : 0;
+    if (onUrl && (tab.status === "complete" || R.onUrl > 8)) {
       if (R.kind === "once") { if (await xInject(R.tab, R)) { await xBanner(R.tab, "Capture helper is on — use its panel on this page.", "#E6F4EA"); return xSend({ kind: "once", id: R.job.id, state: "done" }, true); } }
-      else if (await xInject(R.tab, R)) {
+      else if (!(await xInject(R.tab, R))) {   // the browser refuses the helper on this site (e.g. a company policy for Outlook)
+        if (++R.injFail === 15) {
+          const why = "The helper isn't allowed to work on " + new URL(tab.url).hostname + " in this browser" + (R.mail ? " — your company may block extensions on Outlook. Use 📋 Paste / upload mails, or the vivo BI app." : ". Check chrome://extensions → vivo BI helper → Details → Site access = On all sites.");
+          xBanner(R.tab, "⚠ " + why, "#FDECEC");
+          return xSend(R.kind === "ubl" ? { kind: "ubl", id: R.job.id, state: "closed", text: "", err: why } : { kind: R.kind, id: R.job.id, state: "err", status: JSON.stringify({ s: "err", mode: R.job.mode || "", msg: why }), at: Date.now() }, true);
+        }
+      }
+      else {
         if (R.kind === "ubl") {
           const c = { st: R.st, name: R.job.name, b64: R.job.b64, nav: R.nav, seen: R.seen };
           const [{ result } = {}] = await chrome.scripting.executeScript({ target: { tabId: R.tab }, world: "MAIN", func: c2 => window.__biUblRun ? window.__biUblRun(c2) : null, args: [c] }).catch(() => [{}]);
@@ -107,6 +115,7 @@ async function xTick() {
   if (RX === R) setTimeout(xTick, R.kind === "bot" ? 1300 : 1000);
 }
 async function xRun(m, sender) {
+  if (RX) { try { await chrome.tabs.get(RX.tab); await chrome.tabs.get(RX.biTab); } catch (e) { RX = null; } }   // an earlier run whose tab is gone doesn't block a new one
   if (RX || (typeof RUN !== "undefined" && RUN)) return { ok: false, why: "busy" };
   const kind = m.kind, job = m.job || {}, mode = job.mode || "";
   if (!["bot", "perm", "ubl", "once"].includes(kind) || !/^[A-Za-z0-9_-]{1,30}$/.test(String(job.id || ""))) return { ok: false, why: "bad" };
@@ -118,13 +127,14 @@ async function xRun(m, sender) {
   let tabs = (await chrome.tabs.query({ url: host + "/*" })).filter(t => t.id !== sender.tab.id), tab = tabs[0];
   if (tab) { await chrome.tabs.update(tab.id, { active: true }); await chrome.windows.update(tab.windowId, { focused: true }); if (kind === "bot" && mode === "play" && job.fromStart !== false && job.start) await chrome.tabs.update(tab.id, { url: job.start }).catch(() => { }); }
   else tab = await chrome.tabs.create({ url: job.start && kind === "bot" ? job.start : url, index: sender.tab.index + 1 });
-  RX = { kind, job, mail, biTab: sender.tab.id, tab: tab.id, file: sc[0], fn: sc[1], code: kind === "once" ? null : await xLatest(origin, sc[0], sc[1]), ticks: 0, st: 0, nav: 0, seen: [], wait: 0, last: "" };
+  RX = { injFail: 0, onUrl: 0, kind, job, mail, biTab: sender.tab.id, tab: tab.id, file: sc[0], fn: sc[1], code: kind === "once" ? null : await xLatest(origin, sc[0], sc[1]), ticks: 0, st: 0, nav: 0, seen: [], wait: 0, last: "" };
   if (kind === "once") RX.code = await xLatest(origin, sc[0], "__biCap");
   setTimeout(xTick, 1500);
   return { ok: true, reused: !!tabs[0] };
 }
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m && m.t === "xrun" && sender.tab) { xRun(m, sender).then(reply, e => reply({ ok: false, why: String(e && e.message || e) })); return true; }
+  if (m && m.t === "xstate") { reply({ ok: true, active: !!RX, kind: RX ? RX.kind : "", id: RX ? RX.job.id : "" }); return false; }
   if (m && m.t === "xstop") { if (RX) { RX.stop = true; if (RX.kind === "ubl" || (RX.kind === "bot" && RX.onLogin && !RX.last)) xSend(RX.kind === "ubl" ? { kind: "ubl", id: RX.job.id, state: "closed", text: "" } : { kind: RX.kind, id: RX.job.id, state: "stopped", status: JSON.stringify({ s: "stopped", msg: "Stopped" }) }, true); } reply({ ok: true }); return false; }
   return false;
 });

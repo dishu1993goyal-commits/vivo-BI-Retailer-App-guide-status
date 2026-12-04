@@ -21,7 +21,45 @@ export const LINK_CATALOG = {
 "visit-stats",
 "visit-stores"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"pin",
+"📍 Punch in at this store"
+],
+[
+"sv",
+"Save"
+],
+[
+"pout",
+"📍 Punch out"
+],
+[
+"nx",
+"＋ Start next visit"
+],
+[
+"tex",
+"⬇ Export Excel"
+],
+[
+"tai",
+"✨ AI-score unscored visits"
+],
+[
+"tmap",
+"🗺️ Map"
+],
+[
+"sx",
+"⬇ Export scorecard"
+],
+[
+"rs",
+"Save rules"
+]
+]
 },
 "khata.html": {
 "id": "khata",
@@ -42,7 +80,329 @@ export const LINK_CATALOG = {
 "kh-shop-off",
 "kh-shops"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"qok",
+"✅ Payment received — mark bill paid"
+],
+[
+"qsms",
+"📩 Check with bank SMS"
+],
+[
+"qlt",
+"Not now — keep unpaid"
+],
+[
+"lb",
+"Log in"
+],
+[
+"nw",
+"＋ New shop"
+],
+[
+"cdl",
+"⬇ Download catalogue Excel"
+],
+[
+"cul",
+"⬆ Upload updated prices"
+],
+[
+"hubb",
+"🛍 Product hub — best sellers, pictures &"
+],
+[
+"hsbo",
+"Open · any dates ›"
+],
+[
+"hib",
+"See all"
+],
+[
+"hcat",
+"📚 Product catalogue"
+],
+[
+"hpar",
+"👥 Add customers & distributors"
+],
+[
+"hsmp",
+"📥 Sample Excel files"
+],
+[
+"aig",
+"Get my plan"
+],
+[
+"pa",
+"＋ Add"
+],
+[
+"pimp",
+"⬆ Excel"
+],
+[
+"psv",
+"Save — after “⬆ Excel”"
+],
+[
+"phc",
+"📷 Change photo"
+],
+[
+"phx",
+"🗑 Remove"
+],
+[
+"hldn",
+"➕ New bill"
+],
+[
+"rp1",
+"🔁 Repeat last bill"
+],
+[
+"rp2",
+"Older"
+],
+[
+"xfull",
+"Fully paid"
+],
+[
+"xnone",
+"On credit"
+],
+[
+"xph",
+"📷 Attach photo"
+],
+[
+"xai",
+"✨ Read bill with AI"
+],
+[
+"cexa",
+"＋ Expense"
+],
+[
+"cbill",
+"🛍️ Itemised bill"
+],
+[
+"csv",
+"Save day"
+],
+[
+"ksv",
+"Save bill"
+],
+[
+"call",
+"☑ Select all shown"
+],
+[
+"cnone",
+"Clear"
+],
+[
+"cfind",
+"🔎 Not here? Search online (AI)"
+],
+[
+"cadd",
+"Select products to add — after “🔎 Not here? Search online (AI)”"
+],
+[
+"fg",
+"Search"
+],
+[
+"fadd",
+"Select products to add — after “Search”"
+],
+[
+"pap",
+"Apply ticked prices"
+],
+[
+"ia",
+"＋ Item"
+],
+[
+"icat",
+"📚 Pick from 1,100+ ready products"
+],
+[
+"idl",
+"Remove — after “📚 Pick from 1,100+ ready products”"
+],
+[
+"isv",
+"Save — after “📚 Pick from 1,100+ ready products”"
+],
+[
+"iphx",
+"Remove — after “📚 Pick from 1,100+ ready products” #2"
+],
+[
+"scs",
+"Save count"
+],
+[
+"opg",
+"✨ Make plan"
+],
+[
+"smsbo",
+"Add to khata"
+],
+[
+"smsbx",
+"Dismiss"
+],
+[
+"smsnow",
+"🔄 Check now"
+],
+[
+"smsoff",
+"Turn off"
+],
+[
+"smson",
+"Turn on"
+],
+[
+"smp",
+"Read payments"
+],
+[
+"smx",
+"⬆ Statement file"
+],
+[
+"sms",
+"Save all"
+],
+[
+"aqb",
+"Ask"
+],
+[
+"aig2",
+"✨ Insights & action plan"
+],
+[
+"aop",
+"🛒 Re-order plan"
+],
+[
+"lop",
+"🛒 Make re-order plan"
+],
+[
+"vx",
+"Cancel"
+],
+[
+"vok",
+"✓ Done — read it"
+],
+[
+"bsk",
+"⌨️ Type code"
+],
+[
+"bsd",
+"✓ Done"
+],
+[
+"bpk",
+"📷 Read name & MRP from the pack (AI)"
+],
+[
+"bsv",
+"➕ Add & save item"
+],
+[
+"bone",
+"Add once"
+],
+[
+"bsx",
+"Skip"
+],
+[
+"sall",
+"⬇ Download all"
+],
+[
+"pva",
+"✨ What should I do? (AI)"
+],
+[
+"pvai",
+"✨ AI advice & customer message"
+],
+[
+"pvim",
+"💲 Update prices (Excel)"
+],
+[
+"pvs",
+"📣 Send to customers"
+],
+[
+"rvp",
+"👁 Preview"
+],
+[
+"rvs",
+"Save rules"
+],
+[
+"rad",
+"＋ New rule"
+],
+[
+"rai",
+"✨ Describe a rule (AI)"
+],
+[
+"rrun",
+"▶ Run now"
+],
+[
+"rlog",
+"📜 History"
+],
+[
+"ssv",
+"Save — after “📜 History”"
+],
+[
+"pks",
+"Save key"
+],
+[
+"pkc",
+"Disconnect"
+],
+[
+"msv",
+"Save — after “Disconnect”"
+],
+[
+"pg",
+"Open / खोलें"
+]
+]
 },
 "brandmat.html": {
 "id": "brandmat",
@@ -109,6 +469,88 @@ export const LINK_CATALOG = {
 "catalog",
 "📚 Catalogue"
 ]
+],
+"feats": [
+[
+"xall",
+"⬇ Excel — everything"
+],
+[
+"sadd",
+"➕ Add store"
+],
+[
+"simp",
+"📥 Import installed material (Excel)"
+],
+[
+"stpl",
+"⬇ Template — after “📥 Import installed material (Excel)”"
+],
+[
+"bk",
+"← Stores"
+],
+[
+"sinst",
+"📦 Install from stock"
+],
+[
+"sexist",
+"➕ Add existing material"
+],
+[
+"sord",
+"🛒 Order for this store"
+],
+[
+"onew",
+"➕ New order / request"
+],
+[
+"oadd",
+"＋ Add item"
+],
+[
+"rnew",
+"➕ Repair request"
+],
+[
+"anew",
+"➕ New virtual audit"
+],
+[
+"aall",
+"Select all shown"
+],
+[
+"asub",
+"📨 Submit audit"
+],
+[
+"rvs",
+"✅ Save review"
+],
+[
+"cnew",
+"➕ Item"
+],
+[
+"cimp",
+"📥 Import catalogue (Excel)"
+],
+[
+"ctpl",
+"⬇ Template — after “📥 Import catalogue (Excel)”"
+],
+[
+"cset",
+"⚙️ Approval limit & budgets"
+],
+[
+"vnew",
+"➕ Vendor"
+]
 ]
 },
 "affordability.html": {
@@ -157,6 +599,108 @@ export const LINK_CATALOG = {
 "reports",
 "📋 Reports"
 ]
+],
+"feats": [
+[
+"rc",
+"⟳ Try again now"
+],
+[
+"rep",
+"＋ Report an offer you saw in market"
+],
+[
+"obd",
+"Details"
+],
+[
+"tfa",
+"＋ Add field"
+],
+[
+"tfx",
+"⬇ Export JSON"
+],
+[
+"tfi",
+"⬆ Import JSON"
+],
+[
+"tfc",
+"⬆ Bulk import reports (CSV)"
+],
+[
+"tff",
+"📁 Choose file"
+],
+[
+"tfu",
+"Use this template"
+],
+[
+"csd",
+"⬇ Download blank CSV"
+],
+[
+"csf",
+"📁 Choose CSV file"
+],
+[
+"csu",
+"📎 Upload offer file (PDF / image / Excel"
+],
+[
+"csg",
+"Import"
+],
+[
+"afg",
+"Add these offers"
+],
+[
+"hoAdd",
+"＋ Variant"
+],
+[
+"rph",
+"📷 Add photo"
+],
+[
+"rft",
+"⚙️ Form fields"
+],
+[
+"rfc",
+"⬆ Bulk import (CSV)"
+],
+[
+"rfx",
+"⬇ Export"
+],
+[
+"cx2",
+"⬇ Export comparison"
+],
+[
+"sx",
+"⬇ Export state-wise offers"
+],
+[
+"ks",
+"Save keys"
+],
+[
+"kx",
+"Test"
+],
+[
+"d1",
+"⟳ Refresh model list"
+],
+[
+"d2",
+"⟳ Update 8 oldest models"
+]
 ]
 },
 "offersim.html": {
@@ -168,7 +712,25 @@ export const LINK_CATALOG = {
 "aff-catalog",
 "aff-model"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"add",
+"＋ Add an offer"
+],
+[
+"cr",
+"🎨 Make a creative"
+],
+[
+"xl",
+"⬇ Excel"
+],
+[
+"wa",
+"🟢 WhatsApp text"
+]
+]
 },
 "affpen.html": {
 "id": "affpen",
@@ -180,7 +742,21 @@ export const LINK_CATALOG = {
 "ap-get",
 "ap-save"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"ai",
+"✨ AI insights"
+],
+[
+"xl",
+"⬇ Excel"
+],
+[
+"tp",
+"⬇ Template"
+]
+]
 },
 "portals.html": {
 "id": "portals",
@@ -196,7 +772,17 @@ export const LINK_CATALOG = {
 "pt-sso",
 "tl-use"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"add",
+"＋ Add partner"
+],
+[
+"sv",
+"💾 Save for everyone"
+]
+]
 },
 "hygiene.html": {
 "id": "hygiene",
@@ -220,6 +806,32 @@ export const LINK_CATALOG = {
 [
 "scores",
 "🏅 Hygiene scores"
+]
+],
+"feats": [
+[
+"hact",
+"✍️ Record action (0)"
+],
+[
+"hph",
+"📷 Add photo"
+],
+[
+"sx",
+"⬇ Export dealer scores"
+],
+[
+"up",
+"📁 Choose file"
+],
+[
+"ut",
+"⬇ Template"
+],
+[
+"ugo",
+"Send to state teams"
 ]
 ]
 },
@@ -253,6 +865,48 @@ export const LINK_CATALOG = {
 [
 "log",
 "🕒 Check-ins"
+]
+],
+"feats": [
+[
+"cam",
+"📷Take a photo to recogniseFront camera ·"
+],
+[
+"cin",
+"✅ Record check-in"
+],
+[
+"notp",
+"Not this person"
+],
+[
+"reg",
+"➕ Register this person"
+],
+[
+"anon",
+"Record as visitor"
+],
+[
+"reg2",
+"➕ Register as new"
+],
+[
+"fcx",
+"Cancel"
+],
+[
+"xl",
+"⬇ Excel — after “Cancel”"
+],
+[
+"lg",
+"Show"
+],
+[
+"lx",
+"⬇ Excel — after “Show”"
 ]
 ]
 },
@@ -288,6 +942,56 @@ export const LINK_CATALOG = {
 "manage",
 "⚙️ Manage"
 ]
+],
+"feats": [
+[
+"loc",
+"📍 Find stores near me"
+],
+[
+"golive",
+"🔎 Search Google / OpenStreetMap near me"
+],
+[
+"lnear",
+"📍 Near my location"
+],
+[
+"lgo",
+"🔎 Search"
+],
+[
+"mlocate",
+"📍 Find on map (from address)"
+],
+[
+"mhere",
+"Use my current GPS"
+],
+[
+"msave",
+"Save store"
+],
+[
+"bdl",
+"⬇ Blank CSV"
+],
+[
+"bfile",
+"📁 Choose file"
+],
+[
+"gksave",
+"Save"
+],
+[
+"gkclr",
+"Remove"
+],
+[
+"mexp",
+"⬇ Export"
+]
 ]
 },
 "dashupdate.html": {
@@ -317,6 +1021,44 @@ export const LINK_CATALOG = {
 [
 "src",
 "⚙️ vWork reports"
+]
+],
+"feats": [
+[
+"xpb",
+"⬇ Export"
+],
+[
+"cpp",
+"📋 Copy action plan"
+],
+[
+"wap",
+"🟢 Share on WhatsApp"
+],
+[
+"uchk",
+"🔍 Check"
+],
+[
+"upub",
+"📤 Publish"
+],
+[
+"uxl",
+"⬇ Import file"
+],
+[
+"uundo",
+"↩ Undo last publish"
+],
+[
+"vwbs",
+"Stop"
+],
+[
+"csv",
+"💾 Save"
 ]
 ]
 },
@@ -360,6 +1102,40 @@ export const LINK_CATALOG = {
 "fx",
 "📐 Formulas & sources"
 ]
+],
+"feats": [
+[
+"go",
+"📥 Upload vWork data"
+],
+[
+"xl",
+"⬇ Excel (Final raw data + bases)"
+],
+[
+"png",
+"🖼 Save picture"
+],
+[
+"upb",
+"📂 Choose vWork files"
+],
+[
+"sv",
+"💾 Save to dashboard"
+],
+[
+"tx",
+"⬇ Excel"
+],
+[
+"ssv",
+"💾 Save settings"
+],
+[
+"fxx",
+"⬇ Formulas (Excel)"
+]
 ]
 },
 "vbmdash.html": {
@@ -394,6 +1170,60 @@ export const LINK_CATALOG = {
 "fx",
 "📐 Formulas"
 ]
+],
+"feats": [
+[
+"go",
+"📥 Upload data"
+],
+[
+"xl",
+"⬇ Excel"
+],
+[
+"png",
+"🖼 Save picture"
+],
+[
+"sh",
+"📤 Share"
+],
+[
+"upb",
+"📥 Choose Excel / CSV file(s)"
+],
+[
+"sv",
+"💾 Save to dashboard"
+],
+[
+"addb",
+"＋ Add"
+],
+[
+"savl",
+"💾 Save design"
+],
+[
+"rstl",
+"↺ Deck layout"
+],
+[
+"savr",
+"💾 Save rules"
+],
+[
+"cxt",
+"🧪 Test on open dashboard"
+],
+[
+"cxa",
+"＋ Save indicator"
+],
+[
+"fxx",
+"⬇ Formulas (Excel)"
+]
 ]
 },
 "reports.html": {
@@ -409,7 +1239,41 @@ export const LINK_CATALOG = {
 "me",
 "visit-list"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"fa",
+"Select all"
+],
+[
+"fd",
+"Defaults"
+],
+[
+"go",
+"👁️ Preview"
+],
+[
+"dl",
+"⬇ Download Excel"
+],
+[
+"csv",
+"CSV"
+],
+[
+"sv2",
+"🧩 Save as tool"
+],
+[
+"asv",
+"Save schedule"
+],
+[
+"arn",
+"📤 Send now"
+]
+]
 },
 "engage.html": {
 "id": "leaderboard",
@@ -443,7 +1307,61 @@ export const LINK_CATALOG = {
 "wall-photo",
 "wall-post"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"nq",
+"＋ New quiz"
+],
+[
+"cc",
+"🏅 View certificate"
+],
+[
+"bq",
+"← All quizzes"
+],
+[
+"qp",
+"← Back"
+],
+[
+"qn",
+"Next →"
+],
+[
+"qs",
+"Submit"
+],
+[
+"aq2",
+"＋ Question"
+],
+[
+"np",
+"＋ New poll"
+],
+[
+"pa",
+"＋ Option"
+],
+[
+"nw",
+"＋ Share a best practice"
+],
+[
+"wp",
+"📷 Add photo — after “＋ Share a best practice”"
+],
+[
+"nr",
+"＋ Add recognition"
+],
+[
+"rph",
+"📷 Add photo — after “＋ Add recognition”"
+]
+]
 },
 "matrix.html": {
 "id": "matrix",
@@ -458,7 +1376,45 @@ export const LINK_CATALOG = {
 "matrix-remind",
 "matrix-set"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"rt",
+"Try again"
+],
+[
+"cf",
+"✅ Confirm my state s row"
+],
+[
+"fz",
+"🔓 Unfreeze"
+],
+[
+"ex",
+"⬇ Export Excel"
+],
+[
+"rm",
+"🔔 Remind states"
+],
+[
+"pick",
+"📂 Choose Excel file"
+],
+[
+"tpl",
+"⬇ Download template"
+],
+[
+"doimp",
+"🚀 Import & share with all states"
+],
+[
+"bk",
+"‹ Current matrix"
+]
+]
 },
 "statemap.html": {
 "id": "statemap",
@@ -469,7 +1425,21 @@ export const LINK_CATALOG = {
 "map-config",
 "ml-config"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"png",
+"⬇ Map as picture"
+],
+[
+"xl",
+"⬇ Excel"
+],
+[
+"rg",
+"⚙️ Match map regions"
+]
+]
 },
 "mailer.html": {
 "id": "mailer",
@@ -499,6 +1469,40 @@ export const LINK_CATALOG = {
 "inbox",
 "📬 Reports from HO"
 ]
+],
+"feats": [
+[
+"cu",
+"📄 Upload Excel / CSV"
+],
+[
+"sa",
+"All states"
+],
+[
+"pvb",
+"👁 Preview"
+],
+[
+"xl",
+"⬇ Excel"
+],
+[
+"go",
+"📨 Send report"
+],
+[
+"pad",
+"＋ Add action"
+],
+[
+"bk",
+"← Back"
+],
+[
+"dl",
+"Delete"
+]
 ]
 },
 "pmail.html": {
@@ -513,7 +1517,45 @@ export const LINK_CATALOG = {
 "pm-send",
 "tl-use"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"xi",
+"📥 Import Excel / CSV"
+],
+[
+"xt",
+"⬇ Template"
+],
+[
+"fa",
+"📎 Add files or ZIP"
+],
+[
+"fc",
+"Clear"
+],
+[
+"te",
+"🧪 Send test to me"
+],
+[
+"go",
+"✉️ Send to"
+],
+[
+"ps",
+"⏸ Pause"
+],
+[
+"rsm",
+"▶ Resume"
+],
+[
+"rt",
+"🔁 Retry failed"
+]
+]
 },
 "applab.html": {
 "id": "applab",
@@ -524,7 +1566,45 @@ export const LINK_CATALOG = {
 "ds-ua",
 "tl-use"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"d1",
+"🎲 Use sample data"
+],
+[
+"d2",
+"📥 Upload my sample (Excel)"
+],
+[
+"d3",
+"📊 Use dashboard data"
+],
+[
+"d4",
+"⬇ Template"
+],
+[
+"rr",
+"🔄 Recalculate"
+],
+[
+"ex",
+"⬇ Export comparison (Excel)"
+],
+[
+"ga",
+"✨ Ask AI which is best"
+],
+[
+"ag",
+"🔄 Ask again"
+],
+[
+"ex2",
+"⬇ Export with advice"
+]
+]
 },
 "salary.html": {
 "id": "salary",
@@ -574,6 +1654,88 @@ export const LINK_CATALOG = {
 "help",
 "📘 Formulas"
 ]
+],
+"feats": [
+[
+"pg",
+"Open my pay"
+],
+[
+"g1",
+"👥 Open employees"
+],
+[
+"g2t",
+"⬇ Monthly template (with your employees)"
+],
+[
+"g2u",
+"📥 Upload filled template"
+],
+[
+"g8",
+"📣 Send payslips (e-mail / WhatsApp)"
+],
+[
+"g4u",
+"↩ Unpublish"
+],
+[
+"g4",
+"✅ Publish & send payslips"
+],
+[
+"g5",
+"🔗 Employee links (Excel)"
+],
+[
+"g6",
+"⬇ All payslips (PDF)"
+],
+[
+"g7",
+"⬇ Payroll register (Excel)"
+],
+[
+"ea",
+"➕ Employee"
+],
+[
+"ei",
+"📥 Import (Excel)"
+],
+[
+"et",
+"⬇ Employee template"
+],
+[
+"eb",
+"🔁 Assign structure / plan to many"
+],
+[
+"ln",
+"➕ New from a ready-made"
+],
+[
+"ae",
+"＋ Add — after “➕ New from a ready-made”"
+],
+[
+"ad",
+"＋ Add — after “➕ New from a ready-made” #2"
+],
+[
+"pai",
+"✨ Describe a rule (AI)"
+],
+[
+"pa",
+"＋ Simple rule"
+],
+[
+"s3",
+"💾 Save"
+]
 ]
 },
 "execdeck.html": {
@@ -588,7 +1750,101 @@ export const LINK_CATALOG = {
 "ar-tts",
 "tl-use"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"bn",
+"Next: add material →"
+],
+[
+"mdx",
+"🩺 Diagnose it"
+],
+[
+"mfb",
+"📎 Add Excel / CSV"
+],
+[
+"mk",
+"📈 Add BI KPI scores"
+],
+[
+"mp",
+"📋 Paste a table"
+],
+[
+"mib",
+"🖼 Add pictures"
+],
+[
+"mn2",
+"Next: build the storyline →"
+],
+[
+"sv",
+"See the"
+],
+[
+"g3",
+"✨ Build the storyline"
+],
+[
+"sa",
+"➕ Add a slide"
+],
+[
+"sr",
+"🧐 CXO check"
+],
+[
+"se",
+"⬇ Export"
+],
+[
+"eg",
+"Go"
+],
+[
+"rv",
+"👁 Check the look (pictures)"
+],
+[
+"rall",
+"Use all suggested titles"
+],
+[
+"xs",
+"Review them"
+],
+[
+"xp",
+"📊 PowerPoint (.pptx)"
+],
+[
+"xf",
+"📄 PDF"
+],
+[
+"xv",
+"🎬 Narrated video"
+],
+[
+"xj",
+"🗂 Save the draft file"
+],
+[
+"xob",
+"📂 Open a saved draft"
+],
+[
+"xn",
+"🆕 Start a new deck"
+],
+[
+"vw",
+"✨ Write the narration"
+]
+]
 },
 "promostudio.html": {
 "id": "promostudio",
@@ -600,7 +1856,25 @@ export const LINK_CATALOG = {
 "ar-job-get",
 "tl-use"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"pa",
+"🖼 Add pictures"
+],
+[
+"sj",
+"🗂 Save draft file"
+],
+[
+"ob",
+"📂 Open draft"
+],
+[
+"nw",
+"🆕 New"
+]
+]
 },
 "deckstudio.html": {
 "id": "deckstudio",
@@ -613,7 +1887,21 @@ export const LINK_CATALOG = {
 "me",
 "tl-use"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"upf",
+"📎 Upload files"
+],
+[
+"go",
+"🎬 Build slides"
+],
+[
+"rb",
+"🔄 Rebuild"
+]
+]
 },
 "reviewdeck.html": {
 "id": "reviewdeck",
@@ -626,7 +1914,29 @@ export const LINK_CATALOG = {
 "ml-send",
 "tl-use"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"ppt",
+"📊 Make PPT"
+],
+[
+"pdf",
+"📄 Make PDF"
+],
+[
+"pv",
+"👁 Preview analysis"
+],
+[
+"rg",
+"🔄 Ask AI again"
+],
+[
+"em",
+"📧 Email PDF to"
+]
+]
 },
 "insights.html": {
 "id": "ingoals",
@@ -671,6 +1981,44 @@ export const LINK_CATALOG = {
 "digest",
 "💬 WhatsApp digest"
 ]
+],
+"feats": [
+[
+"ge",
+"✏️ Change goal"
+],
+[
+"gd",
+"Remove"
+],
+[
+"gsv",
+"🎯 Save goal"
+],
+[
+"ar",
+"⚙️ Alert rules"
+],
+[
+"hx",
+"⬇ Call list (Excel)"
+],
+[
+"dw",
+"🟢 Send on WhatsApp"
+],
+[
+"dc",
+"📋 Copy"
+],
+[
+"dsh",
+"Share…"
+],
+[
+"qx",
+"⬇ Excel"
+]
 ]
 },
 "manpower.html": {
@@ -684,7 +2032,29 @@ export const LINK_CATALOG = {
 "mp-upload",
 "mp-view"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"ar",
+"Recalculate"
+],
+[
+"xl",
+"⬇ Download Excel"
+],
+[
+"smp",
+"⬇ Download sample Excel"
+],
+[
+"upb",
+"📥 Choose the Excel file"
+],
+[
+"ugo",
+"Save"
+]
+]
 },
 "business.html": {
 "id": "festive",
@@ -704,7 +2074,53 @@ export const LINK_CATALOG = {
 "mkt-upload",
 "tl-use"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"fe",
+"✏️ Edit festive centre"
+],
+[
+"fa",
+"＋ Festival"
+],
+[
+"oa",
+"＋ Offer"
+],
+[
+"fc",
+"Cancel — after “＋ Offer”"
+],
+[
+"fs",
+"💾 Save for everyone"
+],
+[
+"la",
+"＋ Add launch"
+],
+[
+"lc",
+"Cancel — after “＋ Add launch”"
+],
+[
+"ls",
+"💾 Save"
+],
+[
+"mu",
+"📤 Upload Excel"
+],
+[
+"mt",
+"⬇ Template"
+],
+[
+"mx",
+"⬇ Excel"
+]
+]
 },
 "launch.html": {
 "id": "launch",
@@ -718,7 +2134,41 @@ export const LINK_CATALOG = {
 "lt-save",
 "lt-update"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"nw",
+"🚀 Set up a new launch"
+],
+[
+"bk",
+"← Launches"
+],
+[
+"ed",
+"✏️ Set-up"
+],
+[
+"xl",
+"⬇ Excel"
+],
+[
+"usv",
+"Save"
+],
+[
+"sv",
+"Save launch"
+],
+[
+"dl",
+"Delete this launch"
+],
+[
+"cn",
+"Cancel"
+]
+]
 },
 "lostsale.html": {
 "id": "lostsale",
@@ -733,7 +2183,21 @@ export const LINK_CATALOG = {
 "ls-meta",
 "ls-summary"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"lsv",
+"Save lost sale"
+],
+[
+"aib",
+"✨ Generate"
+],
+[
+"xl",
+"⬇ Download Excel"
+]
+]
 },
 "voice.html": {
 "id": "voice",
@@ -748,7 +2212,33 @@ export const LINK_CATALOG = {
 "cv-stores",
 "cv-summary"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"xl",
+"⬇ Download Excel"
+],
+[
+"qa",
+"Create QR"
+],
+[
+"qbb",
+"Create for all lines"
+],
+[
+"qp",
+"🖨 Print"
+],
+[
+"qcp",
+"🔗 Copy link"
+],
+[
+"qdl",
+"Delete"
+]
+]
 },
 "msurvey.html": {
 "id": "msurvey",
@@ -770,7 +2260,73 @@ export const LINK_CATALOG = {
 "ms-save",
 "ms-thumbs"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"f_go",
+"📤 Submit"
+],
+[
+"nx",
+"➕ Next store"
+],
+[
+"bk",
+"← All surveys — after “➕ Next store”"
+],
+[
+"lc",
+"📋 Copy link"
+],
+[
+"lw",
+"WhatsApp"
+],
+[
+"bk2",
+"← All surveys — after “WhatsApp”"
+],
+[
+"qa",
+"＋ Question"
+],
+[
+"sv",
+"💾 Save"
+],
+[
+"svl",
+"▶ Save & go live"
+],
+[
+"del",
+"🗑 Delete survey and all responses"
+],
+[
+"g1",
+"📋 Copy"
+],
+[
+"g2",
+"🟢 WhatsApp"
+],
+[
+"g3",
+"🔄 Pull answers into Results"
+],
+[
+"g4",
+"🔁 Rebuild form"
+],
+[
+"ai",
+"🤖 AI summary"
+],
+[
+"xl",
+"⬇ Excel with photos"
+]
+]
 },
 "producthub.html": {
 "id": "producthub",
@@ -784,7 +2340,25 @@ export const LINK_CATALOG = {
 "phub-list",
 "phub-save"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"bk",
+"← Catalogue"
+],
+[
+"ed",
+"✏️ Edit"
+],
+[
+"aispec",
+"✨ Get specs & competitor comparison"
+],
+[
+"addimg",
+"➕ Upload image"
+]
+]
 },
 "recommend.html": {
 "id": "recommend",
@@ -796,7 +2370,25 @@ export const LINK_CATALOG = {
 "advis-questions",
 "phub-ai"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"go",
+"Start →"
+],
+[
+"bk",
+"← Back"
+],
+[
+"rt",
+"Try again"
+],
+[
+"again",
+"↻ Start over"
+]
+]
 },
 "myday.html": {
 "id": "myday",
@@ -815,7 +2407,8 @@ export const LINK_CATALOG = {
 "notify",
 "tl-use"
 ],
-"tabs": []
+"tabs": [],
+"feats": []
 },
 "calendar.html": {
 "id": "notices",
@@ -831,7 +2424,25 @@ export const LINK_CATALOG = {
 "cal-list",
 "cal-save"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"na",
+"＋ Post a notice"
+],
+[
+"ix",
+"Remove picture"
+],
+[
+"ad",
+"＋ Add"
+],
+[
+"ics",
+"⬇ Add all to phone calendar"
+]
+]
 },
 "survey.html": {
 "id": "surveys",
@@ -850,7 +2461,57 @@ export const LINK_CATALOG = {
 "survey-save",
 "survey-status"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"rt",
+"Try again"
+],
+[
+"new",
+"＋ Create survey"
+],
+[
+"bk",
+"‹ All surveys"
+],
+[
+"ed",
+"✏️ Edit my answers"
+],
+[
+"bk2",
+"Back to surveys"
+],
+[
+"resume",
+"Continue it"
+],
+[
+"pv",
+"👁️ Preview"
+],
+[
+"pb",
+"🚀 Publish"
+],
+[
+"cl0",
+"No deadline"
+],
+[
+"ex",
+"⬇ Export Excel"
+],
+[
+"aib",
+"Generate insights"
+],
+[
+"rmd",
+"🔔 Re-announce to these users"
+]
+]
 },
 "chat.html": {
 "id": "chat",
@@ -865,7 +2526,17 @@ export const LINK_CATALOG = {
 "chat-send",
 "support-upload"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"nw",
+"✏️ New message"
+],
+[
+"bk",
+"‹ Messages"
+]
+]
 },
 "rewards.html": {
 "id": "rewards",
@@ -904,6 +2575,52 @@ export const LINK_CATALOG = {
 "manage",
 "⚙️ Manage"
 ]
+],
+"feats": [
+[
+"gr",
+"🎁 Redeem my points"
+],
+[
+"rcopy",
+"📋 Copy code"
+],
+[
+"cadd",
+"➕ Add to list"
+],
+[
+"cset",
+"Replace whole list"
+],
+[
+"cclr",
+"Clear all"
+],
+[
+"ra",
+"＋ Add rule"
+],
+[
+"oa",
+"＋ Add offer"
+],
+[
+"sv",
+"💾 Save programme"
+],
+[
+"rn",
+"⚡ Calculate & credit"
+],
+[
+"mg",
+"🎖️ Award"
+],
+[
+"wx",
+"⬇ Export all wallets (Excel)"
+]
 ]
 },
 "newsletter.html": {
@@ -922,7 +2639,49 @@ export const LINK_CATALOG = {
 "nl-save",
 "tl-use"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"go",
+"✨ Write the newsletter"
+],
+[
+"ed",
+"✏️ Edit text"
+],
+[
+"pdf",
+"📄 PDF — after “✏️ Edit text”"
+],
+[
+"htm",
+"⬇ HTML"
+],
+[
+"sd",
+"💾 Save draft"
+],
+[
+"pub",
+"📢 Publish in apps & web"
+],
+[
+"em",
+"📧 Email to states"
+],
+[
+"bk",
+"← All newsletters"
+],
+[
+"dp",
+"📄 PDF — after “← All newsletters”"
+],
+[
+"dl",
+"🗑 Delete"
+]
+]
 },
 "learn.html": {
 "id": "learn",
@@ -946,6 +2705,40 @@ export const LINK_CATALOG = {
 [
 "rep",
 "📈 Progress"
+]
+],
+"feats": [
+[
+"bk",
+"← Lessons"
+],
+[
+"ed",
+"✏️ Edit"
+],
+[
+"sub",
+"Submit answers"
+],
+[
+"eai",
+"✨ AI: draft points & quiz"
+],
+[
+"eq",
+"＋ Question"
+],
+[
+"sd",
+"Save as draft"
+],
+[
+"sl",
+"Publish"
+],
+[
+"xl",
+"⬇ Excel"
 ]
 ]
 },
@@ -992,6 +2785,92 @@ export const LINK_CATALOG = {
 "cmp",
 "🔍 What changed?"
 ]
+],
+"feats": [
+[
+"go",
+"✅ I have read it — start the quiz"
+],
+[
+"sb",
+"Submit answers"
+],
+[
+"rt",
+"↺ Try again"
+],
+[
+"bk2",
+"← All lessons"
+],
+[
+"bk",
+"← Back"
+],
+[
+"sh",
+"🔗 Share"
+],
+[
+"st",
+"📊 Who finished"
+],
+[
+"ed",
+"✏️ Edit"
+],
+[
+"gc",
+"📋 Copy — after “✏️ Edit”"
+],
+[
+"gw",
+"🟢 WhatsApp — after “✏️ Edit”"
+],
+[
+"gsh",
+"✂️ Short link"
+],
+[
+"gon",
+"Make private quiz link"
+],
+[
+"wc",
+"📋 Copy — after “Make private quiz link”"
+],
+[
+"ww",
+"🟢 WhatsApp — after “Make private quiz link”"
+],
+[
+"woff",
+"Switch off"
+],
+[
+"won",
+"Make web link"
+],
+[
+"mk",
+"✨ Make the lesson"
+],
+[
+"pub",
+"🚀 Translate publish"
+],
+[
+"drf",
+"Save as draft (English)"
+],
+[
+"ml",
+"📚 Lesson from new circular"
+],
+[
+"pgo",
+"Start"
+]
 ]
 },
 "roleplay.html": {
@@ -1025,6 +2904,40 @@ export const LINK_CATALOG = {
 "cust",
 "🧩 Situations"
 ]
+],
+"feats": [
+[
+"snd",
+"Send"
+],
+[
+"end",
+"🏁 End score"
+],
+[
+"rs",
+"↺ Restart"
+],
+[
+"bk",
+"← Situations"
+],
+[
+"ag",
+"↺ Try again"
+],
+[
+"ot",
+"Another situation"
+],
+[
+"xl",
+"⬇ Excel"
+],
+[
+"nw",
+"＋ New situation"
+]
 ]
 },
 "guide.html": {
@@ -1033,7 +2946,8 @@ export const LINK_CATALOG = {
 "name": "Guide & manual",
 "ho": false,
 "acts": [],
-"tabs": []
+"tabs": [],
+"feats": []
 },
 "appguide.html": {
 "id": "appguide",
@@ -1072,6 +2986,92 @@ export const LINK_CATALOG = {
 "presenter",
 "🧑‍💼 Presenter"
 ]
+],
+"feats": [
+[
+"go",
+"Ask"
+],
+[
+"clr",
+"Clear"
+],
+[
+"pdf",
+"📄 PDF"
+],
+[
+"htm",
+"⬇ HTML"
+],
+[
+"ws",
+"✍️ Write the narration"
+],
+[
+"lis",
+"🔊 Listen"
+],
+[
+"vrec",
+"🎙️ Record the voice"
+],
+[
+"vup",
+"⬆ Upload audio"
+],
+[
+"sl",
+"🎞️ Captioned slideshow"
+],
+[
+"tp",
+"🎬 Record with teleprompter — free realis"
+],
+[
+"clip",
+"🎥 Upload a clip I already recorded"
+],
+[
+"vrx",
+"✕ Close — after “🎥 Upload a clip I already recorded”"
+],
+[
+"vrgo",
+"● Record — after “🎥 Upload a clip I already recorded”"
+],
+[
+"tpx",
+"✕ Close — after “🎥 Upload a clip I already recorded” #2"
+],
+[
+"tpgo",
+"● Record — after “🎥 Upload a clip I already recorded” #2"
+],
+[
+"dlv",
+"⬇ Download video"
+],
+[
+"hfc",
+"🧪 Check this model"
+],
+[
+"vsv",
+"Save video settings"
+],
+[
+"rm",
+"Remove photo"
+],
+[
+"sv",
+"Save presenter"
+],
+[
+"kbs",
+"Save notes"
+]
 ]
 },
 "help.html": {
@@ -1093,7 +3093,53 @@ export const LINK_CATALOG = {
 "flow-save",
 "help-config"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"ab",
+"Ask"
+],
+[
+"fn",
+"＋ Add FAQ"
+],
+[
+"nf",
+"＋ New process"
+],
+[
+"bk",
+"← All processes"
+],
+[
+"ef",
+"✏️ Edit"
+],
+[
+"df",
+"Delete"
+],
+[
+"as",
+"＋ Add step"
+],
+[
+"eadd",
+"＋ Add contact"
+],
+[
+"eimp",
+"📥 Import Excel"
+],
+[
+"etpl",
+"Template"
+],
+[
+"evc",
+"vChat link"
+]
+]
 },
 "knowledge.html": {
 "id": "knowledge",
@@ -1109,7 +3155,29 @@ export const LINK_CATALOG = {
 "kb-save",
 "support-upload"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"new",
+"＋ Article"
+],
+[
+"bk",
+"← All articles"
+],
+[
+"ed",
+"✏️ Edit"
+],
+[
+"dl",
+"Delete"
+],
+[
+"esv",
+"Save & publish"
+]
+]
 },
 "schemes.html": {
 "id": "schemes",
@@ -1121,7 +3189,21 @@ export const LINK_CATALOG = {
 "scheme-list",
 "scheme-save"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"cadd",
+"＋ Slab (cadd)"
+],
+[
+"ns",
+"＋ New scheme"
+],
+[
+"sa",
+"＋ Slab — after “＋ New scheme”"
+]
+]
 },
 "schemecalc.html": {
 "id": "schemecalc",
@@ -1139,7 +3221,89 @@ export const LINK_CATALOG = {
 "sc-visits",
 "spol-pick"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"sv",
+"💾 Save"
+],
+[
+"cp",
+"⧉ Copy"
+],
+[
+"rel",
+"★ Official…"
+],
+[
+"up",
+"📄 File (PDF / Word / Excel)"
+],
+[
+"upi",
+"📷 Photo / screenshot"
+],
+[
+"spolp",
+"📜 From Scheme policies"
+],
+[
+"sk",
+"Skip — set rules by hand →"
+],
+[
+"ag",
+"🤖 Read rules again"
+],
+[
+"use",
+"✓ Use these rules"
+],
+[
+"madd",
+"＋ Model"
+],
+[
+"ar",
+"＋ Add rule"
+],
+[
+"nx",
+"Next: retailers →"
+],
+[
+"tp",
+"⬇ Template"
+],
+[
+"im",
+"📤 Import filled file"
+],
+[
+"clr",
+"Clear all"
+],
+[
+"addr",
+"＋ Retailer"
+],
+[
+"calc",
+"Calculate payout →"
+],
+[
+"xx",
+"⬇ Excel"
+],
+[
+"xp",
+"⬇ PDF"
+],
+[
+"rb",
+"← Change rules"
+]
+]
 },
 "schemepolicy.html": {
 "id": "schemepolicy",
@@ -1174,6 +3338,76 @@ export const LINK_CATALOG = {
 "pub",
 "📤 Publish"
 ]
+],
+"feats": [
+[
+"dgr",
+"↻ Refresh summary"
+],
+[
+"bk",
+"← Back"
+],
+[
+"use",
+"🧮 Use in a tool"
+],
+[
+"ed",
+"✏️ Edit"
+],
+[
+"rv",
+"🗑️ Revoke"
+],
+[
+"esv",
+"Save"
+],
+[
+"ugo",
+"Find"
+],
+[
+"pick",
+"📎 Choose letters"
+],
+[
+"pubsv",
+"Save publishers"
+],
+[
+"bkf",
+"📎 Choose letters (up to 500)"
+],
+[
+"bkt",
+"⬇ Mapping template"
+],
+[
+"bkm",
+"📥 Upload mapping"
+],
+[
+"bkn",
+"🔎 Match users from file names"
+],
+[
+"bkgo",
+"🚀 Publish — after “🔎 Match users from file names”"
+],
+[
+"bkre",
+"↻ Retry failed"
+],
+[
+"pall",
+"🚀 Publish — after “↻ Retry failed”"
+],
+[
+"pdraft",
+"Save as draft"
+]
 ]
 },
 "schemeassist.html": {
@@ -1189,7 +3423,37 @@ export const LINK_CATALOG = {
 "scha-save",
 "spol-pick"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"up",
+"📎 Choose scheme file"
+],
+[
+"spol",
+"📜 From Scheme policies"
+],
+[
+"ptgo",
+"Explain pasted text"
+],
+[
+"pub",
+"📢 Publish for all retailers"
+],
+[
+"calc",
+"🧮 Calculate my payout"
+],
+[
+"edadd",
+"+ Row"
+],
+[
+"edok",
+"Use these slabs"
+]
+]
 },
 "retailerpay.html": {
 "id": "retailerpay",
@@ -1245,6 +3509,212 @@ export const LINK_CATALOG = {
 "pay",
 "🏦 Payments"
 ]
+],
+"feats": [
+[
+"ridgo",
+"Open"
+],
+[
+"bk",
+"← Back"
+],
+[
+"pdf",
+"📄 Payout letter (PDF)"
+],
+[
+"wa",
+"💬 Share"
+],
+[
+"adj",
+"± Adjust"
+],
+[
+"qgo",
+"🚩 Flag for checking"
+],
+[
+"ago",
+"Save"
+],
+[
+"cp",
+"📋 Copy code"
+],
+[
+"sh",
+"💬 Send to retailer"
+],
+[
+"cup",
+"📚 Upload scheme letters"
+],
+[
+"cspol",
+"📜 From Scheme policies"
+],
+[
+"ctpl",
+"⬇ Template — after “📜 From Scheme policies”"
+],
+[
+"cimp",
+"📁 Upload retailer Excel"
+],
+[
+"crun",
+"▶ Calculate payouts"
+],
+[
+"esave",
+"Save rules"
+],
+[
+"csend",
+"💾 Save as draft batch (HO publishes)"
+],
+[
+"tdes",
+"✏️ Design my template"
+],
+[
+"tpl",
+"⬇ Download my template"
+],
+[
+"imp",
+"📁 Upload filled template"
+],
+[
+"tocalc",
+"🧮 Calculate from scheme letters →"
+],
+[
+"tback",
+"← Batches"
+],
+[
+"tfx",
+"📁 Headers of my Excel"
+],
+[
+"tstd",
+"vivo standard"
+],
+[
+"tmin",
+"Minimum (ID + amount)"
+],
+[
+"tadd",
+"＋ Add column"
+],
+[
+"tsave",
+"💾 Save template for"
+],
+[
+"treset",
+"↺ Remove"
+],
+[
+"xuse",
+"📐 Make this file’s columns my template"
+],
+[
+"xsave",
+"➕ Add them to my current template"
+],
+[
+"isave",
+"💾 Save as draft"
+],
+[
+"wab",
+"🚀 Send to all"
+],
+[
+"wacfg",
+"⚙️ Set up WhatsApp Business"
+],
+[
+"wag",
+"▶️ Send one by one (guided) — WhatsApp o"
+],
+[
+"wax",
+"⬇ Excel with all links & messages"
+],
+[
+"wai",
+"📥 Import list (only these / new mobiles)"
+],
+[
+"wac",
+"📋 Copy all"
+],
+[
+"warty",
+"↻ Retry failed"
+],
+[
+"wastop",
+"⏸ Stop"
+],
+[
+"gskip",
+"Skip →"
+],
+[
+"waimp",
+"🚀 Send to these"
+],
+[
+"wtb",
+"Send test"
+],
+[
+"unp",
+"↩ Unpublish"
+],
+[
+"pubb",
+"🚀 Publish to retailers"
+],
+[
+"del",
+"🗑️ Delete draft"
+],
+[
+"bx",
+"⬇ Excel"
+],
+[
+"shr",
+"📤 Send to all retailers"
+],
+[
+"vcf",
+"📁 Codes from file"
+],
+[
+"vs",
+"Save voucher"
+],
+[
+"ptpl",
+"⬇ Template — after “Save voucher”"
+],
+[
+"pimp",
+"📁 Upload payments"
+],
+[
+"psave",
+"💾 Add to retailer ledgers"
+]
 ]
 },
 "payplanner.html": {
@@ -1264,7 +3734,49 @@ export const LINK_CATALOG = {
 "scha-parse",
 "spol-pick"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"up",
+"📚 Upload scheme letters"
+],
+[
+"spol",
+"📜 From Scheme policies"
+],
+[
+"pubs",
+"📑 Add a published scheme"
+],
+[
+"go",
+"🎯 Work out what to sell"
+],
+[
+"replan",
+"↻ Re-plan to the target"
+],
+[
+"xl",
+"⬇ Excel"
+],
+[
+"pdf",
+"⬇ PDF"
+],
+[
+"sv",
+"💾 Save plan"
+],
+[
+"wa",
+"💬 Share"
+],
+[
+"newp",
+"➕ New plan"
+]
+]
 },
 "retailerportal.html": {
 "id": "retailerportal",
@@ -1335,6 +3847,76 @@ export const LINK_CATALOG = {
 [
 "help",
 "💬 Help"
+]
+],
+"feats": [
+[
+"bk",
+"← Retailers"
+],
+[
+"shr",
+"🔗 Share with retailer"
+],
+[
+"bx",
+"⬇ Download Excel"
+],
+[
+"ab",
+"Ask"
+],
+[
+"rq",
+"＋ New query"
+],
+[
+"rai",
+"✨ AI analysis"
+],
+[
+"reo",
+"Add all to order"
+],
+[
+"rx",
+"⬇ Download report (Excel)"
+],
+[
+"isc",
+"📷 Scan"
+],
+[
+"igo",
+"Check"
+],
+[
+"oai",
+"🤖 Ask AI"
+],
+[
+"osg",
+"✨ Fill suggested"
+],
+[
+"oplace",
+"🛒 Place order"
+],
+[
+"csv",
+"💾 Save rules"
+],
+[
+"na",
+"＋ New announcement"
+],
+[
+"upx",
+"📥 Choose Excel file"
+],
+[
+"smp",
+"🧪 Download sample test pack (3 sheets, r"
 ]
 ]
 },
@@ -1425,6 +4007,200 @@ export const LINK_CATALOG = {
 "see",
 "👁 Retailer view"
 ]
+],
+"feats": [
+[
+"pg",
+"Open (pg)"
+],
+[
+"sv",
+"💾 Save draft"
+],
+[
+"aig",
+"✨ Build draft"
+],
+[
+"aif",
+"📄 Load text from a file"
+],
+[
+"aiu",
+"Use as my draft (replace)"
+],
+[
+"aia",
+"Add rules, vouchers & tasks to my draft"
+],
+[
+"tadd",
+"＋ Add club"
+],
+[
+"tsim",
+"👁 Preview (draft)"
+],
+[
+"tpost",
+"Update clubs"
+],
+[
+"txa",
+"＋ Condition — after “Update clubs”"
+],
+[
+"tok",
+"Done — after “Update clubs”"
+],
+[
+"tdel",
+"Delete club"
+],
+[
+"airg",
+"✨ Build rule"
+],
+[
+"rnew",
+"＋ Blank custom rule (IF … THEN …)"
+],
+[
+"airok",
+"＋ Add & open"
+],
+[
+"airx",
+"Discard"
+],
+[
+"rca",
+"＋ Condition — after “Discard”"
+],
+[
+"sla",
+"＋ Slab"
+],
+[
+"rok",
+"Done — after “＋ Slab”"
+],
+[
+"rtest",
+"🧪 Test on this month"
+],
+[
+"rdup",
+"⎘ Duplicate — after “🧪 Test on this month”"
+],
+[
+"rdel",
+"Delete — after “🧪 Test on this month”"
+],
+[
+"onew",
+"＋ Custom voucher / offer"
+],
+[
+"oai",
+"✨ AI: suggest a catalogue & points"
+],
+[
+"aoadd",
+"＋ Add selected"
+],
+[
+"ocp",
+"📋 Paste codes"
+],
+[
+"ocx",
+"📥 Upload codes (Excel / CSV)"
+],
+[
+"occ",
+"Clear unused"
+],
+[
+"ook",
+"Done — after “Clear unused”"
+],
+[
+"odup",
+"⎘ Duplicate — after “Clear unused”"
+],
+[
+"odel",
+"Delete — after “Clear unused”"
+],
+[
+"knew",
+"＋ New task"
+],
+[
+"kok",
+"Done — after “＋ New task”"
+],
+[
+"kdel",
+"Delete — after “＋ New task”"
+],
+[
+"sd",
+"🧪 Simulate draft"
+],
+[
+"sl",
+"🧪 Simulate live"
+],
+[
+"po",
+"✅ Post points (live)"
+],
+[
+"xl",
+"⬇ Excel — after “✅ Post points (live)”"
+],
+[
+"kup",
+"📥 Upload KPIs for the period above"
+],
+[
+"sai",
+"🤖 Analyse"
+],
+[
+"bu",
+"📥 Bulk points / clubs (Excel)"
+],
+[
+"rx",
+"⬇ Excel — after “📥 Bulk points / clubs (Excel)”"
+],
+[
+"rxl",
+"⬇ Excel — after “📥 Bulk points / clubs (Excel)” #2"
+],
+[
+"ap",
+"✅ Approve & go live"
+],
+[
+"rj",
+"Send back"
+],
+[
+"arg",
+"🤖 Review my program"
+],
+[
+"axl",
+"⬇ Excel — after “🤖 Review my program”"
+],
+[
+"sgo",
+"Open — after “🤖 Review my program”"
+]
 ]
 },
 "imeiunblock.html": {
@@ -1491,6 +4267,120 @@ export const LINK_CATALOG = {
 "cfg",
 "⚙️ E-mail set-up"
 ]
+],
+"feats": [
+[
+"pall",
+"✓ Mark all unblocked"
+],
+[
+"pdl",
+"⬇ Excel — after “✓ Mark all unblocked”"
+],
+[
+"pul",
+"📥 Upload Excel"
+],
+[
+"psave",
+"💾 Save updates"
+],
+[
+"aib",
+"✨ AI insights"
+],
+[
+"nadd",
+"＋ Add pasted"
+],
+[
+"nscan",
+"📷 Scan (continuous)"
+],
+[
+"nxl",
+"📥 Excel"
+],
+[
+"ntpl",
+"⬇ Template"
+],
+[
+"nclr",
+"Clear"
+],
+[
+"nsend",
+"📨 Submit to HO"
+],
+[
+"dx",
+"⬇ Export all"
+],
+[
+"di",
+"📥 Import Excel"
+],
+[
+"dy",
+"All Yes"
+],
+[
+"dn",
+"All No"
+],
+[
+"dsub",
+"Submit"
+],
+[
+"mread",
+"📥 Read Outlook now"
+],
+[
+"mimei",
+"🔢 Paste IMEIs"
+],
+[
+"mpaste",
+"📋 Paste / upload mails"
+],
+[
+"mcfg",
+"✉️ Set-up"
+],
+[
+"mchk",
+"🔍 Check activation"
+],
+[
+"munb",
+"🔓 Unblock not activated"
+],
+[
+"mrep",
+"↩️ Reply to mail"
+],
+[
+"mxl",
+"⬇ Excel — after “↩️ Reply to mail”"
+],
+[
+"fx",
+"⬇ Excel — after “↩️ Reply to mail” #2"
+],
+[
+"cadd",
+"＋ Add partner"
+],
+[
+"vadd",
+"＋ Column"
+],
+[
+"csave",
+"💾 Save e-mail set-up"
+]
 ]
 },
 "schemeroi.html": {
@@ -1527,6 +4417,60 @@ export const LINK_CATALOG = {
 [
 "data",
 "📥 Sell-out data"
+]
+],
+"feats": [
+[
+"go1",
+"➕ Analyse a scheme"
+],
+[
+"snew",
+"🔮 Simulate a new scheme"
+],
+[
+"srun",
+"🔮 Simulate"
+],
+[
+"sbk",
+"← Back"
+],
+[
+"sb1",
+"← Simulations"
+],
+[
+"sed",
+"✏️ Change — after “← Simulations”"
+],
+[
+"sxl",
+"⬇ Excel — after “← Simulations”"
+],
+[
+"sopen",
+"Open full result"
+],
+[
+"smea",
+"↻ Re-measure"
+],
+[
+"nrun",
+"📐 Analyse"
+],
+[
+"bk",
+"← Analyses"
+],
+[
+"ed",
+"✏️ Change — after “← Analyses”"
+],
+[
+"xl",
+"⬇ Excel — after “← Analyses”"
 ]
 ]
 },
@@ -1570,6 +4514,56 @@ export const LINK_CATALOG = {
 [
 "plans",
 "💾 Plans"
+]
+],
+"feats": [
+[
+"gd",
+"📥 Data"
+],
+[
+"aib",
+"✨ Explain & recommend"
+],
+[
+"fx",
+"⬇ Excel (state × model × month)"
+],
+[
+"gal",
+"📦 Plan allocation →"
+],
+[
+"ax",
+"⬇ Excel"
+],
+[
+"asv",
+"💾 Save & share plan"
+],
+[
+"aai",
+"✨ AI review"
+],
+[
+"cadd",
+"＋ Event"
+],
+[
+"cai",
+"✨ AI suggest (next 6 months)"
+],
+[
+"crs",
+"Reset to default"
+],
+[
+"csv",
+"💾 Save — after “Reset to default”"
+],
+[
+"msv",
+"💾 Save — after “Reset to default” #2"
 ]
 ]
 },
@@ -1621,6 +4615,72 @@ export const LINK_CATALOG = {
 "cs",
 "📥 Counter share"
 ]
+],
+"feats": [
+[
+"rall",
+"🔄 Refresh all with AI"
+],
+[
+"rmk",
+"🔄 Refresh market"
+],
+[
+"rst",
+"🔄 Research all states"
+],
+[
+"cadd",
+"＋ Model"
+],
+[
+"cgo",
+"⚖️ Compare with AI"
+],
+[
+"cfr",
+"🔄 Fresh"
+],
+[
+"cxl",
+"⬇ Excel"
+],
+[
+"badd",
+"＋ Add a brand"
+],
+[
+"bk",
+"← Brands"
+],
+[
+"brf",
+"🔄 Research again"
+],
+[
+"bvs",
+"🤖 vivo vs"
+],
+[
+"isv",
+"Submit intel"
+],
+[
+"ab",
+"Ask"
+],
+[
+"cu",
+"📥 Upload Excel"
+],
+[
+"ct",
+"⬇ Template"
+],
+[
+"csm",
+"🧪 Sample data"
+]
 ]
 },
 "hire.html": {
@@ -1666,6 +4726,64 @@ export const LINK_CATALOG = {
 "cfg",
 "⚙️ Set-up"
 ]
+],
+"feats": [
+[
+"go",
+"📨 Send referral"
+],
+[
+"again",
+"➕ Refer someone else"
+],
+[
+"aiall",
+"🤖 AI-screen"
+],
+[
+"xl",
+"⬇ Excel"
+],
+[
+"cvdl",
+"📄 Open CV"
+],
+[
+"slk",
+"🔗 Copy candidate status link"
+],
+[
+"ivwa",
+"WhatsApp invite"
+],
+[
+"ivx",
+"Cancel"
+],
+[
+"airun",
+"🤖 Screen with AI"
+],
+[
+"lcp",
+"📋 Copy"
+],
+[
+"lwa",
+"WhatsApp"
+],
+[
+"lnew",
+"↻ New link (old one stops)"
+],
+[
+"radd",
+"＋ Role"
+],
+[
+"sv",
+"💾 Save set-up"
+]
 ]
 },
 "contest.html": {
@@ -1689,7 +4807,77 @@ export const LINK_CATALOG = {
 "pc-save",
 "pc-thumbs"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"me_go",
+"Check"
+],
+[
+"me_ed",
+"✏️ Change my entry"
+],
+[
+"f_go",
+"🚀 Submit my entry"
+],
+[
+"nw",
+"＋ New contest"
+],
+[
+"bk",
+"← All contests — after “＋ New contest”"
+],
+[
+"lc",
+"📋 Copy link"
+],
+[
+"lw",
+"WhatsApp"
+],
+[
+"bk2",
+"← All contests — after “WhatsApp”"
+],
+[
+"qa",
+"＋ Question"
+],
+[
+"ca",
+"＋ Criterion"
+],
+[
+"sv",
+"💾 Save"
+],
+[
+"svo",
+"▶ Save & open entries"
+],
+[
+"del",
+"🗑 Delete this contest and all entries"
+],
+[
+"ai",
+"🤖 AI-score"
+],
+[
+"top",
+"🏆 Pick top N…"
+],
+[
+"xl",
+"⬇ Excel with photos"
+],
+[
+"pub",
+"📣 Announce results"
+]
+]
 },
 "disputes.html": {
 "id": "disputes",
@@ -1704,7 +4892,37 @@ export const LINK_CATALOG = {
 "disp-list",
 "support-upload"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"nw",
+"＋ Raise a dispute"
+],
+[
+"dat",
+"📎 Attach"
+],
+[
+"bk",
+"← All disputes"
+],
+[
+"dsend",
+"Send"
+],
+[
+"dres",
+"✓ Resolve with this note"
+],
+[
+"dcl",
+"✓ Close (satisfied)"
+],
+[
+"dro",
+"↺ Reopen"
+]
+]
 },
 "manuals.html": {
 "id": "manuals",
@@ -1730,7 +4948,73 @@ export const LINK_CATALOG = {
 "vx-job",
 "vx-job-get"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"vsopen",
+"🎬 Import video"
+],
+[
+"vslist",
+"📂 Saved video scripts"
+],
+[
+"vsback",
+"← Tool manuals"
+],
+[
+"vspaste",
+"📋 Paste my own script"
+],
+[
+"vssave",
+"💾 Save"
+],
+[
+"vstxt",
+"⬇ Script .txt"
+],
+[
+"vssrt",
+"⬇ Subtitles .srt"
+],
+[
+"vsvset",
+"⚙️ Voice settings — after “⬇ Subtitles .srt”"
+],
+[
+"mc",
+"📸 Capture screens"
+],
+[
+"mu",
+"＋ Add screenshot"
+],
+[
+"msv",
+"💾 Save for Monthly one-pager"
+],
+[
+"mr",
+"＋ Add result screenshot"
+],
+[
+"vset",
+"⚙️ Voice settings — after “＋ Add result screenshot”"
+],
+[
+"scai",
+"✨ Write with AI"
+],
+[
+"sced",
+"✏️ View / edit"
+],
+[
+"svx",
+"Remove Sarvam key"
+]
+]
 },
 "admin-tools.html": {
 "id": "import",
@@ -1745,7 +5029,25 @@ export const LINK_CATALOG = {
 "mod-get",
 "mod-set"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"tpl",
+"⬇ Template"
+],
+[
+"up",
+"📁 Upload file"
+],
+[
+"go",
+"Create"
+],
+[
+"ms",
+"Save module settings"
+]
+]
 },
 "emiapi.html": {
 "id": "emiapi",
@@ -1809,6 +5111,160 @@ export const LINK_CATALOG = {
 "cfg",
 "⚙️ Set-up"
 ]
+],
+"feats": [
+[
+"dlc",
+"📋 Copy (dlc)"
+],
+[
+"dlw",
+"WhatsApp"
+],
+[
+"dln",
+"↻ New link"
+],
+[
+"dup",
+"⬆ Save document"
+],
+[
+"bimp",
+"⬆ Import Excel"
+],
+[
+"btpl",
+"⬇ Excel template"
+],
+[
+"badd",
+"＋ Add one"
+],
+[
+"bpaste",
+"📋 Paste from Excel"
+],
+[
+"brun",
+"▶ Test selected"
+],
+[
+"bcp",
+"📋 Copy — after “▶ Test selected”"
+],
+[
+"bxl",
+"⬇ Export Excel"
+],
+[
+"bml",
+"📧 Mail to partners"
+],
+[
+"bmls",
+"✉️ Mail set-up"
+],
+[
+"bwa",
+"💬 WhatsApp"
+],
+[
+"bdel",
+"🗑 Delete"
+],
+[
+"bpwadd",
+"＋ Add a partner login"
+],
+[
+"bstop",
+"Stop"
+],
+[
+"bxr",
+"⬇ Result Excel"
+],
+[
+"send",
+"▶ Send to"
+],
+[
+"pm",
+"⬇ Postman"
+],
+[
+"routes",
+"🧭 Check which APIs are open on"
+],
+[
+"probe",
+"🔍 Find the right signature format"
+],
+[
+"cpr",
+"📋 Copy — after “🔍 Find the right signature format”"
+],
+[
+"cpit",
+"📋 Copy details for vivo IT"
+],
+[
+"cpw",
+"📋 Copy working cURL"
+],
+[
+"cpm",
+"📋 Copy without password"
+],
+[
+"cpcode",
+"📋 Copy this code"
+],
+[
+"useF",
+"Use this for"
+],
+[
+"useO",
+"Use this order for this API"
+],
+[
+"run",
+"▶ Run selected"
+],
+[
+"sall",
+"Select all checks"
+],
+[
+"snone",
+"Clear"
+],
+[
+"xl",
+"⬇ Excel report"
+],
+[
+"lx",
+"⬇ Excel"
+],
+[
+"lc",
+"🗑 Clear all"
+],
+[
+"sc_go",
+"🧮 Work it out"
+],
+[
+"save",
+"💾 Save set-up"
+],
+[
+"pm2",
+"⬇ Postman collection"
+]
 ]
 },
 "partnerhub.html": {
@@ -1834,6 +5290,56 @@ export const LINK_CATALOG = {
 [
 "imp",
 "📥 Import live traffic"
+]
+],
+"feats": [
+[
+"add",
+"＋ Add partner"
+],
+[
+"sy",
+"🔄 Sync now"
+],
+[
+"ipt",
+"📥 Import partners"
+],
+[
+"xl",
+"⬇ Excel"
+],
+[
+"bk",
+"← Partners"
+],
+[
+"ed",
+"✏️ Edit"
+],
+[
+"rep",
+"📄 Test report"
+],
+[
+"imx",
+"⬇ IMEIs for the partner (Excel)"
+],
+[
+"dlk",
+"🔗 Copy partner documents link"
+],
+[
+"na",
+"Add"
+],
+[
+"nx",
+"Next: match partners"
+],
+[
+"im",
+"📥 Import"
 ]
 ]
 },
@@ -1874,6 +5380,60 @@ export const LINK_CATALOG = {
 "set",
 "⚙️ Settings"
 ]
+],
+"feats": [
+[
+"smp",
+"⬇ Sample log to try"
+],
+[
+"tpl",
+"⬇ Excel template"
+],
+[
+"go",
+"🔗 Find the bundles"
+],
+[
+"xl",
+"⬇ Excel (all sheets)"
+],
+[
+"sv2",
+"💾 Save run"
+],
+[
+"gb",
+"📄 Open the BRD"
+],
+[
+"gw",
+"⬇ Word"
+],
+[
+"gp",
+"⬇ PowerPoint"
+],
+[
+"bw",
+"⬇ Word (.docx)"
+],
+[
+"bpp",
+"⬇ PowerPoint (.pptx)"
+],
+[
+"cp",
+"📋 Copy"
+],
+[
+"dl",
+"⬇ Download (.txt)"
+],
+[
+"sv",
+"💾 Save"
+]
 ]
 },
 "airouter.html": {
@@ -1891,7 +5451,25 @@ export const LINK_CATALOG = {
 "ar-save-order",
 "tl-use"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"os",
+"Save this order"
+],
+[
+"or",
+"Use the default orders"
+],
+[
+"tib",
+"🖼 Add a picture"
+],
+[
+"tg",
+"Ask"
+]
+]
 },
 "config.html": {
 "id": "config",
@@ -1901,7 +5479,17 @@ export const LINK_CATALOG = {
 "acts": [
 "ml-config"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"la",
+"＋ New list"
+],
+[
+"sv",
+"💾 Save settings"
+]
+]
 },
 "geolocate.html": {
 "id": "geolocate",
@@ -1923,7 +5511,29 @@ export const LINK_CATALOG = {
 "geo-search",
 "geo-status"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"go",
+"Search"
+],
+[
+"cn",
+"Cancel request"
+],
+[
+"rq",
+"📡 Send location request"
+],
+[
+"fg",
+"Remove it"
+],
+[
+"trf",
+"↻ Refresh"
+]
+]
 },
 "studio.html": {
 "id": "studio",
@@ -1944,7 +5554,97 @@ export const LINK_CATALOG = {
 "mod-set",
 "support-upload"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"br",
+"🚀 Release selected"
+],
+[
+"bd",
+"↩ Back to draft"
+],
+[
+"bx",
+"Delete — after “↩ Back to draft”"
+],
+[
+"bk2",
+"← Back"
+],
+[
+"ax",
+"⬇ Excel"
+],
+[
+"eaf",
+"＋ Field"
+],
+[
+"ai",
+"📥 Import IDs from Excel"
+],
+[
+"nt",
+"＋ New tool"
+],
+[
+"tbk",
+"← Tools"
+],
+[
+"ttest",
+"▶ Open & test"
+],
+[
+"trel",
+"🚀 Release…"
+],
+[
+"bno",
+"Remove"
+],
+[
+"taf",
+"＋ Add question"
+],
+[
+"tas",
+"＋ Add approval step"
+],
+[
+"tsv",
+"💾 Save draft"
+],
+[
+"tdel",
+"Delete — after “💾 Save draft”"
+],
+[
+"xi",
+"📥 Import Excel"
+],
+[
+"xt",
+"⬇ Template"
+],
+[
+"xm",
+"🗺️ State rules"
+],
+[
+"xs",
+"Save access"
+],
+[
+"mg",
+"Grant"
+],
+[
+"mi",
+"📥 From Excel"
+]
+]
 },
 "xlmacro.html": {
 "id": "xlmacro",
@@ -1974,6 +5674,36 @@ export const LINK_CATALOG = {
 [
 "how",
 "❓ How it works"
+]
+],
+"feats": [
+[
+"new",
+"＋ Start a new template"
+],
+[
+"ansgo",
+"Continue ➤"
+],
+[
+"dl",
+"⬇ Download the Excel file"
+],
+[
+"sv",
+"💾 Save"
+],
+[
+"vb",
+"👁 See the VBA code"
+],
+[
+"cp",
+"📋 Copy VBA"
+],
+[
+"comb",
+"⬇ Build one file with"
 ]
 ]
 },
@@ -2009,6 +5739,48 @@ export const LINK_CATALOG = {
 "how",
 "❓ How it works"
 ]
+],
+"feats": [
+[
+"dpr",
+"🖨 Print / save as PDF"
+],
+[
+"doa",
+"⬇ OpenAPI (JSON)"
+],
+[
+"dpm",
+"⬇ Postman collection"
+],
+[
+"ns",
+"＋ Share a tool’s data"
+],
+[
+"nd",
+"＋ New dataset (read / write)"
+],
+[
+"bk",
+"← Endpoints"
+],
+[
+"fa",
+"＋ Field"
+],
+[
+"sv",
+"💾 Save"
+],
+[
+"nc",
+"＋ New client (partner / website)"
+],
+[
+"rk",
+"🔄 New key"
+]
 ]
 },
 "bistudio.html": {
@@ -2027,7 +5799,109 @@ export const LINK_CATALOG = {
 "st-list",
 "st-save"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"up",
+"⬆ Upload Excel / CSV"
+],
+[
+"demo",
+"Try with sample data"
+],
+[
+"sv",
+"💾 Save"
+],
+[
+"tpl",
+"🧩 Layout"
+],
+[
+"add",
+"＋ Chart"
+],
+[
+"aiw",
+"✨ AI layout"
+],
+[
+"ai",
+"💡 AI insights"
+],
+[
+"toppt",
+"📽️ To slides"
+],
+[
+"pr",
+"🖨 Print / PDF"
+],
+[
+"mk",
+"✨ Make the deck"
+],
+[
+"blank",
+"Blank"
+],
+[
+"dl",
+"⬇ PowerPoint"
+],
+[
+"adds",
+"＋ Add slide"
+],
+[
+"at",
+"＋ Text"
+],
+[
+"ar",
+"＋ Box"
+],
+[
+"ac",
+"＋ Circle"
+],
+[
+"ap",
+"＋ Photo"
+],
+[
+"al",
+"＋ Logo"
+],
+[
+"pf2",
+"⬆ Front"
+],
+[
+"pk",
+"⬇ Back"
+],
+[
+"pd",
+"⧉ Copy"
+],
+[
+"px",
+"🗑 Delete"
+],
+[
+"aib",
+"✨ Plan"
+],
+[
+"bx",
+"⬇ Excel"
+],
+[
+"cme",
+"Me"
+]
+]
 },
 "prodperm.html": {
 "id": "prodperm",
@@ -2046,7 +5920,101 @@ export const LINK_CATALOG = {
 "pp-vw-lists",
 "pp-vw-log"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"dry",
+"🔍 Check only"
+],
+[
+"rd",
+"📋 Read current permissions"
+],
+[
+"vmall",
+"＋ Add all shown"
+],
+[
+"vmclr",
+"Clear the box"
+],
+[
+"vdl",
+"⬇ Download import file"
+],
+[
+"vgo",
+"🤖 Import in vWork"
+],
+[
+"vman",
+"🤖 Add in vWork with the New form (one St"
+],
+[
+"vedit",
+"⚙ Edit the State Agent / EMI lists"
+],
+[
+"vrf",
+"⬇ vWork s result file"
+],
+[
+"rl",
+"📜 Log"
+],
+[
+"px",
+"⬇ Excel — after “📜 Log”"
+],
+[
+"cgo",
+"Compare"
+],
+[
+"ams",
+"☑ Select shown"
+],
+[
+"amc",
+"Clear"
+],
+[
+"amcp",
+"📋 Copy"
+],
+[
+"amx",
+"⬇ Excel — after “📋 Copy”"
+],
+[
+"amu",
+"➕ Use selected for Set permissions"
+],
+[
+"fillB",
+"➕ Prepare to give these to — after “➕ Use selected for Set permissions”"
+],
+[
+"fillA",
+"➕ Prepare to give these to — after “➕ Use selected for Set permissions” #2"
+],
+[
+"cx",
+"⬇ Excel — comparison"
+],
+[
+"rx",
+"⬇ Excel — after “⬇ Excel — comparison”"
+],
+[
+"rr",
+"▶ Run the rest again"
+],
+[
+"rr2",
+"✅ Now set these"
+]
+]
 },
 "agilesql.html": {
 "id": "agilesql",
@@ -2086,6 +6054,76 @@ export const LINK_CATALOG = {
 "saved",
 "⭐ Saved"
 ]
+],
+"feats": [
+[
+"dsteps",
+"🪜 Step-by-step"
+],
+[
+"dcharts",
+"📊 Charts & fields"
+],
+[
+"fit",
+"📋 Copy request for IT (all columns)"
+],
+[
+"vit",
+"📋 Copy request for IT"
+],
+[
+"vadd",
+"＋ Add a table IT opened"
+],
+[
+"cq",
+"📋 Copy column-finder query"
+],
+[
+"ai",
+"💡 More ideas from AI"
+],
+[
+"go",
+"✨ Write the SQL"
+],
+[
+"idea",
+"💡 Ideas"
+],
+[
+"fix",
+"🩹 Fix an error"
+],
+[
+"exp",
+"📖 Explain a query"
+],
+[
+"toT",
+"📚 Load the columns"
+],
+[
+"cp",
+"📋 Copy SQL"
+],
+[
+"sv",
+"⭐ Save"
+],
+[
+"chg",
+"Update"
+],
+[
+"cpa",
+"📋 Copy this query"
+],
+[
+"imp",
+"📥 Paste / upload columns"
+]
 ]
 },
 "surveymaker.html": {
@@ -2108,7 +6146,97 @@ export const LINK_CATALOG = {
 "sf-tr",
 "sf-translate"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"go",
+"✨ Draft my survey"
+],
+[
+"bl",
+"Start blank"
+],
+[
+"asec",
+"＋ Add section"
+],
+[
+"pv",
+"👁 Preview"
+],
+[
+"chg",
+"Apply"
+],
+[
+"mks",
+"🐒 Create in SurveyMonkey"
+],
+[
+"xl",
+"⬇ Questions to Excel"
+],
+[
+"ds",
+"🗑 Delete"
+],
+[
+"cl",
+"Close"
+],
+[
+"rgadd",
+"＋ Add a State question (all states)"
+],
+[
+"lc",
+"📋 Copy link"
+],
+[
+"lw",
+"🟢 WhatsApp"
+],
+[
+"lq",
+"▦ QR"
+],
+[
+"lr",
+"📊 Responses"
+],
+[
+"qd",
+"⬇ Save QR"
+],
+[
+"rx",
+"⬇ All responses (Excel)"
+],
+[
+"cs",
+"📋 Copy script"
+],
+[
+"gs",
+"🔌 Connect & test"
+],
+[
+"gt",
+"Test again"
+],
+[
+"upd",
+"📋 Copy latest script"
+],
+[
+"sms",
+"💾 Save token"
+],
+[
+"smx",
+"Remove"
+]
+]
 },
 "pcbuilder.html": {
 "id": "pcbuilder",
@@ -2116,7 +6244,17 @@ export const LINK_CATALOG = {
 "name": "Process Center AI builder (setting up)",
 "ho": true,
 "acts": [],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"cap",
+"📥 Start capture on the designer tab"
+],
+[
+"cc",
+"📋 Copy code for console"
+]
+]
 },
 "uxstudio.html": {
 "id": "uxstudio",
@@ -2133,7 +6271,101 @@ export const LINK_CATALOG = {
 "vx-job",
 "vx-job-get"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"go",
+"✨ Design it"
+],
+[
+"bl",
+"Blank"
+],
+[
+"vpick",
+"📂 Choose video"
+],
+[
+"vgo",
+"✨ Build design from video"
+],
+[
+"bk",
+"← Designs"
+],
+[
+"pl",
+"▶ Prototype"
+],
+[
+"ts",
+"🧪 Test"
+],
+[
+"rv",
+"🔍 UX review"
+],
+[
+"xp",
+"⬇ Export / Figma"
+],
+[
+"tm",
+"🎨 Theme"
+],
+[
+"stp",
+"🧭 Steps"
+],
+[
+"aig",
+"Apply"
+],
+[
+"adE",
+"＋ Add element"
+],
+[
+"ePar",
+"⤴ Select parent"
+],
+[
+"pbk",
+"← Back"
+],
+[
+"prs",
+"↺ Restart"
+],
+[
+"pcl",
+"✕ Close"
+],
+[
+"tcp",
+"📋 Copy"
+],
+[
+"twa",
+"🟢 WhatsApp"
+],
+[
+"tqr",
+"▦ QR"
+],
+[
+"tad",
+"＋ Task"
+],
+[
+"tai",
+"✨ Suggest tasks"
+],
+[
+"tsv",
+"💾 Save tasks"
+]
+]
 },
 "vexplain.html": {
 "id": "vexplain",
@@ -2149,7 +6381,49 @@ export const LINK_CATALOG = {
 "vx-list",
 "vx-save"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"pick",
+"📂 Choose video"
+],
+[
+"saved",
+"📁 Saved explainers"
+],
+[
+"home",
+"← New video"
+],
+[
+"own",
+"📋 Write / paste my own script"
+],
+[
+"addl",
+"＋ Language"
+],
+[
+"sv",
+"💾 Save"
+],
+[
+"txt",
+"⬇ Script .txt"
+],
+[
+"srt",
+"⬇ Subtitles .srt — after “⬇ Script .txt”"
+],
+[
+"dl",
+"⬇ Download"
+],
+[
+"dls",
+"⬇ Subtitles .srt — after “⬇ Download”"
+]
+]
 },
 "docextract.html": {
 "id": "docextract",
@@ -2175,6 +6449,28 @@ export const LINK_CATALOG = {
 "how",
 "❓ How it works"
 ]
+],
+"feats": [
+[
+"go",
+"✨ Read into Excel"
+],
+[
+"stp",
+"Stop"
+],
+[
+"dl",
+"⬇ Download Excel"
+],
+[
+"cp",
+"Copy first sheet"
+],
+[
+"nw",
+"＋ New template"
+]
 ]
 },
 "datacreative.html": {
@@ -2186,7 +6482,53 @@ export const LINK_CATALOG = {
 "cr-list",
 "cr-save"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"lg",
+"🖼 Change"
+],
+[
+"up",
+"📎 Excel / CSV"
+],
+[
+"ps",
+"📋 Paste"
+],
+[
+"clr",
+"Clear"
+],
+[
+"pv0",
+"← Prev"
+],
+[
+"pv1",
+"Next →"
+],
+[
+"d1",
+"⬇ This PNG"
+],
+[
+"zip",
+"⬇ All"
+],
+[
+"pdf",
+"⬇ All as PDF"
+],
+[
+"cv",
+"Canva CSV"
+],
+[
+"sv",
+"💾 Save design"
+]
+]
 },
 "videoguide.html": {
 "id": "videoguide",
@@ -2212,6 +6554,36 @@ export const LINK_CATALOG = {
 [
 "mine",
 "📚 Guides"
+]
+],
+"feats": [
+[
+"mk",
+"✨ Write the steps"
+],
+[
+"sv",
+"💾 Save"
+],
+[
+"sh",
+"🔗 Share"
+],
+[
+"pdf",
+"⬇ PDF"
+],
+[
+"ppt",
+"⬇ PowerPoint"
+],
+[
+"ed",
+"✏️ Edit"
+],
+[
+"bk",
+"← Back"
 ]
 ]
 },
@@ -2247,6 +6619,76 @@ export const LINK_CATALOG = {
 "runs",
 "📋 Runs"
 ]
+],
+"feats": [
+[
+"nw",
+"✨ New task"
+],
+[
+"hm",
+"🏠 Start here"
+],
+[
+"h1",
+"✨ Make a new task"
+],
+[
+"h2",
+"🤖 My tasks"
+],
+[
+"rx",
+"📎 Read columns from my Excel"
+],
+[
+"nx",
+"Next → show the page"
+],
+[
+"imp",
+"Import"
+],
+[
+"bk",
+"← Back"
+],
+[
+"again",
+"Try again"
+],
+[
+"sv",
+"💾 Save recording"
+],
+[
+"cx",
+"Cancel"
+],
+[
+"ed",
+"✏️ Edit steps"
+],
+[
+"tp",
+"⬇ Excel template"
+],
+[
+"vb",
+"📗 Excel macro (VBA) to prepare the rows"
+],
+[
+"one",
+"🧪 Test 1 row"
+],
+[
+"run",
+"▶ Run all rows"
+],
+[
+"cx2",
+"⬇ Excel with a Check column"
+]
 ]
 },
 "hygcheck.html": {
@@ -2259,7 +6701,33 @@ export const LINK_CATALOG = {
 "ml-config",
 "tl-use"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"up",
+"📄 Choose file"
+],
+[
+"sm",
+"⬇ Sample sheet"
+],
+[
+"bk",
+"← Other file"
+],
+[
+"go",
+"🔎 Check IMEIs"
+],
+[
+"xl",
+"⬇ Download Excel"
+],
+[
+"mh",
+"🧼 Send to Market hygiene"
+]
+]
 },
 "sheetjoin.html": {
 "id": "sheetjoin",
@@ -2269,7 +6737,17 @@ export const LINK_CATALOG = {
 "acts": [
 "tl-use"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"go",
+"▶ Run"
+],
+[
+"dl",
+"⬇ Download Excel"
+]
+]
 },
 "targetsplit.html": {
 "id": "targetsplit",
@@ -2279,7 +6757,25 @@ export const LINK_CATALOG = {
 "acts": [
 "tl-use"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"up",
+"📄 Upload Excel"
+],
+[
+"sm",
+"⬇ Template"
+],
+[
+"go",
+"🎯 Split target"
+],
+[
+"dl",
+"⬇ Download Excel"
+]
+]
 },
 "fieldnotes.html": {
 "id": "fnotes",
@@ -2292,7 +6788,21 @@ export const LINK_CATALOG = {
 "tl-team",
 "tl-thumb"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"insx",
+"⬇ Insights to Excel"
+],
+[
+"ins",
+"🤖 AI insights"
+],
+[
+"fx",
+"⬇ Excel"
+]
+]
 },
 "toolactivity.html": {
 "id": "tact",
@@ -2305,6 +6815,16 @@ export const LINK_CATALOG = {
 "tl-beats",
 "tl-kpis-all"
 ],
-"tabs": []
+"tabs": [],
+"feats": [
+[
+"ux",
+"⬇ Excel (ux)"
+],
+[
+"kx",
+"⬇ Excel (kx)"
+]
+]
 }
 };

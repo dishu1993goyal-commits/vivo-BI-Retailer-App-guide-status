@@ -33,13 +33,50 @@
       if (u.origin === location.origin && /\.html$|\/$/.test(u.pathname) && pages.indexOf(u.pathname.split("/").pop().toLowerCase()) < 0) { e.preventDefault(); e.stopPropagation(); alert("This shared link opens only " + (L.tool || "this tool") + "."); }
     }, true);
     // chosen tabs only: the other tab buttons of this tool are hidden; if the open tab is hidden, the first allowed one opens
-    var keep = tool.tabs || [], all = tool.all || [];
+    var keep = tool.tabs || [];
     var tabs = function () {
       if (!keep.length) return;
       var shown = [], hidden = [];
-      Array.prototype.forEach.call(document.querySelectorAll("[data-t]"), function (b) { var t = b.getAttribute("data-t"); if (all.indexOf(t) < 0) return; if (keep.indexOf(t) < 0) { if (b.style.display !== "none") b.style.display = "none"; hidden.push(b); } else shown.push(b); });
+      Array.prototype.forEach.call(document.querySelectorAll("[data-t]"), function (b) { var t = b.getAttribute("data-t"); if ((tool.all || []).indexOf(t) < 0) return; if (keep.indexOf(t) < 0) { if (b.style.display !== "none") b.style.display = "none"; hidden.push(b); } else shown.push(b); });
       if (hidden.some(function (b) { return b.classList.contains("on") || b.classList.contains("active") || b.getAttribute("aria-selected") === "true"; }) && shown[0]) shown[0].click();
     };
+    // buttons the sender switched off: hidden, and a click on one is stopped
+    var hideCss = function () {
+      var st = document.getElementById("bi-link-hide"); if (!st) { st = document.createElement("style"); st.id = "bi-link-hide"; (document.head || document.documentElement).appendChild(st); }
+      var H = (tool.hide || []).filter(function (x) { return /^[A-Za-z][\w-]*$/.test(x); });
+      st.textContent = H.length ? H.map(function (x) { return "#" + x; }).join(",") + "{display:none!important}" : "";
+    };
+    hideCss();
+    // what the person does here goes to the sender's activity log (opened · tab · button)
+    var Q = [], QT = null, send = function () {
+      QT = null; if (!Q.length) return; var ev = Q.splice(0, 20);
+      fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json", "X-BI-App": "1" }, body: JSON.stringify({ app: w.app, username: w.username, token: w.token, action: "tlk-ev", ev: ev }), keepalive: true }).catch(function () { });
+    };
+    var logEv = function (k, what) { what = String(what || "").replace(/\s+/g, " ").trim().slice(0, 90); if (!what) return; Q.push({ k: k, page: here, what: what }); if (!QT) QT = setTimeout(send, k === "btn" ? 1500 : 4000); };
+    window.addEventListener("pagehide", send);
+    logEv("open", "📂 Opened " + (tool.name || L.tool || here));
+    document.addEventListener("click", function (e) {
+      var b = e.target && e.target.closest && e.target.closest("button,[data-t],a.btn"); if (!b) return;
+      if (b.id && (tool.hide || []).indexOf(b.id) >= 0) { e.preventDefault(); e.stopImmediatePropagation(); alert("This button is switched off on this shared link."); return; }
+      if (!e.isTrusted) return;   // only what the person pressed (not the page's own clicks)
+      var t = b.getAttribute("data-t"), lab = (b.innerText || b.textContent || b.title || "").trim();
+      if (t && (tool.all || []).indexOf(t) >= 0) logEv("tab", "🗂 Tab: " + lab);
+      else if (b.id && lab && !b.disabled) logEv("btn", "👆 " + lab);
+    }, true);
+    // the sender can change the tabs / buttons later: the page picks the change up
+    var refresh = function () {
+      fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json", "X-BI-App": "1" }, body: JSON.stringify({ app: w.app, username: w.username, token: w.token, action: "tlk-me" }) })
+        .then(function (r) { return r.json(); }).then(function (r) {
+          if (!r || !r.ok || !r.tools) return;
+          try { var w3 = JSON.parse(LS.getItem("biw-auth") || "null"); if (w3 && w3.link && r.pages) { w3.link.pages = r.pages; w3.link.page = r.pages[0]; w3.link.tools = r.tools; LS.setItem("biw-auth", JSON.stringify(w3)); } } catch (x) { }
+          var nt = r.tools.filter(function (x) { return String(x.page).toLowerCase() === here; })[0]; if (!nt) { if (r.pages && r.pages[0]) location.replace("/" + r.pages[0]); return; }
+          var was = JSON.stringify([tool.tabs, tool.hide]); tool.tabs = nt.tabs || []; tool.hide = nt.hide || []; tool.all = nt.all || tool.all; keep = tool.tabs;
+          try { var w2 = JSON.parse(LS.getItem("biw-auth") || "null"); if (w2 && w2.link) { w2.link.tools = r.tools; LS.setItem("biw-auth", JSON.stringify(w2)); } } catch (x) { }
+          if (was !== JSON.stringify([tool.tabs, tool.hide])) { hideCss(); Array.prototype.forEach.call(document.querySelectorAll("[data-t]"), function (b) { if (keep.indexOf(b.getAttribute("data-t")) >= 0 || !keep.length) b.style.display = ""; }); tabs(); }
+        }).catch(function () { });
+    };
+    setTimeout(refresh, 800);
+    document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") refresh(); else send(); });
     var add = function () {
       if (!document.body) return; tabs();
       if (!window.__biLinkObs) { window.__biLinkObs = new MutationObserver(function () { clearTimeout(window.__biLinkT); window.__biLinkT = setTimeout(tabs, 30); }); window.__biLinkObs.observe(document.body, { childList: true, subtree: true }); }
@@ -146,4 +183,42 @@
   window.addEventListener("hashchange", function () { setTimeout(function () { fixTab(); pageBlock(); }, 150); });
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && Date.now() - LAST > 15000) load(); });
   load();
+})();
+// Shared tool links: when someone uses a link this HO user sent, a pop-up shows here (the Admin app shows its own pop-up
+// and a phone notification). Polls the sender's feed about once a minute while the page is open.
+(function () {
+  try {
+    if (window.BIApp || window.__biTlkFeed) return; window.__biTlkFeed = 1;
+    var w = JSON.parse(localStorage.getItem("biw-auth") || "null");
+    if (!w || !w.token || w.app !== "admin" || w.link || /^lnk_/i.test(w.username || "")) return;
+    var K = "biw-tlk-seq-" + String(w.username).toLowerCase(), busy = false;
+    var esc = function (x) { return String(x == null ? "" : x).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
+    var show = function (items) {
+      var d = document.getElementById("bi-tlk-pop"); if (d) d.remove();
+      d = document.createElement("div"); d.id = "bi-tlk-pop"; d.setAttribute("data-bt-skip", "1");
+      d.style.cssText = "position:fixed;top:12px;right:12px;left:auto;z-index:99997;width:min(380px,calc(100vw - 24px));background:#12163A;color:#fff;border-radius:16px;box-shadow:0 10px 34px rgba(0,0,0,.35);padding:12px 14px;font:13px/1.45 Arial,sans-serif";
+      var last = items.slice(-4).reverse();
+      d.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="flex:1;font-size:14px">🔗 ' + items.length + ' new action' + (items.length > 1 ? "s" : "") + ' on your shared links</b><button id="bi-tlk-x" style="border:0;background:none;color:#fff;font-size:18px;cursor:pointer">✕</button></div>' +
+        last.map(function (x) { return '<div style="border-top:1px solid rgba(255,255,255,.15);padding:6px 0"><b>' + esc(x.who) + '</b>' + (x.mob ? ' · ' + esc(x.mob) : '') + ' <span style="opacity:.7">' + new Date(x.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + '</span><br>' + esc(x.what) + '<br><span style="opacity:.7">' + esc(x.label) + (x.tool ? " · " + esc(x.tool) : "") + '</span></div>'; }).join("") +
+        '<a href="toollinks.html#log=' + esc(items[items.length - 1].id) + '" style="display:inline-block;margin-top:6px;background:#fff;color:#12163A;border-radius:9px;padding:6px 12px;font-weight:700;text-decoration:none">📜 Open activity log</a>';
+      document.body.appendChild(d);
+      document.getElementById("bi-tlk-x").onclick = function () { d.remove(); };
+      setTimeout(function () { if (d.parentNode) d.style.opacity = ".92"; }, 20000);
+      try { if (window.Notification && Notification.permission === "granted") new Notification("🔗 Shared link: " + last[0].who, { body: last[0].what + " — " + last[0].label, tag: "bi-tlk" }); } catch (e) { }
+    };
+    var poll = function () {
+      if (busy || document.visibilityState !== "visible" || !document.body) return; busy = true;
+      fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json", "X-BI-App": "1" }, body: JSON.stringify({ app: w.app, username: w.username, token: w.token, action: "tlk-feed" }) })
+        .then(function (r) { return r.json(); }).then(function (r) {
+          busy = false; if (!r || !r.ok) return;
+          var seen = +(localStorage.getItem(K) || -1);
+          if (seen < 0) { localStorage.setItem(K, r.seq || 0); return; }
+          var nw = (r.items || []).filter(function (x) { return x.seq > seen; });
+          localStorage.setItem(K, r.seq || 0);
+          if (nw.length) show(nw);
+        }).catch(function () { busy = false; });
+    };
+    setTimeout(poll, 3000); setInterval(poll, 60000);
+    document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") setTimeout(poll, 500); });
+  } catch (e) { }
 })();

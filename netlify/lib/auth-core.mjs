@@ -46,7 +46,7 @@ import { vbmAction } from "./vbm-core.mjs";
 import { vmisAction } from "./vmis-core.mjs";
 import { sqAction } from "./sq-core.mjs";
 import { sfAction } from "./sf-core.mjs";
-import { tlkAction, tlkPublic, linkGate } from "./tlk-core.mjs";
+import { tlkAction, tlkPublic, linkGate, tlkFeed } from "./tlk-core.mjs";
 import { uxAction, uxPublic } from "./ux-core.mjs";
 import { vxAction } from "./vx-core.mjs";
 import { rhAction } from "./rh-core.mjs";
@@ -945,7 +945,7 @@ export async function handle(req, { store, now = () => Date.now(), tcFetch = fet
     const sess = rec && (rec.sessions || []).find((x) => x.h === th);
     if (rec && rec.disabled) return json(401, { ok: false, error: "Your account has been disabled by a BI admin. Please contact your BI admin.", loggedOut: true, disabled: true });
     if (!sess) return json(401, { ok: false, error: lnk ? "This link was switched off or reset by the sender. Ask them for a new one." : "You have been logged out. Please log in again.", loggedOut: true });
-    if (rec.linkOnly || lnk) { if (!rec.linkOnly) return json(401, { ok: false, loggedOut: true, error: "Not allowed" }); const g = await linkGate(store, t, rec, b.action, app, b); if (g) return g; if (b.action === "logout") { const th2 = th; rec.sessions = (rec.sessions || []).filter((x) => x.h !== th2); await store.set(recKey, rec); return json(200, { ok: true }); } }
+    if (rec.linkOnly || lnk) { if (!rec.linkOnly) return json(401, { ok: false, loggedOut: true, error: "Not allowed" }); const g = await linkGate(store, t, rec, b.action, app, b, sess); if (g) return g; if (b.action === "logout") { const th2 = th; rec.sessions = (rec.sessions || []).filter((x) => x.h !== th2); await store.set(recKey, rec); return json(200, { ok: true }); } }
     const save = () => store.set(recKey, rec);
     // Older state accounts must link a vChat ID from the allowed list before using anything else.
     if (app === "state" && !rec.vchatId && !["me", "ping", "vchat-link", "logout", "delete-account", "get-photo"].includes(b.action) && await linkRequired(rec)) {
@@ -1036,6 +1036,7 @@ export async function handle(req, { store, now = () => Date.now(), tcFetch = fet
         jr(mailerAction({ action: "ml-notify" }, ctx)),
         app === "admin" ? jr(iubAction({ action: "iub-notify" }, Object.assign({}, ctx, { mailFetch }))) : {},
       ]);
+      const tlk = app === "admin" && !rec.linkOnly ? await safe(tlkFeed(store, key), null) : null;
       let notices = 0, calSoon = 0, pinned = [], geoReq = 0, insAlerts = 0;
       await Promise.all([(async () => { try {
         const td = new Date(t + 5.5 * 3600000).toISOString().slice(0, 10), soon = new Date(t + 5.5 * 3600000 + 3 * 864e5).toISOString().slice(0, 10);
@@ -1047,7 +1048,7 @@ export async function handle(req, { store, now = () => Date.now(), tcFetch = fet
       try { geoReq = (await pool(await store.list("geoq:"), 40, (k) => store.get(k))).filter((q) => q && q.to.app === app && q.to.key === key && q.status === "pending" && q.exp > t).length; } catch (e) { } })(), (async () => {
       try { const cs = await cachedSnapshot(store); if (cs) { const al = await alertsFor(store, pool, cs.snap, app, rec), seen = ((await store.get(`insseen:${app}:${key}`)) || { ids: [] }).ids; insAlerts = al.filter((x) => !seen.includes(x.id) && (app !== "admin" || x.sev === "high")).length; } } catch (e) { } })()]);
       return json(200, { ok: true, surveys: sv, supportUnread: su.unread || 0, chat, matrix, pwreq, modules: mods,
-        disputes: { unread: dp.unread || 0, assigned: dp.assignedOpen || 0, breached: dp.breached || 0 }, hygiene: hy.pending || 0, quizNew: mods.quiz ? en.quizNew || 0 : 0, pollNew: mods.polls ? en.pollNew || 0 : 0, autorep: ar.fresh || 0, iub: iubN.n || 0, hoReports: ml.fresh || 0, insAlerts, notices, calSoon, pinned, geoReq });
+        disputes: { unread: dp.unread || 0, assigned: dp.assignedOpen || 0, breached: dp.breached || 0 }, hygiene: hy.pending || 0, quizNew: mods.quiz ? en.quizNew || 0 : 0, pollNew: mods.polls ? en.pollNew || 0 : 0, autorep: ar.fresh || 0, iub: iubN.n || 0, hoReports: ml.fresh || 0, tlk, insAlerts, notices, calSoon, pinned, geoReq });
     }
     if (b.action === "hub") return json(200, { ok: true, modules: await modulesFor(store, app, rec), app, role: roleOf(app, rec), master: !!rec.master, state: rec.state || "", name: rec.fullName });
     {

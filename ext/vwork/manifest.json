@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "vivo BI helper",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Lets the vivo BI tools on the web work like the Admin app: reads Outlook unblock mails, checks and unblocks IMEIs on the IMEI Query System, sets product permissions, plays portal tasks and reads vWork reports \u2014 in your own browser, after you log in yourself. It never types passwords or captchas.",
   "permissions": [
     "scripting",

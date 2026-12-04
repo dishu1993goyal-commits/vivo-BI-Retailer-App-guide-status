@@ -17,19 +17,22 @@
     if (!bar) { bar = document.createElement("div"); bar.style.cssText = "position:fixed;left:8px;right:8px;bottom:8px;z-index:99990;background:#12163A;color:#fff;border-radius:14px;padding:10px 14px;font:600 13px/1.45 Arial,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.3);display:flex;gap:10px;align-items:center"; document.body.appendChild(bar); }
     bar.style.background = c || "#12163A";
     bar.innerHTML = ""; var s = document.createElement("span"); s.style.flex = "1"; s.textContent = "🧩 " + t; bar.appendChild(s);
-    var b = document.createElement("button"); b.textContent = "Stop"; b.style.cssText = "border:0;border-radius:9px;padding:6px 12px;font:700 12px Arial;background:#fff;color:#12163A;cursor:pointer"; b.onclick = function () { window.postMessage({ biX: "stop" }, "*"); }; bar.appendChild(b);
+    var b = document.createElement("button"); b.textContent = "Stop"; b.style.cssText = "border:0;border-radius:9px;padding:6px 12px;font:700 12px Arial;background:#fff;color:#12163A;cursor:pointer"; b.onclick = function () { window.postMessage({ biX: "stop" }, "*"); setTimeout(function () { if (busy) { busy = false; showBar(""); } }, 4000); }; bar.appendChild(b);
   }
   function start(kind, job, url) {
     if (busy) return "busy";
-    busy = true; var my = ++req;
+    busy = true; var my = ++req; startWatch();
     window.postMessage({ biX: "run", kind: kind, job: job, url: url, req: my }, "*");
     showBar(kind === "bot" && job.mode === "mail" ? "Opening Outlook in a new tab — sign in there if asked." : "Opening the portal in a new tab — log in there (you type the captcha); the helper does the rest.");
     return "ok";
   }
+  var WT = null;   // the helper (or its tab) went away without an answer: free the page again
+  function startWatch() { clearInterval(WT); WT = setInterval(function () { if (!busy) { clearInterval(WT); return; } window.postMessage({ biX: "state" }, "*"); }, 15000); }
   window.addEventListener("message", function (e) {
     if (e.source !== window || !e.data || typeof e.data !== "object") return;
     var d = e.data;
     if (d.biXAck) { if (!d.biXAck.ok) { busy = false; showBar(d.biXAck.why === "busy" ? "Another helper run is still open — finish or stop it first." : "The helper couldn't start (" + (d.biXAck.why || "error") + ").", "#B42318"); setTimeout(function () { showBar(""); }, 5000); } }
+    if (d.biXState && busy && d.biXState.ok && !d.biXState.active) { busy = false; clearInterval(WT); showBar("The helper's run ended without an answer — tap the button again.", "#B42318"); setTimeout(function () { showBar(""); }, 6000); }
     if (d.biXStatus) {
       var s = d.biXStatus;
       if (s.file && s.id) { FILES[s.id] = s.file; return; }
@@ -37,6 +40,8 @@
     }
     if (d.biXResult) {
       var r = d.biXResult; busy = false; showBar("");
+      clearInterval(WT);
+      if (r.err) { showBar("⚠ " + r.err, "#B42318"); setTimeout(function () { showBar(""); }, 12000); }
       if (r.kind === "ubl") { var U = load("ubl"); if (r.state === "done") { U[r.id] = r; save("ubl", U); } try { window.__biUnblock && window.__biUnblock(r); } catch (x) { } return; }
       if (r.kind === "once") return;
       var k = r.kind === "perm" ? "perm" : "bot", P = load(k); P[r.id] = { id: r.id, state: r.state, status: r.status || "", at: r.at || Date.now() }; save(k, P);
