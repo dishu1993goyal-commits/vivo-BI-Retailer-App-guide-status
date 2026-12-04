@@ -52,7 +52,7 @@ export function cleanCfg(x, o) {
     hideOos: b("hideOos", false), otpKey: x.otpKey ? str(x.otpKey, 60) : x.clearOtpKey ? "" : o.otpKey || "", otpTest: b("otpTest", true),
     cpns: x.cpns !== undefined ? cleanCpns(x.cpns) : o.cpns || [], deals: x.deals !== undefined ? cleanDeals(x.deals) : o.deals || {},
     banners: x.banners !== undefined ? (Array.isArray(x.banners) ? x.banners : []).slice(0, 6).map((y) => ({ t: str(y.t, 60), s: str(y.s, 90), q: str(y.q, 40), c: /^#[0-9a-f]{6}$/i.test(y.c || "") ? y.c : "" })).filter((y) => y.t) : o.banners || [],
-    mp: cleanMp(x.mp, o.mp), old: o.old || [], at: Date.now(),
+    mp: cleanMp(x.mp, o.mp), old: o.old || [], hidden: x.hidden !== undefined ? [...new Set((Array.isArray(x.hidden) ? x.hidden : []).map(cid).filter(Boolean))].slice(0, 20000) : o.hidden || [], at: Date.now(),
   };
 }
 function cleanCpns(a) {
@@ -76,11 +76,11 @@ function isOpen(C, t) { if ((C.hours.off || []).includes(istDow(t))) return fals
 
 // ---------- catalogue (names, pack, price, picture, in stock — never cost or stock numbers) ----------
 async function catalogue(store, sid, C) {
-  const P = (await store.get("kh:prod:" + sid)) || {}, v = JSON.stringify([P.vers || P.at || 0, C.at, C.hideOos]);
+  const P = (await store.get("kh:prod:" + sid)) || {}, v = JSON.stringify([P.vers || 0, P.at || 0, C.at, C.hideOos, (C.hidden || []).length]);
   const old = await store.get(K.cat(sid)); if (old && old.v === v) return old;
-  const B = await khBooks(store, sid, false), items = [], cats = {};
+  const B = await khBooks(store, sid, false), items = [], cats = {}, HID = new Set(C.hidden || []);
   B.prods.forEach((x) => {
-    if (x.on === false || !(x.sp || x.mrp)) return;
+    if (x.on === false || !(x.sp || x.mrp) || HID.has(x.id)) return;
     const oos = x.stk != null && x.stk <= 0 && (x.lots || []).length > 0; if (oos && C.hideOos) return;
     const price = C.deals[x.id] && C.deals[x.id] < (x.sp || x.mrp) ? C.deals[x.id] : x.sp || x.mrp;
     const it = { id: x.id, n: x.n, c: x.cat || "General", b: x.br || "", u: x.u || "pc", p: price, m: x.mrp && x.mrp > price ? x.mrp : 0 };
@@ -337,6 +337,47 @@ export async function kstOwner(op, b, ctx) {
     const L = await custs(store, sid);
     if (b.wallet) { const c = L.find((x) => x.mob === ph10(b.wallet.mob)); if (!c) return json(404, { ok: false, error: "Customer not found" }); credit(c, num(b.wallet.a), str(b.wallet.why, 60) || "From the shop", t); await store.set(K.cust(sid), { list: L }); }
     return json(200, { ok: true, items: L.slice().sort((a, c) => (c.last || 0) - (a.last || 0)).slice(0, 2000).map((c) => Object.assign(pubCust(c), { spent: c.spent || 0, last: c.last || 0, refBy: c.refBy || "" })) });
+  }
+  // ---- 🛍 products: the Khata items, managed from here (add / edit / photo / stock / show online / remove; bulk Excel) ----
+  if (op === "st-prods") {
+    const HID = new Set(C.hidden || []), BP = await khBooks(store, sid, false);
+    return json(200, { ok: true, sid, items: BP.prods.filter((x) => x.on !== false).map((x) => ({ id: x.id, n: x.n, c: x.cat || "General", b: x.br || "", u: x.u || "pc", mrp: x.mrp || 0, sp: x.sp || 0, stk: x.ns ? null : x.stk || 0, bc: x.bc || "", im: x.im ? 1 : 0, iu: x.iu || "", web: HID.has(x.id) ? 0 : 1 })) });
+  }
+  const call = async (o2, body) => { const r = await khOwnerOp(o2, body, ctx); return r.json().catch(() => ({ ok: false, error: "Server error" })); };
+  const setHidden = async (ids, hide) => { const R0 = (await store.get(K.cfg(sid))) || {}, H = new Set(R0.hidden || []); ids.forEach((i) => hide ? H.add(i) : H.delete(i)); await store.set(K.cfg(sid), Object.assign({}, R0, { hidden: [...H], at: Date.now() })); await store.delete(K.cat(sid)); };
+  if (op === "st-prod-save") {
+    const x = b.item || {}, it = { id: x.id || undefined, n: x.n, cat: x.c, br: x.b, u: x.u, mrp: x.mrp, sp: x.sp, bc: x.bc };
+    if (x.iu !== undefined) it.iu = x.iu;
+    if (!x.id && x.stk !== undefined && x.stk !== "" && x.stk !== null) it.stk = x.stk;
+    const r = await call("prod-save", { item: it }); if (!r.ok) return json(400, r);
+    const id = r.item.id;
+    if (x.id && x.stk !== undefined && x.stk !== "" && x.stk !== null && Number(x.stk) !== Number(r.item.stk || 0)) await call("count", { rows: [{ p: id, c: x.stk }] });
+    if (b.img) { const ri = await call("prod-img", { id, img: b.img }); if (!ri.ok) return json(400, ri); }
+    if (b.noImg) await call("prod-img", { id, remove: true });
+    if (x.web !== undefined) await setHidden([id], !x.web);
+    await store.delete(K.cat(sid));
+    return json(200, { ok: true, id });
+  }
+  if (op === "st-prod-web") { const ids = (Array.isArray(b.ids) ? b.ids : []).map(cid).filter(Boolean); await setHidden(ids, !b.web); return json(200, { ok: true, n: ids.length }); }
+  if (op === "st-prod-del") {   // remove from the shop AND from Khata items (history stays in old bills)
+    const ids = (Array.isArray(b.ids) ? b.ids : []).map(cid).filter(Boolean).slice(0, 2000); let n = 0;
+    for (const id of ids) { const r = await call("prod-del", { id }); if (r.ok) n++; }
+    await store.delete(K.cat(sid)); return json(200, { ok: true, n });
+  }
+  if (op === "st-prod-bulk") {   // rows from Excel: name, category, brand, unit, MRP, selling price, stock, image URL, barcode, online (yes/no)
+    const rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 3000).map((r) => ({ n: str(r.n, 90), cat: str(r.c, 40), br: str(r.b, 40), u: str(r.u, 12), mrp: r.mrp, sp: r.sp, stk: r.stk, iu: /^https:\/\/\S{8,400}$/.test(String(r.iu || "").trim()) ? String(r.iu).trim() : undefined, bc: r.bc, web: r.web })).filter((r) => r.n);
+    if (!rows.length) return json(400, { ok: false, error: "No rows with an item name" });
+    const r = await call("prod-bulk", { rows: rows.map((x) => { const o = Object.assign({}, x); delete o.web; return o; }) }); if (!r.ok) return json(400, r);
+    // stock for items that already existed (prod-bulk only sets stock on new ones) + online on / off
+    const B2 = await khBooks(store, sid, false), by = {}; B2.prods.forEach((p) => { if (p.on !== false) { by[p.n.toLowerCase() + "|" + (p.u || "pc")] = p; if (p.bc) by["bc:" + p.bc] = p; } });
+    const cnt = [], hide = [], show = [];
+    rows.forEach((x) => { const p = (x.bc && by["bc:" + String(x.bc).replace(/\.0$/, "").trim()]) || by[x.n.toLowerCase() + "|" + (x.u || "pc")]; if (!p) return;
+      if (x.stk !== undefined && x.stk !== "" && x.stk !== null && !isNaN(Number(x.stk)) && Number(x.stk) !== Number(p.stk || 0)) cnt.push({ p: p.id, c: Number(x.stk) });
+      const w = String(x.web == null ? "" : x.web).trim().toLowerCase(); if (/^(no|n|0|hide|false)$/.test(w)) hide.push(p.id); else if (/^(yes|y|1|show|true)$/.test(w)) show.push(p.id); });
+    if (cnt.length) await call("count", { rows: cnt });
+    if (hide.length) await setHidden(hide, true); if (show.length) await setHidden(show, false);
+    await store.delete(K.cat(sid));
+    return json(200, { ok: true, add: r.add, upd: r.upd, stock: cnt.length, hidden: hide.length });
   }
   if (op === "st-cat") { const c = await catalogue(store, sid, C); return json(200, { ok: true, items: c.items, cats: c.cats, sid }); }
   // ---- marketplaces: ONDC buyer apps (Paytm, Magicpin…) through a seller app, Amazon via SP-API; one inbox for all ----
