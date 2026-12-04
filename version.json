@@ -1,7 +1,8 @@
 {
-  "versionCode": 58,
-  "versionName": "9.2",
+  "versionCode": 59,
+  "versionName": "9.3",
   "notes": [
+    "New in 9.3: Tool links → when someone opens or uses a link you shared, the Admin app shows a pop-up and a pop-up phone notification (tap it for the activity log with date and time). Checks about every minute while the app is open, and every 15 minutes in the background.",
     "New in 9.2: 🧭 Guide me → 🎬 Video manual → \"Export video with voice\" — the phone reads every step (English or 中文) and saves the manual as an MP4 with voice in Downloads. Guide voice and Auto play now use the phone's voice inside the app.",
     "New in 9.1: Product permissions → vivo portal — new \"Remove permissions\" option: for the selected roles and models the app unticks every ticked product (and its states), with Check only first. The permission helper now updates itself from the BI website.",
     "New in 9.0: Product permissions → vWork — pick State agents, EMI partners and models; the app imports them in vWork (EMI Mgmt → First-generation permission configuration → Import). vWork login can be remembered on this phone (encrypted) so the robot logs in by itself; you only type a captcha if vWork shows one.",
