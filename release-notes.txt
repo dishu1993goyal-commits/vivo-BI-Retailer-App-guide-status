@@ -1,3 +1,4 @@
+New in 9.6.3: 📎 attachments — the ✨ vWork AI reads files attached on a vWork page (Excel, Word, PDF, pictures); in vChat, long-press a file → Share / Forward → ✨ BI AI, or tap 📎 Add a file in the ✨ sheet.
 New in 9.6.2: the ✨ vChat bubble now reads every vChat screen — chats, Workplace modules and reports — from all windows on the screen plus a screenshot (Android 11+), and 📚 "Read the whole page" scrolls down and reads every screen of long reports.
 New in 9.6.1: the ✨ vChat bubble no longer flickers — it now stays while vChat is open.
 New in 9.6: ✨ AI bubble on vChat — Tools → ✨ vWork AI → 💬 vChat → turn on "✨ AI bubble for vChat". Tap ✨ on any vChat chat: summary, reply draft, action items, translation; ✍️ Put in reply box types the reply for you (you press Send). Select text in any app → ✨ BI AI, or Share → vivo BI. vWork AI: 📚 reads all pages, 🧮 exact formulas, and saves Excel / Word / PDF to Downloads.

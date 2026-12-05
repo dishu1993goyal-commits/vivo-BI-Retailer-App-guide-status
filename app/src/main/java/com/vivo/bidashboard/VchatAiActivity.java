@@ -37,9 +37,16 @@ public class VchatAiActivity extends Activity {
             text = t == null ? "" : t.toString();
             readOnly = i.getBooleanExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true);
             source = "selected text"; from = "select";
-        } else if (Intent.ACTION_SEND.equals(i.getAction())) {
+        } else if (Intent.ACTION_SEND.equals(i.getAction()) || Intent.ACTION_SEND_MULTIPLE.equals(i.getAction())) {
             CharSequence t = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
-            text = t == null ? "" : t.toString(); source = "shared text"; from = "share";
+            text = t == null ? "" : t.toString(); from = "share";
+            java.util.ArrayList<android.net.Uri> us = new java.util.ArrayList<>();
+            try {
+                if (Intent.ACTION_SEND_MULTIPLE.equals(i.getAction())) { java.util.ArrayList<android.net.Uri> l = i.getParcelableArrayListExtra(Intent.EXTRA_STREAM); if (l != null) us.addAll(l); }
+                else { android.net.Uri u = i.getParcelableExtra(Intent.EXTRA_STREAM); if (u != null) us.add(u); }
+            } catch (Throwable ignored) { }
+            for (android.net.Uri u : us) addFile(u);
+            source = files.length() > 0 ? "shared file" + (files.length() > 1 ? "s" : "") : "shared text";
         } else {
             text = VchatAiService.lastText == null ? "" : VchatAiService.lastText;
             source = VchatAiService.lastApp == null || VchatAiService.lastApp.isEmpty() ? "vChat" : VchatAiService.lastApp;
@@ -49,7 +56,15 @@ public class VchatAiActivity extends Activity {
         WebSettings ws = web.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView v, android.webkit.ValueCallback<android.net.Uri[]> cb, FileChooserParams p) {
+                if (pick != null) pick.onReceiveValue(null);
+                pick = cb;
+                try { Intent it = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true); startActivityForResult(Intent.createChooser(it, "Choose a file"), 41); }
+                catch (Throwable t) { pick = null; return false; }
+                return true;
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !"vivo-business-innovation-dashboard-22.netlify.app".equals(r.getUrl().getHost()); }
         });
@@ -72,6 +87,7 @@ public class VchatAiActivity extends Activity {
     private class VBridge {
         @JavascriptInterface public String getText() { return text; }
         @JavascriptInterface public String getSource() { return source; }
+        @JavascriptInterface public String getFiles() { return files.toString(); }
         @JavascriptInterface public String getShots() { try { org.json.JSONArray a = new org.json.JSONArray(); if ("bubble".equals(from)) for (String u : VchatAiService.lastShots) a.put(u); return a.toString(); } catch (Throwable t) { return "[]"; } }
         @JavascriptInterface public int pages() { return "bubble".equals(from) ? VchatAiService.lastPages : 1; }
         @JavascriptInterface public boolean canMore() { return "bubble".equals(from) && VchatAiService.instance != null; }
@@ -94,6 +110,29 @@ public class VchatAiActivity extends Activity {
         }
         @JavascriptInterface public void copy(String t) { ui.post(() -> { copyText(t); Toast.makeText(getApplicationContext(), "Copied", Toast.LENGTH_SHORT).show(); }); }
         @JavascriptInterface public void close() { ui.post(VchatAiActivity.this::finish); }
+    }
+    // 📎 files shared from vChat (long-press a file → Share / Forward → ✨ BI AI) or picked with "Add a file"
+    private final org.json.JSONArray files = new org.json.JSONArray();
+    private void addFile(android.net.Uri u) {
+        if (files.length() >= 6) return;
+        String name = "file", mime = getContentResolver().getType(u);
+        try (android.database.Cursor c = getContentResolver().query(u, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) { if (c != null && c.moveToFirst()) name = c.getString(0); } catch (Throwable ignored) { }
+        try (java.io.InputStream in = getContentResolver().openInputStream(u)) {
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream(); byte[] b = new byte[65536]; int n;
+            while ((n = in.read(b)) > 0) { bo.write(b, 0, n); if (bo.size() > 4_500_000) throw new Exception("big"); }
+            files.put(new JSONObject().put("name", name).put("mime", mime == null ? "" : mime).put("b64", android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP)));
+        } catch (Throwable t) { try { files.put(new JSONObject().put("name", name).put("mime", "").put("b64", "").put("err", "bigger than 4.5 MB or can't be opened")); } catch (Throwable ignored) { } }
+    }
+    private android.webkit.ValueCallback<android.net.Uri[]> pick;
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != 41 || pick == null) return;
+        android.net.Uri[] r = null;
+        if (res == RESULT_OK && data != null) {
+            if (data.getClipData() != null) { r = new android.net.Uri[data.getClipData().getItemCount()]; for (int k = 0; k < r.length; k++) r[k] = data.getClipData().getItemAt(k).getUri(); }
+            else if (data.getData() != null) r = new android.net.Uri[]{data.getData()};
+        }
+        pick.onReceiveValue(r); pick = null;
     }
     private void copyText(String t) {
         try { ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("BI AI", t == null ? "" : t)); } catch (Throwable ignored) { }
