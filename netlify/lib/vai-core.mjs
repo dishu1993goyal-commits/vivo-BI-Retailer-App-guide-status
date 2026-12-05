@@ -16,6 +16,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { xlsxFile, docxFile, pdfFile, colL } from "./vai-files.mjs";
 import { routerChat } from "./router-core.mjs";
 import { readFiles } from "./vai-att.mjs";
+import { smartAsk, CALC_RX } from "./vai-calc.mjs";
 
 const J = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const sha = (s) => createHash("sha256").update(String(s)).digest("hex");
@@ -42,6 +43,7 @@ const MODES = {
   wa: "Write a WhatsApp / vChat message for my team summarising this page.",
   exp: "Explain this screen: what it is for, what the filters and columns mean, and how to use it step by step.",
   mail: "Draft a short email to the state teams based on this page, with the key numbers and the actions needed.",
+  calc: "Count and total everything that matters on these screens (items, groups / types, statuses, unread, amounts, totals) and show the breakdowns as tables.",
   status: "Give a status-wise count with % share (use the status / stage column). Say which status needs attention and why.",
   pend: "List the pending / open items (not completed, closed, approved or rejected): how many, the oldest ones first with their age, and who or which area holds the most.",
   owner: "Workload by person / creator / owner / area: count per person, who has the most open items, and who needs a follow-up.",
@@ -60,7 +62,7 @@ const MODES = {
   tr: "Translate the text on this screen: Hindi to English, or English to simple Hindi. Keep names and numbers.",
   polish: "Rewrite the text as a clear, polite, professional message. Keep it short. Give only the rewritten message.",
 };
-export const MODE_LIST = [["sum", "📝 Summarise"], ["ins", "💡 Insights & actions"], ["top", "🏆 Top / bottom"], ["wa", "💬 vChat / WhatsApp message"], ["exp", "❓ Explain this screen"], ["mail", "✉️ Email draft"], ["status", "📊 Status-wise count"], ["pend", "⏳ Pending & oldest"], ["owner", "👤 Workload by person"], ["trend", "📈 Trend over time"], ["cmp", "⚖️ Compare groups"], ["risk", "🚨 Action needed today"], ["plan", "🗂 Action plan table"], ["kpi", "🎯 KPI table"], ["mgmt", "🧾 HO summary (5 lines)"], ["dq", "🧹 Data quality check"], ["hindi", "🇮🇳 Hindi summary"], ["next", "🔮 What next?"]];
+export const MODE_LIST = [["sum", "📝 Summarise"], ["calc", "🧮 Count & totals"], ["ins", "💡 Insights & actions"], ["top", "🏆 Top / bottom"], ["wa", "💬 vChat / WhatsApp message"], ["exp", "❓ Explain this screen"], ["mail", "✉️ Email draft"], ["status", "📊 Status-wise count"], ["pend", "⏳ Pending & oldest"], ["owner", "👤 Workload by person"], ["trend", "📈 Trend over time"], ["cmp", "⚖️ Compare groups"], ["risk", "🚨 Action needed today"], ["plan", "🗂 Action plan table"], ["kpi", "🎯 KPI table"], ["mgmt", "🧾 HO summary (5 lines)"], ["dq", "🧹 Data quality check"], ["hindi", "🇮🇳 Hindi summary"], ["next", "🔮 What next?"]];
 
 // page = { title, url, crumbs, tab, filters, total, text, tables: [ { name, head: [], rows: [[]], total } ] }
 function cleanPage(p) {
@@ -137,8 +139,17 @@ async function ask(ctx, who, b) {
   const nk = `vai:n:${istDay(t)}:${who.app}:${who.key}`, used = ((await store.get(nk)) || { n: 0 }).n;
   if (used >= DAILY) return J(429, { ok: false, error: "Today's limit of " + DAILY + " AI answers is used up. It resets at midnight." });
   const hist = (Array.isArray(b.history) ? b.history : []).slice(-6).map((h) => ({ q: s(h && h.q, 600), a: String((h && h.a) || "").slice(0, 1500) }));
-  let r;
-  if (page.images.length && env && env.__AIR) {   // screenshots of the screen (vChat bubble): a model that reads pictures
+  let r, t0 = Date.now();
+  const wantCalc = ["calc", "kpi", "status"].includes(mode) || (mode === "ask" && CALC_RX.test(q)) || (["top", "owner", "pend", "cmp"].includes(mode) && (page.images.length > 0 || !page.tables.length));
+  if (wantCalc) {   // 🧮 exact maths: screens → tables → calculation steps worked out in code
+    try {
+      const sm = await smartAsk({ store, env, aiFetch, routerChat, askAI, sha }, page, q, true);
+      if (sm && sm.tables && sm.tables.length && !page.tables.length) page.tables = sm.tables;
+      if (sm && sm.text) r = { ok: true, text: sm.text, model: sm.model };
+    } catch (e) { }
+    if (!r && Date.now() - t0 > 13000) return J(504, { ok: false, error: "Reading all those screens took long — tap the question again; the screens are already read, so it will be quick now." });
+  }
+  if (!r && page.images.length && env && env.__AIR) {   // screenshots of the screen (vChat bubble): a model that reads pictures
     const msgs = []; hist.forEach((h) => { msgs.push({ role: "user", content: h.q }); if (h.a) msgs.push({ role: "assistant", content: h.a }); });
     msgs.push({ role: "user", content: "SCREEN / FILES: " + page.images.length + " screenshot(s), picture(s) or PDF(s), top to bottom (read every word, number and table in them), plus the text the phone could read:\n" + pageText(page, 20000) + "\n\nQUESTION: " + q });
     const x = await routerChat(env.__AIR, { task: "vision", pdf: page.images.some((u) => /^data:application\/pdf/.test(u)), system: VAI_SYSTEM + "\nThe user may send screenshots of vivo's vChat app (chats, Workplace modules, reports). Read them fully, including tables and small numbers. If a screenshot is black or blank, say the screen could not be captured.", messages: msgs, images: page.images, maxTokens: 2200, temperature: 0.4 }, aiFetch, { budgetMs: 26000, callMs: 22000, log: env.__AIRLOG });
