@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Retailer 360</title>
+<style>
+/*@@CSS@@*/
+.sr{display:flex;gap:8px}.sr input{flex:1;font:inherit;font-size:15px;border:1px solid #DADCEB;border-radius:12px;padding:11px 12px}
+.hit{background:var(--card);border-radius:12px;padding:10px 12px;margin-top:7px;box-shadow:0 1px 5px rgba(20,24,51,.05);cursor:pointer}.hit .s{font-size:12px;color:var(--mut)}
+.c3{background:linear-gradient(135deg,#065F46,#10B981);color:#fff;border-radius:20px;padding:16px;box-shadow:0 10px 26px rgba(6,95,70,.25)}.c3 h2{margin:0;font-size:20px}.c3 .hl{margin-top:8px;background:rgba(255,255,255,.15);border-radius:12px;padding:8px 11px;font-weight:700;font-size:14px}
+.kg{display:grid;grid-template-columns:repeat(2,1fr);gap:9px;margin-top:10px}@media(min-width:720px){.kg{grid-template-columns:repeat(4,1fr)}}
+.k{background:#fff;border-radius:14px;padding:10px 11px;box-shadow:0 2px 8px rgba(20,24,51,.06);border-top:4px solid #9CA3AF}.k .l{font-size:11px;font-weight:800;color:#5F6485;text-transform:uppercase}.k .v{font-size:21px;font-weight:900;margin-top:3px}.k .s{font-size:11.5px;color:#6B7090}
+.bl{background:#fff;border-radius:16px;padding:12px 14px;margin-top:10px;box-shadow:0 2px 8px rgba(20,24,51,.05)}.bl b.t{display:block;font-size:13px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}.bl ul{margin:4px 0 0 18px;padding:0;font-size:13.5px;line-height:1.55}
+.tw{overflow:auto}.tw table{border-collapse:collapse;font-size:12px;margin-top:6px}.tw td,.tw th{border:1px solid #EEF0F6;padding:4px 7px;text-align:left;white-space:nowrap}.tw th{background:#ECFDF5}
+</style>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🏪</span></div>
+<h1>🏪 Retailer 360</h1><p>Before a visit or call: everything about one retailer on one card — payouts, visits, vWork numbers — with talking points, what to upsell and the risks</p></div>
+<div class="wrap"><div class="card"><div class="sr"><input id="q" placeholder="Retailer name, code or mobile"><button class="btn" id="mic" title="Speak">🎤</button><button class="btn" id="go">Search</button></div>
+<p class="muted2" style="margin-top:6px">Looks in Retailer payouts, store records, visits and your saved vWork reports (🌅 Autopilot). Save a vWork report that lists retailers to get their sales and stock here.</p><div id="hits"></div></div><div id="out"></div></div>
+<script src="/aix-voice.js?v=1"></script>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var SC = { good: ["#16A34A"], bad: ["#DC2626"], warn: ["#D97706"], neutral: ["#6B7280"] };
+  function find() {
+    var q = $("q").value.trim(); if (q.length < 3) return toast("Type at least 3 letters");
+    $("hits").innerHTML = '<p class="muted2">Searching…</p>'; $("out").innerHTML = "";
+    api({ action: "r360-find", q: q }).then(function (r) {
+      if (!r.ok) { $("hits").innerHTML = '<p class="muted2">' + esc(r.error) + "</p>"; return; }
+      if (!r.hits.length) { $("hits").innerHTML = ""; return card(q, ""); }
+      if (r.hits.length === 1) { $("hits").innerHTML = ""; return card(q, r.hits[0].key); }
+      $("hits").innerHTML = '<p class="muted2">' + r.hits.length + " matches — pick one:</p>" + r.hits.map(function (h, i) { return '<div class="hit" data-i="' + i + '"><b>' + esc(h.name) + '</b><div class="s">' + h.srcs.map(esc).join(" · ") + (h.extra.state ? " · " + esc(h.extra.state) : "") + (h.extra.city ? " · " + esc(h.extra.city) : "") + "</div></div>"; }).join("");
+      [].forEach.call(document.querySelectorAll(".hit"), function (d) { d.onclick = function () { var h = r.hits[+d.dataset.i]; $("hits").innerHTML = ""; card(String(h.name), h.key); }; });
+    });
+  }
+  function list(t, L, col) { return L && L.length ? '<div class="bl"><b class="t" style="color:' + col + '">' + t + "</b><ul>" + L.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></div>" : ""; }
+  function card(q, key) {
+    $("out").innerHTML = '<div class="card">⏳ Building the 360 card for ' + esc(q) + "…</div>";
+    api({ action: "r360-card", q: q, key: key }).then(function (r) {
+      if (!r.ok) { $("out").innerHTML = '<div class="card">' + esc(r.error) + "</div>"; return; }
+      var c = r.card, h = "";
+      if (c) h += '<div class="c3"><h2>🏪 ' + esc(c.name) + '</h2><div class="hl">' + esc(c.headline) + "</div></div>" + (c.kpis.length ? '<div class="kg">' + c.kpis.map(function (k) { return '<div class="k" style="border-top-color:' + SC[k.status][0] + '"><div class="l">' + esc(k.label) + '</div><div class="v" style="color:' + (k.status === "neutral" ? "#151833" : SC[k.status][0]) + '">' + esc(k.value) + '</div><div class="s">' + esc(k.sub) + "</div></div>"; }).join("") + "</div>" : "") +
+        list("🗣 Talking points", c.talking_points, "#065F46") + list("📈 Upsell", c.upsell, "#4B3FD1") + list("⚠️ Risks", c.risks, "#DC2626") + list("✅ Next actions", c.next_actions, "#0F766E") + list("❓ Ask them", c.ask_them, "#D97706");
+      else if (r.note) h += '<div class="card">' + esc(r.note) + "</div>";
+      h += (r.sec || []).map(function (s) { return '<div class="bl"><b class="t" style="color:#374151">' + esc(s.t) + '</b><div class="tw"><table><tr>' + s.head.map(function (x) { return "<th>" + esc(x) + "</th>"; }).join("") + "</tr>" + s.rows.map(function (row) { return "<tr>" + row.map(function (x) { return "<td>" + esc(x) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div></div>"; }).join("");
+      if (c) h += '<div class="row" style="margin-top:10px"><button class="btn" id="cp">📋 Copy card</button><button class="btn ghost" id="sp">🔊 Read aloud</button></div>';
+      $("out").innerHTML = h;
+      if (c) {
+        var txt = "🏪 " + c.name + "\n" + c.headline + "\n\n" + c.kpis.map(function (k) { return "• " + k.label + ": " + k.value + (k.sub ? " (" + k.sub + ")" : ""); }).join("\n") + "\n\nTalking points:\n" + c.talking_points.map(function (x) { return "• " + x; }).join("\n") + "\n\nUpsell:\n" + c.upsell.map(function (x) { return "• " + x; }).join("\n");
+        $("cp").onclick = function () { var a = document.createElement("textarea"); a.value = txt; document.body.appendChild(a); a.select(); document.execCommand("copy"); a.remove(); toast("Copied"); };
+        $("sp").onclick = function () { AIXV.speak(c.headline + ". " + c.talking_points.join(". "), "en-IN"); };
+      }
+    });
+  }
+  $("go").onclick = find; $("q").onkeydown = function (e) { if (e.key === "Enter") find(); };
+  $("mic").onclick = function () { var b = this; b.textContent = "⏺"; AIXV.listen({ lang: "en-IN", onPartial: function (t) { $("q").value = t; }, onFinal: function (t) { $("q").value = t.replace(/[.?]$/, ""); find(); }, onEnd: function () { b.textContent = "🎤"; }, onError: function () { toast("Voice not available here"); } }); };
+  var hq = decodeURIComponent((location.hash.match(/q=([^&]+)/) || [])[1] || ""); if (hq) { $("q").value = hq; find(); }
+})();
+</script>
+</body>
+</html>

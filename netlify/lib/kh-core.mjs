@@ -1192,4 +1192,4 @@ export async function khPublic(b, ctx) {
 }
 
 // for the online shop (kst-core.mjs)
-export { books as khBooks, sendWa as khSendWa, pimK as khPimK, ownerOp as khOwnerOp };
+export { books as khBooks, sendWa as khSendWa, pimK as khPimK, ownerOp as khOwnerOp, speechToText as khSTT };

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>China IT bridge</title>
+<style>
+/*@@CSS@@*/
+.tabs2{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}.tabs2 button{flex:0 0 auto;border:0;background:#fff;border-radius:99px;padding:8px 14px;font:inherit;font-weight:800;font-size:13px;cursor:pointer;color:var(--ink2);box-shadow:0 1px 6px rgba(20,24,51,.06)}.tabs2 button.on{background:#B91C1C;color:#fff}
+.big{display:block;width:100%;border:0;border-radius:16px;padding:15px;font:inherit;font-size:16px;font-weight:800;color:#fff;background:linear-gradient(135deg,#B91C1C,#F97316);cursor:pointer;margin-top:10px}
+textarea.tx{width:100%;min-height:130px;font:inherit;font-size:13px;border:1px solid #DADCEB;border-radius:12px;padding:10px;margin-top:8px}
+.help{background:#F7F8FC;border-radius:12px;padding:10px 12px;font-size:12.5px;margin-top:8px;line-height:1.55}.help.w{background:#FFF4E5}
+.th{display:flex;gap:8px;overflow-x:auto;margin-top:8px}.th div{position:relative}.th img{height:110px;border-radius:8px;border:1px solid #E2E4F2}.th button{position:absolute;top:2px;right:2px;border:0;border-radius:50%;width:22px;height:22px;background:#111;color:#fff;cursor:pointer}
+.rq{background:#fff;border-radius:18px;padding:16px;box-shadow:0 4px 18px rgba(20,24,51,.08);font-size:13.5px;line-height:1.55;color:#151833}
+.rq .hd{border-bottom:3px solid #B91C1C;padding-bottom:10px}.rq .no{font-weight:900;color:#B91C1C;font-size:13px}.rq h2{margin:2px 0;font-size:19px}.rq h3{margin:0;font-size:15px;color:#4B5563;font-weight:700}
+.rq .chips2{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.rq .chips2 span{background:#F3F4F6;border-radius:99px;padding:3px 10px;font-size:11.5px;font-weight:800}
+.rq .sec{margin-top:14px}.rq .sec>b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#B91C1C;margin-bottom:5px}
+.bi2{display:grid;grid-template-columns:1fr;gap:8px}@media(min-width:720px){.bi2{grid-template-columns:1fr 1fr}}.bi2>div{background:#FAFAFB;border-radius:10px;padding:8px 10px}.bi2 .zh{background:#FFF7F5}
+.shot{position:relative;display:inline-block;margin:6px 8px 6px 0;max-width:100%}.shot img{max-width:100%;max-height:520px;border-radius:10px;border:1px solid #E5E7EB;display:block}.shot .bx{position:absolute;border:3px solid #EF4444;border-radius:6px;box-shadow:0 0 0 2px rgba(255,255,255,.7)}.shot .bx i{position:absolute;top:-12px;left:-12px;width:22px;height:22px;border-radius:50%;background:#EF4444;color:#fff;font-style:normal;font-weight:900;font-size:12px;display:flex;align-items:center;justify-content:center}
+.uil div{display:flex;gap:8px;margin-top:5px}.uil i{flex:0 0 22px;height:22px;border-radius:50%;background:#EF4444;color:#fff;font-style:normal;font-weight:900;font-size:12px;display:flex;align-items:center;justify-content:center}
+.tbl2{width:100%;border-collapse:collapse;font-size:12.5px}.tbl2 th,.tbl2 td{border:1px solid #E5E7EB;padding:5px 7px;text-align:left}.tbl2 th{background:#FEF2F2}
+.it{background:var(--card);border-radius:14px;padding:11px 12px;margin-top:8px;box-shadow:0 1px 6px rgba(20,24,51,.05);cursor:pointer}.it b{font-size:13.5px}.it .s{font-size:12px;color:var(--mut)}
+.stp{border-radius:99px;padding:2px 9px;font-size:11px;font-weight:800;background:#EEF2FF;color:#3730A3}
+</style>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🇨🇳</span></div>
+<h1>🇨🇳 China IT bridge</h1><p>Screenshot + voice note → a complete requirement in English and Chinese, with marked screens, a flowchart and acceptance criteria — tracked from Draft to Done</p></div>
+<div class="wrap"><div class="tabs2" id="tabs"></div><div id="view" style="margin-top:10px"></div></div>
+<script src="/aix-voice.js?v=1"></script>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var VIEW = $("view"), TAB = "new", IMGS = [], TXT = "", LIST = null, CFG = null, STS = [];
+  function tabs() { $("tabs").innerHTML = [["new", "✍️ New requirement"], ["list", "🗂 Backlog & status"]].map(function (x) { return '<button data-t="' + x[0] + '" class="' + (TAB === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join(""); [].forEach.call($("tabs").querySelectorAll("button"), function (b) { b.onclick = function () { TAB = b.dataset.t; draw(); }; }); }
+  function draw() { tabs(); if (TAB === "list") return dList(); dNew(); }
+  function shrink(file) { return new Promise(function (res) { var r = new FileReader(); r.onload = function () { var im = new Image(); im.onload = function () { var k = Math.min(1, 1100 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.8)); }; im.src = r.result; }; r.readAsDataURL(file); }); }
+  function dNew() {
+    VIEW.innerHTML = '<div class="card"><b>What should IT build or change?</b><p class="muted2">Speak or type in English, Hindi or Hinglish. Add screenshots of the current screens — the AI marks where the change goes.</p>' +
+      '<div class="row"><label class="btn ghost" style="cursor:pointer">🖼 Add screenshots<input type="file" id="im" accept="image/*" multiple style="display:none"></label><button class="btn ghost" id="mic">🎤 Speak (English)</button><button class="btn ghost" id="mich">🎤 बोलें (Hindi)</button><label class="btn ghost" style="cursor:pointer">🎧 Voice note file<input type="file" id="vn" accept="audio/*" style="display:none"></label></div>' +
+      '<div class="th" id="th"></div><textarea class="tx" id="tx" placeholder="e.g. Retailer App → Power Insights → EMI analysis: add a filter for bank and a column for approval %. The total row is wrong when a month is selected…"></textarea>' +
+      '<div class="row" style="margin-top:6px"><input id="mod" placeholder="Module (optional) e.g. Retailer App › Power Insights" style="flex:1;min-width:200px"><select id="pri"><option value="">Priority (AI decides)</option><option>P1</option><option>P2</option><option>P3</option></select></div>' +
+      '<button class="big" id="mk">🇨🇳 Write the requirement (English + 中文)</button><div id="out"></div></div>';
+    $("tx").value = TXT; $("tx").oninput = function () { TXT = this.value; }; thumbs();
+    $("im").onchange = function () { var fs = [].slice.call(this.files, 0, 6 - IMGS.length); Promise.all(fs.map(shrink)).then(function (L) { IMGS = IMGS.concat(L).slice(0, 6); thumbs(); }); };
+    var talk = function (lang, b) { var base = TXT, t0 = b.textContent; b.textContent = "⏺ Listening…"; AIXV.listen({ lang: lang, onPartial: function (t) { $("tx").value = (base + " " + t).trim(); }, onFinal: function (t) { TXT = (base + " " + t).trim(); $("tx").value = TXT; }, onEnd: function () { b.textContent = t0; }, onError: function () { toast("Voice not available here — type instead"); } }); };
+    $("mic").onclick = function () { talk("en-IN", this); }; $("mich").onclick = function () { talk("hi-IN", this); };
+    $("vn").onchange = function () { var f = this.files[0]; if (!f) return; if (f.size > 4.3e6) return toast("Keep the voice note under ~4 minutes"); var r = new FileReader(); toast("Turning the voice note into text…"); r.onload = function () { api({ action: "itb-stt", audio: String(r.result).replace(/^data:([^;]+);[^,]*,/, function (m, t) { return "data:" + (/^audio\//.test(t) ? t : "audio/mp4") + ";base64,"; }) }).then(function (x) { if (!x.ok) return toast(x.error); TXT = (TXT + " " + x.text).trim(); $("tx").value = TXT; }); }; r.readAsDataURL(f); };
+    $("mk").onclick = function () {
+      TXT = $("tx").value; if (TXT.trim().length < 15 && !IMGS.length) return toast("Describe the change first");
+      $("out").innerHTML = '<div class="help">⏳ Writing the requirement in English and Chinese, marking the screens, drawing the flow… (about 20 seconds)</div>';
+      api({ action: "itb-make", text: TXT, images: IMGS, module: $("mod").value, priority: $("pri").value }).then(function (r) { if (!r.ok) { $("out").innerHTML = '<div class="help w">' + esc(r.error) + "</div>"; return; } IMGS = []; TXT = ""; LIST = null; showItem(r.item); });
+    };
+  }
+  function thumbs() { var t = $("th"); if (!t) return; t.innerHTML = IMGS.map(function (u, i) { return '<div><img src="' + u + '"><button data-x="' + i + '">✕</button></div>'; }).join(""); [].forEach.call(t.querySelectorAll("[data-x]"), function (b) { b.onclick = function () { IMGS.splice(+b.dataset.x, 1); thumbs(); }; }); }
+  function flowSvg(F) {
+    if (!F || !F.length) return "";
+    var W = 640, y = 10, parts = [];
+    F.forEach(function (f, i) {
+      var h = f.type === "decision" ? 70 : 54, cx = W / 2, txt = esc(f.en.slice(0, 60)), zh = esc((f.zh || "").slice(0, 40));
+      if (f.type === "decision") parts.push('<polygon points="' + cx + "," + y + " " + (cx + 170) + "," + (y + h / 2) + " " + cx + "," + (y + h) + " " + (cx - 170) + "," + (y + h / 2) + '" fill="#FFF7ED" stroke="#F97316" stroke-width="2"/>');
+      else parts.push('<rect x="' + (cx - 190) + '" y="' + y + '" width="380" height="' + h + '" rx="' + (f.type === "start" || f.type === "end" ? 27 : 10) + '" fill="' + (f.type === "start" || f.type === "end" ? "#FEE2E2" : "#EEF2FF") + '" stroke="' + (f.type === "start" || f.type === "end" ? "#B91C1C" : "#4B3FD1") + '" stroke-width="2"/>');
+      parts.push('<text x="' + cx + '" y="' + (y + h / 2 - 3) + '" text-anchor="middle" font-size="12.5" font-weight="700" fill="#111827">' + txt + '</text><text x="' + cx + '" y="' + (y + h / 2 + 14) + '" text-anchor="middle" font-size="11.5" fill="#6B7280">' + zh + "</text>");
+      y += h; if (i < F.length - 1) { parts.push('<line x1="' + cx + '" y1="' + y + '" x2="' + cx + '" y2="' + (y + 22) + '" stroke="#9CA3AF" stroke-width="2"/><polygon points="' + (cx - 6) + "," + (y + 16) + " " + (cx + 6) + "," + (y + 16) + " " + cx + "," + (y + 24) + '" fill="#9CA3AF"/>'); y += 26; }
+    });
+    return '<svg viewBox="0 0 ' + W + " " + (y + 10) + '" width="100%" style="max-width:640px;display:block;margin:auto">' + parts.join("") + "</svg>";
+  }
+  function bi(en, zh) { return '<div class="bi2"><div>' + esc(en || "—") + '</div><div class="zh">' + esc(zh || "—") + "</div></div>"; }
+  function biL(en, zh) { return '<div class="bi2"><div><ol style="margin:0;padding-left:18px">' + (en || []).map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + '</ol></div><div class="zh"><ol style="margin:0;padding-left:18px">' + (zh || []).map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ol></div></div>"; }
+  function reqHtml(it) {
+    var R = it.req;
+    return '<div class="rq" id="rq"><div class="hd"><div class="no">' + esc(it.no) + " · " + new Date(it.at + 19800000).toISOString().slice(0, 10) + '</div><h2>' + esc(R.title_en) + "</h2><h3>" + esc(R.title_zh) + '</h3><div class="chips2"><span>📦 ' + esc(R.module || "—") + "</span><span>🏷 " + esc(R.type || "—") + "</span><span>⚡ " + esc(R.priority) + "</span><span>📌 " + esc(it.status) + "</span></div></div>" +
+      '<div class="sec"><b>1 · Problem / 问题</b>' + bi(R.problem_en, R.problem_zh) + '</div><div class="sec"><b>2 · Today / 现状</b>' + bi(R.current_en, R.current_zh) + '</div><div class="sec"><b>3 · Expected / 期望效果</b>' + bi(R.expected_en, R.expected_zh) + '</div><div class="sec"><b>4 · User story / 用户故事</b>' + bi(R.story_en, R.story_zh) + "</div>" +
+      (it.images && it.images.length ? '<div class="sec"><b>5 · Screens — where it changes / 界面修改位置</b>' + it.images.map(function (u, k) { return '<div class="shot"><img src="' + u + '">' + (R.ui || []).map(function (z, n) { return z.img === k ? '<div class="bx" style="left:' + z.x + "%;top:" + z.y + "%;width:" + z.w + "%;height:" + z.h + '%"><i>' + (n + 1) + "</i></div>" : ""; }).join("") + "</div>"; }).join("") + '<div class="uil">' + (R.ui || []).map(function (z, n) { return "<div><i>" + (n + 1) + "</i><span>" + esc(z.note_en) + '<br><span style="color:#6B7280">' + esc(z.note_zh) + "</span></span></div>"; }).join("") + "</div></div>" : "") +
+      '<div class="sec"><b>6 · Functional details / 功能说明</b>' + biL(R.details_en, R.details_zh) + "</div>" +
+      (R.flow && R.flow.length ? '<div class="sec"><b>7 · Flow / 流程图</b>' + flowSvg(R.flow) + "</div>" : "") +
+      (R.fields && R.fields.length ? '<div class="sec"><b>8 · Fields & rules / 字段与规则</b><table class="tbl2"><tr><th>Field / 字段</th><th>Type / 类型</th><th>Rule / 规则</th></tr>' + R.fields.map(function (f) { return "<tr><td>" + esc(f.name) + "</td><td>" + esc(f.type) + "</td><td>" + esc(f.rule) + "</td></tr>"; }).join("") + "</table></div>" : "") +
+      '<div class="sec"><b>9 · Acceptance criteria / 验收标准</b>' + biL(R.acceptance_en, R.acceptance_zh) + "</div>" +
+      (R.questions_en && R.questions_en.length ? '<div class="sec"><b>10 · Open questions / 待确认</b>' + biL(R.questions_en, R.questions_zh) + "</div>" : "") +
+      '<div class="muted2" style="margin-top:12px;font-size:11px">vivo Business Innovation · China IT bridge · ' + esc(it.no) + "</div></div>";
+  }
+  function lib(src, test) { return new Promise(function (res, rej) { if (test()) return res(); var s2 = document.createElement("script"); s2.src = src; s2.onload = res; s2.onerror = rej; document.head.appendChild(s2); }); }
+  function canvasOf() { return lib("/vendor/html-to-image.js", function () { return window.htmlToImage; }).then(function () { return htmlToImage.toCanvas($("rq"), { pixelRatio: 2, backgroundColor: "#ffffff" }); }); }
+  function showItem(it) {
+    TAB = "list"; tabs();
+    VIEW.innerHTML = '<div class="card"><div class="row"><button class="btn ghost" id="bk">‹ Backlog</button><select id="st">' + (STS.length ? STS : ["Draft", "Sent to IT", "Accepted", "In development", "Testing", "Done", "Rejected", "On hold"]).map(function (x) { return "<option" + (x === it.status ? " selected" : "") + ">" + esc(x) + "</option>"; }).join("") + '</select><input id="no" value="' + esc(it.no) + '" style="width:120px"></div>' +
+      '<div class="row" style="margin-top:8px"><button class="btn" data-x="pdf">📄 PDF</button><button class="btn ghost" data-x="png">🖼 Image</button><button class="btn ghost" data-x="doc">📝 Word</button><button class="btn ghost" data-x="zh">📋 Copy Chinese</button><button class="btn ghost" data-x="en">📋 Copy English</button><button class="btn ghost" data-x="del">🗑</button></div></div>' + reqHtml(it) +
+      '<div class="card"><b>History</b>' + it.history.map(function (h) { return '<div class="muted2">' + dt(h.at) + " · " + esc(h.status) + (h.note ? " — " + esc(h.note) : "") + "</div>"; }).join("") + "</div>";
+    $("bk").onclick = function () { dList(); };
+    $("st").onchange = function () { api({ action: "itb-save", id: it.id, status: this.value }).then(function (r) { if (r.ok) { toast("Status: " + r.item.status); LIST = null; showItem(r.item); } }); };
+    $("no").onchange = function () { api({ action: "itb-save", id: it.id, no: this.value }).then(function (r) { if (r.ok) { LIST = null; toast("Saved"); } }); };
+    var R = it.req, txt = function (zh) { var k = zh ? "_zh" : "_en", L = function (a) { return (a || []).map(function (x, i) { return (i + 1) + ". " + x; }).join("\n"); }; return it.no + " " + R["title" + k] + "\n\n" + [zh ? "【问题】" : "[Problem]", R["problem" + k], zh ? "【现状】" : "[Today]", R["current" + k], zh ? "【期望】" : "[Expected]", R["expected" + k], zh ? "【功能说明】" : "[Details]", L(R["details" + k]), zh ? "【验收标准】" : "[Acceptance]", L(R["acceptance" + k]), zh ? "【待确认】" : "[Questions]", L(R["questions" + k])].join("\n"); };
+    [].forEach.call(VIEW.querySelectorAll("[data-x]"), function (b) { b.onclick = function () {
+      var x = b.dataset.x, nm = it.no + "_" + R.title_en.replace(/[^A-Za-z0-9]+/g, "_").slice(0, 40);
+      if (x === "zh" || x === "en") { var a = document.createElement("textarea"); a.value = txt(x === "zh"); document.body.appendChild(a); a.select(); document.execCommand("copy"); a.remove(); return toast("Copied — paste in vChat / email to IT"); }
+      if (x === "del") { if (confirm("Delete " + it.no + "?")) api({ action: "itb-del", id: it.id }).then(function () { LIST = null; dList(); }); return; }
+      if (x === "doc") return api({ action: "itb-doc", id: it.id }).then(function (r) { if (!r.ok) return toast(r.error); download(b64ToBlob(r.b64, r.mime), r.name); });
+      toast("Making the " + (x === "pdf" ? "PDF" : "image") + "…");
+      canvasOf().then(function (cv) {
+        if (x === "png") return cv.toBlob(function (bl) { download(bl, nm + ".png"); }, "image/png");
+        return lib("/vendor/jspdf/jspdf.umd.min.js", function () { return window.jspdf; }).then(function () {
+          var pdf = new jspdf.jsPDF({ unit: "pt", format: "a4" }), pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight(), m = 20, iw = pw - m * 2, sc = iw / cv.width, sh = Math.floor((ph - m * 2) / sc), y = 0, first = true;
+          while (y < cv.height) { var h = Math.min(sh, cv.height - y), c2 = document.createElement("canvas"); c2.width = cv.width; c2.height = h; c2.getContext("2d").drawImage(cv, 0, y, cv.width, h, 0, 0, cv.width, h); if (!first) pdf.addPage(); pdf.addImage(c2.toDataURL("image/jpeg", 0.92), "JPEG", m, m, iw, h * sc); first = false; y += h; }
+          download(pdf.output("blob"), nm + ".pdf");
+        });
+      }).catch(function (e) { toast("Couldn't make the file: " + (e && e.message || e)); });
+    }; });
+  }
+  function dList() {
+    TAB = "list"; tabs();
+    if (!LIST) { VIEW.innerHTML = '<div class="card">Loading…</div>'; return api({ action: "itb-list" }).then(function (r) { LIST = r.ok ? r.list : []; CFG = r.cfg; STS = r.statuses || []; dList(); }); }
+    var cnt = {}; LIST.forEach(function (x) { cnt[x.status] = (cnt[x.status] || 0) + 1; });
+    VIEW.innerHTML = '<div class="card"><b>🗂 ' + LIST.length + ' requirements</b><div class="muted2">' + Object.keys(cnt).map(function (k) { return esc(k) + ": " + cnt[k]; }).join(" · ") + '</div><div class="row" style="margin-top:8px"><button class="btn" id="xl">📊 Backlog Excel</button><span class="muted2">Next number:</span><input id="pf" value="' + esc(CFG.prefix) + '" style="width:70px"><input id="nx" type="number" value="' + CFG.next + '" style="width:80px"><button class="btn ghost" id="sv">Save</button></div></div>' +
+      LIST.map(function (x) { return '<div class="it" data-id="' + x.id + '"><b>' + esc(x.no) + " · " + esc(x.title) + '</b><div class="s">' + esc(x.title_zh) + '</div><div class="s">' + dt(x.at) + " · " + esc(x.module) + " · " + esc(x.priority) + ' · <span class="stp">' + esc(x.status) + "</span></div></div>"; }).join("");
+    $("sv").onclick = function () { api({ action: "itb-cfg", prefix: $("pf").value, next: +$("nx").value }).then(function (r) { if (r.ok) { CFG = r.cfg; toast("Next requirement will be " + CFG.prefix + String(CFG.next).padStart(3, "0")); } }); };
+    $("xl").onclick = function () {
+      toast("Making the backlog…");
+      Promise.all(LIST.map(function (x) { return api({ action: "itb-get", id: x.id }); })).then(function (rs) {
+        var rows = [["ID", "Title (EN)", "Title (中文)", "Module", "Type", "Priority", "Status", "Created", "Problem", "Expected", "Acceptance criteria", "Open questions"]].concat(rs.filter(function (r) { return r.ok; }).map(function (r) { var it = r.item, R = it.req; return [it.no, R.title_en, R.title_zh, R.module, R.type, R.priority, it.status, new Date(it.at + 19800000).toISOString().slice(0, 10), R.problem_en, R.expected_en, (R.acceptance_en || []).join("\n"), (R.questions_en || []).join("\n")]; }));
+        download(xlsx([{ name: "Backlog", rows: rows }]), "Requirements_backlog.xlsx");
+      });
+    };
+    [].forEach.call(VIEW.querySelectorAll(".it"), function (d) { d.onclick = function () { api({ action: "itb-get", id: d.dataset.id }).then(function (r) { if (r.ok) { STS = r.statuses; showItem(r.item); } }); }; });
+  }
+  draw();
+})();
+</script>
+</body>
+</html>

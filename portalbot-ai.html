@@ -237,6 +237,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
 <div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">✨</span></div>
 <h1>✨ vWork AI</h1><p>An AI assistant on top of vWork: summaries, insights, top / bottom lists and ready vChat / WhatsApp messages from the report you are looking at</p></div>
 <div class="wrap"><div class="tabs2" id="tabs"></div><div id="view" style="margin-top:10px"></div></div>
+<script src="/aix-voice.js?v=1"></script>
 <script>
 (function () {
   "use strict";
@@ -678,11 +679,14 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
   function dAskBI() {
     VIEW.innerHTML = '<div class="card"><b>💬 Ask BI</b><p class="muted2">Ask anything — it looks in your saved vWork reports (any day), your earlier ✨ answers (vWork and vChat), your workflows and the BI tools, and works out numbers exactly.</p>' +
       '<div class="chips" id="abx">' + ["How did today's numbers change vs yesterday?", "Which state is lowest today and why?", "Summarise what I read on vChat today", "Which BI tool should I use to unblock IMEIs?", "Top 5 and bottom 5 states this week"].map(function (x) { return "<button>" + esc(x) + "</button>"; }).join("") + '</div>' +
+      '<div class="row" style="margin-top:8px"><button class="btn" id="vmic" style="font-size:15px">🎤 Speak</button><select id="vlang"><option value="en-IN">English</option><option value="hi-IN">हिंदी</option></select><label class="muted2"><input type="checkbox" id="vsay"' + (VSAY ? " checked" : "") + '> 🔊 Speak answers</label><label class="muted2"><input type="checkbox" id="vhf"' + (VHF ? " checked" : "") + '> 🎧 Hands-free</label></div><div class="muted2" id="vst" style="margin-top:4px">Say e.g. “Bihar ka kal ka sale batao”, “open IMEI unblock”, “read today\'s reports”, “Run Morning Autopilot”, “Ravi Mobiles ka 360 dikhao”.</div>' +
       '<div class="ab" id="abl"></div><div class="row" style="margin-top:10px"><input id="abq" style="flex:1;min-width:200px" placeholder="Ask BI anything…"><button class="btn" id="abgo">Ask</button>' + (ABH.length ? '<button class="btn ghost" id="abnew">↺ New</button>' : "") + "</div></div>";
     var L = $("abl");
     ABH.forEach(function (h) { L.insertAdjacentHTML("beforeend", '<div class="u">' + esc(h.q) + "</div>" + abA(h)); });
     wireAB();
     [].forEach.call($("abx").querySelectorAll("button"), function (b) { b.onclick = function () { $("abq").value = b.textContent; $("abgo").click(); }; });
+    $("vsay").onchange = function () { VSAY = this.checked; }; $("vhf").onchange = function () { VHF = this.checked; };
+    $("vmic").onclick = function () { voice(); };
     $("abgo").onclick = function () {
       var q = $("abq").value.trim(); if (!q) return toast("Type a question"); $("abq").value = "";
       L.insertAdjacentHTML("beforeend", '<div class="u">' + esc(q) + '</div><div class="a" id="abw">⏳ Looking through your saved reports and answers…</div>');
@@ -691,10 +695,35 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
         if (!r.ok) { L.insertAdjacentHTML("beforeend", '<div class="a"><div class="help w">' + esc(r.error) + "</div></div>"); return; }
         var h = { q: q, a: r.answer, id: r.id, used: r.used || [] }; ABH.push(h); HIST = null;
         L.insertAdjacentHTML("beforeend", abA(h)); wireAB();
+        if (VSAY) AIXV.speak(r.answer.split("\n").filter(function (x) { return x.trim() && !/^\s*\|/.test(x); }).slice(0, 6).join(". "), $("vlang") ? $("vlang").value : "en-IN");
+        if (VHF) setTimeout(function () { if (TAB === "askbi") voice(); }, 4000);
       });
     };
     $("abq").onkeydown = function (e) { if (e.key === "Enter") $("abgo").click(); };
     if ($("abnew")) $("abnew").onclick = function () { ABH = []; dAskBI(); };
+  }
+  var VSAY = false, VHF = false;
+  // 🎤 voice commands: speech → the AI decides what to do → done here (tools open, questions go to Ask BI, …)
+  function voice() {
+    var st = $("vst"), b = $("vmic"), lang = $("vlang") ? $("vlang").value : "en-IN"; if (!b) return;
+    b.textContent = "⏺ Listening…"; st.textContent = "Listening…";
+    AIXV.listen({ lang: lang, onPartial: function (t) { st.textContent = "🗣 " + t; }, onEnd: function () { b.textContent = "🎤 Speak"; }, onError: function (e) { st.textContent = e === "no-speech-service" ? "Voice isn't available in this browser — use Chrome or the BI app." : "Didn't catch that — tap 🎤 and try again."; },
+      onFinal: function (t) {
+        st.textContent = "🗣 “" + t + "” — working…";
+        api({ action: "vcmd-go", text: t }).then(function (r) {
+          if (!r.ok) { st.textContent = r.error; return; }
+          var c = r.cmd; if (c.say && VSAY) AIXV.speak(c.say, lang);
+          st.textContent = "🗣 “" + t + "” → " + ({ ask: "asking BI", open: "opening the tool", capture: "reading today's reports", run: "running the workflow", meeting: "opening Meeting → actions", requirement: "opening China IT bridge", retailer: "opening Retailer 360", imei: "opening IMEI unblock" }[c.intent] || c.intent);
+          if (c.intent === "open" && c.page) return setTimeout(function () { location.href = c.page; }, 600);
+          if (c.intent === "meeting") return setTimeout(function () { location.href = "meet.html"; }, 600);
+          if (c.intent === "requirement") return setTimeout(function () { location.href = "itbridge.html"; }, 600);
+          if (c.intent === "retailer") return setTimeout(function () { location.href = "r360.html#q=" + encodeURIComponent(c.query); }, 600);
+          if (c.intent === "imei") { if (c.imeis.length) { var a = document.createElement("textarea"); a.value = c.imeis.join("\n"); document.body.appendChild(a); a.select(); document.execCommand("copy"); a.remove(); toast(c.imeis.length + " IMEIs copied — paste them in the IMEI tool"); } return setTimeout(function () { location.href = "imeiunblock.html"; }, 900); }
+          if (c.intent === "capture") { TAB = "auto"; AP = null; return apLoad().then(function () { draw(); capture(); }); }
+          if (c.intent === "run") return apLoad().then(function () { var w = (c.workflow || "").toLowerCase(), f = (AP.flows || []).filter(function (x) { return x.name.toLowerCase().indexOf(w) >= 0 || w.indexOf(x.name.toLowerCase().replace(/[^a-z ]/g, "").trim()) >= 0; })[0] || (AP.flows || [])[0]; if (!f) return toast("No workflow saved yet"); api({ action: "vai-flow-run", id: f.id }).then(function (x) { toast(x.ok ? "▶ " + f.name + " — " + x.msg : x.error); }); });
+          $("abq").value = c.query || t; $("abgo").click();
+        });
+      } });
   }
   function abA(h) { return '<div class="a">' + md(h.a) + (h.used.length ? '<div class="src">Sources: ' + h.used.map(esc).join(" · ") + "</div>" : "") + '<div class="row" style="margin-top:6px"><button class="btn ghost" data-cp="' + esc(h.id) + '">📋 Copy</button><button class="btn ghost" data-ds="' + esc(h.id) + '">📊 Dashboard</button><button class="btn ghost" data-xl="' + esc(h.id) + '">📊 Excel</button></div></div>'; }
   function wireAB() {
@@ -839,6 +868,8 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
   if (VB && /vchat=1/.test(location.search)) load().then(dSheet, dSheet);
   else {
     var HS = location.hash.replace("#", "");
+    if (/^dash=/.test(HS)) { TAB = "hist"; load().then(function () { draw(); showDash(decodeURIComponent(HS.slice(5))); }); return; }
+    if (HS === "askbi" || HS === "voice") TAB = "askbi";
     if (HS === "run" || HS === "inbox") TAB = "auto";
     load().then(function () { draw(); if (HS === "run") apLoad().then(function () { dAuto(); capture(); }); if (HS === "inbox") { AP = null; dAuto("inbox"); } }, draw);
   }

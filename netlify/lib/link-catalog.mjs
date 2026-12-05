@@ -6613,7 +6613,8 @@ export const LINK_CATALOG = {
 "vai-run-del",
 "vai-runs",
 "vai-snap-get",
-"vai-tok"
+"vai-tok",
+"vcmd-go"
 ],
 "tabs": [],
 "feats": [
@@ -6654,8 +6655,12 @@ export const LINK_CATALOG = {
 "📋 Copy link"
 ],
 [
+"vmic",
+"🎤 Speak"
+],
+[
 "abgo",
-"Ask — after “📋 Copy link”"
+"Ask — after “🎤 Speak”"
 ],
 [
 "abnew",
@@ -6716,6 +6721,121 @@ export const LINK_CATALOG = {
 [
 "dsh2",
 "📊 Dashboard"
+]
+]
+},
+"meet.html": {
+"id": "meet",
+"icon": "🎙",
+"name": "Meeting → actions",
+"ho": false,
+"acts": [
+"meet-act",
+"meet-del",
+"meet-get",
+"meet-list",
+"meet-make",
+"meet-open",
+"meet-stt",
+"vai-file"
+],
+"tabs": [],
+"feats": [
+[
+"rec",
+"🎙 Start recording the meeting"
+],
+[
+"dict",
+"🎤 Dictate notes"
+],
+[
+"mk",
+"✨ Make minutes & action list"
+],
+[
+"bk",
+"‹ Meetings"
+],
+[
+"dsh",
+"📊 Dashboard"
+],
+[
+"cpm",
+"📋 Copy minutes"
+],
+[
+"nud",
+"💬 Reminder messages for overdue"
+]
+]
+},
+"itbridge.html": {
+"id": "itbridge",
+"icon": "🇨🇳",
+"name": "China IT bridge (requirements EN + 中文)",
+"ho": true,
+"acts": [
+"itb-cfg",
+"itb-del",
+"itb-doc",
+"itb-get",
+"itb-list",
+"itb-make",
+"itb-save",
+"itb-stt"
+],
+"tabs": [],
+"feats": [
+[
+"mic",
+"🎤 Speak (English)"
+],
+[
+"mich",
+"🎤 बोलें (Hindi)"
+],
+[
+"mk",
+"🇨🇳 Write the requirement (English + 中文)"
+],
+[
+"bk",
+"‹ Backlog"
+],
+[
+"xl",
+"📊 Backlog Excel"
+],
+[
+"sv",
+"Save"
+]
+]
+},
+"r360.html": {
+"id": "r360",
+"icon": "🏪",
+"name": "Retailer 360 card",
+"ho": false,
+"acts": [
+"r360-card",
+"r360-find"
+],
+"tabs": [],
+"feats": [
+[
+"go",
+"Search"
+],
+[
+"cp",
+"📋 Copy card"
+],
+[
+"sp",
+"🔊 Read aloud"
 ]
 ]
 },

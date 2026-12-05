@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Meeting → actions</title>
+<style>
+/*@@CSS@@*/
+.tabs2{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}.tabs2 button{flex:0 0 auto;border:0;background:#fff;border-radius:99px;padding:8px 14px;font:inherit;font-weight:800;font-size:13px;cursor:pointer;color:var(--ink2);box-shadow:0 1px 6px rgba(20,24,51,.06)}.tabs2 button.on{background:#0F766E;color:#fff}
+.big{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;border:0;border-radius:16px;padding:16px;font:inherit;font-size:16px;font-weight:800;color:#fff;background:linear-gradient(135deg,#0F766E,#14B8A6);cursor:pointer;margin-top:10px}.big.rec{background:linear-gradient(135deg,#B91C1C,#EF4444)}
+.lvl{height:8px;border-radius:99px;background:#E6F4F1;overflow:hidden;margin-top:8px}.lvl i{display:block;height:100%;background:#14B8A6;width:0}
+textarea.tx{width:100%;min-height:160px;font:inherit;font-size:13px;border:1px solid #DADCEB;border-radius:12px;padding:10px;margin-top:8px}
+.help{background:#F7F8FC;border-radius:12px;padding:10px 12px;font-size:12.5px;margin-top:8px;line-height:1.55}.help.w{background:#FFF4E5}.help.g{background:#E9F7EF}
+.act{display:flex;gap:8px;align-items:flex-start;background:var(--card);border-radius:12px;padding:10px;margin-top:7px;box-shadow:0 1px 5px rgba(20,24,51,.05);font-size:13px}.act input[type=checkbox]{margin-top:3px;transform:scale(1.2)}.act .m{flex:1}.act .s{font-size:11.5px;color:var(--mut);margin-top:2px}.pri{border-radius:99px;padding:1px 8px;font-size:11px;font-weight:800}
+.mt{background:var(--card);border-radius:14px;padding:11px 12px;margin-top:8px;box-shadow:0 1px 6px rgba(20,24,51,.05);cursor:pointer}.mt b{font-size:14px}.mt .s{font-size:12px;color:var(--mut)}
+.ans{background:#fff;border:1px solid #ECEDF5;border-radius:14px;padding:12px;margin-top:10px;line-height:1.5;font-size:13.5px}.ans ul{margin:4px 0 4px 18px;padding:0}
+.fu{background:#F6F6FE;border-radius:12px;padding:9px 11px;margin-top:6px;font-size:13px;cursor:pointer;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🎙</span></div>
+<h1>🎙 Meeting → actions</h1><p>Record or upload a review call (or paste notes). Get the minutes, decisions, an owner-wise action list with dates, follow-up messages — and a tracker that reminds you</p></div>
+<div class="wrap"><div class="tabs2" id="tabs"></div><div id="view" style="margin-top:10px"></div></div>
+<script src="/aix-voice.js?v=1"></script>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var VIEW = $("view"), TAB = "new", REC = null, PIECES = [], DONE = 0, BUSYP = 0, TXT = "";
+  var PC = { high: ["#DC2626", "#FDECEC"], medium: ["#D97706", "#FFF4E0"], low: ["#16A34A", "#E8F7EE"] };
+  function md(t) { var h = "", inL = false, tb = null; function ft() { if (!tb) return; h += '<div style="overflow:auto"><table style="border-collapse:collapse;font-size:12.5px">' + tb.map(function (r, i) { return "<tr>" + r.map(function (c) { return i ? '<td style="border:1px solid #E6E7F2;padding:4px 7px">' + c + "</td>" : '<th style="border:1px solid #E6E7F2;padding:4px 7px;background:#E6F4F1;text-align:left">' + c + "</th>"; }).join("") + "</tr>"; }).join("") + "</table></div>"; tb = null; }
+    esc(t).split("\n").concat([""]).forEach(function (l) { if (/^\s*\|.*\|\s*$/.test(l)) { if (/^\s*\|[\s:|-]+\|\s*$/.test(l)) return; (tb = tb || []).push(l.trim().replace(/^\||\|$/g, "").split("|").map(function (c) { return c.trim(); })); return; } ft(); var b = l.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>"), hh = b.match(/^#{1,4}\s*(.+)$/); if (hh) { if (inL) { h += "</ul>"; inL = false; } h += "<h4 style=\"margin:8px 0 4px\">" + hh[1] + "</h4>"; return; } var m = b.match(/^\s*[-*•]\s+(.*)$/); if (m) { if (!inL) { h += "<ul>"; inL = true; } h += "<li>" + m[1] + "</li>"; return; } if (inL) { h += "</ul>"; inL = false; } if (b.trim()) h += "<p style=\"margin:4px 0\">" + b + "</p>"; }); return h; }
+  function copy(t) { var a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); toast("Copied"); } catch (e) { } a.remove(); }
+  function tabs() { $("tabs").innerHTML = [["new", "🎙 New meeting"], ["track", "✅ Action tracker"], ["list", "🗂 Meetings"]].map(function (x) { return '<button data-t="' + x[0] + '" class="' + (TAB === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join(""); [].forEach.call($("tabs").querySelectorAll("button"), function (b) { b.onclick = function () { if (REC) return toast("Stop the recording first"); TAB = b.dataset.t; draw(); }; }); }
+  function draw() { tabs(); if (TAB === "track") return dTrack(); if (TAB === "list") return dList(); dNew(); }
+  function status() { var e = $("pst"); if (e) e.textContent = (PIECES.length ? DONE + " of " + PIECES.length + " pieces turned into text" : "") + (BUSYP ? " · working…" : ""); }
+  function sendPiece(u) {
+    var i = PIECES.length; PIECES.push(u); BUSYP++; status();
+    var go = function (tries) { api({ action: "meet-stt", audio: u }).then(function (r) {
+      BUSYP--;
+      if (r.ok) { DONE++; TXT += (TXT && !/\s$/.test(TXT) ? " " : "") + r.text.trim(); var tx = $("tx"); if (tx) { tx.value = TXT; tx.scrollTop = 1e9; } }
+      else if (tries < 2) { BUSYP++; return setTimeout(function () { go(tries + 1); }, 2500); } else toast("A piece couldn't be read: " + (r.error || ""));
+      status();
+    }); };
+    go(0);
+  }
+  function dNew() {
+    VIEW.innerHTML = '<div class="card"><div class="row"><input id="mt" placeholder="Meeting name (e.g. Weekly state BI review)" style="flex:1;min-width:200px"><input id="md" type="date" value="' + new Date(Date.now() + 19800000).toISOString().slice(0, 10) + '"></div>' +
+      '<button class="big" id="rec">🎙 Start recording the meeting</button><div class="lvl"><i id="lv"></i></div><div class="muted2" id="pst" style="margin-top:4px"></div>' +
+      '<div class="row" style="margin-top:8px"><label class="btn ghost" style="cursor:pointer">📂 Upload a recording<input type="file" id="up" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.ogg,.webm,.mp4" style="display:none"></label><button class="btn ghost" id="dict">🎤 Dictate notes</button></div>' +
+      '<textarea class="tx" id="tx" placeholder="The text of the meeting appears here as it is heard — or paste the transcript / your notes (Hindi, English, Hinglish)."></textarea>' +
+      '<button class="big" id="mk" style="background:linear-gradient(135deg,#1F2347,#4B3FD1)">✨ Make minutes & action list</button>' +
+      '<div class="help">Keep the phone near the speaker. The meeting is turned into text in 30-second pieces while you record, so long meetings work. Tell people they are being recorded.</div><div id="out"></div></div>';
+    $("tx").value = TXT; status();
+    $("tx").oninput = function () { TXT = this.value; };
+    $("rec").onclick = function () {
+      var b = this;
+      if (REC) { REC.stop(); REC = null; b.classList.remove("rec"); b.textContent = "🎙 Continue recording"; toast("Stopped — the last piece is being turned into text"); return; }
+      if (!window.MediaRecorder || !navigator.mediaDevices) return toast("Recording isn't available here — upload a recording or paste notes");
+      AIXV.recorder({ seconds: 30, onPiece: sendPiece, onLevel: function (l) { var e = $("lv"); if (e) e.style.width = Math.min(100, l * 160) + "%"; } }).then(function (r) { REC = r; b.classList.add("rec"); b.textContent = "⏹ Stop recording"; toast("🎙 Recording — text appears every 30 seconds"); }, function () { toast("Allow the microphone for the app"); });
+    };
+    $("up").onchange = function () {
+      var f = this.files[0]; if (!f) return;
+      if (f.size < 4.3e6) { var rd = new FileReader(); rd.onload = function () { sendPiece(String(rd.result).replace(/^data:([^;]+);[^,]*,/, function (m, t) { return "data:" + (/^audio\//.test(t) ? t : "audio/mp4") + ";base64,"; })); }; rd.readAsDataURL(f); toast("Turning the recording into text…"); return; }
+      toast("Cutting the recording into pieces…");
+      AIXV.split(f, 30).then(function (L) { toast(L.length + " pieces — turning them into text…"); var i = 0; (function next() { if (i >= L.length) return; sendPiece(L[i++]); setTimeout(next, 1200); })(); }, function (e) { toast(e.message || "Couldn't read that file"); });
+    };
+    $("dict").onclick = function () { var b = this, base = TXT; b.textContent = "⏺ Listening…"; AIXV.listen({ lang: "en-IN", onPartial: function (t) { $("tx").value = base + " " + t; }, onFinal: function (t) { TXT = (base + " " + t).trim(); $("tx").value = TXT; }, onEnd: function () { b.textContent = "🎤 Dictate notes"; }, onError: function () { toast("Voice not available here"); } }); };
+    $("mk").onclick = function () {
+      if (REC) return toast("Stop the recording first");
+      if (BUSYP) return toast("Wait — " + BUSYP + " piece(s) still being turned into text");
+      TXT = $("tx").value; if (TXT.trim().length < 40) return toast("Record, upload or paste the meeting first");
+      $("out").innerHTML = '<div class="ans">⏳ Writing the minutes and the action list…</div>';
+      api({ action: "meet-make", title: $("mt").value, date: $("md").value, text: TXT }).then(function (r) { if (!r.ok) { $("out").innerHTML = '<div class="help w">' + esc(r.error) + "</div>"; return; } TXT = ""; PIECES = []; DONE = 0; showMeet(r.meet); });
+    };
+  }
+  function actRow(a, mid, i, showMeeting) {
+    var c = PC[a.priority] || PC.medium, today = new Date(Date.now() + 19800000).toISOString().slice(0, 10), late = !a.done && a.due && a.due < today;
+    return '<div class="act"><input type="checkbox" data-mid="' + mid + '" data-i="' + i + '"' + (a.done ? " checked" : "") + '><div class="m"><b style="' + (a.done ? "text-decoration:line-through;color:#8A8FAF" : "") + '">' + esc(a.task) + '</b><div class="s">👤 ' + esc(a.owner || "—") + (a.state ? " · " + esc(a.state) : "") + " · 📅 " + (a.due ? '<span style="' + (late ? "color:#DC2626;font-weight:800" : "") + '">' + esc(a.due) + (late ? " overdue" : "") + "</span>" : "no date") + (showMeeting ? " · 🎙 " + esc(a.meeting) : "") + '</div></div><span class="pri" style="color:' + c[0] + ";background:" + c[1] + '">' + esc(a.priority) + "</span></div>";
+  }
+  function wireActs(after) { [].forEach.call(VIEW.querySelectorAll(".act input[type=checkbox]"), function (c) { c.onchange = function () { api({ action: "meet-act", id: c.dataset.mid, i: +c.dataset.i, done: c.checked }).then(function () { toast(c.checked ? "✅ Done" : "Re-opened"); if (after) after(); }); }; }); }
+  function showMeet(m) {
+    TAB = "list"; tabs();
+    VIEW.innerHTML = '<div class="card"><button class="btn ghost" id="bk">‹ Meetings</button><h3 style="margin:10px 0 2px">🎙 ' + esc(m.title) + '</h3><div class="muted2">' + esc(m.date) + " · " + m.actions.length + " actions</div>" +
+      '<div class="ans">' + md(m.summary) + (m.decisions.length ? "<h4 style=\"margin:8px 0 4px\">Decisions</h4><ul>" + m.decisions.map(function (d) { return "<li>" + esc(d) + "</li>"; }).join("") + "</ul>" : "") + (m.risks.length ? "<h4 style=\"margin:8px 0 4px\">Risks</h4><ul>" + m.risks.map(function (d) { return "<li>" + esc(d) + "</li>"; }).join("") + "</ul>" : "") + "</div>" +
+      '<h4 style="margin:14px 0 2px">✅ Actions</h4>' + m.actions.map(function (a, i) { return actRow(a, m.id, i); }).join("") +
+      (m.followups.length ? '<h4 style="margin:14px 0 2px">💬 Follow-up messages — tap to copy</h4>' + m.followups.map(function (f, i) { return '<div class="fu" data-fu="' + i + '"><b>' + esc(f.to) + "</b>\n" + esc(f.message) + "</div>"; }).join("") : "") +
+      '<div class="row" style="margin-top:12px"><button class="btn" id="dsh">📊 Dashboard</button><button class="btn ghost" data-f="docx">📝 Word</button><button class="btn ghost" data-f="xlsx">📊 Excel</button><button class="btn ghost" data-f="pdf">📄 PDF</button><button class="btn ghost" id="cpm">📋 Copy minutes</button><button class="btn ghost" id="del">🗑</button></div>' +
+      '<details style="margin-top:10px"><summary class="muted2">Transcript</summary><div class="help" style="white-space:pre-wrap;max-height:300px;overflow:auto">' + esc(m.text) + "</div></details></div>";
+    $("bk").onclick = function () { dList(); };
+    wireActs();
+    [].forEach.call(VIEW.querySelectorAll("[data-fu]"), function (d) { d.onclick = function () { copy(m.followups[+d.dataset.fu].message); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-f]"), function (b) { b.onclick = function () { api({ action: "vai-file", id: m.hid, fmt: b.dataset.f }).then(function (r) { if (!r.ok) return toast(r.error); download(b64ToBlob(r.b64, r.mime), r.name); }); }; });
+    $("dsh").onclick = function () { location.href = "portalbot-ai.html#dash=" + encodeURIComponent(m.hid); };
+    $("cpm").onclick = function () { copy("🎙 " + m.title + " (" + m.date + ")\n\n" + m.summary + "\n\nDecisions:\n" + m.decisions.map(function (d) { return "• " + d; }).join("\n") + "\n\nActions:\n" + m.actions.map(function (a, i) { return (i + 1) + ". " + a.task + " — " + (a.owner || "—") + (a.due ? " — by " + a.due : ""); }).join("\n")); };
+    $("del").onclick = function () { if (confirm("Delete this meeting?")) api({ action: "meet-del", id: m.id }).then(function () { dList(); }); };
+  }
+  function dList() {
+    TAB = "list"; tabs(); VIEW.innerHTML = '<div class="card">Loading…</div>';
+    api({ action: "meet-list" }).then(function (r) {
+      var L = r.ok ? r.list : [];
+      VIEW.innerHTML = L.length ? L.map(function (m) { return '<div class="mt" data-id="' + m.id + '"><b>🎙 ' + esc(m.title) + '</b><div class="s">' + esc(m.date) + " · " + m.actions + " actions · " + m.open + " open" + (m.overdue ? ' · <span style="color:#DC2626;font-weight:800">' + m.overdue + " overdue</span>" : "") + "</div></div>"; }).join("") : '<div class="card"><b>No meetings yet</b><p class="muted2">Record or paste your first meeting in 🎙 New meeting.</p></div>';
+      [].forEach.call(VIEW.querySelectorAll(".mt"), function (d) { d.onclick = function () { api({ action: "meet-get", id: d.dataset.id }).then(function (x) { if (x.ok) showMeet(x.meet); }); }; });
+    });
+  }
+  function dTrack() {
+    VIEW.innerHTML = '<div class="card">Loading…</div>';
+    api({ action: "meet-open" }).then(function (r) {
+      var L = r.ok ? r.open : [], late = L.filter(function (a) { return a.due && a.due < r.today; }), owners = {};
+      L.forEach(function (a) { var k = a.owner || "(not named)"; (owners[k] = owners[k] || []).push(a); });
+      VIEW.innerHTML = '<div class="card"><b>✅ Open actions from all meetings</b><div class="muted2">' + L.length + " open · " + late.length + ' overdue</div><div class="row" style="margin-top:8px"><button class="btn ghost" id="nud">💬 Reminder messages for overdue</button></div>' + (L.length ? L.map(function (a) { return actRow(a, a.mid, a.i, true); }).join("") : '<p class="muted2">Nothing open 🎉</p>') + "</div>";
+      wireActs(dTrack);
+      $("nud").onclick = function () {
+        var by = {}; late.forEach(function (a) { var k = a.owner || "(not named)"; (by[k] = by[k] || []).push(a); });
+        var ks = Object.keys(by); if (!ks.length) return toast("Nothing overdue 🎉");
+        sheet("💬 Reminders", "tap one to copy", [], ks.map(function (k, i) { return '<div class="fu" data-nu="' + i + '"><b>' + esc(k) + "</b>\n" + esc(nudge(k, by[k])) + "</div>"; }).join(""));
+        setTimeout(function () { [].forEach.call(document.querySelectorAll("[data-nu]"), function (d) { d.onclick = function () { var k = ks[+d.dataset.nu]; copy(nudge(k, by[k])); }; }); }, 300);
+      };
+    });
+  }
+  function nudge(k, L) { return "Hi " + k.split(" ")[0] + ", a gentle reminder on " + (L.length === 1 ? "this point" : "these points") + " from our meeting:\n" + L.map(function (a) { return "• " + a.task + " (due " + a.due + ")"; }).join("\n") + "\nCould you please share an update today? Thanks!"; }
+  draw();
+})();
+</script>
+</body>
+</html>
