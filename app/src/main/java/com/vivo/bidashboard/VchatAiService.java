@@ -57,12 +57,36 @@ public class VchatAiService extends AccessibilityService {
         return r || extra;
     }
 
+    // Decide from the app window that is really in front (not from every event: our own bubble, the keyboard, vivo's
+    // system pop-ups and the status bar also send events, which made the bubble flicker). Checked a moment after things settle.
+    private final Runnable check = this::checkFront;
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
-        if (e == null || e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || e.getPackageName() == null) return;
-        String pkg = e.getPackageName().toString();
-        if (pkg.equals("com.android.systemui") || pkg.contains("inputmethod") || pkg.contains("keyboard")) return;   // shade / keyboard: keep as is
-        fgPkg = pkg;
-        if (chatApp(pkg)) show(); else hide();
+        if (e == null || e.getPackageName() == null) return;
+        if (e.getPackageName().toString().equals(getPackageName()) && bubble != null) return;   // our own bubble
+        ui.removeCallbacks(check);
+        ui.postDelayed(check, 250);
+    }
+    private String frontApp() {
+        try {
+            for (android.view.accessibility.AccessibilityWindowInfo w : getWindows()) {
+                if (w.getType() != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                if (!w.isActive() && !w.isFocused()) continue;
+                AccessibilityNodeInfo r = w.getRoot();
+                if (r != null && r.getPackageName() != null) return r.getPackageName().toString();
+            }
+        } catch (Throwable ignored) { }
+        try { AccessibilityNodeInfo r = getRootInActiveWindow(); if (r != null && r.getPackageName() != null) return r.getPackageName().toString(); } catch (Throwable ignored) { }
+        return null;
+    }
+    private int miss = 0;
+    private void checkFront() {
+        String pkg = frontApp();
+        if (pkg == null || pkg.equals("com.android.systemui") || pkg.contains("inputmethod") || pkg.contains("keyboard")) return;   // unknown / shade / keyboard: keep as is
+        fgPkg = pkg.equals(getPackageName()) ? fgPkg : pkg;
+        if (chatApp(pkg)) { miss = 0; show(); return; }
+        if (pkg.equals(getPackageName())) { hide(); return; }   // our ✨ sheet is open
+        if (bubble != null && ++miss < 2) { ui.postDelayed(check, 400); return; }   // make sure before hiding
+        miss = 0; hide();
     }
 
     private int dp(float v) { return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics())); }
