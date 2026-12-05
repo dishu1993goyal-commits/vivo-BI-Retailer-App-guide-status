@@ -75,6 +75,36 @@
             android:theme="@style/zxing_CaptureTheme"
             android:windowSoftInputMode="stateAlwaysHidden" />
 
+        <!-- ✨ AI bubble on vChat (accessibility: reads the screen only when the bubble is tapped; never sends) -->
+        <service
+            android:name=".VchatAiService"
+            android:label="@string/vchat_ai_label"
+            android:exported="false"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/vchat_ai_service" />
+        </service>
+        <activity
+            android:name=".VchatAiActivity"
+            android:label="@string/bi_ai_label"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=".vchatai"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

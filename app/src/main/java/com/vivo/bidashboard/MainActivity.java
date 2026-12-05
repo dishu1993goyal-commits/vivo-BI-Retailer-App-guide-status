@@ -2768,6 +2768,16 @@ public class MainActivity extends FragmentActivity {
 
         @JavascriptInterface
         public void surveysChanged() { ui.post(MainActivity.this::refreshNotify); }
+        // ✨ vChat AI bubble (accessibility service): "on" when switched on in the phone's Accessibility settings
+        @JavascriptInterface
+        public String vchatAi() {
+            try {
+                String en = android.provider.Settings.Secure.getString(getContentResolver(), android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+                return en != null && en.contains(getPackageName() + "/") && en.contains("VchatAiService") ? "on" : "off";
+            } catch (Throwable t) { return "off"; }
+        }
+        @JavascriptInterface
+        public void vchatAiSettings() { ui.post(() -> { try { startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); Toast.makeText(MainActivity.this, "Find “✨ AI bubble for vChat” and turn it on", Toast.LENGTH_LONG).show(); } catch (Throwable t) { } }); }
 
         // The All-tools hub opens other shared pages, or screens that are native in the app.
         @JavascriptInterface
@@ -3199,6 +3209,7 @@ public class MainActivity extends FragmentActivity {
             }
             @Override public void onPageFinished(WebView view, String url) { super.onPageFinished(view, url); CookieManager.getInstance().flush(); }
         });
+        if ("bot".equals(pKind) && "ai".equals(job.optString("mode"))) vivoWeb.addJavascriptInterface(new DownloadBridge(), "AndroidDL");   // ✨ vWork AI: Excel / Word / PDF of an answer go to Downloads
         vivoWeb.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onJsAlert(WebView view, String url, String message, android.webkit.JsResult result) {
                 if (uStep >= 2 && !uDone) { result.confirm(); unblockFinish("done", message); return true; }

@@ -1,59 +1,52 @@
 /* ✨ vWork AI — the floating AI panel on vWork pages (vivo BI).
-   It only READS what the person can already see on the page (tables, filters, totals, page title) and sends that with
-   their question to the BI server's AI. It never types passwords, never clicks vWork buttons, never saves or changes vWork.
+   It READS what the person can see (tables, filters, totals, page title) and can turn the report's pages (the ‹ › page buttons,
+   or scrolling a long list) to read every row. It never types passwords and never presses buttons that save, submit, approve or
+   change anything in vWork. Questions go to the BI server's AI; formula templates are worked out exactly on the server.
    Runs in two places:
    • BI Admin app: evaluated about every 1.5 s as window.__biAiRun(job), job = { id, mode: "ai", tok, api, fill? } — returns JSON status.
-   • Chrome / Edge with the vivo BI helper: a content script; the panel token comes from chrome.storage (set in BI → ✨ vWork AI → Connect).
-   In report windows from other vivo sites (iframes) it only answers the top page's "send me your tables" message. */
+   • Chrome / Edge with the vivo BI helper: a content script; the panel token comes from chrome.storage (BI → ✨ vWork AI → Connect).
+   In report windows from other vivo sites (iframes) it answers the top page's "send me your tables / read all pages" messages. */
 (function () {
   var W = window, D = document;
   if (W.__biAiLoaded) return; W.__biAiLoaded = 1;
-  var TOP = W.top === W, EXT = typeof chrome !== "undefined" && chrome.storage && chrome.storage.local && !W.__biAiApp;
+  var TOP = W.top === W, EXT = typeof chrome !== "undefined" && !!(chrome.storage && chrome.storage.local);
   var DEF_API = "https://vivo-business-innovation-dashboard-22.netlify.app/api/auth";
+  var MAXPAGES = 200, MAXROWS = 10000;
 
-  // ---------------------------------------------------------------- reading the page
+  // ================================================================ reading the page
   function vis(e) { if (!e || !e.getBoundingClientRect) return false; var r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false; var cs = (e.ownerDocument.defaultView || W).getComputedStyle(e); return cs.visibility !== "hidden" && cs.display !== "none" && +cs.opacity !== 0; }
   function tx(e) { return String(e ? (e.innerText != null ? e.innerText : e.textContent) : "").replace(/\s+/g, " ").trim(); }
   function cells(tr, sel) { return [].map.call(tr.querySelectorAll(sel || "th,td"), function (c) { var x = c.querySelector(".cell,.vxe-cell,.ant-table-cell-content"); return tx(x || c).slice(0, 120); }); }
   function useful(rows) { return rows.filter(function (r) { return r.some(function (c) { return c !== ""; }); }); }
+  function kindOf(t) { var c = " " + (t.className && t.className.baseVal == null ? t.className : "") + " "; return /\sel-table\s/.test(c) ? "el" : /\svxe-table\s/.test(c) ? "vxe" : /\sant-table\s/.test(c) ? "ant" : "plain"; }
+  function nameOf(box) { var p = box, n = ""; for (var i = 0; i < 6 && p && !n; i++) { p = p.parentElement; if (!p) break; var h = p.querySelector(".el-card__header,.ant-card-head-title,.title,h1,h2,h3,h4,[class*=title]"); if (h && !box.contains(h) && tx(h).length < 80) n = tx(h); } return n; }
+  // one table → { head, rows, keys } (keys: the row ids the table gives, for de-duplicating while scrolling)
+  function readOne(t) {
+    var k = kindOf(t), head = [], trs = [];
+    if (k === "el") { var hd = t.querySelector(".el-table__header-wrapper tr:last-child") || t.querySelector(".el-table__header tr"); head = hd ? cells(hd, "th") : []; trs = [].slice.call(t.querySelectorAll(".el-table__body-wrapper tbody > tr")); }
+    else if (k === "vxe") { var hv = t.querySelector(".vxe-table--header-wrapper tr:last-child, .vxe-table--header tr:last-child"); head = hv ? cells(hv, "th") : []; trs = [].slice.call(t.querySelectorAll(".vxe-table--main-wrapper .vxe-table--body-wrapper tbody > tr, .vxe-table--body-wrapper.body--wrapper tbody > tr")); if (!trs.length) trs = [].slice.call(t.querySelectorAll(".vxe-table--body-wrapper tbody > tr")); }
+    else if (k === "ant") { var ha = t.querySelector("thead tr:last-child"); head = ha ? cells(ha, "th") : []; trs = [].slice.call(t.querySelectorAll(".ant-table-body tbody > tr, .ant-table-content tbody > tr, tbody.ant-table-tbody > tr")).filter(function (r) { return !/ant-table-measure-row|ant-table-placeholder/.test(r.className); }); var seenR = []; trs = trs.filter(function (r) { if (seenR.indexOf(r) >= 0) return false; seenR.push(r); return true; }); }
+    else { var all = [].slice.call(t.rows || []); var th = t.tHead && t.tHead.rows.length ? t.tHead.rows[t.tHead.rows.length - 1] : (all[0] && all[0].querySelector("th") ? all[0] : null); head = th ? cells(th) : []; trs = all.filter(function (r) { return r !== th && !(t.tHead && t.tHead.contains(r)); }); }
+    var rows = [], keys = [];
+    trs.forEach(function (tr) { var c = cells(tr, k === "plain" ? "th,td" : "td"); if (!c.some(function (x) { return x !== ""; })) return; rows.push(c); keys.push(tr.getAttribute("data-row-key") || tr.getAttribute("rowid") || ""); });
+    if (k === "el") { var ft = t.querySelector(".el-table__footer-wrapper tr"); if (ft) { rows.push(cells(ft, "td")); keys.push("__foot"); } }
+    var hid = head.map(function (h, i) { return h === "" && rows.every(function (r) { return !r[i]; }); });
+    if (hid.some(Boolean)) { head = head.filter(function (x, i) { return !hid[i]; }); rows = rows.map(function (r) { return r.filter(function (x, i) { return !hid[i]; }); }); }
+    return { name: nameOf(t), head: head.slice(0, 50), rows: rows.map(function (r) { return r.slice(0, 50); }), keys: keys };
+  }
+  function tableEls(doc) {
+    var out = [];
+    [].forEach.call(doc.querySelectorAll(".el-table, .vxe-table, .ant-table, table"), function (t) {
+      if (!vis(t) || t.closest("#__biai_host")) return;
+      for (var i = 0; i < out.length; i++) if (out[i].contains(t)) return;
+      if (t.tagName === "TABLE" && t.closest(".el-table, .vxe-table, .ant-table")) return;
+      out.push(t);
+    });
+    return out;
+  }
   function readTables(doc) {
-    var out = [], seen = [];
-    function mark(e) { seen.push(e); }
-    function inSeen(e) { for (var i = 0; i < seen.length; i++) if (seen[i] === e || seen[i].contains(e)) return true; return false; }
-    function nameOf(box) { var p = box, n = ""; for (var i = 0; i < 6 && p && !n; i++) { p = p.parentElement; if (!p) break; var h = p.querySelector(".el-card__header,.ant-card-head-title,.title,h1,h2,h3,h4,[class*=title]"); if (h && !box.contains(h) && tx(h).length < 80) n = tx(h); } return n; }
-    // Element UI: header and body are separate tables; fixed columns are copies
-    [].forEach.call(doc.querySelectorAll(".el-table"), function (t) {
-      if (!vis(t) || inSeen(t)) return; mark(t);
-      var hd = t.querySelector(".el-table__header-wrapper tr:last-child") || t.querySelector(".el-table__header tr"), head = hd ? cells(hd, "th") : [];
-      var rows = [].map.call(t.querySelectorAll(".el-table__body-wrapper tbody > tr"), function (tr) { return cells(tr, "td"); });
-      var ft = t.querySelector(".el-table__footer-wrapper tr"); if (ft) rows.push(cells(ft, "td"));
-      var hid = head.map(function (h, i) { return h === "" && rows.every(function (r) { return !r[i]; }); });
-      head = head.filter(function (x, i) { return !hid[i]; }); rows = rows.map(function (r) { return r.filter(function (x, i) { return !hid[i]; }); });
-      if (useful(rows).length || head.length) out.push({ name: nameOf(t), head: head, rows: useful(rows) });
-    });
-    // vxe-table
-    [].forEach.call(doc.querySelectorAll(".vxe-table"), function (t) {
-      if (!vis(t) || inSeen(t)) return; mark(t);
-      var hd = t.querySelector(".vxe-table--header-wrapper tr:last-child, .vxe-table--header tr:last-child"), head = hd ? cells(hd, "th") : [];
-      var rows = [].map.call(t.querySelectorAll(".vxe-table--body-wrapper tbody > tr, .vxe-table--body tbody > tr"), function (tr) { return cells(tr, "td"); });
-      if (useful(rows).length) out.push({ name: nameOf(t), head: head, rows: useful(rows) });
-    });
-    // Ant Design
-    [].forEach.call(doc.querySelectorAll(".ant-table"), function (t) {
-      if (!vis(t) || inSeen(t)) return; mark(t);
-      var hd = t.querySelector("thead tr:last-child"), head = hd ? cells(hd, "th") : [];
-      var rows = [].map.call(t.querySelectorAll("tbody > tr:not(.ant-table-measure-row):not(.ant-table-placeholder)"), function (tr) { return cells(tr, "td"); });
-      if (useful(rows).length) out.push({ name: nameOf(t), head: head, rows: useful(rows) });
-    });
-    // any other plain table
-    [].forEach.call(doc.querySelectorAll("table"), function (t) {
-      if (!vis(t) || inSeen(t) || t.closest("#__biai_host")) return; mark(t);
-      var trs = [].slice.call(t.rows || []); if (trs.length < 2) return;
-      var th = t.tHead && t.tHead.rows.length ? t.tHead.rows[t.tHead.rows.length - 1] : (trs[0].querySelector("th") ? trs[0] : null);
-      var head = th ? cells(th) : [], body = trs.filter(function (r) { return r !== th && !(t.tHead && t.tHead.contains(r)); }).map(function (r) { return cells(r); });
-      if (useful(body).length) out.push({ name: nameOf(t), head: head, rows: useful(body) });
-    });
-    return out.slice(0, 10).map(function (t) { t.rows = t.rows.slice(0, 500).map(function (r) { return r.slice(0, 50); }); t.head = t.head.slice(0, 50); return t; });
+    return tableEls(doc).map(function (t) { var r = readOne(t); delete r.keys; return r; }).filter(function (r) { return r.rows.length || r.head.length; }).slice(0, 10)
+      .map(function (r) { r.rows = r.rows.slice(0, 500); return r; });
   }
   function readFilters(doc) {
     var f = [];
@@ -65,7 +58,10 @@
     });
     return f.join(" · ");
   }
-  function readPager(doc) { var p = [].filter.call(doc.querySelectorAll(".el-pagination, .ant-pagination, .vxe-pager"), vis)[0]; if (!p) return ""; var tt = p.querySelector(".el-pagination__total, .ant-pagination-total-text, .vxe-pager--total"); var cur = p.querySelector(".is-active, .number.active, .ant-pagination-item-active, .vxe-pager--num-btn.is--active"); return (tt ? tx(tt) : "") + (cur ? " · page " + tx(cur) : "") + (p.querySelector(".el-pagination__sizes input") ? " · " + p.querySelector(".el-pagination__sizes input").value : ""); }
+  function pagerOf(doc) { return [].filter.call(doc.querySelectorAll(".el-pagination, .ant-pagination, .vxe-pager, [class*=pagination], [class*=pager]"), vis)[0] || null; }
+  function readPager(doc) { var p = pagerOf(doc); var tot = totalText(doc); if (!p) return tot; var cur = p.querySelector(".is-active, .number.active, .ant-pagination-item-active, .vxe-pager--num-btn.is--active, [aria-current]"); return (tot || "") + (cur ? " · page " + tx(cur) : ""); }
+  function totalText(doc) { var m = String((doc.body && doc.body.innerText) || "").match(/(?:total|共)\s*[:：]?\s*(\d[\d,]*)|(\d[\d,]*)\s*(?:entries|records|items|rows|条)(?:\s+in total)?/i); return m ? m[0] : ""; }
+  function totalNum(doc) { var t = totalText(doc).match(/\d[\d,]*/); return t ? +t[0].replace(/,/g, "") : 0; }
   function readMeta(doc) {
     var bc = [].filter.call(doc.querySelectorAll(".el-breadcrumb, .ant-breadcrumb, [class*=breadcrumb]"), vis)[0];
     var tab = [].filter.call(doc.querySelectorAll(".el-tabs__item.is-active, .ant-tabs-tab-active, .tags-view-item.active, [class*=tab][class*=active]"), vis).map(tx).filter(function (x) { return x && x.length < 60; });
@@ -77,11 +73,10 @@
     var c = b.cloneNode(true); [].forEach.call(c.querySelectorAll("script,style,noscript,#__biai_host,table,.el-table,.vxe-table,.ant-table,input[type=password]"), function (x) { x.remove(); });
     return String(c.innerText || c.textContent || "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, 6000);
   }
-  function snapDoc(doc, depth) {
+  function sameDocs(doc, depth, out) { out = out || [doc]; if (depth < 3) [].forEach.call(doc.querySelectorAll("iframe,frame"), function (f) { try { var d2 = f.contentDocument; if (d2 && d2.body && vis(f)) { out.push(d2); sameDocs(d2, depth + 1, out); } } catch (e) { } }); return out; }
+  function snapDoc(doc) {
     var m = readMeta(doc), r = { title: doc.title || "", url: String(doc.location && doc.location.href || "").slice(0, 400), crumbs: m.crumbs, tab: m.tab, filters: readFilters(doc), total: readPager(doc), text: bodyText(doc), tables: readTables(doc) };
-    if (depth < 3) [].forEach.call(doc.querySelectorAll("iframe,frame"), function (f) {   // same-site report windows: read straight away
-      try { var d2 = f.contentDocument; if (d2 && d2.body && vis(f)) { var s2 = snapDoc(d2, depth + 1); merge(r, s2); } } catch (e) { }
-    });
+    sameDocs(doc, 0).slice(1).forEach(function (d2) { var m2 = readMeta(d2); merge(r, { title: d2.title, crumbs: m2.crumbs, filters: readFilters(d2), total: readPager(d2), text: bodyText(d2), tables: readTables(d2) }); });
     return r;
   }
   function merge(r, s2) {
@@ -91,30 +86,114 @@
     if (s2.crumbs && !r.crumbs) r.crumbs = s2.crumbs;
     if (s2.text) r.text = (r.text + "\n" + s2.text).slice(0, 8000);
   }
-  // report windows from other vivo sites: ask them (the helper runs there too) and wait a moment for the answers
+  function crossFrames() { return [].filter.call(D.querySelectorAll("iframe,frame"), function (f) { try { return !f.contentDocument && vis(f); } catch (e) { return vis(f); } }); }
   function snapAll() {
     return new Promise(function (res) {
-      var r = snapDoc(D, 0), rid = "s" + Date.now(), want = 0, got = 0;
-      var frames = [].filter.call(D.querySelectorAll("iframe,frame"), function (f) { try { return !f.contentDocument && vis(f); } catch (e) { return vis(f); } });
+      var r = snapDoc(D), rid = "s" + Date.now(), want = 0, got = 0;
       function done() { W.removeEventListener("message", on); var tt = r.title; r.title = (r.crumbs ? r.crumbs.split(/\s*[›>\/]\s*/).pop() : "") || tt; r.pageTitle = tt; res(r); }
       function on(e) { var d = e.data; if (!d || d.biaiSnapR !== rid || !d.snap) return; got++; merge(r, d.snap); if (got >= want) done(); }
       W.addEventListener("message", on);
-      frames.forEach(function (f) { try { f.contentWindow.postMessage({ biaiSnap: rid }, "*"); want++; } catch (e) { } });
+      crossFrames().forEach(function (f) { try { f.contentWindow.postMessage({ biaiSnap: rid }, "*"); want++; } catch (e) { } });
       if (!want) return done();
       setTimeout(done, 1500);
     });
   }
-  if (!TOP) {   // inside a report window: hand over what is visible here, nothing else
+
+  // ---------------------------------------------------------------- 📚 reading every page of the biggest table
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function mainEl(doc) { var best = null, bn = -1; tableEls(doc).forEach(function (t) { var n = readOne(t).rows.length; if (n > bn) { bn = n; best = t; } }); return bn > 0 ? best : null; }
+  function disabled(b) { return !b || b.disabled || b.getAttribute("aria-disabled") === "true" || /(^|\s)(is-disabled|disabled|ant-pagination-disabled|is--disabled)(\s|$)/.test(b.className || "") || !vis(b); }
+  function nextBtn(doc) {
+    var p = pagerOf(doc); if (!p) return null;
+    var b = p.querySelector(".btn-next, .ant-pagination-next, .vxe-pager--next-btn, [class*=next]");
+    if (!b) b = [].filter.call(p.querySelectorAll("button, li, a"), function (x) { return /^(>|›|»|next|下一页)$/i.test(tx(x)) || /next/i.test(x.getAttribute("aria-label") || x.title || ""); })[0];
+    return b;
+  }
+  function tap(b) { ["mousedown", "mouseup", "click"].forEach(function (t) { b.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: b.ownerDocument.defaultView })); }); }
+  function busy(doc) { return [].some.call(doc.querySelectorAll(".el-loading-mask, .ant-spin-spinning, .vxe-loading.is--visible, [class*=loading]"), vis); }
+  function sig(t) { var r = readOne(t); return r.rows.length + "|" + JSON.stringify(r.rows[0] || "") + "|" + JSON.stringify(r.rows[r.rows.length - 1] || ""); }
+  function scroller(t) {
+    var cs0 = [].filter.call(t.querySelectorAll(".el-table__body-wrapper, .vxe-table--body-wrapper, .ant-table-body, .ant-table-content, [class*=body-wrapper], [class*=scroll]"), function (x) { return x.scrollHeight > x.clientHeight + 20; });
+    if (cs0.length) return cs0[0];
+    var e = t; while (e && e !== t.ownerDocument.body) { var cs = getComputedStyle(e); if (e.scrollHeight > e.clientHeight + 20 && /(auto|scroll)/.test(cs.overflowY)) return e; e = e.parentElement; }
+    return t.ownerDocument.scrollingElement || t.ownerDocument.documentElement;
+  }
+  function readAllDoc(doc, say) {
+    var t = mainEl(doc); if (!t) return Promise.resolve(null);
+    var first = readOne(t), head = first.head, name = first.name || doc.title, rows = [], seen = {}, total = totalNum(doc);
+    function add(r) { var n = 0; r.rows.forEach(function (row, i) { var k = r.keys[i] ? "k:" + r.keys[i] : "t:" + row.join("\u0001"); if (seen[k]) return; seen[k] = 1; rows.push(row); n++; }); return n; }
+    var nb = nextBtn(doc);
+    if (nb && !disabled(nb)) {   // ‹ 1 2 3 › pages: press › until the last page, then go back to page 1
+      var page = 1;
+      add(first);
+      return (function loop() {
+        if (page >= MAXPAGES || rows.length >= MAXROWS) return finish("pages", true);
+        var b = nextBtn(doc); if (disabled(b)) return finish("pages");
+        var before = sig(mainEl(doc) || t); tap(b); page++;
+        say("📚 Reading page " + page + (total ? " · " + rows.length + " of ~" + total + " rows" : " · " + rows.length + " rows") + "…");
+        var waited = 0;
+        return (function wait() {
+          return sleep(350).then(function () {
+            waited += 350; var t2 = mainEl(doc);
+            if (t2 && !busy(doc) && sig(t2) !== before) { t = t2; add(readOne(t2)); return loop(); }
+            if (waited > 12000) return finish("pages", true);
+            return wait();
+          });
+        })();
+      })();
+    }
+    // no page buttons: scroll the list (lazy loading / long lists) and collect rows as they appear
+    var sc = scroller(t), still = 0;
+    add(first);
+    if (sc.scrollHeight <= sc.clientHeight + 20) return Promise.resolve(done0("screen"));
+    var top0 = sc.scrollTop;
+    return (function loop() {
+      if (rows.length >= MAXROWS) return finish("scroll", true);
+      var y = sc.scrollTop; sc.scrollTop = y + Math.max(200, sc.clientHeight * 0.8); sc.dispatchEvent(new Event("scroll", { bubbles: true }));
+      return sleep(450).then(function () {
+        var w = 0; return (function idle() { return busy(doc) && w < 8000 ? sleep(300).then(function () { w += 300; return idle(); }) : null; })();
+      }).then(function () {
+        var t2 = mainEl(doc) || t, got = add(readOne(t2));
+        say("📚 Scrolling the list · " + rows.length + (total ? " of ~" + total : "") + " rows…");
+        still = got || sc.scrollTop !== y ? 0 : still + 1;
+        if ((total && rows.length >= total) || still >= 4) { sc.scrollTop = top0; return finish("scroll"); }
+        return loop();
+      });
+    })();
+    function done0(how) { return { name: name, head: head, rows: rows, all: true, how: how, total: total }; }
+    function finish(how, cut) {
+      if (how === "pages") { var p = pagerOf(doc), one = p && [].filter.call(p.querySelectorAll(".el-pager li, .ant-pagination-item, .vxe-pager--num-btn, li, button"), function (x) { return tx(x) === "1"; })[0]; if (one) setTimeout(function () { tap(one); }, 200); }
+      var r = done0(how); r.cut = !!cut; return r;
+    }
+  }
+  // the biggest table may be in this page, a same-site window or a window from another vivo site: try them all, keep the biggest
+  function readAll(say) {
+    var jobs = sameDocs(D, 0).map(function (d) { return readAllDoc(d, say); }), rid = "a" + Date.now();
+    var fr = crossFrames();
+    if (fr.length) jobs.push(new Promise(function (res) {
+      var want = fr.length, got = [], timer;
+      function on(e) { var d = e.data; if (!d || (d.biaiAllR !== rid && d.biaiAllP !== rid)) return; if (d.biaiAllP === rid) { say(d.msg); clearTimeout(timer); timer = setTimeout(end, 30000); return; } got.push(d.table); if (got.length >= want) end(); }
+      function end() { W.removeEventListener("message", on); res(got.filter(Boolean).sort(function (a, b) { return b.rows.length - a.rows.length; })[0] || null); }
+      W.addEventListener("message", on); timer = setTimeout(end, 30000);
+      fr.forEach(function (f) { try { f.contentWindow.postMessage({ biaiAll: rid }, "*"); } catch (e) { want--; } });
+      if (want <= 0) end();
+    }));
+    return Promise.all(jobs).then(function (list) { return list.filter(Boolean).sort(function (a, b) { return b.rows.length - a.rows.length; })[0] || null; });
+  }
+
+  if (!TOP) {   // inside a report window: hand over what is here, nothing else
     W.addEventListener("message", function (e) {
-      var d = e.data; if (!d || !d.biaiSnap) return;
-      try { var s2 = snapDoc(D, 1); e.source.postMessage({ biaiSnapR: d.biaiSnap, snap: s2 }, "*"); } catch (x) { }
+      var d = e.data; if (!d) return;
+      if (d.biaiSnap) { try { var s2 = snapDoc(D); e.source.postMessage({ biaiSnapR: d.biaiSnap, snap: s2 }, "*"); } catch (x) { } }
+      if (d.biaiAll) { var src = e.source; readAllDoc(D, function (m) { try { src.postMessage({ biaiAllP: d.biaiAll, msg: m }, "*"); } catch (x) { } }).then(function (t) { src.postMessage({ biaiAllR: d.biaiAll, table: t }, "*"); }, function () { src.postMessage({ biaiAllR: d.biaiAll, table: null }, "*"); }); }
     });
     W.__biAiRun = function () { return JSON.stringify({ s: "wait" }); };
     return;
   }
 
-  // ---------------------------------------------------------------- talking to the BI server
-  var CFG = { tok: "", api: DEF_API, name: "", prompts: [] }, HIST = [], BUSY = false, LAST = null;
+  // ================================================================ talking to the BI server
+  var CFG = { tok: "", api: DEF_API, name: "", prompts: [], modes: null, logic: [] }, HIST = [], BUSY = false, FULL = null, ALL = true;
+  try { ALL = localStorage.getItem("__biai_all") !== "0"; } catch (e) { }
   function call(body) {
     body = Object.assign({ app: "admin", tok: CFG.tok }, body);
     if (EXT) return new Promise(function (res) { try { chrome.runtime.sendMessage({ t: "aicall", api: CFG.api, body: body }, function (r) { res(r || { ok: false, error: (chrome.runtime.lastError && chrome.runtime.lastError.message) || "The helper didn't answer — reload this page." }); }); } catch (e) { res({ ok: false, error: "The helper was updated — reload this page." }); } });
@@ -122,38 +201,47 @@
       .then(function (r) { return r.json().catch(function () { return { ok: false, error: "Server error " + r.status }; }); })
       .catch(function () { return { ok: false, error: "No connection to the BI server." }; });
   }
-  function ping() { if (!CFG.tok) return; call({ action: "vai-p-ping" }).then(function (r) { if (r.ok) { CFG.name = r.name || ""; CFG.prompts = r.prompts || []; chips(); hello(); } else if (r.needTok) { CFG.tok = ""; hello(r.error); } }); }
+  function ping() { if (!CFG.tok) return; call({ action: "vai-p-ping" }).then(function (r) { if (r.ok) { CFG.name = r.name || ""; CFG.prompts = r.prompts || []; CFG.modes = r.modes || null; CFG.logic = r.logic || []; chips(); hello(); } else if (r.needTok) { CFG.tok = ""; hello(r.error); } }); }
 
-  // ---------------------------------------------------------------- the panel (shadow DOM, so vWork's styles don't touch it)
-  var host, R, open = false;
+  // ================================================================ the panel (shadow DOM, so vWork's styles don't touch it)
+  var host, R, open = false, VIEWK = "chat", MORE = false;
   var CSS = ":host{all:initial}*{box-sizing:border-box;font-family:Inter,Segoe UI,Roboto,Arial,sans-serif}" +
     ".fab{position:fixed;right:18px;bottom:22px;width:54px;height:54px;border-radius:50%;border:0;cursor:pointer;z-index:2147483646;color:#fff;font-size:24px;background:linear-gradient(135deg,#5B5BF7,#A84BF5);box-shadow:0 6px 22px rgba(80,60,200,.45);display:flex;align-items:center;justify-content:center}" +
     ".fab:active{transform:scale(.94)}.fab small{position:absolute;bottom:-16px;font-size:10px;font-weight:800;color:#4b3fd1;background:#fff;border-radius:99px;padding:1px 6px;box-shadow:0 1px 4px rgba(0,0,0,.15)}" +
-    ".pan{position:fixed;right:14px;bottom:86px;width:min(430px,calc(100vw - 20px));height:min(640px,calc(100vh - 110px));background:#fff;border-radius:18px;box-shadow:0 12px 48px rgba(20,24,60,.28);z-index:2147483647;display:none;flex-direction:column;overflow:hidden;color:#151833;font-size:14px}" +
-    ".pan.on{display:flex}.hd{background:linear-gradient(135deg,#3C3CD6,#8E3BE8);color:#fff;padding:12px 14px;display:flex;gap:10px;align-items:center}.hd b{font-size:15.5px}.hd .pg{font-size:11.5px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hd .tt{flex:1;min-width:0}" +
-    ".x{border:0;background:rgba(255,255,255,.18);color:#fff;border-radius:10px;width:30px;height:30px;cursor:pointer;font-size:15px}" +
-    ".ch{display:flex;gap:6px;flex-wrap:wrap;padding:10px 12px 4px}.ch button{border:1px solid #E2E4F2;background:#F6F6FE;color:#2b2f6a;border-radius:99px;padding:6px 11px;font-size:12.5px;font-weight:700;cursor:pointer}.ch button.my{background:#FFF7E6;border-color:#F4DDAA;color:#7a5200}" +
+    ".pan{position:fixed;right:14px;bottom:86px;width:min(460px,calc(100vw - 20px));height:min(700px,calc(100vh - 100px));background:#fff;border-radius:18px;box-shadow:0 12px 48px rgba(20,24,60,.28);z-index:2147483647;display:none;flex-direction:column;overflow:hidden;color:#151833;font-size:14px}" +
+    ".pan.on{display:flex}.hd{background:linear-gradient(135deg,#3C3CD6,#8E3BE8);color:#fff;padding:11px 12px;display:flex;gap:8px;align-items:center}.hd b{font-size:15px}.hd .pg{font-size:11.5px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hd .tt{flex:1;min-width:0}" +
+    ".x{border:0;background:rgba(255,255,255,.18);color:#fff;border-radius:10px;min-width:30px;height:30px;cursor:pointer;font-size:14px;padding:0 6px}" +
+    ".tb{display:flex;gap:4px;padding:8px 10px 0;align-items:center}.tb button{border:0;background:#F1F1FA;border-radius:99px;padding:6px 12px;font-size:12.5px;font-weight:800;cursor:pointer;color:#3a3e6e}.tb button.on{background:#3C3CD6;color:#fff}.tb label{margin-left:auto;font-size:12px;font-weight:700;color:#3a3e6e;display:flex;gap:5px;align-items:center;cursor:pointer}" +
+    ".ch{display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px 2px;max-height:190px;overflow:auto}.ch button{border:1px solid #E2E4F2;background:#F6F6FE;color:#2b2f6a;border-radius:99px;padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer}.ch button.my{background:#FFF7E6;border-color:#F4DDAA;color:#7a5200}.ch button.mo{background:#fff;border-style:dashed}" +
+    ".lg{padding:8px 10px;overflow:auto;flex:1;background:#FAFAFE}.lg .it{background:#fff;border:1px solid #ECEDF5;border-radius:12px;padding:9px 11px;margin-bottom:7px;cursor:pointer}.lg .it b{font-size:13px}.lg .it div{font-size:11.5px;color:#6a6f8f;margin-top:2px}.lg .it code{font-size:11px;background:#F1F1FA;border-radius:6px;padding:1px 5px;color:#3C3CD6}" +
+    ".lg .fm{background:#fff;border:1px solid #DAD7FF;border-radius:12px;padding:10px}.lg select,.lg input{width:100%;border:1px solid #DADCEB;border-radius:9px;padding:7px 9px;font-size:13px;margin-top:4px;background:#fff}.lg .lb{font-size:11.5px;font-weight:700;color:#3a3e6e;margin-top:8px}.lg .go{margin-top:10px;width:100%;border:0;border-radius:10px;background:#4B3FD1;color:#fff;font-weight:800;padding:10px;cursor:pointer;font-size:14px}.lg .bk{border:0;background:none;color:#4B3FD1;font-weight:800;cursor:pointer;padding:0 0 6px;font-size:12.5px}" +
     ".ms{flex:1;overflow:auto;padding:8px 12px 12px;display:flex;flex-direction:column;gap:10px;background:#FAFAFE}" +
     ".m{border-radius:14px;padding:10px 12px;line-height:1.45;font-size:13.5px;max-width:100%;word-wrap:break-word}.m.u{background:#EDEBFF;align-self:flex-end;max-width:85%}.m.a{background:#fff;border:1px solid #ECEDF5}.m.n{background:#FFF8E6;font-size:12.5px;color:#6b5200}.m.e{background:#FDECEC;color:#8c1d18;font-size:12.5px}" +
-    ".m ul{margin:4px 0 4px 18px;padding:0}.m p{margin:4px 0}.m .ac{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.m .ac button{border:0;background:#F1F2F9;border-radius:8px;padding:5px 9px;font-size:12px;cursor:pointer;font-weight:700;color:#333}" +
-    ".rd{font-size:11.5px;color:#6a6f8f;padding:0 12px 6px}.in{display:flex;gap:8px;padding:10px 12px;border-top:1px solid #EEF0F6;background:#fff}" +
+    ".m ul{margin:4px 0 4px 18px;padding:0}.m p{margin:4px 0}.m h4{margin:4px 0;font-size:13.5px}.m .ac{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.m .ac button{border:0;background:#F1F2F9;border-radius:8px;padding:5px 9px;font-size:12px;cursor:pointer;font-weight:700;color:#333}" +
+    ".m table{border-collapse:collapse;font-size:11.5px;margin-top:6px;width:100%}.m td,.m th{border:1px solid #E6E7F2;padding:3px 5px;text-align:left}.m th{background:#F1F0FF}.m .tw{overflow:auto;max-height:260px}" +
+    ".rd{font-size:11.5px;color:#6a6f8f;padding:2px 12px 6px}.in{display:flex;gap:8px;padding:10px 12px;border-top:1px solid #EEF0F6;background:#fff}" +
     ".in textarea{flex:1;resize:none;border:1px solid #DADCEB;border-radius:12px;padding:9px 11px;font-size:13.5px;height:44px;max-height:120px;outline:none}.in textarea:focus{border-color:#7a6cf5}" +
     ".in button{border:0;border-radius:12px;background:#4B3FD1;color:#fff;font-weight:800;padding:0 14px;cursor:pointer;font-size:14px}.in button:disabled{opacity:.5}" +
     ".dots{display:inline-block;width:40px}.dots i{display:inline-block;width:6px;height:6px;border-radius:50%;background:#8a80f0;margin-right:4px;animation:b 1s infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}@keyframes b{0%,100%{opacity:.25}50%{opacity:1}}";
   function esc(x) { return String(x == null ? "" : x).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function md(t) {
-    var L = esc(t).split("\n"), h = "", inL = false;
+    var L = esc(t).split("\n"), h = "", inL = false, tb = null;
+    function flushT() { if (!tb) return; h += '<div class="tw"><table>' + tb.map(function (r, i) { return "<tr>" + r.map(function (c) { return (i ? "<td>" : "<th>") + c + (i ? "</td>" : "</th>"); }).join("") + "</tr>"; }).join("") + "</table></div>"; tb = null; }
     L.forEach(function (l) {
-      var b = l.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/^#{1,4}\s*(.+)$/, "<b>$1</b>");
+      if (/^\s*\|.*\|\s*$/.test(l)) { if (/^\s*\|[\s:|-]+\|\s*$/.test(l)) return; if (inL) { h += "</ul>"; inL = false; } (tb = tb || []).push(l.trim().replace(/^\||\|$/g, "").split("|").map(function (c) { return c.trim().replace(/\*\*(.+?)\*\*/g, "<b>$1</b>"); })); return; }
+      flushT();
+      var b = l.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>"), hh = b.match(/^#{1,4}\s*(.+)$/);
+      if (hh) { if (inL) { h += "</ul>"; inL = false; } h += "<h4>" + hh[1] + "</h4>"; return; }
       var m = b.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/);
       if (m) { if (!inL) { h += "<ul>"; inL = true; } h += "<li>" + m[1] + "</li>"; return; }
       if (inL) { h += "</ul>"; inL = false; }
       h += b.trim() ? "<p>" + b + "</p>" : "";
     });
+    flushT();
     return h + (inL ? "</ul>" : "");
   }
   function q(s) { return R.querySelector(s); }
-  var BASE = [["sum", "📝 Summarise"], ["ins", "💡 Insights & actions"], ["top", "🏆 Top / bottom"], ["wa", "💬 WhatsApp / vChat message"], ["exp", "❓ Explain this screen"], ["mail", "✉️ Email draft"]];
+  var BASE = [["sum", "📝 Summarise"], ["ins", "💡 Insights & actions"], ["top", "🏆 Top / bottom"], ["wa", "💬 vChat / WhatsApp message"], ["exp", "❓ Explain this screen"], ["mail", "✉️ Email draft"]];
   function build() {
     if (host && D.body && D.body.contains(host)) return;
     host = D.createElement("div"); host.id = "__biai_host";
@@ -162,56 +250,110 @@
     R.innerHTML = "<style>" + CSS + "</style>" +
       '<button class="fab" title="vWork AI">✨<small>AI</small></button>' +
       '<div class="pan"><div class="hd"><div class="tt"><b>✨ vWork AI</b><div class="pg"></div></div><button class="x" data-k="new" title="New chat">↺</button><button class="x" data-k="close" title="Close">✕</button></div>' +
-      '<div class="ch"></div><div class="rd"></div><div class="ms"></div>' +
-      '<div class="in"><textarea placeholder="Ask about this page… e.g. Which state is lowest?"></textarea><button>Ask</button></div></div>';
+      '<div class="tb"><button data-v="chat" class="on">💬 Ask</button><button data-v="fx">🧮 Formulas</button><label title="Turn the report\'s pages (or scroll the list) and read every row before answering"><input type="checkbox" class="all"> 📚 All pages</label></div>' +
+      '<div class="ch"></div><div class="rd"></div><div class="ms"></div><div class="lg" style="display:none"></div>' +
+      '<div class="in"><textarea placeholder="Ask about this report… e.g. Which state is lowest?"></textarea><button>Ask</button></div></div>';
     q(".fab").onclick = function () { toggle(); };
     q('[data-k="close"]').onclick = function () { toggle(false); };
-    q('[data-k="new"]').onclick = function () { HIST = []; q(".ms").innerHTML = ""; hello(); };
+    q('[data-k="new"]').onclick = function () { HIST = []; FULL = null; q(".ms").innerHTML = ""; hello(); readInfo(); };
+    q(".all").checked = ALL; q(".all").onchange = function () { ALL = this.checked; FULL = null; try { localStorage.setItem("__biai_all", ALL ? "1" : "0"); } catch (e) { } readInfo(); };
+    [].forEach.call(R.querySelectorAll(".tb button"), function (b) { b.onclick = function () { view(b.dataset.v); }; });
     q(".in button").onclick = function () { var v = q("textarea").value.trim(); if (v) { q("textarea").value = ""; go("ask", v); } };
     q("textarea").onkeydown = function (e) { e.stopPropagation(); if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); q(".in button").click(); } };
     q("textarea").onkeyup = q("textarea").onkeypress = function (e) { e.stopPropagation(); };
     chips(); hello();
   }
+  function view(v) {
+    VIEWK = v;
+    [].forEach.call(R.querySelectorAll(".tb button"), function (b) { b.classList.toggle("on", b.dataset.v === v); });
+    q(".ch").style.display = q(".ms").style.display = q(".in").style.display = v === "chat" ? "" : "none";
+    q(".lg").style.display = v === "fx" ? "block" : "none";
+    if (v === "fx") fxList();
+  }
   function chips() {
     if (!R) return;
-    var c = q(".ch"); c.innerHTML = "";
-    BASE.forEach(function (b) { var x = D.createElement("button"); x.textContent = b[1]; x.onclick = function () { go(b[0], "", b[1]); }; c.appendChild(x); });
+    var c = q(".ch"), all = CFG.modes || BASE; c.innerHTML = "";
+    (MORE ? all : all.slice(0, 6)).forEach(function (b) { var x = D.createElement("button"); x.textContent = b[1]; x.onclick = function () { go(b[0], "", b[1]); }; c.appendChild(x); });
     (CFG.prompts || []).forEach(function (p) { var x = D.createElement("button"); x.className = "my"; x.textContent = "⭐ " + p.n; x.onclick = function () { go("ask", p.q, "⭐ " + p.n); }; c.appendChild(x); });
+    if (all.length > 6) { var m = D.createElement("button"); m.className = "mo"; m.textContent = MORE ? "▲ Fewer" : "➕ " + (all.length - 6) + " more questions"; m.onclick = function () { MORE = !MORE; chips(); }; c.appendChild(m); }
   }
   function hello(err) {
     if (!R) return;
     var ms = q(".ms"); if (ms.children.length && !err) return;
     if (err || !CFG.tok) msg("n", err || "To start, connect this panel to your BI login: open the BI app (or the BI website) → ✨ vWork AI → <b>Connect</b>. On the BI app this happens by itself.", true);
-    else msg("n", "Hi" + (CFG.name ? " " + esc(CFG.name.split(" ")[0]) : "") + " 👋 Open any vWork report, press <b>Query</b>, then tap a button above or ask a question. I read only what is on this screen — nothing in vWork is changed.", true);
+    else msg("n", "Hi" + (CFG.name ? " " + esc(CFG.name.split(" ")[0]) : "") + " 👋 Open any vWork report and press <b>Query</b>. With <b>📚 All pages</b> on I turn every page (or scroll the list) and read all rows first. Tap a question, ask your own, or use <b>🧮 Formulas</b> for exact counts, totals, ageing and %. Nothing in vWork is saved or changed.", true);
   }
   function msg(k, html, raw) { var d = D.createElement("div"); d.className = "m " + k; d.innerHTML = raw ? html : esc(html); q(".ms").appendChild(d); q(".ms").scrollTop = 1e9; return d; }
   function toggle(v) { build(); open = v == null ? !open : v; q(".pan").classList.toggle("on", open); if (open) { readInfo(); setTimeout(function () { try { q("textarea").focus(); } catch (e) { } }, 50); } }
   function readInfo() {
     snapAll().then(function (p) {
-      LAST = p;
       var n = p.tables.reduce(function (a, t) { return a + t.rows.length; }, 0);
       q(".pg").textContent = (p.crumbs || p.title || "vWork").slice(0, 90);
-      q(".rd").textContent = n ? "📊 Reading " + p.tables.length + " table" + (p.tables.length > 1 ? "s" : "") + " · " + n + " rows" + (p.total ? " · " + p.total : "") + (/page \d/.test(p.total || "") ? " — only this page; set a bigger page size for all rows" : "") : "📄 No table on screen — I'll read the page text.";
+      var full = FULL && FULL.rows.length ? " · 📚 " + FULL.rows.length + " rows read from all pages" : "";
+      q(".rd").textContent = (n ? "📊 On screen: " + p.tables.length + " table" + (p.tables.length > 1 ? "s" : "") + " · " + n + " rows" + (p.total ? " · " + p.total : "") : "📄 No table on screen — I'll read the page text.") + (full || (ALL && n ? " · 📚 all pages are read when you ask" : ""));
     });
   }
+  // the page as the AI gets it: screen + (all pages of the biggest table)
+  function getPage(waitEl) {
+    var say = function (m) { if (waitEl) waitEl.innerHTML = '<span class="dots"><i></i><i></i><i></i></span> ' + esc(m); };
+    return snapAll().then(function (p) {
+      if (!ALL) return p;
+      if (FULL && FULL.at > Date.now() - 180000 && FULL.url === location.href) return withFull(p, FULL);
+      say("📚 Reading all pages…");
+      return readAll(say).then(function (t) {
+        if (!t || !t.rows.length) return p;
+        FULL = { name: t.name, head: t.head, rows: t.rows, all: true, total: t.total, cut: t.cut, at: Date.now(), url: location.href, how: t.how };
+        readInfo(); return withFull(p, FULL);
+      });
+    });
+  }
+  function withFull(p, F) {
+    var same = function (t) { return t.head.join("|") === F.head.join("|"); };
+    p.tables = [{ name: (F.name || "Report") + " — all " + F.rows.length + " rows" + (F.cut ? " (stopped at the limit)" : ""), head: F.head, rows: F.rows, all: true, total: F.total ? "total shown by vWork: " + F.total : "" }].concat(p.tables.filter(function (t) { return !same(t); }).slice(0, 4));
+    return p;
+  }
+  function busyOn(on) { BUSY = on; if (R) q(".in button").disabled = on; }
   function go(mode, text, label) {
     if (BUSY) return;
-    build(); if (!open) toggle(true);
+    build(); if (!open) toggle(true); if (VIEWK !== "chat") view("chat");
     if (!CFG.tok) { hello(); return; }
-    BUSY = true; q(".in button").disabled = true;
+    busyOn(true);
     msg("u", label || text);
     var wait = msg("a", '<span class="dots"><i></i><i></i><i></i></span> Reading the page…', true);
-    snapAll().then(function (p) {
-      LAST = p; readInfo();
+    getPage(wait).then(function (p) {
+      wait.innerHTML = '<span class="dots"><i></i><i></i><i></i></span> Thinking' + (p.tables[0] && p.tables[0].all ? " over " + p.tables[0].rows.length + " rows" : "") + "…";
       return call({ action: "vai-p-ask", mode: mode, q: text, page: p, history: HIST.slice(-6) });
     }).then(function (r) {
-      BUSY = false; q(".in button").disabled = false; wait.remove();
+      busyOn(false); wait.remove();
       if (!r.ok) { msg("e", r.error || "Something went wrong."); if (r.needTok) CFG.tok = ""; return; }
       HIST.push({ q: label || text, a: r.answer });
-      var d = msg("a", md(r.answer) + '<div class="ac"><button data-c>📋 Copy</button>' + (EXT ? '<button data-w>💬 WhatsApp</button>' : "") + "</div>", true);
-      d.querySelector("[data-c]").onclick = function () { copy(r.answer, this); };
-      if (d.querySelector("[data-w]")) d.querySelector("[data-w]").onclick = function () { W.open("https://wa.me/?text=" + encodeURIComponent(plain(r.answer)), "_blank"); };
+      answer(r.answer, r.id);
+    }, function (e) { busyOn(false); wait.remove(); msg("e", "Couldn't read the page: " + (e && e.message || e)); });
+  }
+  function answer(text, id, extraHtml) {
+    var d = msg("a", md(text) + (extraHtml || "") + '<div class="ac"><button data-c>📋 Copy</button><button data-f="xlsx">📊 Excel</button><button data-f="docx">📝 Word</button><button data-f="pdf">📄 PDF</button>' + (EXT ? '<button data-w>💬 WhatsApp</button>' : "") + "</div>", true);
+    d.querySelector("[data-c]").onclick = function () { copy(text, this); };
+    [].forEach.call(d.querySelectorAll("[data-f]"), function (b) { b.onclick = function () { getFile(id, b.dataset.f, b); }; });
+    if (d.querySelector("[data-w]")) d.querySelector("[data-w]").onclick = function () { W.open("https://wa.me/?text=" + encodeURIComponent(plain(text)), "_blank"); };
+    return d;
+  }
+  function getFile(id, fmt, b) {
+    var t0 = b.textContent; b.textContent = "⏳ " + t0.replace(/^\S+\s/, ""); b.disabled = true;
+    call({ action: "vai-p-file", id: id, fmt: fmt }).then(function (r) {
+      b.disabled = false; b.textContent = t0;
+      if (!r.ok) return msg("e", r.error || "Couldn't make the file");
+      if (r.hindi) msg("n", "The PDF can't show Hindi letters — use 📝 Word for Hindi text.");
+      save(r.b64, r.name, r.mime, b);
     });
+  }
+  function save(b64, name, mime, b) {
+    try { if (W.AndroidDL && W.AndroidDL.save) { W.AndroidDL.save(b64, name, mime); b.textContent = "✅ Saved in Downloads"; return; } } catch (e) { }
+    if (!EXT && W.__biAiAppMode) { msg("n", "Update the vivo BI Admin app to 9.6 to save files from here — or open BI app → ✨ vWork AI → 🕘 History → ⬇."); return; }
+    try {
+      var bin = atob(b64), u8 = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      var url = URL.createObjectURL(new Blob([u8], { type: mime })), a = D.createElement("a"); a.href = url; a.download = name; a.style.display = "none"; (D.body || D.documentElement).appendChild(a); a.click(); setTimeout(function () { a.remove(); URL.revokeObjectURL(url); }, 4000);
+      b.textContent = "✅ Downloaded";
+    } catch (e) { msg("e", "Couldn't save the file: " + e.message); }
   }
   function plain(t) { return String(t).replace(/\*\*(.+?)\*\*/g, "*$1*").replace(/^#{1,4}\s*/gm, ""); }
   function copy(t, b) {
@@ -220,10 +362,62 @@
     fb();
     function fb() { var a = D.createElement("textarea"); a.value = v; a.style.position = "fixed"; a.style.opacity = "0"; (D.body || D.documentElement).appendChild(a); a.select(); try { D.execCommand("copy"); ok(); } catch (e) { } a.remove(); }
   }
+
+  // ---------------------------------------------------------------- 🧮 formula templates
+  function fxList() {
+    var lg = q(".lg");
+    if (!CFG.logic.length) { lg.innerHTML = '<div class="m n">' + (CFG.tok ? "Loading the formulas…" : "Connect the panel first (BI → ✨ vWork AI).") + "</div>"; if (CFG.tok) ping(); return; }
+    lg.innerHTML = '<div class="rd" style="padding:0 0 8px">Exact results worked out over ' + (ALL ? "<b>all pages</b>" : "the rows on screen") + ' of the biggest table. The Excel keeps the real formulas.</div>' +
+      CFG.logic.map(function (L, i) { return '<div class="it" data-i="' + i + '"><b>' + esc(L.n) + "</b><div>" + esc(L.d) + '</div><div><code>' + esc(L.f) + "</code></div></div>"; }).join("");
+    [].forEach.call(lg.querySelectorAll(".it"), function (it) { it.onclick = function () { fxForm(CFG.logic[+it.dataset.i]); }; });
+  }
+  function fxForm(L) {
+    var lg = q(".lg"); lg.innerHTML = '<div class="m a"><span class="dots"><i></i><i></i><i></i></span> Reading the columns…</div>';
+    getPage(lg.firstChild).then(function (p) {
+      var T = p.tables.slice().sort(function (a, b) { return b.rows.length - a.rows.length; })[0];
+      if (!T || !T.head.length) { lg.innerHTML = '<button class="bk">‹ Formulas</button><div class="m e">No table with column names on this screen. Open a report and press Query.</div>'; lg.querySelector(".bk").onclick = fxList; return; }
+      var opts = function (opt) { return (opt ? '<option value="">(none)</option>' : '<option value="">— choose —</option>') + T.head.map(function (h, i) { return '<option value="' + esc(h || String(i)) + '">' + esc(h || "Column " + (i + 1)) + "</option>"; }).join(""); };
+      var guess = function (rx) { for (var i = 0; i < T.head.length; i++) if (rx.test(T.head[i])) return T.head[i]; return ""; };
+      lg.innerHTML = '<button class="bk">‹ Formulas</button><div class="fm"><b>' + esc(L.n) + '</b><div class="rd" style="padding:2px 0 0">' + esc(L.d) + " · " + T.rows.length + " rows" + (T.all ? " (all pages)" : " (this page)") + "</div>" +
+        (L.a ? '<div class="lb">' + esc(L.a) + '</div><select data-p="a">' + opts(/optional/.test(L.a)) + "</select>" : "") +
+        (L.b ? '<div class="lb">' + esc(L.b) + '</div><select data-p="b">' + opts(/optional/.test(L.b)) + "</select>" : "") +
+        (L.c ? '<div class="lb">' + esc(L.c) + '</div><select data-p="c">' + opts(false) + "</select>" : "") +
+        (L.k ? '<div class="lb">' + esc(L.k) + '</div><input data-p="k" value="' + (/N /.test(L.k) ? "10" : "") + '">' : "") +
+        '<button class="go">▶ Work it out</button></div>';
+      var sel = function (k) { return lg.querySelector('[data-p="' + k + '"]'); };
+      if (sel("a") && /date/i.test(L.a)) sel("a").value = guess(/date|time|日期/i); else if (sel("a") && /owner|creator/i.test(L.a)) sel("a").value = guess(/creat|owner|handler|assign|staff|name/i); else if (sel("a")) sel("a").value = guess(/state|area|region|status|type/i);
+      if (sel("b") && /status/i.test(L.b)) sel("b").value = guess(/status|stage|state$/i);
+      lg.querySelector(".bk").onclick = fxList;
+      lg.querySelector(".go").onclick = function () {
+        var spec = { t: L.id }; ["a", "b", "c", "k"].forEach(function (k) { if (sel(k)) spec[k] = sel(k).value; });
+        var go2 = this; go2.disabled = true; go2.textContent = "⏳ Working it out…";
+        call({ action: "vai-p-logic", spec: spec, page: { title: p.title, url: p.url, crumbs: p.crumbs, tables: [T] } }).then(function (r) {
+          go2.disabled = false; go2.textContent = "▶ Work it out";
+          if (!r.ok) { lg.insertAdjacentHTML("beforeend", '<div class="m e" style="margin-top:8px">' + esc(r.error) + "</div>"); return; }
+          view("chat"); msg("u", "🧮 " + r.result.title);
+          var res = r.result, isP = res.head.map(function (h) { return /%|share|achiev|growth|change/i.test(h); });
+          var tbl = '<div class="tw"><table><tr>' + res.head.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr>" + res.rows.slice(0, 60).map(function (row) { return "<tr>" + row.map(function (c, i) { return "<td>" + esc(typeof c === "number" ? (isP[i] && Math.abs(c) <= 50 ? (Math.round(c * 1000) / 10) + "%" : Math.round(c * 100) / 100) : c) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div>" + (res.rows.length > 60 ? "<p>… " + (res.rows.length - 60) + " more rows in the Excel</p>" : "");
+          var d = answer("**" + res.title + "**\n" + (res.note ? res.note + "\n" : "") + "Formula: `" + res.formula + "`", r.id, tbl);
+          var ex = D.createElement("button"); ex.textContent = "✨ Explain with AI"; d.querySelector(".ac").insertBefore(ex, d.querySelector(".ac").firstChild);
+          ex.onclick = function () { explain(res); };
+        });
+      };
+    });
+  }
+  function explain(res) {
+    if (BUSY) return; busyOn(true);
+    msg("u", "✨ Explain: " + res.title);
+    var wait = msg("a", '<span class="dots"><i></i><i></i><i></i></span> Thinking…', true);
+    call({ action: "vai-p-ask", mode: "ins", q: "Explain this formula result for my team: what it shows, what stands out, and what to do.", page: { title: res.title, tables: [{ name: res.title, head: res.head, rows: res.rows.map(function (r) { return r.map(String); }) }] }, history: [] }).then(function (r) {
+      busyOn(false); wait.remove();
+      if (!r.ok) return msg("e", r.error);
+      answer(r.answer, r.id);
+    });
+  }
   // the vWork app keeps the same page and swaps its content; put the button back if the page drops it
   setInterval(function () { if (host && D.body && !D.body.contains(host)) { host = null; build(); if (open) q(".pan").classList.add("on"); } }, 2000);
 
-  // ---------------------------------------------------------------- start
+  // ================================================================ start
   function shell() { return !!D.querySelector(".el-menu, .ant-menu, .el-table, .vxe-table, .ant-table, table, [class*=sidebar], [class*=navbar]"); }   // inside vWork (not its login page)
   function onLogin() { return !shell() && [].some.call(D.querySelectorAll("input[type=password]"), vis); }
   if (EXT) {
@@ -235,7 +429,7 @@
     return;
   }
   // BI Admin app: called every 1.5 s with the job; fills the saved vWork login (if the person asked the app to remember it)
-  var started = false;
+  W.__biAiAppMode = 1;
   W.__biAiRun = function (job) {
     try {
       if (job && job.tok && job.tok !== CFG.tok) { CFG.tok = job.tok; CFG.api = job.api || DEF_API; ping(); }
@@ -248,9 +442,8 @@
         if (f && f.p && !pw.value) { if (us && f.u && !us.value) set(us, f.u); set(pw, f.p); }
         return JSON.stringify({ s: "login", u: us ? us.value : "", p: pw.value, cap: !!cap });
       }
-      if (!started) { started = true; build(); }
-      else build();
-      return JSON.stringify({ s: "you", msg: "✨ vWork AI is on. Open any report, press Query, then tap the ✨ AI button (bottom right). It only reads the screen." });
+      build();
+      return JSON.stringify({ s: BUSY ? "wait" : "you", msg: "✨ vWork AI is on. Open a report, press Query, tap ✨ (bottom right). 📚 All pages reads every page; 🧮 Formulas gives exact numbers." });
     } catch (e) { return JSON.stringify({ s: "wait" }); }
   };
 })();
