@@ -3555,7 +3555,7 @@ public class MainActivity extends FragmentActivity {
         inPerm = true; pDone = false; pStop = false; pTick = 0; pLast = "";
         pJob = job; unblockFrom = from;
         uHost = String.valueOf(Uri.parse(job.optString("url")).getHost()).toLowerCase();
-        uVw = "bot".equals(pKind) && "vw".equals(job.optString("mode"));
+        uVw = "bot".equals(pKind) && ("vw".equals(job.optString("mode")) || "ai".equals(job.optString("mode")));   // ✨ vWork AI uses the same remembered vWork login
         uCred = "bot".equals(pKind) && !uVw ? null : portalLoad(uCredId()); uTypedU = ""; uTypedP = ""; uTypedH = ""; uOnLogin = false; uAsked = "bot".equals(pKind) && !uVw;
         ViewGroup content = findViewById(android.R.id.content);
         unblockPrev = content.getChildCount() > 0 ? content.getChildAt(0) : null;
@@ -3586,7 +3586,7 @@ public class MainActivity extends FragmentActivity {
         // of this portal view, so the page can pass the job on to the window that holds the report
         try {
             String bmode = "bot".equals(pKind) ? pJob.optString("mode") : "";
-            if ("vw".equals(bmode) && androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            if (("vw".equals(bmode) || "ai".equals(bmode)) && androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
                 String hjs = assetJs(extName(bmode));
                 if (!hjs.isEmpty()) {
                     java.util.Set<String> rules = new java.util.HashSet<>(java.util.Arrays.asList("https://*.vivo.xyz", "https://*.vivo.com", "https://*.vivo.in"));
@@ -3603,7 +3603,7 @@ public class MainActivity extends FragmentActivity {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackgroundColor(Color.WHITE);
-        page.addView(profileHeaderBar("bot".equals(pKind) && "mail".equals(job.optString("mode")) ? "📥 Outlook · reading unblock request mails" : "bot".equals(pKind) && "imq".equals(job.optString("mode")) ? "🔍 vivo portal · checking IMEI activation" : "bot".equals(pKind) && "vw".equals(job.optString("mode")) ? "📊 vWork · reading the report for the dashboard" : "bot".equals(pKind) ? ("rec".equals(job.optString("mode")) ? "● vivo portal · recording" : "🤖 vivo portal · running your recording") : (job.optBoolean("dry") ? "🔍 vivo portal · check only" : "✅ vivo portal · product permissions"), this::permAskClose));
+        page.addView(profileHeaderBar("bot".equals(pKind) && "mail".equals(job.optString("mode")) ? "📥 Outlook · reading unblock request mails" : "bot".equals(pKind) && "imq".equals(job.optString("mode")) ? "🔍 vivo portal · checking IMEI activation" : "bot".equals(pKind) && "vw".equals(job.optString("mode")) ? "📊 vWork · reading the report for the dashboard" : "bot".equals(pKind) && "ai".equals(job.optString("mode")) ? "✨ vWork AI · tap ✨ on any report" : "bot".equals(pKind) ? ("rec".equals(job.optString("mode")) ? "● vivo portal · recording" : "🤖 vivo portal · running your recording") : (job.optBoolean("dry") ? "🔍 vivo portal · check only" : "✅ vivo portal · product permissions"), this::permAskClose));
         uBanner = new TextView(this);
         uBanner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
         uBanner.setTextColor(Color.parseColor("#111111"));
@@ -3678,6 +3678,7 @@ public class MainActivity extends FragmentActivity {
         if ("done".equals(state) || ("bot".equals(pKind) && "stopped".equals(state))) ui.postDelayed(() -> { if (inPerm && pDone) permClose(); }, "bot".equals(pKind) && "rec".equals(pJob.optString("mode")) ? 1200 : 2500);
     }
     private void permAskClose() {
+        if ("bot".equals(pKind) && pJob != null && "ai".equals(pJob.optString("mode"))) { if (!pDone) permFinish("stopped", "Closed", "#FFF4E5"); permClose(); return; }   // ✨ vWork AI: nothing is running, just close
         if (pDone || uOnLogin || pLast.isEmpty()) { if (!pDone) permFinish("stopped", "Closed", "#FFF4E5"); permClose(); return; }
         if (pStop) { new AlertDialog.Builder(this).setMessage("Close now without waiting for the current product to finish?").setPositiveButton("Close now", (d, w) -> { permFinish("stopped", "Closed", "#FFF4E5"); permClose(); }).setNegativeButton("Wait", null).show(); return; }
         boolean botRec = "bot".equals(pKind) && "rec".equals(pJob.optString("mode"));
