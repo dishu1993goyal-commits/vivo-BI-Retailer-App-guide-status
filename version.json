@@ -1,15 +1,15 @@
 {
-  "versionCode": 68,
-  "versionName": "9.6.6",
+  "versionCode": 69,
+  "versionName": "9.7",
   "notes": [
+    "New in 9.7: 🌅 Morning Autopilot, ⚙️ Workflows and 💬 Ask BI (Tools → ✨ vWork AI). Save vWork reports with ✨ → ⭐; every morning the app reminds you, reads them all in one tap and sends you the brief, dashboard and a message per state. Ask BI answers from all your saved reports and earlier answers.",
     "New in 9.6.6: the ✨ vChat bubble reads list items row by row (chat name, last message, time, unread count), so 🧮 counts and totals are exact — e.g. how many chats, how many are groups or individual, how many unread.",
     "New in 9.6.5: 📊 Visual dashboard — every vWork / vChat AI answer can be turned into a dashboard with KPI cards, charts and tables (🕘 History → 📊, or the 📊 button under an answer); save it as an image, PDF or web page to Downloads.",
     "New in 9.6.4: ⏺ read several vChat screens — long-press the ✨ bubble (or tap ⏺ in the ✨ sheet). The bubble turns red and counts every chat, Workplace module and report screen you open or scroll; tap it again to stop and get one answer for all of them.",
     "New in 9.6.3: 📎 attachments — the ✨ vWork AI reads files attached on a vWork page (Excel, Word, PDF, pictures); in vChat, long-press a file → Share / Forward → ✨ BI AI, or tap 📎 Add a file in the ✨ sheet.",
     "New in 9.6.2: the ✨ vChat bubble now reads every vChat screen — chats, Workplace modules and reports — from all windows on the screen plus a screenshot (Android 11+), and 📚 \"Read the whole page\" scrolls down and reads every screen of long reports.",
     "New in 9.6.1: the ✨ vChat bubble no longer flickers — it now stays while vChat is open.",
-    "New in 9.6: ✨ AI bubble on vChat — Tools → ✨ vWork AI → 💬 vChat → turn on \"✨ AI bubble for vChat\". Tap ✨ on any vChat chat: summary, reply draft, action items, translation; ✍️ Put in reply box types the reply for you (you press Send). Select text in any app → ✨ BI AI, or Share → vivo BI. vWork AI: 📚 reads all pages, 🧮 exact formulas, and saves Excel / Word / PDF to Downloads.",
-    "New in 9.5: ✨ vWork AI — Tools → ✨ vWork AI → Open vWork with AI. Log in to vWork yourself (the app can remember it), open any report and press Query, then tap the ✨ AI button: summary, insights, top / bottom, a vChat / WhatsApp message, an email draft or your own question. It reads report windows inside vWork too. It only reads the screen — nothing in vWork is clicked or changed."
+    "New in 9.6: ✨ AI bubble on vChat — Tools → ✨ vWork AI → 💬 vChat → turn on \"✨ AI bubble for vChat\". Tap ✨ on any vChat chat: summary, reply draft, action items, translation; ✍️ Put in reply box types the reply for you (you press Send). Select text in any app → ✨ BI AI, or Share → vivo BI. vWork AI: 📚 reads all pages, 🧮 exact formulas, and saves Excel / Word / PDF to Downloads."
   ],
   "apk": {
     "admin": "https://github.com/dishu1993goyal-commits/vivo-BI-Retailer-App-guide-status/releases/latest/download/vivo-BI-Dashboard.apk",
