@@ -14,6 +14,7 @@
 //   vai:n:<day>:<app>:<key>   { n }                            answers today
 import { createHash, randomBytes } from "node:crypto";
 import { xlsxFile, docxFile, pdfFile, colL } from "./vai-files.mjs";
+import { routerChat } from "./router-core.mjs";
 
 const J = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const sha = (s) => createHash("sha256").update(String(s)).digest("hex");
@@ -70,7 +71,8 @@ function cleanPage(p) {
     all: !!(t && t.all),
     total: s(t && t.total, 80),
   })).filter((t) => t.rows.length || t.head.length);
-  return { title: s(p.title, 160), url: s(p.url, 400), crumbs: s(p.crumbs, 300), tab: s(p.tab, 120), filters: s(p.filters, 1500), total: s(p.total, 200), text: String(p.text || "").slice(0, 8000), tables };
+  const images = (Array.isArray(p.images) ? p.images : []).filter((u) => typeof u === "string" && /^data:image\/(jpeg|png|webp);base64,/.test(u) && u.length < 900000).slice(0, 8);
+  return { images, title: s(p.title, 160), url: s(p.url, 400), crumbs: s(p.crumbs, 300), tab: s(p.tab, 120), filters: s(p.filters, 1500), total: s(p.total, 200), text: String(p.text || "").slice(0, 8000), tables };
 }
 // ---- big tables (all pages read): exact numbers are worked out here, the AI gets the profile + a sample
 const nv = (v) => { const t = String(v == null ? "" : v).replace(/[,₹\s]/g, "").replace(/%$/, ""); return /^-?\d+(\.\d+)?$/.test(t) && t.length < 16 ? +t : null; };
@@ -121,11 +123,18 @@ async function ask(ctx, who, b) {
   const q = mode === "ask" ? s(b.q, 1500) : (MODES[mode] + (b.q ? "\nAlso: " + s(b.q, 600) : ""));
   if (!q) return J(400, { ok: false, error: "Type a question." });
   const page = cleanPage(b.page);
-  if (!page.tables.length && !page.text && !page.title) return J(400, { ok: false, error: "Nothing to read on this page yet — open a report and press Query first." });
+  if (!page.tables.length && !page.text && !page.images.length && !page.title) return J(400, { ok: false, error: "Nothing to read on this page yet — open a report and press Query first." });
   const nk = `vai:n:${istDay(t)}:${who.app}:${who.key}`, used = ((await store.get(nk)) || { n: 0 }).n;
   if (used >= DAILY) return J(429, { ok: false, error: "Today's limit of " + DAILY + " AI answers is used up. It resets at midnight." });
   const hist = (Array.isArray(b.history) ? b.history : []).slice(-6).map((h) => ({ q: s(h && h.q, 600), a: String((h && h.a) || "").slice(0, 1500) }));
-  const r = await askAI(env, q, pageText(page, 26000), hist, aiFetch, { system: VAI_SYSTEM, label: "VWORK PAGE DATA", ctxMax: 28000, maxTokens: 2200, task: "think", budgetMs: 25000, callMs: 18000 });
+  let r;
+  if (page.images.length && env && env.__AIR) {   // screenshots of the screen (vChat bubble): a model that reads pictures
+    const msgs = []; hist.forEach((h) => { msgs.push({ role: "user", content: h.q }); if (h.a) msgs.push({ role: "assistant", content: h.a }); });
+    msgs.push({ role: "user", content: "SCREEN: " + page.images.length + " screenshot(s) of the app, top to bottom (read every word, number and table in them), plus the text the phone could read:\n" + pageText(page, 20000) + "\n\nQUESTION: " + q });
+    const x = await routerChat(env.__AIR, { task: "vision", system: VAI_SYSTEM + "\nThe user may send screenshots of vivo's vChat app (chats, Workplace modules, reports). Read them fully, including tables and small numbers. If a screenshot is black or blank, say the screen could not be captured.", messages: msgs, images: page.images, maxTokens: 2200, temperature: 0.4 }, aiFetch, { budgetMs: 26000, callMs: 22000, log: env.__AIRLOG });
+    r = x.ok ? { ok: true, text: x.text, model: x.provider + "/" + x.model } : null;
+  }
+  if (!r) r = await askAI(env, q, pageText(page, 26000) + (page.images.length ? "\n(Screenshots were sent but no AI that reads pictures is set up in 🔀 AI Router — answer from the text only.)" : ""), hist, aiFetch, { system: VAI_SYSTEM, label: "VWORK PAGE DATA", ctxMax: 28000, maxTokens: 2200, task: "think", budgetMs: 25000, callMs: 18000 });
   if (!r.ok) return J(502, { ok: false, error: r.notConfigured ? "AI is not set up yet — HO adds a free key in 🔀 AI Router." : "The AI is busy right now (" + s(r.error, 120) + "). Try again in a minute." });
   await store.set(nk, { n: used + 1 });
   const id = "va" + t.toString(36) + randomBytes(3).toString("hex");

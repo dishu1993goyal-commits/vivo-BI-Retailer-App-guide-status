@@ -6651,6 +6651,10 @@ export const LINK_CATALOG = {
 "✕ Close"
 ],
 [
+"more",
+"📚 Read the whole page (scrolls down and"
+],
+[
 "put",
 "✍️ Put in reply box"
 ]
