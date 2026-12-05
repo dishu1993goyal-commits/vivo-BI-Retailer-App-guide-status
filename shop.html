@@ -431,6 +431,7 @@ body.hasnav .cbar{bottom:calc(66px + env(safe-area-inset-bottom))}
   if (!SLUG) { APP.innerHTML = '<div class="empty2"><i>🛒</i><b>Open the shop link you received</b></div>'; return; }
   LS.s("kst-last", SLUG);
   var KEY = "kst-" + SLUG, AU = LS.g(KEY + "-auth", null), CART = LS.g(KEY + "-cart", {}), SHOP = null, CAT = null, IM = {}, ME = null, VIEW = "home", Q = "", CATF = "";
+  if (qs("q")) Q = decodeURIComponent(qs("q").replace(/\+/g, " "));   // links from Google / WhatsApp catalogue open the item
   var api = function (b) { return post(Object.assign({ s: SLUG, ctok: AU && AU.ctok }, b)).then(function (r) { if (r && r.login) { AU = null; LS.s(KEY + "-auth", null); } return r; }); };
   var ICON = { grocery: "🌾", atta: "🌾", rice: "🍚", dal: "🫘", pulses: "🫘", oil: "🫒", ghee: "🧈", spice: "🌶️", masala: "🌶️", salt: "🧂", sugar: "🍬", tea: "🍵", coffee: "☕", biscuit: "🍪", snack: "🍿", namkeen: "🥨", chocolate: "🍫", sweet: "🍬", dairy: "🥛", milk: "🥛", bread: "🍞", bakery: "🥐", egg: "🥚", fruit: "🍎", vegetable: "🥦", drink: "🥤", beverage: "🥤", juice: "🧃", water: "💧", soap: "🧼", shampoo: "🧴", personal: "🧴", cosmetic: "💄", detergent: "🧺", cleaning: "🧽", household: "🏠", baby: "🍼", pet: "🐾", frozen: "🧊", noodle: "🍜", pasta: "🍝", sauce: "🥫", pickle: "🫙", dry: "🥜", nut: "🥜", stationery: "✏️", pooja: "🪔", health: "💊", general: "🛍️" };
   var icon = function (c) { c = String(c || "").toLowerCase(); for (var k in ICON) if (c.indexOf(k) >= 0) return ICON[k]; return "🛍️"; };
