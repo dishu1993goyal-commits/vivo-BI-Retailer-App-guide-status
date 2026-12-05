@@ -6645,6 +6645,14 @@ export const LINK_CATALOG = {
 [
 "sv",
 "Save"
+],
+[
+"xx",
+"✕ Close"
+],
+[
+"put",
+"✍️ Put in reply box"
 ]
 ]
 },

@@ -204,7 +204,32 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
       api({ action: "vai-prompts-save", prompts: L }).then(function (r) { if (!r.ok) return toast(r.error); PROMPTS = r.prompts; toast("Saved — they show in the ✨ panel"); dPr(); });
     };
   }
-  load().then(draw, draw);
+  // ---------------- ✨ vChat sheet (BI Admin app: bubble on vChat, "select text → ✨ BI AI", Share)
+  var VB = window.BIVchat || null;
+  function dSheet() {
+    document.querySelector(".hero").style.display = "none"; $("tabs").style.display = "none"; document.querySelector(".wrap").style.marginTop = "14px"; document.querySelector(".wrap").style.paddingTop = "6px";
+    var txt = VB.getText() || "", src = VB.getSource() || "vChat", canPut = VB.canPut(), C = [["csum", "📝 Summarise chat"], ["reply", "✍️ Draft a reply"], ["tasks", "✅ Action items"], ["tr", "🌐 Translate"], ["polish", "✨ Make it polite / professional"], ["mgmt", "🧾 Short summary for HO"]];
+    VIEW.innerHTML = '<div class="row" style="margin:4px 0 8px"><b style="font-size:17px">✨ BI AI</b><span class="muted2">· ' + esc(src) + '</span><span style="flex:1"></span><button class="btn ghost" id="xx">✕ Close</button></div>' +
+      '<details class="card" style="padding:10px 12px"><summary class="muted2" style="cursor:pointer">📄 Text read from the screen (' + txt.length + ' characters) — tap to check or edit</summary><textarea class="paste" id="st">' + esc(txt) + '</textarea></details>' +
+      '<div class="chips">' + C.map(function (c) { return '<button data-m="' + c[0] + '">' + c[1] + "</button>"; }).join("") + PROMPTS.map(function (p, i) { return '<button data-p="' + i + '">⭐ ' + esc(p.n) + "</button>"; }).join("") + '</div>' +
+      '<div class="row" style="margin-top:8px"><input id="q" style="flex:1;min-width:180px" placeholder="Or ask anything about this chat…"><button class="btn" id="ask">Ask</button></div><div id="out"></div>';
+    $("xx").onclick = function () { VB.close(); };
+    function run(mode, q, label) {
+      var t = $("st").value.trim(); if (!t) return toast("Nothing was read from the screen");
+      $("out").innerHTML = '<div class="ans">⏳ ' + esc(label || "Thinking") + "…</div>";
+      api({ action: "vai-ask", mode: mode, q: q, page: { title: src + " screen", text: t.slice(-15000) }, src: "paste" }).then(function (r) {
+        if (!r.ok) { $("out").innerHTML = '<div class="help w">' + esc(r.error) + "</div>"; return; }
+        var a = r.answer;
+        $("out").innerHTML = '<div class="ans">' + md(a) + '</div><div class="row" style="margin-top:8px">' + (canPut ? '<button class="btn" id="put">✍️ Put in reply box</button>' : "") + '<button class="btn ghost" id="cp">📋 Copy</button></div>' + (canPut ? '<p class="muted2">The reply is typed into the message box — you check it and press Send.</p>' : "");
+        $("cp").onclick = function () { VB.copy(plain(a)); };
+        if ($("put")) $("put").onclick = function () { VB.putReply(plain(a).replace(/^\s*["“]|["”]\s*$/g, "")); };
+      });
+    }
+    [].forEach.call(VIEW.querySelectorAll(".chips button"), function (b) { b.onclick = function () { if (b.dataset.m) run(b.dataset.m, "", b.textContent); else { var p = PROMPTS[+b.dataset.p]; run("ask", p.q, "⭐ " + p.n); } }; });
+    $("ask").onclick = function () { var q = $("q").value.trim(); if (!q) return toast("Type a question"); run("ask", q); };
+  }
+  if (VB && /vchat=1/.test(location.search)) load().then(dSheet, dSheet);
+  else load().then(draw, draw);
 })();
 </script>
 </body>
