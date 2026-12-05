@@ -48,6 +48,20 @@ async function tick() {
   } catch (e) { }
   if (RUN === R0) setTimeout(tick, 1000);
 }
+// ✨ vWork AI panel: 📎 attachments on vivo pages are downloaded here (your own login cookies), only from vivo / its file stores
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (!m || m.t !== "aifetch") return false;
+  let u; try { u = new URL(m.url); } catch (e) { reply({ ok: false, error: "bad link" }); return false; }
+  if (u.protocol !== "https:" || !/(^|\.)(vivo\.(xyz|com|in|com\.cn)|aliyuncs\.com|amazonaws\.com)$/i.test(u.hostname)) { reply({ ok: false, error: "not a vivo file" }); return false; }
+  fetch(u.href, { credentials: "include" }).then(async (r) => {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const b = new Uint8Array(await r.arrayBuffer()); if (b.length > 4.5e6) throw new Error("bigger than 4.5 MB");
+    let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+    const cd = r.headers.get("content-disposition") || "", mm = cd.match(/filename\*?=(?:UTF-8'')?"?([^";]+)/i);
+    reply({ ok: true, b64: btoa(s), mime: r.headers.get("content-type") || "", name: mm ? decodeURIComponent(mm[1]) : "" });
+  }).catch((e) => reply({ ok: false, error: String(e.message || e) }));
+  return true;
+});
 // ✨ vWork AI panel: its questions go to the BI server from here (no CORS / page rules in the way). Only the BI site's /api/auth, only vai-p-* actions.
 const AI_API = /^https:\/\/vivo-business-innovation-dashboard-22\.netlify\.app\/api\/auth$/;
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
@@ -60,7 +74,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   return true;
 });
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
-  if (m && (m.t === "xrun" || m.t === "xstop" || m.t === "xstate" || m.t === "aicall")) return false;
+  if (m && (m.t === "xrun" || m.t === "xstop" || m.t === "xstate" || m.t === "aicall" || m.t === "aifetch")) return false;
   (async () => {
     if (m.t === "xrun" || m.t === "xstop" || m.t === "xstate") return;   // handled in runner.js
     if (m.t === "stop") { if (RUN) send({ s: "stopped", mode: "vw", id: RUN.job.id, rep: RUN.job.rep, msg: "Stopped" }, true); return reply({ ok: true }); }

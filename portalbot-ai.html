@@ -453,13 +453,14 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
   // ---------------- paste / upload a report
   function dAsk() {
     VIEW.innerHTML = '<div class="card"><b>Ask about any report</b><p class="muted2">Download a report from vWork (or any Excel), then upload it here — or copy the cells in Excel and paste them below.</p>' +
-      '<div class="row"><label class="btn ghost" style="cursor:pointer">📂 Upload Excel / CSV<input type="file" id="f" accept=".xlsx,.xls,.csv" style="display:none"></label><span class="muted2" id="fi">' + (PASTE ? esc(PASTE.title) + " · " + PASTE.tables[0].rows.length + " rows" : "") + '</span></div>' +
+      '<div class="row"><label class="btn ghost" style="cursor:pointer">📂 Upload Excel, CSV, Word, PDF or picture<input type="file" id="f" accept=".xlsx,.xls,.csv,.docx,.pptx,.pdf,.png,.jpg,.jpeg,.webp,.txt" style="display:none"></label><span class="muted2" id="fi">' + (PASTE ? esc(PASTE.title) + (PASTE.tables[0] ? " · " + PASTE.tables[0].rows.length + " rows" : "") : "") + '</span></div>' +
       '<textarea class="paste" id="p" placeholder="…or paste the table here (copied from Excel)"></textarea>' +
       '<div class="chips" id="ch">' + MODES.filter(function (m) { return ["exp", "csum", "reply", "tasks", "tr", "polish"].indexOf(m[0]) < 0; }).map(function (m) { return '<button data-m="' + m[0] + '">' + m[1] + "</button>"; }).join("") + PROMPTS.map(function (p, i) { return '<button data-p="' + i + '">⭐ ' + esc(p.n) + "</button>"; }).join("") + '</div>' +
       '<div class="row" style="margin-top:8px"><select id="fx" style="flex:1;min-width:200px"></select></div><div id="fxf"></div>' +
       '<div class="row" style="margin-top:8px"><input id="q" style="flex:1;min-width:200px" placeholder="Or ask anything, e.g. Which state is lowest and why?"><button class="btn" id="ask">Ask</button></div><div id="out"></div></div>';
     $("f").onchange = function () {
       var file = this.files[0]; if (!file) return;
+      if (!/\.(xlsx|xls|csv)$/i.test(file.name)) { if (file.size > 4.5e6) return toast("The file is bigger than 4.5 MB"); var fr = new FileReader(); fr.onload = function () { PASTE = { title: file.name, tables: [], files: [{ name: file.name, mime: file.type, b64: String(fr.result).split(",")[1] }] }; $("fi").textContent = file.name + " · the AI reads it when you ask"; toast("Added " + file.name); }; fr.readAsDataURL(file); return; }
       var libX = function (cb) { if (window.XLSX) return cb(); var s2 = document.createElement("script"); s2.src = "/vendor/xlsx.full.min.js"; s2.onload = cb; s2.onerror = function () { toast("Couldn't load the Excel reader"); }; document.head.appendChild(s2); };
       libX(function () {
         file.arrayBuffer().then(function (buf) {
@@ -490,7 +491,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
     $("fx").innerHTML = '<option value="">🧮 Exact formula…</option>' + LOGIC.map(function (L) { return '<option value="' + L.id + '">' + esc(L.n) + "</option>"; }).join("");
     $("fx").onchange = function () {
       var L = LOGIC.filter(function (x) { return x.id === $("fx").value; })[0], p = pageFrom(), f = $("fxf");
-      if (!L) { f.innerHTML = ""; return; } if (!p) { f.innerHTML = '<div class="help w">Upload a file or paste a table first.</div>'; return; }
+      if (!L) { f.innerHTML = ""; return; } if (!p || !p.tables[0]) { f.innerHTML = '<div class="help w">Upload a file or paste a table first.</div>'; return; }
       var H = p.tables[0].head, o = function (opt) { return '<option value="">' + (opt ? "(none)" : "— choose —") + "</option>" + H.map(function (h) { return '<option>' + esc(h) + "</option>"; }).join(""); };
       f.innerHTML = '<div class="help">' + esc(L.d) + ' · <code>' + esc(L.f) + "</code></div>" + [["a", L.a], ["b", L.b], ["c", L.c]].filter(function (x) { return x[1]; }).map(function (x) { return '<div class="row" style="margin-top:6px"><span class="muted2" style="min-width:150px">' + esc(x[1]) + '</span><select data-p="' + x[0] + '" style="flex:1">' + o(/optional/.test(x[1])) + "</select></div>"; }).join("") + (L.k ? '<div class="row" style="margin-top:6px"><span class="muted2" style="min-width:150px">' + esc(L.k) + '</span><input data-p="k" style="flex:1" value="' + (/N /.test(L.k) ? "10" : "") + '"></div>' : "") + '<button class="btn" id="fxgo" style="margin-top:8px">▶ Work it out</button>';
       $("fxgo").onclick = function () {
@@ -573,23 +574,27 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
   function dSheet() {
     document.querySelector(".hero").style.display = "none"; $("tabs").style.display = "none"; document.querySelector(".wrap").style.marginTop = "14px"; document.querySelector(".wrap").style.paddingTop = "6px";
     var SH = []; try { SH = JSON.parse(VB.getShots ? VB.getShots() : "[]"); } catch (e) { SH = []; }
-    var PG = VB.pages ? VB.pages() : 1, canMore = VB.canMore && VB.canMore();
+    var PG = VB.pages ? VB.pages() : 1, canMore = VB.canMore && VB.canMore(), FL = []; try { FL = JSON.parse(VB.getFiles ? VB.getFiles() : "[]"); } catch (e) { FL = []; }
     var txt = VB.getText() || "", src = VB.getSource() || "vChat", canPut = VB.canPut(), C = [["sum", "📝 Summarise this screen"], ["csum", "💬 Summarise chat"], ["reply", "✍️ Draft a reply"], ["tasks", "✅ Action items"], ["tr", "🌐 Translate"], ["polish", "✨ Make it polite / professional"], ["kpi", "🎯 Key numbers table"], ["ins", "💡 Insights & actions"], ["top", "🏆 Top / bottom"], ["mgmt", "🧾 Short summary for HO"], ["hindi", "🇮🇳 Hindi summary"]];
     VIEW.innerHTML = '<div class="row" style="margin:4px 0 8px"><b style="font-size:17px">✨ BI AI</b><span class="muted2">· ' + esc(src) + '</span><span style="flex:1"></span><button class="btn ghost" id="xx">✕ Close</button></div>' +
       '<div class="help ' + (SH.length || txt.length > 40 ? "g" : "w") + '">' + (SH.length ? "📸 " + SH.length + " screenshot" + (SH.length > 1 ? "s" : "") + " · " : "") + "📄 " + txt.length + " characters read" + (PG > 1 ? " · 📚 " + PG + " screens (scrolled)" : "") + (!SH.length && txt.length < 40 ? " — very little could be read. Android 11+ adds a screenshot; switch the bubble off and on in Accessibility settings after updating the app." : "") + '</div>' +
+      '<div id="fl" class="muted2" style="margin-top:6px"></div><label class="btn ghost" style="cursor:pointer;margin-top:6px;display:inline-block">📎 Add a file (Excel, Word, PDF, picture)<input type="file" id="af" multiple style="display:none"></label> ' +
       (canMore ? '<button class="btn ghost" id="more" style="margin-top:6px">📚 Read the whole page (scrolls down and reads every screen)</button>' : "") +
       (SH.length ? '<div style="display:flex;gap:6px;overflow-x:auto;margin-top:8px">' + SH.map(function (u) { return '<img src="' + u + '" style="height:120px;border-radius:8px;border:1px solid #E2E4F2">'; }).join("") + "</div>" : "") +
       '<details class="card" style="padding:10px 12px"><summary class="muted2" style="cursor:pointer">📄 Text read from the screen — tap to check or edit</summary><textarea class="paste" id="st">' + esc(txt) + '</textarea></details>' +
       '<div class="chips">' + C.map(function (c) { return '<button data-m="' + c[0] + '">' + c[1] + "</button>"; }).join("") + PROMPTS.map(function (p, i) { return '<button data-p="' + i + '">⭐ ' + esc(p.n) + "</button>"; }).join("") + '</div>' +
       '<div class="row" style="margin-top:8px"><input id="q" style="flex:1;min-width:180px" placeholder="Ask anything about this screen…"><button class="btn" id="ask">Ask</button></div><div id="out"></div>';
     $("xx").onclick = function () { VB.close(); };
+    function fl() { $("fl").innerHTML = FL.length ? "📎 " + FL.map(function (f) { return esc(f.name) + (f.b64 ? "" : " ⚠ " + esc(f.err || "couldn't read")); }).join(" · ") : ""; }
+    fl();
+    $("af").onchange = function () { [].forEach.call(this.files, function (f) { if (f.size > 4.5e6) return toast(f.name + " is bigger than 4.5 MB"); var r = new FileReader(); r.onload = function () { FL.push({ name: f.name, mime: f.type, b64: String(r.result).split(",")[1] }); fl(); }; r.readAsDataURL(f); }); };
     if ($("more")) $("more").onclick = function () { toast("Reading the whole page… keep the phone still"); VB.captureMore(); };
     function run(mode, q, label) {
-      var t = $("st").value.trim(); if (!t && !SH.length) return toast("Nothing was read from the screen");
+      var t = $("st").value.trim(); if (!t && !SH.length && !FL.length) return toast("Nothing was read from the screen");
       $("out").innerHTML = '<div class="ans">⏳ ' + esc(label || "Thinking") + "…</div>";
-      api({ action: "vai-ask", mode: mode, q: q, page: { title: src + " screen", text: t.slice(-20000), images: SH.slice(-8) }, src: "paste" }).then(function (r) {
+      api({ action: "vai-ask", mode: mode, q: q, page: { title: src + " screen", text: t.slice(-20000), images: SH.slice(-8), files: FL.filter(function (f) { return f.b64; }).slice(0, 6) }, src: "paste" }).then(function (r) {
         if (!r.ok) { $("out").innerHTML = '<div class="help w">' + esc(r.error) + "</div>"; return; }
-        var a = r.answer;
+        var a = r.answer + (r.att && r.att.length ? "\n\n📎 " + r.att.join(" · ") : "");
         $("out").innerHTML = '<div class="ans">' + md(a) + '</div><div class="row" style="margin-top:8px">' + (canPut ? '<button class="btn" id="put">✍️ Put in reply box</button>' : "") + '<button class="btn ghost" id="cp">📋 Copy</button></div>' + (canPut ? '<p class="muted2">The reply is typed into the message box — you check it and press Send.</p>' : "");
         $("cp").onclick = function () { VB.copy(plain(a)); };
         if ($("put")) $("put").onclick = function () { VB.putReply(plain(a).replace(/^\s*["“]|["”]\s*$/g, "")); };

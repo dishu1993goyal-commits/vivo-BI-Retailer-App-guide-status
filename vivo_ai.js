@@ -74,9 +74,25 @@
     return String(c.innerText || c.textContent || "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, 6000);
   }
   function sameDocs(doc, depth, out) { out = out || [doc]; if (depth < 3) [].forEach.call(doc.querySelectorAll("iframe,frame"), function (f) { try { var d2 = f.contentDocument; if (d2 && d2.body && vis(f)) { out.push(d2); sameDocs(d2, depth + 1, out); } } catch (e) { } }); return out; }
+  // 📎 attachments on the page: file links, upload lists, download buttons with a file name
+  var FILE_RX = /\.(xlsx|xlsm|xls|csv|docx|pptx|pdf|png|jpe?g|webp|txt)(\?|#|$)/i;
+  function readAtts(doc) {
+    var out = [], seen = {};
+    [].forEach.call(doc.querySelectorAll("a[href], [data-url], [data-href]"), function (a) {
+      if (a.closest && a.closest("#__biai_host")) return;
+      var href = a.getAttribute("href") || a.getAttribute("data-url") || a.getAttribute("data-href") || "", label = (a.getAttribute("download") || tx(a) || a.title || "").slice(0, 120);
+      if (!href || /^(javascript:|#|mailto:)/i.test(href)) return;
+      var abs; try { abs = new URL(href, doc.baseURI).href; } catch (e) { return; }
+      if (!(FILE_RX.test(abs) || FILE_RX.test(label) || a.hasAttribute("download") || /download|attach|file/i.test(abs) && FILE_RX.test(label))) return;
+      if (seen[abs]) return; seen[abs] = 1;
+      var name = FILE_RX.test(label) ? label : (decodeURIComponent(abs.split("?")[0].split("/").pop() || "file") || label);
+      out.push({ name: name.slice(0, 120), url: abs, origin: doc.location ? doc.location.origin : "" });
+    });
+    return out.slice(0, 20);
+  }
   function snapDoc(doc) {
-    var m = readMeta(doc), r = { title: doc.title || "", url: String(doc.location && doc.location.href || "").slice(0, 400), crumbs: m.crumbs, tab: m.tab, filters: readFilters(doc), total: readPager(doc), text: bodyText(doc), tables: readTables(doc) };
-    sameDocs(doc, 0).slice(1).forEach(function (d2) { var m2 = readMeta(d2); merge(r, { title: d2.title, crumbs: m2.crumbs, filters: readFilters(d2), total: readPager(d2), text: bodyText(d2), tables: readTables(d2) }); });
+    var m = readMeta(doc), r = { title: doc.title || "", url: String(doc.location && doc.location.href || "").slice(0, 400), crumbs: m.crumbs, tab: m.tab, filters: readFilters(doc), total: readPager(doc), text: bodyText(doc), tables: readTables(doc), atts: readAtts(doc) };
+    sameDocs(doc, 0).slice(1).forEach(function (d2) { var m2 = readMeta(d2); merge(r, { title: d2.title, crumbs: m2.crumbs, filters: readFilters(d2), total: readPager(d2), text: bodyText(d2), tables: readTables(d2), atts: readAtts(d2) }); });
     return r;
   }
   function merge(r, s2) {
@@ -85,6 +101,7 @@
     if (s2.total) r.total = (r.total ? r.total + " · " : "") + s2.total;
     if (s2.crumbs && !r.crumbs) r.crumbs = s2.crumbs;
     if (s2.text) r.text = (r.text + "\n" + s2.text).slice(0, 8000);
+    if (s2.atts) r.atts = (r.atts || []).concat(s2.atts).slice(0, 20);
   }
   function crossFrames() { return [].filter.call(D.querySelectorAll("iframe,frame"), function (f) { try { return !f.contentDocument && vis(f); } catch (e) { return vis(f); } }); }
   function snapAll() {
@@ -181,18 +198,41 @@
     return Promise.all(jobs).then(function (list) { return list.filter(Boolean).sort(function (a, b) { return b.rows.length - a.rows.length; })[0] || null; });
   }
 
+  function b64OfBuf(buf) { var u8 = new Uint8Array(buf), s2 = "", CH = 0x8000; for (var i = 0; i < u8.length; i += CH) s2 += String.fromCharCode.apply(null, u8.subarray(i, i + CH)); return btoa(s2); }
+  function fetchHere(url) {
+    return fetch(url, { credentials: "include" }).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); var cd = r.headers.get("content-disposition") || "", m = cd.match(/filename\*?=(?:UTF-8'')?"?([^";]+)/i); return r.arrayBuffer().then(function (b) { if (b.byteLength > 4.5e6) throw new Error("bigger than 4.5 MB"); return { b64: b64OfBuf(b), mime: r.headers.get("content-type") || "", name: m ? decodeURIComponent(m[1]) : "" }; }); });
+  }
   if (!TOP) {   // inside a report window: hand over what is here, nothing else
     W.addEventListener("message", function (e) {
       var d = e.data; if (!d) return;
       if (d.biaiSnap) { try { var s2 = snapDoc(D); e.source.postMessage({ biaiSnapR: d.biaiSnap, snap: s2 }, "*"); } catch (x) { } }
+      if (d.biaiFetch) { var sr = e.source; fetchHere(d.biaiFetch).then(function (f) { sr.postMessage({ biaiFetchR: d.rid, file: f }, "*"); }, function (x) { sr.postMessage({ biaiFetchR: d.rid, err: String(x && x.message || x) }, "*"); }); }
       if (d.biaiAll) { var src = e.source; readAllDoc(D, function (m) { try { src.postMessage({ biaiAllP: d.biaiAll, msg: m }, "*"); } catch (x) { } }).then(function (t) { src.postMessage({ biaiAllR: d.biaiAll, table: t }, "*"); }, function () { src.postMessage({ biaiAllR: d.biaiAll, table: null }, "*"); }); }
     });
     W.__biAiRun = function () { return JSON.stringify({ s: "wait" }); };
     return;
   }
 
+  // 📎 get an attachment's bytes: helper (computer) → background; app → this page, else the report window it came from
+  function fetchFile(a) {
+    if (EXT) return new Promise(function (res, rej) { chrome.runtime.sendMessage({ t: "aifetch", url: a.url }, function (r) { if (r && r.ok) res(r); else rej(new Error(r && r.error || "couldn't download")); }); });
+    return fetchHere(a.url).catch(function (err) {
+      var fr = crossFrames().filter(function (f) { try { return new URL(f.src).origin === a.origin; } catch (x) { return false; } })[0];
+      if (!fr) throw err;
+      return new Promise(function (res, rej) { var rid = "f" + Date.now() + Math.random(); function on(e) { var d = e.data; if (!d || d.biaiFetchR !== rid) return; W.removeEventListener("message", on); if (d.file) res(d.file); else rej(new Error(d.err)); } W.addEventListener("message", on); fr.contentWindow.postMessage({ biaiFetch: a.url, rid: rid }, "*"); setTimeout(function () { W.removeEventListener("message", on); rej(new Error("timed out")); }, 20000); });
+    });
+  }
+  function readFiles(atts, say) {
+    var list = atts.slice(0, 5), out = [], i = 0;
+    return (function next() {
+      if (i >= list.length) return Promise.resolve(out);
+      var a = list[i++]; say("📎 Reading attachment " + i + " of " + list.length + ": " + a.name + "…");
+      return fetchFile(a).then(function (f) { out.push({ name: f.name || a.name, mime: f.mime, b64: f.b64 }); }, function (e) { out.push({ name: a.name, mime: "", b64: "", err: e.message }); }).then(next);
+    })();
+  }
+  var ATT = true;
   // ================================================================ talking to the BI server
-  var CFG = { tok: "", api: DEF_API, name: "", prompts: [], modes: null, logic: [] }, HIST = [], BUSY = false, FULL = null, ALL = true;
+  var LASTP = null, CFG = { tok: "", api: DEF_API, name: "", prompts: [], modes: null, logic: [] }, HIST = [], BUSY = false, FULL = null, ALL = true;
   try { ALL = localStorage.getItem("__biai_all") !== "0"; } catch (e) { }
   function call(body) {
     body = Object.assign({ app: "admin", tok: CFG.tok }, body);
@@ -250,12 +290,13 @@
     R.innerHTML = "<style>" + CSS + "</style>" +
       '<button class="fab" title="vWork AI">✨<small>AI</small></button>' +
       '<div class="pan"><div class="hd"><div class="tt"><b>✨ vWork AI</b><div class="pg"></div></div><button class="x" data-k="new" title="New chat">↺</button><button class="x" data-k="close" title="Close">✕</button></div>' +
-      '<div class="tb"><button data-v="chat" class="on">💬 Ask</button><button data-v="fx">🧮 Formulas</button><label title="Turn the report\'s pages (or scroll the list) and read every row before answering"><input type="checkbox" class="all"> 📚 All pages</label></div>' +
+      '<div class="tb"><button data-v="chat" class="on">💬 Ask</button><button data-v="fx">🧮 Formulas</button><label title="Turn the report\'s pages (or scroll the list) and read every row before answering"><input type="checkbox" class="all"> 📚 All pages</label><label class="atl" style="margin-left:6px;display:none" title="Download and read the files attached on this page (Excel, Word, PDF, pictures) — up to 5"><input type="checkbox" class="att" checked> <span>📎</span></label></div>' +
       '<div class="ch"></div><div class="rd"></div><div class="ms"></div><div class="lg" style="display:none"></div>' +
       '<div class="in"><textarea placeholder="Ask about this report… e.g. Which state is lowest?"></textarea><button>Ask</button></div></div>';
     q(".fab").onclick = function () { toggle(); };
     q('[data-k="close"]').onclick = function () { toggle(false); };
     q('[data-k="new"]').onclick = function () { HIST = []; FULL = null; q(".ms").innerHTML = ""; hello(); readInfo(); };
+    q(".att").onchange = function () { ATT = this.checked; };
     q(".all").checked = ALL; q(".all").onchange = function () { ALL = this.checked; FULL = null; try { localStorage.setItem("__biai_all", ALL ? "1" : "0"); } catch (e) { } readInfo(); };
     [].forEach.call(R.querySelectorAll(".tb button"), function (b) { b.onclick = function () { view(b.dataset.v); }; });
     q(".in button").onclick = function () { var v = q("textarea").value.trim(); if (v) { q("textarea").value = ""; go("ask", v); } };
@@ -290,6 +331,8 @@
       var n = p.tables.reduce(function (a, t) { return a + t.rows.length; }, 0);
       q(".pg").textContent = (p.crumbs || p.title || "vWork").slice(0, 90);
       var full = FULL && FULL.rows.length ? " · 📚 " + FULL.rows.length + " rows read from all pages" : "";
+      var at = (p.atts || []).length;
+      q(".atl").style.display = at ? "" : "none"; q(".atl span").textContent = "📎 " + at + " attachment" + (at > 1 ? "s" : "");
       q(".rd").textContent = (n ? "📊 On screen: " + p.tables.length + " table" + (p.tables.length > 1 ? "s" : "") + " · " + n + " rows" + (p.total ? " · " + p.total : "") : "📄 No table on screen — I'll read the page text.") + (full || (ALL && n ? " · 📚 all pages are read when you ask" : ""));
     });
   }
@@ -297,6 +340,9 @@
   function getPage(waitEl) {
     var say = function (m) { if (waitEl) waitEl.innerHTML = '<span class="dots"><i></i><i></i><i></i></span> ' + esc(m); };
     return snapAll().then(function (p) {
+      if (!ATT || !p.atts || !p.atts.length) return p;
+      return readFiles(p.atts, say).then(function (fs) { p.files = fs.filter(function (f) { return f.b64; }); p.attErr = fs.filter(function (f) { return !f.b64; }).map(function (f) { return f.name + " (" + f.err + ")"; }); return p; });
+    }).then(function (p) {
       if (!ALL) return p;
       if (FULL && FULL.at > Date.now() - 180000 && FULL.url === location.href) return withFull(p, FULL);
       say("📚 Reading all pages…");
@@ -321,13 +367,14 @@
     msg("u", label || text);
     var wait = msg("a", '<span class="dots"><i></i><i></i><i></i></span> Reading the page…', true);
     getPage(wait).then(function (p) {
+      LASTP = p;
       wait.innerHTML = '<span class="dots"><i></i><i></i><i></i></span> Thinking' + (p.tables[0] && p.tables[0].all ? " over " + p.tables[0].rows.length + " rows" : "") + "…";
       return call({ action: "vai-p-ask", mode: mode, q: text, page: p, history: HIST.slice(-6) });
     }).then(function (r) {
       busyOn(false); wait.remove();
       if (!r.ok) { msg("e", r.error || "Something went wrong."); if (r.needTok) CFG.tok = ""; return; }
       HIST.push({ q: label || text, a: r.answer });
-      answer(r.answer, r.id);
+      answer(r.answer, r.id, (r.att && r.att.length) || (LASTP && LASTP.attErr && LASTP.attErr.length) ? "<p style=\"font-size:11.5px;color:#6a6f8f\">📎 " + esc((r.att || []).concat((LASTP.attErr || []).map(function (x) { return x + " — couldn't download"; })).join(" · ")) + "</p>" : "");
     }, function (e) { busyOn(false); wait.remove(); msg("e", "Couldn't read the page: " + (e && e.message || e)); });
   }
   function answer(text, id, extraHtml) {

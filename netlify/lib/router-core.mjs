@@ -96,7 +96,7 @@ function oaiMessages(rq) {
   const m = [];
   if (rq.system) m.push({ role: "system", content: rq.system });
   (rq.messages || [{ role: "user", content: rq.prompt || "" }]).forEach((x, i, all) => {
-    const last = i === all.length - 1, imgs = last && rq.images && rq.images.length ? rq.images : null;
+    const last = i === all.length - 1, im0 = (rq.images || []).filter((u) => !/^data:application\/pdf/.test(u)), imgs = last && im0.length ? im0 : null;
     m.push({ role: x.role === "assistant" || x.role === "model" ? "assistant" : "user", content: imgs ? [{ type: "text", text: String(x.content) }].concat(imgs.map((u) => ({ type: "image_url", image_url: { url: u } }))) : String(x.content) });
   });
   return m;
@@ -121,7 +121,7 @@ async function callOne(p, key, acct, model, rq, f, ms) {
     (rq.messages || [{ role: "user", content: rq.prompt || "" }]).forEach((x, i, all) => {
       const role = x.role === "assistant" || x.role === "model" ? "assistant" : "user";
       let content = String(x.content);
-      if (i === all.length - 1 && rq.images && rq.images.length) content = [{ type: "text", text: content }].concat(rq.images.map((u) => { const m = /^data:([^;]+);base64,(.+)$/.exec(u); return m ? { type: "image", source: { type: "base64", media_type: m[1], data: m[2] } } : null; }).filter(Boolean));
+      if (i === all.length - 1 && rq.images && rq.images.length) content = [{ type: "text", text: content }].concat(rq.images.map((u) => { const m = /^data:([^;]+);base64,(.+)$/.exec(u); return m ? (m[1] === "application/pdf" ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: m[2] } } : { type: "image", source: { type: "base64", media_type: m[1], data: m[2] } }) : null; }).filter(Boolean));
       if (msgs.length && msgs[msgs.length - 1].role === role && typeof content === "string" && typeof msgs[msgs.length - 1].content === "string") msgs[msgs.length - 1].content += "\n\n" + content; else msgs.push({ role, content });
     });
     if (msgs.length && msgs[0].role !== "user") msgs.unshift({ role: "user", content: "(start)" });
@@ -144,14 +144,14 @@ async function callOne(p, key, acct, model, rq, f, ms) {
   const text = r.ok ? String((((j.choices || [])[0] || {}).message || {}).content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim() : "";
   return { status: r.status, text, err: j.error && (j.error.message || j.error), ms: Date.now() - t0 };
 }
-function chain(cfg, task, sensitive) {
+function chain(cfg, task, sensitive, pdf) {
   const pref = TASK_ORDER[task] || TASK_ORDER.think, order = cfg.order.length ? cfg.order.concat(pref.filter((x) => cfg.order.indexOf(x) < 0)) : pref;
-  return order.filter((id) => { const p = PBY[id], x = cfg.prov[id]; return p && x && x.on && x.keys.length && (!p.acct || x.acct) && (task !== "vision" || p.vision) && (!sensitive || x.conf); });
+  return order.filter((id) => { const p = PBY[id], x = cfg.prov[id]; return p && x && x.on && x.keys.length && (!p.acct || x.acct) && (task !== "vision" || p.vision) && (!sensitive || x.conf) && (!pdf || p.kind === "gemini" || p.kind === "anth"); });
 }
 // rq: { task, system, prompt | messages[{role,content}], images[dataURL], json, maxTokens, temperature, sensitive }
 export async function routerChat(cfg, rq, f = fetch, opts = {}) {
   const task = TASKS.indexOf(rq.task) >= 0 ? rq.task : rq.images && rq.images.length ? "vision" : "think";
-  const ids = chain(cfg, task, rq.sensitive), deadline = Date.now() + (opts.budgetMs || 60000), tried = [];
+  const ids = chain(cfg, task, rq.sensitive, rq.pdf), deadline = Date.now() + (opts.budgetMs || 60000), tried = [];
   if (!ids.length) return { ok: false, error: rq.sensitive ? "No AI provider is marked “OK for confidential work” in 🔀 AI Router." : task === "vision" ? "No AI provider that can read pictures has a key yet (🔀 AI Router)." : "No AI keys yet — add them in 🔀 AI Router.", none: true };
   for (const id of ids) {
     if ((COOL[id] || 0) > Date.now()) { tried.push(id + ": resting (free limit)"); continue; }
