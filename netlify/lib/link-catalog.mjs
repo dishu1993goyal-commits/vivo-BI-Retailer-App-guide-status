@@ -6651,6 +6651,10 @@ export const LINK_CATALOG = {
 "✕ Close"
 ],
 [
+"rec",
+"⏺ Read several screens (start → open cha"
+],
+[
 "more",
 "📚 Read the whole page (scrolls down and"
 ],

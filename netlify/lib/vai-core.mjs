@@ -72,7 +72,7 @@ function cleanPage(p) {
     all: !!(t && t.all),
     total: s(t && t.total, 80),
   })).filter((t) => t.rows.length || t.head.length);
-  const images = (Array.isArray(p.images) ? p.images : []).filter((u) => typeof u === "string" && /^data:(image\/(jpeg|png|webp)|application\/pdf);base64,/.test(u) && u.length < 6e6).slice(0, 10);
+  const images = (Array.isArray(p.images) ? p.images : []).filter((u) => typeof u === "string" && /^data:(image\/(jpeg|png|webp)|application\/pdf);base64,/.test(u) && u.length < 6e6).slice(-20);
   return { images, title: s(p.title, 160), url: s(p.url, 400), crumbs: s(p.crumbs, 300), tab: s(p.tab, 120), filters: s(p.filters, 1500), total: s(p.total, 200), text: String(p.text || "").slice(0, 60000), tables };
 }
 // ---- big tables (all pages read): exact numbers are worked out here, the AI gets the profile + a sample
@@ -130,7 +130,7 @@ async function ask(ctx, who, b) {
     const A = readFiles(files); attNotes = A.notes;
     page.tables = page.tables.concat(cleanPage({ tables: A.tables }).tables).slice(0, 12);
     if (A.text) page.text = (page.text + "\n\nATTACHMENTS:" + A.text).slice(0, 60000);
-    page.images = page.images.concat(A.media).slice(0, 10);
+    page.images = page.images.concat(A.media).slice(-22);
     if (attNotes.length) page.text += "\n(Attachments: " + attNotes.join("; ") + ")";
   }
   if (!page.tables.length && !page.text && !page.images.length && !page.title) return J(400, { ok: false, error: "Nothing to read on this page yet — open a report and press Query first." });
