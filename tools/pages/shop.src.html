@@ -49,6 +49,10 @@ h2.sec{font-size:16px;margin:16px 2px 8px;display:flex;align-items:center;gap:8p
 .closed{background:#FEF3C7;color:#92400E;border-radius:12px;padding:9px 12px;font-size:12.5px;margin-top:8px}
 .nav2{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--l);display:flex;z-index:35;padding-bottom:env(safe-area-inset-bottom)}.nav2 button{flex:1;background:none;border:0;padding:8px 0 9px;font-size:11px;color:var(--m);cursor:pointer}.nav2 button i{display:block;font-style:normal;font-size:20px}.nav2 button.on{color:var(--g);font-weight:700}
 body.hasnav .cbar{bottom:calc(66px + env(safe-area-inset-bottom))}
+.smx{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}.smx div{background:linear-gradient(160deg,#fff,#F0FDF4);border:1px solid #D1FAE5;border-radius:14px;padding:10px 6px;text-align:center;font-size:12px;font-weight:700;cursor:pointer;line-height:1.25}.smx i{display:block;font-style:normal;font-size:24px;margin-bottom:3px}.smx small{display:block;font-weight:400;color:var(--m);font-size:10.5px;margin-top:2px}
+.sbox{background:#fff;border-radius:16px;padding:14px;margin-top:10px;border:1px solid var(--l)}.sbox textarea{width:100%;min-height:90px;border:1px solid var(--l);border-radius:12px;padding:10px;font:14px Arial;margin-top:8px}.sbox .r{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.sbox .r .btn2{flex:1;width:auto}
+.sln{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid #F1F2F4}.sln .im{width:46px;height:46px;border-radius:10px;background:#F7F8FA;display:flex;align-items:center;justify-content:center;font-size:22px;overflow:hidden;flex:0 0 46px}.sln .im img{width:100%;height:100%;object-fit:contain}.sln .m{flex:1;min-width:0;font-size:13px}.sln .m small{display:block;color:var(--m)}.sln .alts{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px}.sln .alts button{border:1px solid var(--l);background:#fff;border-radius:99px;padding:3px 8px;font:12px Arial;cursor:pointer}
+.kh{background:linear-gradient(135deg,#7C2D12,#C2410C);color:#fff;border-radius:16px;padding:16px;margin-top:10px}.kh b{font-size:30px;display:block}.rec{width:64px;height:64px;border-radius:50%;border:0;background:#DC2626;color:#fff;font-size:26px;cursor:pointer}.rec.on{animation:pz 1s infinite}@keyframes pz{50%{box-shadow:0 0 0 12px #DC262633}}
 .empty2{text-align:center;padding:36px 10px;color:var(--m)}.empty2 i{font-size:46px;font-style:normal;display:block}
 @media(min-width:760px){.grid{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}.pc .im{height:140px}.pc .im img{max-height:140px}}
 </style>
@@ -100,7 +104,7 @@ body.hasnav .cbar{bottom:calc(66px + env(safe-area-inset-bottom))}
       '<div class="ic"><button id="hcall" title="Call the shop">📞</button><button id="hcart" title="Cart">🛒' + (cartN() ? "<b>" + cartN() + "</b>" : "") + "</button></div></div>" +
       (back ? "" : '<div class="srch"><span>🔍</span><input id="q" placeholder="Search atta, dal, oil, soap…" value="' + esc(Q) + '" autocomplete="off"></div>') + "</div>";
   }
-  function nav() { return '<div class="nav2">' + [["home", "🏠", "Shop"], ["cats", "🗂", "Categories"], ["orders", "📦", "Orders"], ["account", "👤", "Account"]].map(function (n) { return '<button data-nv="' + n[0] + '" class="' + (VIEW === n[0] ? "on" : "") + '"><i>' + n[1] + "</i>" + n[2] + "</button>"; }).join("") + "</div>"; }
+  function nav() { return '<div class="nav2">' + [["home", "🏠", "Shop"], ["cats", "🗂", "Categories"], ["smart", "✨", "Smart"], ["orders", "📦", "Orders"], ["account", "👤", "Account"]].map(function (n) { return '<button data-nv="' + n[0] + '" class="' + (VIEW === n[0] ? "on" : "") + '"><i>' + n[1] + "</i>" + n[2] + "</button>"; }).join("") + "</div>"; }
   function cbar() { var n = cartN(); return n && VIEW !== "cart" && VIEW !== "checkout" ? '<div class="cbar" id="cbar"><b>🛒 ' + n + " item" + (n > 1 ? "s" : "") + "</b> · " + rsx(cartAmt()) + "<span>View cart →</span></div>" : ""; }
   function card(x) {
     var q = CART[x.id] || 0, off = x.m ? Math.round((x.m - x.p) / x.m * 100) : 0;
@@ -116,7 +120,7 @@ body.hasnav .cbar{bottom:calc(66px + env(safe-area-inset-bottom))}
     return L;
   }
   function draw() {
-    if (VIEW === "cart") return drawCart(); if (VIEW === "checkout") return drawCheckout(); if (VIEW === "orders") return drawOrders(); if (VIEW === "account") return drawAccount(); if (VIEW.indexOf("ord-") === 0) return drawOrder(VIEW.slice(4));
+    if (VIEW === "cart") return drawCart(); if (VIEW === "checkout") return drawCheckout(); if (VIEW === "orders") return drawOrders(); if (VIEW === "account") return drawAccount(); if (VIEW === "smart") return drawSmart(); if (VIEW.indexOf("ord-") === 0) return drawOrder(VIEW.slice(4));
     var L = list(), more = 60;
     var html = header(false) + '<div class="wrap2">';
     if (VIEW === "cats") {
@@ -130,6 +134,7 @@ body.hasnav .cbar{bottom:calc(66px + env(safe-area-inset-bottom))}
         if (SHOP.cb.ref) bans.push({ t: "Refer a friend, get " + rsx(SHOP.cb.ref), s: "Both of you get " + rsx(SHOP.cb.ref) + " after their first order", c: "#DB2777", go: "account" });
         if (bans.length) html += '<div class="ban">' + bans.map(function (b, i) { return '<div data-ban="' + i + '" style="' + (b.c ? "background:linear-gradient(135deg," + b.c + ",#111827cc)" : "") + '"><b>' + esc(b.t) + "</b><small>" + esc(b.s || "") + "</small></div>"; }).join("") + "</div>";
         html += '<div class="info"><span class="chip">' + (SHOP.open ? "🟢 Open now" : "🔴 Closed") + " · " + esc(SHOP.hours.open) + "–" + esc(SHOP.hours.close) + "</span>" + (SHOP.del.min ? '<span class="chip">Min order ' + rsx(SHOP.del.min) + "</span>" : "") + (SHOP.del.pick ? '<span class="chip">🛍 Store pickup</span>' : "") + (SHOP.pay.cod ? '<span class="chip">💵 Cash on delivery</span>' : "") + (SHOP.pay.upi || SHOP.pay.rzp ? '<span class="chip">📲 UPI' + (SHOP.pay.rzp ? " · card" : "") + "</span>" : "") + "</div>";
+        if (SHOP.smart !== false) html += '<h2 class="sec">✨ Order the easy way <a data-nv="smart">More</a></h2><div class="smx"><div data-sm="photo"><i>📸</i>Photo of your list<small>handwritten parchi</small></div><div data-sm="voice"><i>🎤</i>Just speak<small>Hindi / English</small></div><div data-sm="recipe"><i>🍳</i>Recipe → cart<small>all ingredients</small></div><div data-sm="occasion"><i>🪔</i>Festival & party kits<small>puja, birthday…</small></div><div data-sm="monthly"><i>🗓</i>Monthly ration<small>one tap re-order</small></div>' + (SHOP.khata ? '<div data-sm="khata"><i>📖</i>My khata<small>udhaar balance</small></div>' : '<div data-sm="type"><i>📝</i>Type your list<small>any language</small></div>') + "</div>";
         html += '<h2 class="sec">🗂 Shop by category <a data-nv="cats">See all</a></h2><div class="cats">' + CAT.cats.slice(0, 8).map(function (c) { return '<div class="cat" data-cat="' + esc(c[0]) + '"><i>' + icon(c[0]) + "</i>" + esc(c[0]) + "</div>"; }).join("") + "</div>";
         var deals = CAT.items.filter(function (x) { return !x.o && (x.d || (x.m && (x.m - x.p) / x.m >= 0.08)); }).slice(0, 12);
         if (deals.length) html += '<h2 class="sec">🔥 Best deals</h2><div class="grid">' + deals.map(card).join("") + "</div>";
@@ -137,7 +142,7 @@ body.hasnav .cbar{bottom:calc(66px + env(safe-area-inset-bottom))}
         if (buy.length) html += '<h2 class="sec">🔁 Buy again</h2><div class="grid">' + buy.map(card).join("") + "</div>";
         html += '<h2 class="sec">🛒 All items <span class="mut">' + CAT.items.length + "</span></h2>";
       } else html += '<div class="info" style="margin-top:4px">' + (CATF ? '<span class="chip on" id="xcat">' + icon(CATF) + " " + esc(CATF) + " ✕</span>" : "") + '<span class="chip">' + L.length + " found</span></div>";
-      html += L.length ? '<div class="grid" id="grid">' + L.slice(0, more).map(card).join("") + "</div>" + (L.length > more ? '<div style="text-align:center;margin:14px"><button class="btn2 gh" style="width:auto" id="more">Show more (' + (L.length - more) + ")</button></div>" : "") : '<div class="empty2"><i>🔍</i>Nothing found. Try another word, or call the shop — we may still have it.</div>';
+      html += L.length ? '<div class="grid" id="grid">' + L.slice(0, more).map(card).join("") + "</div>" + (L.length > more ? '<div style="text-align:center;margin:14px"><button class="btn2 gh" style="width:auto" id="more">Show more (' + (L.length - more) + ")</button></div>" : "") : '<div class="empty2"><i>🔍</i>Nothing found. Try another word, or call the shop — we may still have it.' + (SHOP.smart !== false && Q ? '<br><br><button class="btn2" style="width:auto" id="aifind">✨ Find “' + esc(Q) + '” with AI</button>' : '') + '</div>';
       html += shopCard();
     }
     APP.innerHTML = html + "</div>" + cbar() + nav();
@@ -171,6 +176,87 @@ body.hasnav .cbar{bottom:calc(66px + env(safe-area-inset-bottom))}
     if ($("share")) $("share").onclick = function () { var u = location.origin + "/s/" + SLUG; if (navigator.share) navigator.share({ title: SHOP.name, text: "Order groceries from " + SHOP.name + " — home delivery", url: u }).catch(function () { }); else { try { navigator.clipboard.writeText(u); } catch (e) { } toast("Link copied"); } };
     [].forEach.call(APP.querySelectorAll("[data-nv]"), function (b) { b.onclick = function () { if (b.dataset.nv === "home") { Q = ""; CATF = ""; } go(b.dataset.nv); }; });
     [].forEach.call(APP.querySelectorAll("[data-cat]"), function (b) { b.onclick = function () { CATF = b.dataset.cat; Q = ""; go("home"); }; });
+    [].forEach.call(APP.querySelectorAll("[data-sm]"), function (b) { b.onclick = function () { SM = b.dataset.sm; SRES = null; go("smart"); }; });
+    if ($("aifind")) $("aifind").onclick = function () { SM = "type"; SRES = null; var q = Q; Q = ""; go("smart"); setTimeout(function () { if ($("stx")) { $("stx").value = q; runSmart({ mode: "list", text: q }); } }, 50); };
+  }
+
+  // ---------- ✨ smart ordering: parchi photo, voice, typed list, recipe, festival kits, monthly ration, my khata ----------
+  var SM = "photo", SRES = null;
+  function drawSmart() {
+    var T = [["photo", "📸", "Photo"], ["voice", "🎤", "Speak"], ["type", "📝", "Type"], ["recipe", "🍳", "Recipe"], ["occasion", "🪔", "Kits"], ["monthly", "🗓", "Monthly"]].concat(SHOP.khata ? [["khata", "📖", "Khata"]] : []);
+    var html = header(true, "✨ Smart ordering") + '<div class="wrap2"><div class="info" style="margin-top:8px;flex-wrap:wrap">' + T.map(function (t) { return '<span class="chip' + (SM === t[0] ? " on" : "") + '" data-sm="' + t[0] + '">' + t[1] + " " + t[2] + "</span>"; }).join("") + '</div><div id="sbody"></div><div id="sres"></div></div>';
+    APP.innerHTML = html + cbar() + nav(); wire();
+    var B = $("sbody"), H = {
+      photo: '<div class="sbox"><b>📸 Click a photo of your shopping list</b><div class="mut" style="font-size:12.5px;margin-top:4px">Handwritten in Hindi, English or any language — we read it and fill your cart. Check, then add.</div><div class="r"><label class="btn2" style="text-align:center">📷 Take / choose photo<input type="file" id="sph" accept="image/*" multiple style="display:none"></label></div></div>',
+      voice: '<div class="sbox" style="text-align:center"><b>🎤 Tap and speak your items</b><div class="mut" style="font-size:12.5px;margin:4px 0 12px">“do kilo cheeni, ek packet Maggi, aadha kilo arhar dal…” — tap again to stop</div><button class="rec" id="srec">🎤</button><div class="mut" id="srt" style="margin-top:8px"></div></div>',
+      type: '<div class="sbox"><b>📝 Type or paste your list</b><textarea id="stx" placeholder="2 kg cheeni&#10;1 Fortune oil 1 L&#10;Maggi 4 packet&#10;Tata salt"></textarea><div class="r"><button class="btn2" id="sgo">✨ Fill my cart</button></div></div>',
+      recipe: '<div class="sbox"><b>🍳 What do you want to cook?</b><div class="mut" style="font-size:12.5px;margin-top:4px">We list every ingredient this shop has, for your family size.</div><textarea id="stx" style="min-height:60px" placeholder="Paneer butter masala for 4 · Rajma chawal · Suji halwa"></textarea><div class="info" style="flex-wrap:wrap">' + ["Rajma chawal for 4", "Chole bhature for 6", "Poha for 3", "Veg biryani for 5", "Kheer for 8"].map(function (x) { return '<span class="chip" data-ex="' + x + '">' + x + "</span>"; }).join("") + '</div><div class="r"><button class="btn2" id="sgo">🛒 Get ingredients</button></div></div>',
+      occasion: '<div class="sbox"><b>🪔 Festival, puja & party kits</b><textarea id="stx" style="min-height:60px" placeholder="Diwali puja · Birthday party for 20 kids · Satyanarayan katha · Karwa Chauth"></textarea><div class="info" style="flex-wrap:wrap">' + ["Diwali puja samagri", "Birthday party for 20", "Holi snacks for 15 guests", "Navratri vrat items", "Monthly ration for family of 4"].map(function (x) { return '<span class="chip" data-ex="' + x + '">' + x + "</span>"; }).join("") + '</div><div class="r"><button class="btn2" id="sgo">🎁 Make my kit</button></div></div>'
+    };
+    if (SM === "monthly") return drawMonthly(B); if (SM === "khata") return drawKhata(B);
+    B.innerHTML = H[SM] || H.photo;
+    [].forEach.call(B.querySelectorAll("[data-ex]"), function (c) { c.onclick = function () { $("stx").value = c.dataset.ex; }; });
+    if ($("sgo")) $("sgo").onclick = function () { var v = $("stx").value.trim(); if (!v) return toast("Type something first"); runSmart({ mode: SM === "type" ? "list" : SM, text: v }); };
+    if ($("sph")) $("sph").onchange = function () { var fs = [].slice.call(this.files, 0, 3); Promise.all(fs.map(shrink)).then(function (u) { runSmart({ mode: "list", images: u }); }); };
+    if ($("srec")) $("srec").onclick = toggleRec;
+    if (SRES) showRes(SRES);
+  }
+  function shrink(f) { return new Promise(function (res) { var r = new FileReader(); r.onload = function () { var im = new Image(); im.onload = function () { var k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = im.width * k; c.height = im.height * k; c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.82)); }; im.src = r.result; }; r.readAsDataURL(f); }); }
+  var REC = null;
+  function toggleRec() {
+    var b = $("srec");
+    if (REC) { REC.stop(); return; }
+    if (!navigator.mediaDevices || !window.MediaRecorder) return toast("Voice isn't supported on this phone — please type the list");
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (st) {
+      var ch = [], mr = new MediaRecorder(st); REC = mr; b.classList.add("on"); $("srt").textContent = "Listening… tap to stop";
+      mr.ondataavailable = function (e) { if (e.data.size) ch.push(e.data); };
+      mr.onstop = function () { REC = null; b.classList.remove("on"); st.getTracks().forEach(function (t) { t.stop(); }); $("srt").textContent = ""; var fr = new FileReader(); fr.onload = function () { runSmart({ mode: "list", audio: fr.result }); }; fr.readAsDataURL(new Blob(ch, { type: mr.mimeType || "audio/webm" })); };
+      mr.start(); setTimeout(function () { if (REC === mr) mr.stop(); }, 90000);
+    }).catch(function () { toast("Allow the microphone to speak your list"); });
+  }
+  function runSmart(body) {
+    $("sres").innerHTML = '<div class="sbox" style="text-align:center"><div class="spin"></div><div class="mut" style="margin-top:8px">' + (body.images ? "Reading your list…" : body.audio ? "Listening to your recording…" : "Finding the items…") + "</div></div>";
+    api(Object.assign({ action: "kst-p-list" }, body)).then(function (r) { if (!r.ok) { $("sres").innerHTML = '<div class="sbox">😕 ' + esc(r.error || "Couldn't do that — try again") + "</div>"; return; } SRES = r; showRes(r); });
+  }
+  function showRes(r) {
+    r.lines.forEach(function (l) { if (l.pick && !IM[l.pick.id]) l.pick = null; if (l.on == null) l.on = !!(l.pick && !l.pick.o); });
+    var tot = function () { return r.lines.reduce(function (a, l) { return a + (l.on && l.pick ? l.pick.p * l.q : 0); }, 0); }, n = function () { return r.lines.filter(function (l) { return l.on && l.pick; }).length; };
+    var row = function (l, i) {
+      var x = l.pick;
+      return '<div class="sln"><input type="checkbox" data-on="' + i + '"' + (l.on ? " checked" : "") + (x ? "" : " disabled") + '><div class="im">' + (x ? thumb(x) : "❓") + '</div><div class="m"><b>' + esc(x ? x.n : l.name) + "</b><small>" + esc((l.hi ? l.hi + " · " : "") + (l.want ? "you asked: " + l.want : "")) + "</small>" + (x ? "<small>" + rsx(x.p) + " / " + esc(x.u) + (x.o ? " · out of stock" : "") + "</small>" : '<small style="color:#B45309">Not found in this shop' + (l.alts.length ? " — maybe:" : "") + "</small>") +
+        (l.alts.length ? '<div class="alts">' + l.alts.filter(function (a) { return IM[a.id]; }).map(function (a) { return '<button data-alt="' + i + '" data-id="' + a.id + '">' + esc(a.n) + " · " + rsx(a.p) + "</button>"; }).join("") + "</div>" : "") + "</div>" +
+        (x ? '<div class="qty"><button data-q="' + i + '" data-d="-1">−</button><span>' + l.q + '</span><button data-q="' + i + '" data-d="1">+</button></div>' : "") + "</div>";
+    };
+    $("sres").innerHTML = '<div class="sbox"><b>' + esc(r.title || "Your items") + "</b>" + (r.note ? '<div class="mut" style="font-size:12.5px;margin-top:3px">💡 ' + esc(r.note) + "</div>" : "") + r.lines.map(row).join("") + '<div class="r"><button class="btn2" id="sadd">🛒 Add ' + n() + " items · " + rsx(tot()) + '</button></div><div class="mut" style="font-size:11.5px;margin-top:6px;text-align:center">Not right? Tap another choice, change the quantity or untick.</div></div>';
+    var S = $("sres");
+    [].forEach.call(S.querySelectorAll("[data-on]"), function (c) { c.onchange = function () { r.lines[+c.dataset.on].on = c.checked; showRes(r); }; });
+    [].forEach.call(S.querySelectorAll("[data-q]"), function (c) { c.onclick = function () { var l = r.lines[+c.dataset.q]; l.q = Math.max(1, Math.min(99, l.q + +c.dataset.d)); showRes(r); }; });
+    [].forEach.call(S.querySelectorAll("[data-alt]"), function (c) { c.onclick = function () { var l = r.lines[+c.dataset.alt], old = l.pick; l.pick = IM[c.dataset.id]; l.alts = l.alts.filter(function (a) { return a.id !== c.dataset.id; }).concat(old ? [old] : []); l.q = l.q || 1; l.on = true; showRes(r); }; });
+    $("sadd").onclick = function () { var k = 0; r.lines.forEach(function (l) { if (l.on && l.pick) { CART[l.pick.id] = Math.min(99, (CART[l.pick.id] || 0) + l.q); k++; } }); saveCart(); if (!k) return toast("Tick the items to add"); toast("✅ " + k + " items added to cart"); SRES = null; go("cart"); };
+  }
+  function drawMonthly(B) {
+    var local = LS.g(KEY + "-ml", []);
+    var show = function (items, saved) {
+      var L = items.filter(function (x) { return IM[x.id]; }), amt = L.reduce(function (a, x) { return a + IM[x.id].p * x.q; }, 0);
+      B.innerHTML = '<div class="sbox"><b>🗓 My monthly ration list</b><div class="mut" style="font-size:12.5px;margin-top:4px">Save your usual monthly items once — re-order everything in one tap every month.</div>' +
+        (L.length ? L.map(function (x) { var it = IM[x.id]; return '<div class="sln"><div class="im">' + thumb(it) + '</div><div class="m"><b>' + esc(it.n) + "</b><small>" + x.q + " × " + rsx(it.p) + " / " + esc(it.u) + "</small></div><b>" + rsx(it.p * x.q) + "</b></div>"; }).join("") + '<div class="r"><button class="btn2" id="mlg">🛒 Add all ' + L.length + " · " + rsx(amt) + "</button></div>" : '<div class="empty2" style="padding:18px"><i>🧺</i>No list yet</div>') +
+        '<div class="r"><button class="btn2 gh" id="mls">💾 Save my current cart as the monthly list</button></div>' + (saved ? '<div class="mut" style="font-size:11.5px;margin-top:6px">Saved on your account — works on any phone.</div>' : "") + "</div>";
+      if ($("mlg")) $("mlg").onclick = function () { L.forEach(function (x) { CART[x.id] = x.q; }); saveCart(); toast("✅ Monthly list added"); go("cart"); };
+      $("mls").onclick = function () { var it = Object.keys(CART).filter(function (k) { return IM[k]; }).map(function (k) { return { id: k, q: CART[k] }; }); if (!it.length) return toast("Add items to the cart first"); LS.s(KEY + "-ml", it); if (AU) api({ action: "kst-p-mylist", set: 1, items: it }).then(function () { toast("💾 Saved"); show(it, true); }); else { toast("💾 Saved on this phone — log in to keep it on your account"); show(it, false); } };
+    };
+    show(local, false);
+    if (AU) api({ action: "kst-p-mylist" }).then(function (r) { if (r.ok && r.items.length) { LS.s(KEY + "-ml", r.items); show(r.items, true); } });
+  }
+  function drawKhata(B) {
+    if (!AU) { B.innerHTML = '<div class="sbox" style="text-align:center"><b>📖 My khata</b><div class="mut" style="margin:6px 0 10px">Log in with the mobile number the shop has in its khata.</div><button class="btn2" id="klg" style="width:auto">Log in</button></div>'; $("klg").onclick = function () { login(function () { draw(); }); }; return; }
+    B.innerHTML = '<div class="sbox"><div class="spin"></div></div>';
+    api({ action: "kst-p-khata" }).then(function (r) {
+      if (!r.ok || r.off) { B.innerHTML = '<div class="sbox">The shop hasn\'t switched this on.</div>'; return; }
+      if (r.none) { B.innerHTML = '<div class="sbox">📖 No khata found for your number — ask the shop to add your mobile in their khata.</div>'; return; }
+      var due = r.bal > 0.5, pay = due && r.upi ? "upi://pay?pa=" + encodeURIComponent(r.upi) + "&pn=" + encodeURIComponent(SHOP.name) + "&am=" + Math.round(r.bal) + "&cu=INR&tn=" + encodeURIComponent("Khata payment") : "";
+      B.innerHTML = '<div class="kh"><div>' + (due ? "Your balance (udhaar)" : r.bal < -0.5 ? "Advance with the shop" : "All clear 🎉") + "</div><b>" + rsx(Math.abs(r.bal)) + "</b>" + (r.over > 0.5 ? "<div>⚠️ " + rsx(r.over) + " is overdue</div>" : "") + (r.nextDue ? "<div>Next due: " + esc(r.nextDue) + "</div>" : "") + (r.lastPay ? '<div style="opacity:.85;font-size:12.5px;margin-top:6px">Last payment ' + rsx(r.lastAmt) + " on " + esc(r.lastPay) + "</div>" : "") + "</div>" +
+        (pay ? '<div class="sbox"><a class="btn2" style="display:block;text-align:center;text-decoration:none" href="' + pay + '">💸 Pay ' + rsx(r.bal) + ' by UPI</a><div class="mut" style="font-size:11.5px;margin-top:6px">After paying, the shop marks it received in your khata.</div></div>' : "");
+    });
   }
 
   // ---------- cart ----------

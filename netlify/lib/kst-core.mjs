@@ -49,7 +49,7 @@ export function cleanCfg(x, o) {
     pay: { cod: xp.cod !== undefined ? !!xp.cod : op.cod !== false, upi: xp.upi !== undefined ? !!xp.upi : op.upi !== false, rzp: xp.rzp !== undefined ? !!xp.rzp : !!op.rzp,
       keyId: xp.keyId !== undefined ? (/^rzp_(live|test)_[A-Za-z0-9]{6,30}$/.test(String(xp.keyId)) ? String(xp.keyId) : "") : op.keyId || "", secret: xp.secret ? str(xp.secret, 80) : xp.clearSecret ? "" : op.secret || "" },
     cb: { pct: n(xc, oc, "pct", 2, 0, 50), max: n(xc, oc, "max", 50, 0, 10000), min: n(xc, oc, "min", 199, 0, 100000), use: n(xc, oc, "use", 20, 0, 100), ref: n(xc, oc, "ref", 50, 0, 5000), refMin: n(xc, oc, "refMin", 299, 0, 100000) },
-    hideOos: b("hideOos", false), otpKey: x.otpKey ? str(x.otpKey, 60) : x.clearOtpKey ? "" : o.otpKey || "", otpTest: b("otpTest", true),
+    hideOos: b("hideOos", false), khata: b("khata", false), smart: b("smart", true), otpKey: x.otpKey ? str(x.otpKey, 60) : x.clearOtpKey ? "" : o.otpKey || "", otpTest: b("otpTest", true),
     cpns: x.cpns !== undefined ? cleanCpns(x.cpns) : o.cpns || [], deals: x.deals !== undefined ? cleanDeals(x.deals) : o.deals || {},
     banners: x.banners !== undefined ? (Array.isArray(x.banners) ? x.banners : []).slice(0, 6).map((y) => ({ t: str(y.t, 60), s: str(y.s, 90), q: str(y.q, 40), c: /^#[0-9a-f]{6}$/i.test(y.c || "") ? y.c : "" })).filter((y) => y.t) : o.banners || [],
     mp: cleanMp(x.mp, o.mp), old: o.old || [], hidden: x.hidden !== undefined ? [...new Set((Array.isArray(x.hidden) ? x.hidden : []).map(cid).filter(Boolean))].slice(0, 20000) : o.hidden || [], at: Date.now(),
@@ -70,8 +70,47 @@ const pubCfg = (C, shop) => ({ name: shop.name, owner: shop.owner || "", ph: sho
   lat: C.loc.lat, lng: C.loc.lng, tag: C.tag, notice: C.notice, color: C.color, hours: C.hours, open: isOpen(C, Date.now()), gst: shop.gstin || "", banners: C.banners,
   del: { own: C.del.own || C.del.third, pick: C.del.pick, radius: C.del.radius, fee: C.del.fee, free: C.del.free, min: C.del.min, eta: C.del.eta, slots: C.del.slots, express: C.del.express },
   pay: { cod: C.pay.cod, upi: C.pay.upi && !!shop.upi, upiId: C.pay.upi ? shop.upi || "" : "", upiName: shop.upiName || shop.name, rzp: C.pay.rzp && !!(C.pay.keyId && C.pay.secret), key: C.pay.rzp ? C.pay.keyId : "" },
-  cb: { pct: C.cb.pct, max: C.cb.max, min: C.cb.min, use: C.cb.use, ref: C.cb.ref, refMin: C.cb.refMin },
+  cb: { pct: C.cb.pct, max: C.cb.max, min: C.cb.min, use: C.cb.use, ref: C.cb.ref, refMin: C.cb.refMin }, khata: !!C.khata, smart: C.smart !== false,
   cpns: C.cpns.filter((c) => c.on && (!c.till || c.till >= istDay(Date.now()))).map((c) => ({ code: c.code, kind: c.kind, v: c.v, min: c.min, max: c.max, first: c.first, till: c.till, note: c.note })) });
+// ✨ smart shopping: a list (photo of the parchi / typed / spoken), a recipe or an occasion → items from this shop
+const jsonOf = (t) => { t = String(t || "").replace(/```(json)?/gi, ""); const a = t.indexOf("{"), z = t.lastIndexOf("}"); if (a < 0 || z <= a) return null; try { return JSON.parse(t.slice(a, z + 1)); } catch (e) { return null; } };
+const toks = (v) => String(v || "").toLowerCase().replace(/[^a-z0-9\u0900-\u097f ]+/g, " ").split(/\s+/).filter((w) => w.length > 1 && !/^(the|and|of|for|with|pack|pkt|gm|kg|ml|ltr|g|l|pc|pcs)$/.test(w));
+const tokHit = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a)));
+function cands(line, IX) {
+  const ws = toks([line.name, line.hi, line.written].join(" ")), main = toks(line.name);
+  return IX.map((e) => { let sc = 0; ws.forEach((w) => { if (e.w.some((x) => tokHit(w, x))) sc += w.length > 3 ? 2 : 1; }); if (main.length && main.every((w) => e.w.some((x) => tokHit(w, x)))) sc += 3; return { e, sc }; })
+    .filter((z) => z.sc > 0).sort((a, b) => b.sc - a.sc || (a.e.x.p || 0) - (b.e.x.p || 0)).slice(0, 6);
+}
+function qtyFor(line, x) {
+  const q = Number(line.qty) || 0, lu = String(line.unit || "").toLowerCase(), u = String(x.u || "").toLowerCase();
+  if (/^(kg|l|ltr)$/.test(u)) { if (/^(g|ml)$/.test(lu) && q) return Math.max(1, Math.round(q / 1000)); if (/^(kg|l)$/.test(lu) && q) return Math.max(1, Math.min(50, Math.round(q))); return 1; }
+  if (/^(pc|pkt|box|bag|dozen)$/.test(lu) && q >= 1) return Math.min(50, Math.round(q));
+  return 1;
+}
+const pubIt = (x) => x ? { id: x.id, n: x.n, p: x.p, m: x.m || 0, u: x.u, b: x.b || "", c: x.c, i: x.i || "", o: x.o || 0 } : null;
+async function smartList(ctx, sid, C, b, cat) {
+  const { store, t } = ctx, mode = ["list", "recipe", "occasion"].includes(b.mode) ? b.mode : "list";
+  const kctx = { store, t, sid, by: "Online customer", env: ctx.env, aiFetch: ctx.aiFetch, askAI: ctx.askAI };
+  let lines = [], title = "", note = "";
+  if (mode === "list") {
+    const r = await khOwnerOp("list-read", { text: String(b.text || "").slice(0, 3000), images: b.images, audio: b.audio }, kctx), j = await r.json().catch(() => ({ ok: false, error: "Server error" }));
+    if (!j.ok) return json(r.status || 502, j); lines = j.items || []; title = j.heard ? "“" + str(j.heard, 120) + "”" : "Your list";
+  } else {
+    const what = str(b.text, 300); if (what.length < 2) return json(400, { ok: false, error: mode === "recipe" ? "Type the dish, e.g. paneer butter masala for 4" : "Type the occasion, e.g. Diwali puja, birthday party for 20" });
+    const r = await ctx.askAI(ctx.env, (mode === "recipe" ? "Shopping list to cook: " : "Shopping list for: ") + what, "SHOP SELLS (categories): " + cat.cats.map((c) => c[0]).slice(0, 40).join(", "), [], ctx.aiFetch, { system: `You are the friendly assistant of an Indian kirana (grocery) shop. Make the shopping list a family needs from a kirana for the request — ${mode === "recipe" ? "every ingredient (spices, oil, dal, atta, dairy, packaged items) in household pack sizes for the number of people given (default 4)" : "the samagri / supplies for that occasion (puja items, sweets, snacks, drinks, disposables) for the number of people given"}. Skip fresh vegetables and meat unless the shop sells them. Reply ONLY JSON {"title":"short title","note":"one short helpful tip","items":[{"name":"English name","hi":"हिंदी नाम","qty":1,"unit":"kg|g|L|ml|pc|pkt"}]} with at most 25 items.`, json: true, raw: true, maxTokens: 1500, label: "SHOP" });
+    const j = r && r.ok ? jsonOf(r.text) : null; if (!j || !Array.isArray(j.items)) return json(502, { ok: false, error: "The assistant is busy — try again in a minute." });
+    lines = j.items.slice(0, 25).map((x) => ({ name: str(x.name, 80), hi: str(x.hi, 80), qty: Number(x.qty) || 1, unit: str(x.unit, 8) })).filter((x) => x.name); title = str(j.title, 80) || str(b.text, 80); note = str(j.note, 200);
+  }
+  const IX = cat.items.map((x) => ({ x, w: toks(x.n + " " + (x.b || "") + " " + x.c) }));
+  const out = lines.slice(0, 60).map((l) => { const cs = cands(l, IX); return { l, cs, pick: cs.length && (cs.length === 1 || cs[0].sc >= cs[1].sc + 2) ? cs[0].e.x : null }; });
+  const unsure = out.map((o, i) => ({ o, i })).filter((z) => !z.o.pick && z.o.cs.length > 1);
+  if (unsure.length) {
+    try { const r = await khOwnerOp("match-ai", { lines: unsure.map((z) => ({ i: z.i, name: z.o.l.name, hi: z.o.l.hi, written: z.o.l.written, unit: z.o.l.unit, cands: z.o.cs.map((c) => ({ k: c.e.x.id, n: c.e.x.n + (c.e.x.b ? " (" + c.e.x.b + ")" : "") + " · " + c.e.x.u + " · ₹" + c.e.x.p })) })) }, kctx), j = await r.json();
+      (j.picks || []).forEach((pk) => { const o = out[pk.i]; if (o && !o.pick) o.pick = (o.cs.find((c) => c.e.x.id === pk.k) || {}).e ? o.cs.find((c) => c.e.x.id === pk.k).e.x : null; }); } catch (e) { }
+    unsure.forEach((z) => { if (!z.o.pick && z.o.cs[0].sc >= 3) z.o.pick = z.o.cs[0].e.x; });
+  }
+  return json(200, { ok: true, mode, title, note, lines: out.map((o) => ({ name: o.l.name, hi: o.l.hi || "", want: [o.l.qty || "", o.l.unit || ""].join(" ").trim(), pick: pubIt(o.pick), q: o.pick ? qtyFor(o.l, o.pick) : 0, alts: o.cs.map((c) => c.e.x).filter((x) => !o.pick || x.id !== o.pick.id).slice(0, 3).map(pubIt) })) });
+}
 function isOpen(C, t) { if ((C.hours.off || []).includes(istDow(t))) return false; const m = istMin(t), [oh, om] = C.hours.open.split(":").map(Number), [ch, cm] = C.hours.close.split(":").map(Number), a = oh * 60 + om, z = ch * 60 + cm; return z > a ? m >= a && m < z : m >= a || m < z; }
 
 // ---------- catalogue (names, pack, price, picture, in stock — never cost or stock numbers) ----------
@@ -210,11 +249,28 @@ export async function kstPublic(b, ctx) {
     const tok = randomBytes(24).toString("hex"); await store.set(K.cs(sha(tok)), { sid, mob, at: t, exp: t + 365 * 864e5 });
     return json(200, { ok: true, ctok: tok, me: pubCust(c) });
   }
+  if (b.action === "kst-p-list") {   // ✨ parchi photo / typed / spoken list, recipe or occasion → items in the cart (no login needed; 30 an hour per device)
+    if (C.smart === false) return json(400, { ok: false, error: "Not available in this shop" });
+    const rk = "kst:ail:" + sid + ":" + sha(String(ctx.cli || "x") + (me || "")).slice(0, 16) + ":" + Math.floor(t / 36e5), n = ((await store.get(rk)) || 0) + 1;
+    if (n > 30) return json(429, { ok: false, error: "That's a lot of lists this hour — try again a little later." });
+    await store.set(rk, n);
+    return smartList(ctx, sid, C, b, await catalogue(store, sid, C));
+  }
   if (b.action === "kst-p-quote") { const L = me ? await custs(store, sid) : [], c = L.find((x) => x.mob === me); return json(200, Object.assign({ ok: true }, await price(store, sid, C, c, b, t))); }
   if (!me) return json(401, { ok: false, login: true, error: "Please log in with your mobile number" });
   const L = await custs(store, sid), c = L.find((x) => x.mob === me); if (!c) return json(401, { ok: false, login: true, error: "Please log in again" });
   const O = (await store.get(K.ord(sid))) || { list: [], seq: 1000 };
   if (b.action === "kst-p-me") return json(200, { ok: true, me: pubCust(c), orders: O.list.filter((o) => o.mob === me).slice(0, 50).map(pubOrd) });
+  if (b.action === "kst-p-khata") {   // 📖 my udhaar balance with the shop (Shop Khata), only if the owner switched it on
+    if (!C.khata) return json(200, { ok: true, off: true });
+    const P = ((await store.get("kh:party:" + sid)) || {}).list || [], p = P.find((x) => x.k === "c" && !x.del && (x.ph === me || x.wa === me));
+    if (!p) return json(200, { ok: true, none: true });
+    const s0 = p.s || {}; return json(200, { ok: true, bal: r2(s0.bal || 0), over: r2(s0.over || 0), nextDue: s0.nextDue || "", lastPay: s0.lastCr || "", lastAmt: s0.lastAmt || 0, upi: C.pay.upi ? (B.shop.upi || "") : "" });
+  }
+  if (b.action === "kst-p-mylist") {   // 🗓 monthly ration list (saved on the account, works on any phone)
+    if (b.set) { c.ml = (Array.isArray(b.items) ? b.items : []).slice(0, 120).map((x) => ({ id: cid(x.id), q: Math.max(1, Math.min(99, Math.round(num(x.q)) || 1)) })).filter((x) => x.id); c.mlDay = Math.max(0, Math.min(28, Math.round(num(b.day)))); c.mlAt = t; await store.set(K.cust(sid), { list: L }); }
+    return json(200, { ok: true, items: c.ml || [], day: c.mlDay || 0, at: c.mlAt || 0 });
+  }
   if (b.action === "kst-p-profile") {
     if (b.name !== undefined) c.n = str(b.name, 60); if (b.em !== undefined) c.em = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(b.em).trim()) ? String(b.em).trim().toLowerCase().slice(0, 80) : "";
     if (Array.isArray(b.addrs)) c.addrs = b.addrs.slice(0, 6).map((a) => ({ id: cid(a.id) || nid("a"), tag: str(a.tag, 16) || "Home", line: str(a.line, 160), lm: str(a.lm, 80), pin: String(a.pin || "").replace(/\D/g, "").slice(0, 6), lat: num(a.lat) || 0, lng: num(a.lng) || 0 })).filter((a) => a.line);
@@ -286,6 +342,34 @@ export async function kstOwner(op, b, ctx) {
       month: r2(L.filter((o) => istDay(o.at).slice(0, 7) === today.slice(0, 7) && o.st === "delivered").reduce((s, o) => s + o.total, 0)) };
     const R = (await store.get("kst:riders:" + sid)) || { list: [] };
     return json(200, { ok: true, cfg: cfgOut(C), shop: { name: shop.name, upi: shop.upi || "", ph: shop.ph || "", addr: shop.addr || "", wa: !!(shop.pk && shop.pk.key) }, stats, riders: R.list });
+  }
+  // 🚀 Grow: free listings / selling platforms checklist, AI promo copy, pricing advisor
+  if (op === "st-grow-get") return json(200, { ok: true, g: (await store.get("kst:grow:" + sid)) || { ch: {} } });
+  if (op === "st-grow-save") {
+    const G = (await store.get("kst:grow:" + sid)) || { ch: {} }, id = cid(b.id);
+    if (id) G.ch[id] = { st: ["", "todo", "applied", "live", "no"].includes(b.st) ? b.st : "", note: str(b.note, 300), link: /^https?:\/\//.test(String(b.link || "")) ? str(b.link, 300) : "", at: t };
+    await store.set("kst:grow:" + sid, G); return json(200, { ok: true, g: G });
+  }
+  if (op === "st-grow-ai") {
+    const cat = await catalogue(store, sid, C), kind = str(b.kind, 20) || "wa", lang = ["hi", "en", "hn"].includes(b.lang) ? b.lang : "hn";
+    const deals = cat.items.filter((x) => !x.o && (x.d || (x.m && (x.m - x.p) / x.m >= 0.08))).slice(0, 12).map((x) => `${x.n} ${x.u}: ₹${x.p}${x.m ? " (MRP ₹" + x.m + ")" : ""}`);
+    const picked = (Array.isArray(b.items) ? b.items : []).slice(0, 12).map((id) => cat.items.find((x) => x.id === cid(id))).filter(Boolean).map((x) => `${x.n} ${x.u}: ₹${x.p}${x.m ? " (MRP ₹" + x.m + ")" : ""}`);
+    const facts = `SHOP: ${shop.name}${shop.city ? ", " + shop.city : ""} · link: ${b.link || ""} · delivery: ${C.del.own || C.del.third ? "home delivery within " + C.del.radius + " km, " + C.del.eta + ", free above ₹" + C.del.free : "pickup"} · min order ₹${C.del.min}\nCOUPONS: ${C.cpns.filter((c) => c.on).map((c) => c.code + " " + (c.kind === "pct" ? c.v + "%" : "₹" + c.v) + " off" + (c.first ? " (first order)" : "")).join("; ") || "none"}\nCASHBACK: ${C.cb.pct}% up to ₹${C.cb.max} · REFERRAL: ₹${C.cb.ref}\nITEMS: ${cat.items.length}\nFEATURE THESE: ${(picked.length ? picked : deals).join("; ")}\nTHEME: ${str(b.theme, 200)}`;
+    const KIND = { wa: "a WhatsApp broadcast message (8–12 lines, emojis, prices, link at the end)", status: "3 short WhatsApp Status lines (each under 12 words)", gbp: "a Google Business Profile post (under 1200 characters, with a clear call to action)", insta: "an Instagram / Facebook caption with 8–12 local hashtags", sms: "an SMS under 300 characters", flyer: "flyer text: a big headline (max 6 words), a sub-line, 4 bullet offers, and a call to action", banner: "5 different banner headlines (max 6 words each) with a sub-line each", review: "a polite WhatsApp message asking a happy customer for a Google review (with a placeholder [review link])", society: "a friendly message for a housing-society / colony WhatsApp group introducing the shop's free home delivery and app" };
+    const r = await ctx.askAI(ctx.env, "Write " + (KIND[kind] || KIND.wa) + ". Language: " + (lang === "hi" ? "Hindi (Devanagari)" : lang === "en" ? "simple English" : "Hinglish (Hindi in English letters)") + ". Only use prices and offers from the facts. If the THEME names a festival or occasion, build around it.", facts, [], ctx.aiFetch, { system: "You write short, warm, high-converting local marketing for an Indian neighbourhood kirana shop. Never invent offers, prices or claims. For banner / status / flyer return JSON {\"lines\":[{\"h\":\"headline\",\"s\":\"sub-line\"}],\"text\":\"full text\"}; otherwise JSON {\"text\":\"…\"}.", json: true, raw: true, maxTokens: 1200, label: "FACTS" });
+    const j = r && r.ok ? jsonOf(r.text) : null; if (!j) return json(502, { ok: false, error: "AI is busy — try again in a minute." });
+    return json(200, { ok: true, text: str(j.text, 3000).replace(/ \\n/g, "\n"), raw: String(j.text || "").slice(0, 3000), lines: (Array.isArray(j.lines) ? j.lines : []).slice(0, 6).map((x) => ({ h: str(x.h, 60), s: str(x.s, 100) })) });
+  }
+  if (op === "st-price-ai") {
+    const cat = await catalogue(store, sid, C), I = cat.items, withM = I.filter((x) => x.m > 0), atMrp = I.filter((x) => !x.m).length;
+    const disc = withM.map((x) => (x.m - x.p) / x.m * 100), avg = disc.length ? r2(disc.reduce((a, b2) => a + b2, 0) / disc.length) : 0;
+    const byCat = {}; I.forEach((x) => { const c2 = byCat[x.c] = byCat[x.c] || { n: 0, d: 0, dn: 0 }; c2.n++; if (x.m) { c2.d += (x.m - x.p) / x.m * 100; c2.dn++; } });
+    const P = ((await store.get("kh:prod:" + sid)) || {}).list || [], cost = {}; P.forEach((x) => { if (x.cost > 0) cost[x.id] = x.cost; });
+    const margins = I.filter((x) => cost[x.id]).map((x) => ({ n: x.n, u: x.u, p: x.p, m: x.m, c: cost[x.id], mg: r2((x.p - cost[x.id]) / x.p * 100) }));
+    const thin = margins.filter((x) => x.mg < 4).slice(0, 15), fat = margins.filter((x) => x.mg > 25).slice(0, 15);
+    const facts = `ITEMS ${I.length} · with MRP ${withM.length} · sold at MRP (no discount) ${atMrp} · average discount ${avg}% · deals running ${Object.keys(C.deals).length}\nCOUPONS: ${C.cpns.length} · CASHBACK ${C.cb.pct}% · FREE DELIVERY above ₹${C.del.free} · DELIVERY FEE ₹${C.del.fee} · MIN ORDER ₹${C.del.min}\nCATEGORIES (items, avg discount): ${Object.entries(byCat).sort((a, b2) => b2[1].n - a[1].n).slice(0, 15).map(([k, v]) => k + " " + v.n + " / " + (v.dn ? r2(v.d / v.dn) : 0) + "%").join("; ")}\nTHIN MARGIN (<4%): ${thin.map((x) => x.n + " sells ₹" + x.p + " cost ₹" + x.c).join("; ") || "unknown"}\nHIGH MARGIN (>25%): ${fat.map((x) => x.n + " sells ₹" + x.p + " cost ₹" + x.c).join("; ") || "unknown"}\nCOST PRICES KNOWN FOR: ${margins.length} items`;
+    const r = await ctx.askAI(ctx.env, "Give this kirana owner a practical pricing strategy for his online shop and marketplaces: (1) 5–7 strategies with exactly how to set them in his app (deals, coupons, free-delivery threshold, cashback, combos, member / bulk prices, festival pricing, round-number vs ₹x9 endings), (2) which categories to use as traffic pullers vs profit makers, (3) specific item actions from the facts, (4) how to price on ONDC / quick-commerce vs his own app. Use only the facts. Plain text with short headings and bullets, under 450 words. Hinglish is fine if natural.", facts, [], ctx.aiFetch, { system: "You are a retail pricing expert for Indian kirana stores competing with Blinkit, Zepto, JioMart and DMart. Be specific and practical; numbers only from the facts.", maxTokens: 1600, label: "FACTS" });
+    return json(200, { ok: true, facts: { items: I.length, withM: withM.length, atMrp, avg, deals: Object.keys(C.deals).length, known: margins.length, thin, fat }, advice: r && r.ok ? r.text : "" });
   }
   if (op === "st-save") {
     const x = b.cfg || {}, C2 = cleanCfg(x, raw);

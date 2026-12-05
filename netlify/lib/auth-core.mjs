@@ -561,7 +561,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
   { const pub = await extrasPublic(b, store); if (pub) return pub; }
   if (/^sal-p-/.test(b.action)) return salPublic(b, { store, t });   // employee salary view: secure link + last 4 of mobile
   if (/^cv-p-/.test(b.action)) return bixPublic(b, { store, t, env });   // customer rating page (QR at the store) — no login
-  if (/^kst-[pr]-/.test(b.action)) return kstPublic(b, { store, t, env, mailFetch, payFetch, waFetch: mailFetch, jobFetch, aiFetch, cli: cliOf(req) });   // 🛒 online shop customers + delivery boys (no BI login)
+  if (/^kst-[pr]-/.test(b.action)) return kstPublic(b, { store, t, env, mailFetch, payFetch, waFetch: mailFetch, jobFetch, aiFetch, askAI, cli: cliOf(req) });   // 🛒 online shop customers + delivery boys (no BI login)
   if (/^kh-[op]-/.test(b.action)) return khPublic(b, { store, t, env, aiFetch, askAI, mailFetch, waFetch: mailFetch, jobFetch });   // shop owner (own login) + customers / distributors (secure link)
   if (/^rtp-public/.test(b.action)) return rtpPublic(b, { store, t, pool, askAI, env, aiFetch });
   if (/^oa-p-/.test(b.action)) return oaPublic(b, { store, pool, env });   // API documentation link (no login)
