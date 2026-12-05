@@ -66,6 +66,47 @@ public class VchatAiService extends AccessibilityService {
         if (e.getPackageName().toString().equals(getPackageName()) && bubble != null) return;   // our own bubble
         ui.removeCallbacks(check);
         ui.postDelayed(check, 250);
+        if (recording) { ui.removeCallbacks(recStep); ui.postDelayed(recStep, System.currentTimeMillis() - lastRecAt > 3000 ? 300 : 1100); }   // the screen changed: read it once it settles
+    }
+    // ---------------- ⏺ reading several screens: every screen you open or scroll to is read until you tap the bubble again
+    static boolean recording = false;
+    private long lastShotAt = 0;
+    private final Runnable recStep = this::recCapture;
+    void startRecording() {
+        lastText = ""; lastShots.clear(); lastPages = 0; seenLines.clear(); appLabel();
+        recording = true;
+        ui.postDelayed(() -> { recBubble(); recCapture(); }, 400);
+        android.widget.Toast.makeText(this, "⏺ Reading screens — open the chats, reports and pages you want, scroll through them. Tap the red bubble to stop.", android.widget.Toast.LENGTH_LONG).show();
+    }
+    private void recBubble() {
+        if (bubble == null) return;
+        GradientDrawable g = new GradientDrawable(); g.setShape(GradientDrawable.OVAL); g.setColor(Color.parseColor("#E53935"));
+        bubble.setBackground(g);
+        bubble.setTextSize(TypedValue.COMPLEX_UNIT_SP, lastPages > 9 ? 13 : 15);
+        bubble.setText("■ " + lastPages);
+    }
+    private long lastRecAt = 0;
+    private void recCapture() {
+        if (!recording) return;
+        lastRecAt = System.currentTimeMillis();
+        String pkg = frontApp();
+        if (pkg == null || !chatApp(pkg)) return;   // only the chat app's screens
+        int before = lastText.length();
+        String add = screenText();
+        lastText = (lastText + add);
+        if (lastText.length() > 150000) lastText = lastText.substring(lastText.length() - 150000);
+        boolean newText = add.trim().length() > 20, longAgo = System.currentTimeMillis() - lastShotAt > 2500;
+        if ((newText || longAgo) && lastShots.size() < 20) {
+            lastShotAt = System.currentTimeMillis();
+            screenshot(u -> { if (u != null && lastShots.size() < 20) lastShots.add(u); if (newText || u != null) lastPages++; recBubble(); });
+        } else if (newText) { lastPages++; recBubble(); }
+    }
+    void stopRecording() {
+        recording = false;
+        ui.removeCallbacks(recStep);
+        if (bubble != null) { GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{Color.parseColor("#5B5BF7"), Color.parseColor("#A84BF5")}); g.setShape(GradientDrawable.OVAL); bubble.setBackground(g); bubble.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22); bubble.setText("✨"); }
+        if (lastPages < 1) lastPages = 1;
+        openSheet(true);
     }
     private String frontApp() {
         try {
@@ -110,16 +151,18 @@ public class VchatAiService extends AccessibilityService {
         lp.x = dp(6);
         lp.y = getSharedPreferences("vchat_ai", MODE_PRIVATE).getInt("y", dp(260));
         bubble.setOnTouchListener(new View.OnTouchListener() {
-            float sy, oy; boolean moved;
+            float sy, oy; boolean moved; long downAt;
             @Override public boolean onTouch(View v, MotionEvent ev) {
                 switch (ev.getAction()) {
-                    case MotionEvent.ACTION_DOWN: sy = ev.getRawY(); oy = lp.y; moved = false; return true;
+                    case MotionEvent.ACTION_DOWN: sy = ev.getRawY(); oy = lp.y; moved = false; downAt = System.currentTimeMillis(); return true;
                     case MotionEvent.ACTION_MOVE:
                         if (Math.abs(ev.getRawY() - sy) > dp(6)) moved = true;
                         if (moved) { lp.y = Math.max(0, (int) (oy + ev.getRawY() - sy)); try { wm.updateViewLayout(bubble, lp); } catch (Throwable ignored) { } }
                         return true;
                     case MotionEvent.ACTION_UP:
                         if (moved) getSharedPreferences("vchat_ai", MODE_PRIVATE).edit().putInt("y", lp.y).apply();
+                        else if (recording) stopRecording();
+                        else if (System.currentTimeMillis() - downAt > 600) startRecording();   // long-press: start reading several screens
                         else open();
                         return true;
                 }
@@ -127,6 +170,7 @@ public class VchatAiService extends AccessibilityService {
             }
         });
         try { wm.addView(bubble, lp); } catch (Throwable t) { bubble = null; }
+        if (recording) recBubble();
     }
 
     private void hide() {

@@ -90,6 +90,9 @@ public class VchatAiActivity extends Activity {
         @JavascriptInterface public String getFiles() { return files.toString(); }
         @JavascriptInterface public String getShots() { try { org.json.JSONArray a = new org.json.JSONArray(); if ("bubble".equals(from)) for (String u : VchatAiService.lastShots) a.put(u); return a.toString(); } catch (Throwable t) { return "[]"; } }
         @JavascriptInterface public int pages() { return "bubble".equals(from) ? VchatAiService.lastPages : 1; }
+        /** ⏺ read several screens: close this sheet; every vChat screen opened or scrolled is read until the red bubble is tapped. */
+        @JavascriptInterface public boolean canRecord() { return VchatAiService.instance != null; }
+        @JavascriptInterface public void startReading() { ui.post(() -> { finish(); ui.postDelayed(() -> { if (VchatAiService.instance != null) VchatAiService.instance.startRecording(); }, 400); }); }
         @JavascriptInterface public boolean canMore() { return "bubble".equals(from) && VchatAiService.instance != null; }
         /** 📚 whole page: close this sheet, scroll the vChat screen down a few times reading as it goes, then come back. */
         @JavascriptInterface public void captureMore() { ui.post(() -> { finish(); ui.postDelayed(() -> { if (VchatAiService.instance != null) VchatAiService.instance.captureMore(); }, 500); }); }
