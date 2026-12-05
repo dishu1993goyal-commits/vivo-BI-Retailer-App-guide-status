@@ -202,8 +202,19 @@ public class VchatAiService extends AccessibilityService {
         for (AccessibilityNodeInfo r : appRoots()) { try { r.refresh(); } catch (Throwable ignored) { } walk(r, sb, 0); }
         return sb.toString();
     }
-    private void walk(AccessibilityNodeInfo n, StringBuilder sb, int depth) {
+    private void walk(AccessibilityNodeInfo n, StringBuilder sb, int depth) { walk(n, sb, depth, false); }
+    /** Items of a list (chat list, messages, report rows) come out as one line each: "[ROW] name | last message | time | 2". */
+    private void walk(AccessibilityNodeInfo n, StringBuilder sb, int depth, boolean inList) {
         if (n == null || depth > 80) return;
+        if (inList && n.getChildCount() > 0) {
+            java.util.ArrayList<String> parts = new java.util.ArrayList<>();
+            collect(n, parts, 0);
+            String row = android.text.TextUtils.join(" | ", parts);
+            if (parts.size() >= 1 && parts.size() <= 14 && row.length() <= 600) {
+                if (seenLines.add("ROW:" + row)) { sb.append("[ROW] ").append(row).append('\n'); lastLine = row; }
+                return;
+            }
+        }
         if (!n.isPassword()) {
             CharSequence t = n.getText();
             CharSequence d = n.getContentDescription();
@@ -213,7 +224,15 @@ public class VchatAiService extends AccessibilityService {
                 if (seenLines.add(key)) { sb.append(line).append('\n'); lastLine = line; }
             }
         }
-        for (int i = 0; i < n.getChildCount(); i++) walk(n.getChild(i), sb, depth + 1);
+        boolean list = n.isScrollable() || n.getCollectionInfo() != null;
+        for (int i = 0; i < n.getChildCount(); i++) walk(n.getChild(i), sb, depth + 1, list);
+    }
+    private void collect(AccessibilityNodeInfo n, java.util.ArrayList<String> parts, int depth) {
+        if (n == null || depth > 12 || parts.size() > 20 || n.isPassword()) return;
+        CharSequence t = n.getText(), d = n.getContentDescription();
+        String x = t != null && t.length() > 0 ? t.toString().trim() : d != null ? d.toString().trim() : "";
+        if (!x.isEmpty() && (parts.isEmpty() || !parts.get(parts.size() - 1).equals(x))) parts.add(x.replace("\n", " ").replace("|", "/"));
+        for (int i = 0; i < n.getChildCount(); i++) collect(n.getChild(i), parts, depth + 1);
     }
     private interface Shot { void done(String dataUrl); }
     /** Screenshot of the screen (Android 11+). Secure screens come back black or fail: then only the text is used. */
