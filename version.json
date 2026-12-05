@@ -1,7 +1,8 @@
 {
-  "versionCode": 60,
-  "versionName": "9.4",
+  "versionCode": 61,
+  "versionName": "9.5",
   "notes": [
+    "New in 9.5: ✨ vWork AI — Tools → ✨ vWork AI → Open vWork with AI. Log in to vWork yourself (the app can remember it), open any report and press Query, then tap the ✨ AI button: summary, insights, top / bottom, a vChat / WhatsApp message, an email draft or your own question. It reads report windows inside vWork too. It only reads the screen — nothing in vWork is clicked or changed.",
     "New in 9.4: Tool links can ask for a payment before opening (UPI to your UPI ID, or Razorpay for UPI / card / netbanking). Paying inside the app opens your UPI app directly. A device pays only once per link.",
     "New in 9.3: Tool links → when someone opens or uses a link you shared, the Admin app shows a pop-up and a pop-up phone notification (tap it for the activity log with date and time). Checks about every minute while the app is open, and every 15 minutes in the background.",
     "New in 9.2: 🧭 Guide me → 🎬 Video manual → \"Export video with voice\" — the phone reads every step (English or 中文) and saves the manual as an MP4 with voice in Downloads. Guide voice and Auto play now use the phone's voice inside the app.",
