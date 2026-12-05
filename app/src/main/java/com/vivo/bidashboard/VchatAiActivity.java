@@ -70,6 +70,7 @@ public class VchatAiActivity extends Activity {
         });
         web.addJavascriptInterface(new Bridge(), "BIApp");
         web.addJavascriptInterface(new VBridge(), "BIVchat");
+        web.addJavascriptInterface(new SaveBridge(), "AndroidDL");
         setContentView(web);
         web.loadUrl(PAGE);
     }
@@ -136,6 +137,28 @@ public class VchatAiActivity extends Activity {
             else if (data.getData() != null) r = new android.net.Uri[]{data.getData()};
         }
         pick.onReceiveValue(r); pick = null;
+    }
+    /** 📊 dashboard image / PDF / web page and other files from the sheet → Downloads */
+    private class SaveBridge {
+        @JavascriptInterface public boolean isNight() { return false; }
+        @JavascriptInterface public void save(String b64, String rawName, String mime) {
+            String name = rawName == null || rawName.trim().isEmpty() ? "download" : rawName.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
+            try {
+                byte[] bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    android.content.ContentValues cv = new android.content.ContentValues();
+                    cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+                    cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime == null || mime.isEmpty() ? "application/octet-stream" : mime);
+                    cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS);
+                    android.net.Uri u = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                    try (java.io.OutputStream os = getContentResolver().openOutputStream(u)) { os.write(bytes); }
+                } else {
+                    java.io.File dir = getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS); if (dir != null) dir.mkdirs();
+                    try (java.io.FileOutputStream os = new java.io.FileOutputStream(new java.io.File(dir, name))) { os.write(bytes); }
+                }
+                final String n = name; ui.post(() -> Toast.makeText(getApplicationContext(), "Saved in Downloads: " + n, Toast.LENGTH_LONG).show());
+            } catch (Throwable t) { ui.post(() -> Toast.makeText(getApplicationContext(), "Couldn't save the file", Toast.LENGTH_SHORT).show()); }
+        }
     }
     private void copyText(String t) {
         try { ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("BI AI", t == null ? "" : t)); } catch (Throwable ignored) { }
