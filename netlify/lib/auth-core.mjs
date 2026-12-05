@@ -953,8 +953,8 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
     "kb-list", "kb-read", "kb-get", "kb-att", "kb-save", "kb-delete",
     "aff-catalog", "aff-model", "aff-many", "aff-states", "aff-report-add", "aff-report-delete", "aff-report-verify", "aff-photo", "aff-refresh", "aff-hide", "aff-status", "aff-refresh-stale", "aff-keys", "aff-keys-test", "aff-model-edit", "aff-images", "aff-tpl-get", "aff-tpl-set", "aff-report-bulk", "aff-report-ai", "aff-amounts",
     "admin-security", "admin-set-auth", "admin-pwreq-decide", "admin-email-test", "admin-email-config", "admin-admin-emails", "vchat-link", "vdir-get", "vdir-import", "vdir-upsert", "vdir-delete", "vdir-unlink"];
-  const NEW_PREFIX = /^(rh|vx|bp|ph|ap|cr|dx|cs|vg|rpl|bot|eapi|hr|pc|ms|xm|oa|st|pp|sq|sf|tlk|ux|mod|faq|help|esc|flow|scheme|disp|hyg|quiz|poll|wall|recog|people|engage|autorep|inv|cust|ct|cxx|master|tl|sc|ml|theme|bnr|map|face|ins|board|cal|fest|launch|mkt|tr|my|acc|ds|pm|pt|rw|nl|ag|geo|store|phub|advis|scha|rp|pln|spol|roledir|rtp|iub|so|roi|fc|cmp|man|bm|sal|kh|lh|ls|lt|mp|cv|du|ar|vbm|vmis|vai|meet|itb|r360|vcmd)-/;
-  if (SESSION_ACTIONS.includes(b.action) || NEW_PREFIX.test(b.action) || b.action === "hub") {
+  const NEW_PREFIX = /^(rh|vx|bp|ph|ap|cr|dx|cs|vg|rpl|bot|eapi|hr|pc|ms|xm|oa|st|pp|sq|sf|tlk|ux|mod|faq|help|esc|flow|scheme|disp|hyg|quiz|poll|wall|recog|people|engage|autorep|inv|cust|ct|cxx|master|tl|sc|ml|theme|bnr|map|face|ins|board|cal|fest|launch|mkt|tr|my|acc|ds|pm|pt|rw|nl|ag|geo|store|phub|advis|scha|rp|pln|spol|roledir|rtp|iub|so|roi|fc|cmp|man|bm|sal|kh|lh|ls|lt|mp|cv|du|ar|vbm|vmis|vai|meet|itb|r360|vcmd|gl|uat|xmap)-/;
+  if (SESSION_ACTIONS.includes(b.action) || NEW_PREFIX.test(b.action) || b.action === "hub" || b.action === "hub-seen" || b.action === "hub-seen-get") {
     const key = userKey(b.username), lnk = /^lnk_/i.test(String(b.username || "")), recKey = key ? (lnk ? "lnkuser:" + key : uKeyOf(key)) : "";
     const rec = key ? await store.get(recKey) : null;
     const th = sha256(String(b.token || ""));
@@ -989,6 +989,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
       await logEvent(store, t, app, rec, "vchat-linked", b);
       return json(200, { ok: true, profile: publicProfile(rec) });
     }
+    if (/^(gl|uat|xmap)-/.test(b.action)) { if (rec.linkOnly) return json(403, { ok: false, error: "Not available on a shared link." }); const { aix2Action } = await import("./aix2-core.mjs"); return aix2Action(b, { store, t, app, key, rec, env, aiFetch, askAI, pool }); }
     if (/^(meet|itb|r360|vcmd)-/.test(b.action)) { if (rec.linkOnly) return json(403, { ok: false, error: "Not available on a shared link." }); const { aixAction } = await import("./aix-core.mjs"); return aixAction(b, { store, t, app, key, rec, env, aiFetch, askAI, routerChat }); }
     if (b.action.startsWith("vai-")) { if (rec.linkOnly) return json(403, { ok: false, error: "Not available on a shared link." }); return vaiOwner(b, { store, t, app, key, rec, env, aiFetch, askAI, jobFetch, siteUrl: env.SITE_URL || "" }); }
     if (b.action.startsWith("vdir-")) return vchatAdminAction(b, { store, t, app, rec, pool, normalizePhone, logEvent });
@@ -1073,6 +1074,18 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
       try { const cs = await cachedSnapshot(store); if (cs) { const al = await alertsFor(store, pool, cs.snap, app, rec), seen = ((await store.get(`insseen:${app}:${key}`)) || { ids: [] }).ids; insAlerts = al.filter((x) => !seen.includes(x.id) && (app !== "admin" || x.sev === "high")).length; } } catch (e) { } })()]);
       return json(200, { ok: true, surveys: sv, supportUnread: su.unread || 0, chat, matrix, pwreq, modules: mods,
         disputes: { unread: dp.unread || 0, assigned: dp.assignedOpen || 0, breached: dp.breached || 0 }, hygiene: hy.pending || 0, quizNew: mods.quiz ? en.quizNew || 0 : 0, pollNew: mods.polls ? en.pollNew || 0 : 0, autorep: ar.fresh || 0, iub: iubN.n || 0, hoReports: ml.fresh || 0, tlk, vai: vaiN, insAlerts, notices, calSoon, pinned, geoReq });
+    }
+    // ✨ tools not opened yet (highlighted in the hub until first opened) — pages opened, plus tools used in the last 60 days
+    if (b.action === "hub-seen") { const k = `hubseen:${app}:${key}`, S = (await store.get(k)) || { p: {} }; const pg = String(b.page || "").toLowerCase().replace(/[^a-z0-9_.-]/g, "").slice(0, 60); if (/\.html$/.test(pg) && !S.p[pg]) { S.p[pg] = t; await store.set(k, S); } return json(200, { ok: true }); }
+    if (b.action === "hub-seen-get") {
+      const k = `hubseen:${app}:${key}`; let S = await store.get(k);
+      if (!S || !S.boot) {   // first time: count what this person already used (tool usage records of the last 60 days)
+        S = S || { p: {} }; S.ids = S.ids || {};
+        const ds = Array.from({ length: 60 }, (_, i) => new Date(t + 19800000 - i * 864e5).toISOString().slice(0, 10).replace(/-/g, ""));
+        (await pool(ds, 15, (d) => store.get(`tluse:${d}:${app}:${key}`))).forEach((u) => { if (u && u.tools) Object.keys(u.tools).forEach((id) => { S.ids[id] = 1; }); });
+        S.boot = t; await store.set(k, S);
+      }
+      return json(200, { ok: true, pages: S.p || {}, ids: S.ids || {}, since: S.boot });
     }
     if (b.action === "hub") return json(200, { ok: true, modules: await modulesFor(store, app, rec), app, role: roleOf(app, rec), master: !!rec.master, state: rec.state || "", name: rec.fullName });
     {

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>UAT certifier & API log detective</title>
+<style>
+/*@@CSS@@*/
+.tabs2{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}.tabs2 button{flex:0 0 auto;border:0;background:#fff;border-radius:99px;padding:8px 14px;font:inherit;font-weight:800;font-size:13px;cursor:pointer;color:var(--ink2);box-shadow:0 1px 6px rgba(20,24,51,.06)}.tabs2 button.on{background:#0E7490;color:#fff}
+textarea.tx2{width:100%;min-height:110px;font:12.5px ui-monospace,Menlo,Consolas,monospace;border:1px solid #DADCEB;border-radius:12px;padding:9px;margin-top:6px}
+.sc{background:var(--card);border-radius:12px;padding:10px 11px;margin-top:7px;box-shadow:0 1px 5px rgba(20,24,51,.05);font-size:13px}.sc .h{display:flex;gap:8px;align-items:center}.sc .h b{flex:1}.sc .h small{color:var(--mut)}
+.sb{border:0;border-radius:8px;padding:5px 9px;font:inherit;font-size:12px;font-weight:800;cursor:pointer;background:#F1F2F9}.sb.p.on{background:#16A34A;color:#fff}.sb.f.on{background:#DC2626;color:#fff}.sb.n.on{background:#6B7280;color:#fff}
+.must{font-size:10px;font-weight:900;color:#B91C1C;background:#FDECEC;border-radius:99px;padding:1px 6px}
+.fd{border-radius:10px;padding:7px 10px;margin-top:6px;font-size:13px}.fd.bad{background:#FDECEC}.fd.warn{background:#FFF4E5}.fd.good{background:#E9F7EF}.fd.info{background:#EEF2FF}
+.help{background:#F7F8FC;border-radius:12px;padding:10px 12px;font-size:12.5px;margin-top:8px;line-height:1.55;white-space:pre-wrap}
+.cert{background:#fff;border:6px double #0E7490;border-radius:18px;padding:26px;text-align:center;color:#111827}.cert h2{margin:4px 0;font-size:24px;color:#0E7490}.cert .nm{font-size:22px;font-weight:900;margin:8px 0}.cert table{margin:12px auto 0;border-collapse:collapse;font-size:12px;text-align:left}.cert td{border-bottom:1px solid #E5E7EB;padding:4px 8px}
+.bar3{height:10px;border-radius:99px;background:#E5E7EB;overflow:hidden;margin-top:8px}.bar3 i{display:block;height:100%;background:#16A34A}
+</style>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🧪</span></div>
+<h1>🧪 UAT certifier & 🔍 API log detective</h1><p>Every partner's test cases checked one by one, then a UAT certificate — and any failing call explained with the fix and a ready reply</p></div>
+<div class="wrap"><div class="tabs2" id="tabs"></div><div id="view" style="margin-top:10px"></div></div>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var V = $("view"), TAB = "cert", PARTS = null, CUR = null;
+  function tabs() { $("tabs").innerHTML = [["cert", "🧪 Certify a partner"], ["log", "🔍 Log detective"]].map(function (x) { return '<button data-t="' + x[0] + '" class="' + (TAB === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join(""); [].forEach.call($("tabs").querySelectorAll("button"), function (b) { b.onclick = function () { TAB = b.dataset.t; draw(); }; }); }
+  function draw() { tabs(); if (TAB === "log") return dLog(); dCert(); }
+  function copy(t) { var a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); toast("Copied"); } catch (e) { } a.remove(); }
+  function check(req, res, err, box, cb) {
+    box.innerHTML = '<div class="help">⏳ Checking the call…</div>';
+    api({ action: "uat-check", req: req, res: res, err: err }).then(function (r) {
+      if (!r.ok) { box.innerHTML = '<div class="help">' + esc(r.error) + "</div>"; return; }
+      var ai = r.ai;
+      box.innerHTML = (r.ep ? '<div class="muted2" style="margin-top:6px">API: <b>' + esc(r.epName || r.ep) + "</b></div>" : "") + r.findings.map(function (f) { return '<div class="fd ' + f.lvl + '">' + ({ bad: "❌ ", warn: "⚠️ ", good: "✅ ", info: "ℹ️ " }[f.lvl] || "") + esc(f.msg) + "</div>"; }).join("") +
+        (ai ? '<div class="help"><b>' + (ai.verdict === "pass" ? "✅ Looks right" : ai.verdict === "fail" ? "❌ What went wrong" : "🤔 Not sure") + "</b>\n" + esc(ai.explain) + "</div>" + (ai.fix ? '<div class="help"><b>🔧 Fix for the partner\'s developer</b>\n' + esc(ai.fix) + "</div>" : "") + (ai.reply ? '<div class="help"><b>✉️ Reply to the partner</b>\n' + esc(ai.reply) + '</div><div class="row" style="margin-top:6px"><button class="btn sm" data-rp>📋 Copy reply</button></div>' : "") : "");
+      var rp = box.querySelector("[data-rp]"); if (rp) rp.onclick = function () { copy(ai.reply); };
+      if (cb) cb(r);
+    });
+  }
+  function dLog() {
+    V.innerHTML = '<div class="card"><b>🔍 Paste a call</b><p class="muted2">The partner\'s request JSON, and vivo\'s response or the error text. Passwords are masked before the AI sees them.</p><label class="lb">Request</label><textarea class="tx2" id="rq" placeholder=\'{"companyName":"…","password":"…","imei":"…","modelName":"…","scheme":"…","financeAmount":20000,"dealerCode":"…"}\'></textarea><label class="lb">Response / error</label><textarea class="tx2" id="rs" placeholder=\'{"code":200,"success":false,"message":"…","errorCode":"…"}  or the error text\'></textarea><div class="row" style="margin-top:8px"><button class="btn" id="go">🔍 Explain</button></div><div id="out"></div></div>';
+    $("go").onclick = function () { var rs = $("rs").value.trim(); check($("rq").value, /^\s*\{/.test(rs) ? rs : "", /^\s*\{/.test(rs) ? "" : rs, $("out")); };
+  }
+  function dCert() {
+    if (!PARTS) { V.innerHTML = '<div class="card">Loading partners…</div>'; return api({ action: "gl-get" }).then(function (r) { PARTS = r.ok ? r.rows : []; dCert(); }); }
+    V.innerHTML = '<div class="card"><b>Pick the partner</b><select class="tx" id="pp" style="margin-top:6px"><option value="">— choose —</option>' + PARTS.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + " · " + esc(p.stageName) + "</option>"; }).join("") + '</select><p class="muted2">Test cases come from the APIs ticked for the partner in 🤝 Partner hub. For each case, paste the request + response the partner sent you (or tick ✓ if you saw it work).</p></div><div id="cs"></div>';
+    $("pp").onchange = function () { if (this.value) openP(this.value); };
+    if (CUR) { $("pp").value = CUR; openP(CUR); }
+  }
+  function openP(pid) {
+    CUR = pid; $("cs").innerHTML = '<div class="card">Loading…</div>';
+    api({ action: "uat-get", pid: pid }).then(function (r) {
+      if (!r.ok) { $("cs").innerHTML = '<div class="card">' + esc(r.error) + "</div>"; return; }
+      var I = r.items, must = I.filter(function (x) { return x.must; }), passed = must.filter(function (x) { return x.st === "pass" || x.st === "na"; }).length;
+      $("cs").innerHTML = '<div class="card"><b>' + esc(r.partner.name) + "</b> · APIs: " + esc((r.partner.apis || []).join(", ") || "default three") + '<div class="bar3"><i style="width:' + Math.round(passed / (must.length || 1) * 100) + '%"></i></div><div class="muted2">' + passed + " of " + must.length + " mandatory cases passed" + (r.cert ? " · 🏅 certified " + dt(r.cert.at) + " (" + esc(r.cert.no) + ")" : "") + '</div><div class="row" style="margin-top:8px"><button class="btn" id="mk">🏅 Issue the UAT certificate</button>' + (r.cert ? '<button class="btn ghost" id="sh">📄 Show certificate</button>' : "") + "</div></div>" +
+        I.map(function (x, i) { return '<div class="sc" data-i="' + i + '"><div class="h"><b>' + esc(x.title) + "</b>" + (x.must ? '<span class="must">MUST</span>' : "") + '</div><div class="muted2">' + esc(x.api === "all" ? "All APIs" : x.api) + (x.at ? " · " + dt(x.at) + (x.by ? " · " + esc(x.by) : "") : "") + '</div><div class="row" style="margin-top:6px"><button class="sb p' + (x.st === "pass" ? " on" : "") + '" data-s="pass">✓ Pass</button><button class="sb f' + (x.st === "fail" ? " on" : "") + '" data-s="fail">✗ Fail</button><button class="sb n' + (x.st === "na" ? " on" : "") + '" data-s="na">N/A</button><button class="sb" data-ev>📋 Evidence & check</button></div>' + (x.verdict ? '<div class="muted2" style="margin-top:4px">' + esc(x.verdict) + "</div>" : "") + "</div>"; }).join("");
+      var save = function (x, st, ev, verdict) { api({ action: "uat-save", pid: pid, item: { id: x.id, st: st, ev: ev != null ? ev : x.ev || "", verdict: verdict != null ? verdict : x.verdict || "" } }).then(function () { openP(pid); }); };
+      [].forEach.call($("cs").querySelectorAll(".sc"), function (d) {
+        var x = I[+d.dataset.i];
+        [].forEach.call(d.querySelectorAll("[data-s]"), function (b) { b.onclick = function () { save(x, b.dataset.s); }; });
+        d.querySelector("[data-ev]").onclick = function () {
+          sheet("📋 " + x.title, "Paste the request and the response for this case", [], '<label class="lb">Request</label><textarea class="tx2" id="erq">' + esc((x.ev || "").split("\n---\n")[0] || "") + '</textarea><label class="lb">Response / error</label><textarea class="tx2" id="ers">' + esc((x.ev || "").split("\n---\n")[1] || "") + '</textarea><div class="row" style="margin-top:8px"><button class="btn" id="eck">🔍 Check & save</button></div><div id="eout"></div>');
+          setTimeout(function () { document.getElementById("eck").onclick = function () { var rq = document.getElementById("erq").value, rs = document.getElementById("ers").value; check(rq, /^\s*\{/.test(rs) ? rs : "", /^\s*\{/.test(rs) ? "" : rs, document.getElementById("eout"), function (res) { var v = res.ai ? res.ai.verdict : "", st = v === "pass" ? "pass" : v === "fail" ? "fail" : x.st || ""; save(x, st, rq + "\n---\n" + rs, (res.ai ? (v === "pass" ? "✅ " : v === "fail" ? "❌ " : "🤔 ") + res.ai.explain : "").slice(0, 600)); }); }; }, 300);
+        };
+      });
+      $("mk").onclick = function () { api({ action: "uat-cert", pid: pid }).then(function (c) { if (!c.ok) return sheet("Not yet", c.error, [], (c.open || []).map(function (t) { return "<div>• " + esc(t) + "</div>"; }).join("")); toast("🏅 Certified — stage moved to UAT signed off"); showCert(r.partner, c.cert, I); }); };
+      if ($("sh")) $("sh").onclick = function () { showCert(r.partner, r.cert, I); };
+    });
+  }
+  function showCert(p, c, I) {
+    var html = '<div class="cert" id="cert"><div style="font-size:12px;letter-spacing:.2em;color:#6B7280">VIVO INDIA · BUSINESS INNOVATION</div><h2>UAT Certificate</h2><div>IMEI Business APIs (JSON)</div><div class="nm">' + esc(p.name) + '</div><div>has passed all mandatory UAT test cases and is cleared for production logins.</div><table>' + I.filter(function (x) { return x.st; }).map(function (x) { return "<tr><td>" + (x.st === "pass" ? "✅" : x.st === "na" ? "➖" : "❌") + "</td><td>" + esc(x.title) + '</td><td style="color:#6B7280">' + esc(x.api === "all" ? "" : x.api) + "</td></tr>"; }).join("") + '</table><div style="margin-top:14px;font-size:12px;color:#374151">Certificate ' + esc(c.no) + " · " + new Date(c.at).toLocaleDateString("en-IN") + " · " + esc(c.by) + "</div></div>";
+    sheet("🏅 UAT certificate", "", [["📄", "PDF", function () { pdf(); return false; }]], html);
+    function pdf() {
+      var lib = function (src, test) { return new Promise(function (res, rej) { if (test()) return res(); var s2 = document.createElement("script"); s2.src = src; s2.onload = res; s2.onerror = rej; document.head.appendChild(s2); }); };
+      lib("/vendor/html-to-image.js", function () { return window.htmlToImage; }).then(function () { return htmlToImage.toCanvas(document.getElementById("cert"), { pixelRatio: 2, backgroundColor: "#fff" }); }).then(function (cv) {
+        return lib("/vendor/jspdf/jspdf.umd.min.js", function () { return window.jspdf; }).then(function () { var d = new jspdf.jsPDF({ unit: "pt", format: "a4" }), w = d.internal.pageSize.getWidth() - 60, h = cv.height * w / cv.width; d.addImage(cv.toDataURL("image/jpeg", 0.92), "JPEG", 30, 40, w, h); download(d.output("blob"), "UAT_certificate_" + p.name.replace(/[^A-Za-z0-9]+/g, "_") + ".pdf"); });
+      }).catch(function (e) { toast("Couldn't make the PDF: " + e.message); });
+    }
+  }
+  draw();
+})();
+</script>
+</body>
+</html>

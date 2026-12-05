@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Excel shape-shifter</title>
+<style>
+/*@@CSS@@*/
+.st3{background:var(--card);border-radius:16px;padding:12px 13px;margin-top:10px;box-shadow:0 2px 8px rgba(20,24,51,.05)}.st3>b{font-size:14px}.st3 .n{display:inline-flex;width:24px;height:24px;border-radius:50%;background:#065F46;color:#fff;align-items:center;justify-content:center;font-weight:900;font-size:12px;margin-right:6px}
+.mp{display:grid;grid-template-columns:1.1fr 1.3fr .9fr;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid #F0F1F7;font-size:12.5px}.mp select,.mp input{width:100%;font:inherit;font-size:12.5px;border:1px solid #DADCEB;border-radius:8px;padding:5px 6px;background:#fff}.mp .nt{grid-column:1/-1;font-size:11px;color:var(--mut);margin-top:-3px}
+.pv{overflow:auto;max-height:340px;margin-top:8px}.pv table{border-collapse:collapse;font-size:12px}.pv td,.pv th{border:1px solid #EEF0F6;padding:4px 7px;white-space:nowrap}.pv th{background:#ECFDF5}
+.help{background:#F7F8FC;border-radius:12px;padding:10px 12px;font-size:12.5px;margin-top:8px;line-height:1.55}.help.g{background:#E9F7EF}.help.w{background:#FFF4E5}
+.fl{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.fl span{background:#F1F2F9;border-radius:99px;padding:3px 10px;font-size:12px}
+</style>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🔀</span></div>
+<h1>🔀 Excel shape-shifter</h1><p>Any state's file in any format → your template. The AI matches the columns once; next time the same format is converted instantly. Many files merge into one.</p></div>
+<div class="wrap" id="view"></div>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var V = $("view"), TPLS = [], TPL = null, SRC = [], MAP = null, SKIP = "";
+  var HOWS = [["copy", "as is"], ["date", "date → YYYY-MM-DD"], ["number", "number (drop ₹ , %)"], ["upper", "UPPER"], ["lower", "lower"], ["title", "Title Case"], ["trim", "trim spaces"], ["mobile", "mobile (last 10 digits)"], ["state", "state full name"], ["concat", "join columns"], ["const", "fixed value"], ["first_word", "first word"], ["last_word", "last word"], ["blank", "leave blank"]];
+  var ST = { AP: "Andhra Pradesh", AR: "Arunachal Pradesh", AS: "Assam", BR: "Bihar", CG: "Chhattisgarh", CT: "Chhattisgarh", GA: "Goa", GJ: "Gujarat", HR: "Haryana", HP: "Himachal Pradesh", JH: "Jharkhand", JK: "Jammu and Kashmir", KA: "Karnataka", KL: "Kerala", MP: "Madhya Pradesh", MH: "Maharashtra", MN: "Manipur", ML: "Meghalaya", MZ: "Mizoram", NL: "Nagaland", OD: "Odisha", OR: "Odisha", PB: "Punjab", RJ: "Rajasthan", SK: "Sikkim", TN: "Tamil Nadu", TS: "Telangana", TG: "Telangana", TR: "Tripura", UP: "Uttar Pradesh", UK: "Uttarakhand", UT: "Uttarakhand", WB: "West Bengal", DL: "Delhi", CH: "Chandigarh", PY: "Puducherry", LA: "Ladakh" };
+  function lib(cb) { if (window.XLSX) return cb(); var s2 = document.createElement("script"); s2.src = "/vendor/xlsx.full.min.js"; s2.onload = cb; s2.onerror = function () { toast("Couldn't load the Excel reader"); }; document.head.appendChild(s2); }
+  function readBook(f) { return new Promise(function (res) { lib(function () { f.arrayBuffer().then(function (b) { var wb = XLSX.read(b, { type: "array", cellDates: false }), out = []; wb.SheetNames.forEach(function (n) { var A = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: "", raw: false }).filter(function (r) { return r.some(function (c) { return String(c).trim(); }); }); if (A.length) { var hi = 0; for (var i = 0; i < Math.min(8, A.length); i++) if (A[i].filter(function (c) { return String(c).trim(); }).length > A[hi].filter(function (c) { return String(c).trim(); }).length) hi = i; out.push({ file: f.name, sheet: n, head: A[hi].map(function (c) { return String(c).trim(); }), rows: A.slice(hi + 1) }); } }); res(out); }); }); }); }
+  var sig = function (h) { return h.map(function (x) { return String(x).toLowerCase().replace(/[^a-z0-9]/g, ""); }).filter(Boolean).sort().join("|").slice(0, 70); };
+  function conv(v, how, row, m, head) {
+    var g = function (c) { var i = head.indexOf(c); return i >= 0 ? row[i] : ""; };
+    if (how === "const") return m.value || ""; if (how === "blank") return "";
+    if (how === "concat") return m.from.map(g).filter(function (x) { return String(x).trim(); }).join(" ");
+    v = String(m.from.length ? g(m.from[0]) : "").trim();
+    if (how === "trim" || how === "copy") return v.replace(/\s+/g, " ");
+    if (how === "upper") return v.toUpperCase(); if (how === "lower") return v.toLowerCase();
+    if (how === "title") return v.toLowerCase().replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+    if (how === "number") { var n = v.replace(/[₹,%\s]|rs\.?/gi, ""); return /^-?\d+(\.\d+)?$/.test(n) ? +n : v; }
+    if (how === "mobile") { var d = v.replace(/\D/g, ""); return d.length >= 10 ? d.slice(-10) : v; }
+    if (how === "first_word") return v.split(/\s+/)[0] || ""; if (how === "last_word") { var w = v.split(/\s+/); return w[w.length - 1] || ""; }
+    if (how === "state") { var u = v.toUpperCase().replace(/[^A-Z]/g, ""); return ST[u] || v.replace(/\b\w/g, function (c) { return c.toUpperCase(); }); }
+    if (how === "date") {
+      if (/^\d{5}(\.\d+)?$/.test(v)) { var dt0 = new Date(Math.round((+v - 25569) * 864e5)); return dt0.toISOString().slice(0, 10); }
+      var mo = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 }, x;
+      if ((x = v.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/))) return x[1] + "-" + ("0" + x[2]).slice(-2) + "-" + ("0" + x[3]).slice(-2);
+      if ((x = v.match(/^(\d{1,2})[-\/. ](\d{1,2})[-\/. ](\d{2,4})/))) { var y = x[3].length === 2 ? "20" + x[3] : x[3]; return y + "-" + ("0" + x[2]).slice(-2) + "-" + ("0" + x[1]).slice(-2); }
+      if ((x = v.match(/^(\d{1,2})[-\/. ]([a-z]{3})[a-z]*[-\/. ,]+(\d{2,4})/i))) { var y2 = x[3].length === 2 ? "20" + x[3] : x[3]; return y2 + "-" + ("0" + mo[x[2].toLowerCase()]).slice(-2) + "-" + ("0" + x[1]).slice(-2); }
+      return v;
+    }
+    return v;
+  }
+  function apply() {
+    var out = [TPL.cols], skipRx = SKIP ? new RegExp("^\\s*(" + SKIP.split(/\s*,\s*/).filter(Boolean).map(function (w) { return w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }).join("|") + ")\\b", "i") : null, n = 0;
+    SRC.forEach(function (sh) { var m = sh.map || MAP; sh.rows.forEach(function (r) { if (skipRx && r.some(function (c) { return skipRx.test(String(c)); })) return; out.push(m.map(function (x) { return conv("", x.how, r, x, sh.head); })); n++; }); });
+    return out;
+  }
+  function draw() {
+    V.innerHTML = '<div class="st3"><span class="n">1</span><b>Your template</b><div class="row" style="margin-top:8px"><select id="tp" style="flex:1"><option value="">— pick a saved template —</option>' + TPLS.map(function (t) { return '<option value="' + t.id + '"' + (TPL && TPL.id === t.id ? " selected" : "") + ">" + esc(t.name) + " (" + t.cols.length + " columns · " + Object.keys(t.recipes || {}).length + " formats learnt)</option>"; }).join("") + '</select><label class="btn ghost" style="cursor:pointer">📂 New from a template file<input type="file" id="tf" accept=".xlsx,.xls,.csv" style="display:none"></label>' + (TPL ? '<button class="btn ghost" id="td">🗑</button>' : "") + "</div>" + (TPL ? '<div class="fl">' + TPL.cols.map(function (c) { return "<span>" + esc(c) + "</span>"; }).join("") + "</div>" : "") + "</div>" +
+      '<div class="st3"><span class="n">2</span><b>Files to convert</b> <span class="muted2">(any format; several files merge into one)</span><div class="row" style="margin-top:8px"><label class="btn" style="cursor:pointer">📂 Add files<input type="file" id="sf" accept=".xlsx,.xls,.csv" multiple style="display:none"></label>' + (SRC.length ? '<button class="btn ghost" id="sc">Clear</button>' : "") + "</div>" + SRC.map(function (s2) { return '<div class="muted2" style="margin-top:4px">📄 ' + esc(s2.file) + " › " + esc(s2.sheet) + " · " + s2.rows.length + " rows" + (s2.map ? " · ✅ known format" : "") + "</div>"; }).join("") + "</div>" +
+      '<div class="st3"><span class="n">3</span><b>Match the columns</b><div class="row" style="margin-top:8px"><input id="hint" placeholder="Hint for the AI (optional) e.g. Sale Qty is units, ignore returns" style="flex:1"><button class="btn" id="ai">✨ Match with AI</button></div><div id="mp"></div></div>' +
+      '<div class="st3"><span class="n">4</span><b>Result</b><div class="row" style="margin-top:8px"><button class="btn" id="pv">👁 Preview</button><button class="btn" id="dx">⬇ Excel</button><button class="btn ghost" id="dc">⬇ CSV</button><input id="sk" placeholder="Drop rows with (e.g. Total, Grand Total)" value="' + esc(SKIP) + '" style="flex:1;min-width:160px"></div><div id="res"></div></div>';
+    $("tp").onchange = function () { TPL = TPLS.filter(function (t) { return t.id === $("tp").value; })[0] || null; known(); draw(); };
+    $("tf").onchange = function () { var f = this.files[0]; if (!f) return; readBook(f).then(function (L) { if (!L.length) return toast("That file looks empty"); var name = prompt("Name for this template:", f.name.replace(/\.\w+$/, "")); if (!name) return; api({ action: "xmap-tpl-save", name: name, cols: L[0].head.filter(Boolean) }).then(function (r) { if (!r.ok) return toast(r.error); TPLS.unshift(r.tpl); TPL = r.tpl; known(); draw(); toast("Template saved"); }); }); };
+    if ($("td")) $("td").onclick = function () { if (confirm("Delete this template and the formats it learnt?")) api({ action: "xmap-tpl-del", id: TPL.id }).then(function () { TPLS = TPLS.filter(function (t) { return t.id !== TPL.id; }); TPL = null; draw(); }); };
+    $("sf").onchange = function () { var fs = [].slice.call(this.files); Promise.all(fs.map(readBook)).then(function (LL) { LL.forEach(function (L) { SRC = SRC.concat(L); }); known(); draw(); }); };
+    if ($("sc")) $("sc").onclick = function () { SRC = []; MAP = null; draw(); };
+    $("sk").oninput = function () { SKIP = this.value; };
+    $("ai").onclick = function () {
+      if (!TPL) return toast("Pick or add the template first"); var s0 = SRC.filter(function (x) { return !x.map; })[0] || SRC[0]; if (!s0) return toast("Add a file to convert");
+      $("mp").innerHTML = '<div class="help">⏳ Matching ' + s0.head.length + " columns to " + TPL.cols.length + "…</div>";
+      api({ action: "xmap-ai", to: TPL.cols, head: s0.head, rows: s0.rows.slice(0, 8), hint: $("hint").value }).then(function (r) {
+        if (!r.ok) { $("mp").innerHTML = '<div class="help w">' + esc(r.error) + "</div>"; return; }
+        MAP = r.map; if (r.skip && !SKIP) SKIP = r.skip; s0.map = MAP;
+        SRC.forEach(function (x) { if (!x.map && sig(x.head) === sig(s0.head)) x.map = MAP; });
+        api({ action: "xmap-tpl-save", id: TPL.id, sig: sig(s0.head), map: MAP, skip: SKIP, src: s0.file }).then(function (t) { if (t.ok) TPL = t.tpl; });
+        editMap(s0);
+      });
+    };
+    $("pv").onclick = function () { var A = ready(); if (!A) return; $("res").innerHTML = '<div class="help g">' + (A.length - 1) + ' rows ready</div><div class="pv"><table>' + A.slice(0, 60).map(function (r, i) { return "<tr>" + r.map(function (c) { return (i ? "<td>" : "<th>") + esc(c) + (i ? "</td>" : "</th>"); }).join("") + "</tr>"; }).join("") + "</table></div>"; };
+    $("dx").onclick = function () { var A = ready(); if (A) download(xlsx([{ name: TPL.name.slice(0, 28), rows: A }]), TPL.name.replace(/[^A-Za-z0-9]+/g, "_") + "_" + new Date().toISOString().slice(0, 10) + ".xlsx"); };
+    $("dc").onclick = function () { var A = ready(); if (A) download(new Blob(["﻿" + A.map(function (r) { return r.map(function (c) { c = String(c == null ? "" : c); return /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(","); }).join("\n")], { type: "text/csv" }), TPL.name.replace(/[^A-Za-z0-9]+/g, "_") + ".csv"); };
+    if (MAP && SRC[0]) editMap(SRC.filter(function (x) { return x.map === MAP; })[0] || SRC[0]);
+  }
+  function known() { if (!TPL) return; SRC.forEach(function (x) { var r = (TPL.recipes || {})[sig(x.head)]; if (r) { x.map = r.map; MAP = MAP || r.map; if (r.skip && !SKIP) SKIP = r.skip; } }); }
+  function ready() { if (!TPL) { toast("Pick the template"); return null; } if (!SRC.length) { toast("Add files"); return null; } var miss = SRC.filter(function (x) { return !x.map; }); if (miss.length) { toast("Tap ✨ Match with AI for " + miss[0].file); return null; } return apply(); }
+  function editMap(s0) {
+    $("mp").innerHTML = '<div class="muted2" style="margin:6px 0">Check the matches for <b>' + esc(s0.file) + '</b> — change any that look wrong. Saved for next time.</div>' + s0.map.map(function (m, i) { return '<div class="mp"><b>' + esc(m.to) + '</b><select data-f="' + i + '"><option value="">—</option>' + s0.head.map(function (h) { return "<option" + (m.from[0] === h ? " selected" : "") + ">" + esc(h) + "</option>"; }).join("") + '</select><select data-h="' + i + '">' + HOWS.map(function (h) { return '<option value="' + h[0] + '"' + (m.how === h[0] ? " selected" : "") + ">" + esc(h[1]) + "</option>"; }).join("") + "</select>" + (m.how === "const" ? '<input data-v="' + i + '" value="' + esc(m.value) + '" placeholder="fixed value" style="grid-column:2/4">' : "") + (m.note ? '<div class="nt">' + esc(m.note) + "</div>" : "") + "</div>"; }).join("") + '<div class="row" style="margin-top:8px"><button class="btn ghost" id="msv">💾 Save these matches</button></div>';
+    var upd = function () { [].forEach.call($("mp").querySelectorAll("[data-f]"), function (e) { var m = s0.map[+e.dataset.f]; m.from = e.value ? [e.value].concat(m.how === "concat" ? m.from.slice(1) : []) : []; }); [].forEach.call($("mp").querySelectorAll("[data-h]"), function (e) { s0.map[+e.dataset.h].how = e.value; }); [].forEach.call($("mp").querySelectorAll("[data-v]"), function (e) { s0.map[+e.dataset.v].value = e.value; }); };
+    [].forEach.call($("mp").querySelectorAll("select"), function (e) { e.onchange = function () { upd(); if (e.dataset.h) editMap(s0); }; });
+    $("msv").onclick = function () { upd(); api({ action: "xmap-tpl-save", id: TPL.id, sig: sig(s0.head), map: s0.map, skip: SKIP, src: s0.file }).then(function (t) { if (t.ok) { TPL = t.tpl; toast("Saved — this format converts instantly next time"); } }); };
+  }
+  api({ action: "xmap-tpls" }).then(function (r) { TPLS = r.ok ? r.tpls : []; draw(); });
+})();
+</script>
+</body>
+</html>

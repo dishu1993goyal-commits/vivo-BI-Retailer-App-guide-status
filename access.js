@@ -5,6 +5,8 @@
 (function () {
   try {
     var w = JSON.parse(localStorage.getItem("biw-auth") || "null"), here = (location.pathname.split("/").pop() || "index.html").toLowerCase();
+    // ✨ remember that this tool was opened (the hub highlights tools never opened)
+    try { if (w && w.token && !w.link && /\.html$/.test(here) && !/^(index|hub|login|open)\.html$/.test(here) && !localStorage.getItem("bi-seen:" + here)) { fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json", "X-BI-App": "1" }, body: JSON.stringify({ app: w.app, username: w.username, token: w.token, action: "hub-seen", page: here }) }).then(function (r) { if (r.ok) localStorage.setItem("bi-seen:" + here, "1"); }).catch(function () { }); } } catch (e) { }
     var portal = here === "index.html" || here === "hub.html", LS = localStorage, pg = function (x) { var L0 = x.link; return (L0.pages && L0.pages.length ? L0.pages : [L0.page]).map(function (p) { return String(p).toLowerCase(); }); };
     // The normal portal address always opens the dashboard: a shared-link session is put aside here (and the person's own login, if one was put aside when the link was opened, comes back).
     if (w && w.link && portal) {

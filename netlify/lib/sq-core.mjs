@@ -64,6 +64,36 @@ export async function sqAction(b, ctx) {
   }
   if (b.action === "sq-del") { await store.delete(`sq:q:${uk}:${str(b.id, 20)}`); return J(200, { ok: true }); }
 
+  if (b.action === "sq-check") {   // ✅ exact check: every table and column in the SQL against the columns loaded from Agile BI (no AI)
+    const sql0 = txt(b.sql, 34000); if (!sql0.trim()) return J(400, { ok: false, error: "Paste the SQL" });
+    const M = await allCols(), sql = sql0.replace(/'(?:[^'\\]|\\.)*'/g, "''").replace(/--[^\n]*/g, " ").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/`/g, "");
+    const KW = new Set("select from where and or not in is null as on join left right inner outer full cross group by order having limit offset union all distinct case when then else end with asc desc between like ilike exists interval date day month year week quarter hour minute second true false over partition rows range preceding following current row filter within lateral using natural cast convert if ifnull coalesce nullif count sum avg min max round floor ceil ceiling abs concat concat_ws substr substring left right length char_length upper lower trim ltrim rtrim replace date_format str_to_date to_date date_add date_sub datediff now curdate current_date current_timestamp year month day dayofweek weekofyear last_day date_trunc from_unixtime unix_timestamp row_number rank dense_rank lag lead first_value last_value ntile percentile_approx group_concat any_value cast varchar int bigint decimal double float string datetime timestamp char signed unsigned array split_part regexp_extract regexp_replace instr locate lpad rpad greatest least sqrt power mod truncate approx_count_distinct bitmap_union_count hll_union_agg json_extract get_json_string get_json_int".split(" "));
+    const tables = [], unknownTables = [], alias = {}, ignore = new Set();
+    for (const m of sql.matchAll(/\b([a-z_][a-z0-9_]*)\s+as\s*\(/gi)) ignore.add(m[1].toLowerCase());   // CTE names
+    for (const m of sql.matchAll(/\bas\s+([a-z_][a-z0-9_]*)/gi)) ignore.add(m[1].toLowerCase());      // column / table aliases
+    for (const m of sql.matchAll(/\)\s*(?:as\s+)?([a-z_][a-z0-9_]*)/gi)) ignore.add(m[1].toLowerCase()); // sub-query aliases
+    for (const m of sql.matchAll(/\b(from|join)\s+([a-z0-9_.]+)(?:\s+(?:as\s+)?([a-z_][a-z0-9_]*))?/gi)) {
+      const name = m[2].toLowerCase().replace(/^.*\./, ""); if (ignore.has(name)) continue;
+      if (TNX.includes(name)) { if (!tables.includes(name)) tables.push(name); } else if (!unknownTables.includes(name)) unknownTables.push(name);
+      alias[name] = name; if (m[3] && !KW.has(m[3].toLowerCase())) { alias[m[3].toLowerCase()] = name; ignore.add(m[3].toLowerCase()); }
+    }
+    const colsOf = (tb) => (M[tb] ? M[tb].cols.map((c) => c.n.toLowerCase()) : null);
+    const lev = (a, b2) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b2.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b2.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b2[j - 1] ? 0 : 1)); return d[a.length][b2.length]; };
+    const near = (c, L) => L.map((x) => [x, lev(c, x) - (x.includes(c) || c.includes(x) ? 2 : 0)]).sort((p, q) => p[1] - q[1]).filter((x) => x[1] <= Math.max(3, c.length / 3)).slice(0, 3).map((x) => x[0]);
+    const problems = [], seen = new Set();
+    for (const m of sql.matchAll(/\b([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\b/gi)) {
+      const a2 = m[1].toLowerCase(), c = m[2].toLowerCase(); if (a2 === DB || seen.has(a2 + "." + c)) continue; seen.add(a2 + "." + c);
+      const tb = alias[a2]; if (!tb) { if (!ignore.has(a2)) problems.push({ ref: m[0], msg: "“" + m[1] + "” is not a table or alias in this query" }); continue; }
+      const L = colsOf(tb); if (L && !L.includes(c)) problems.push({ ref: m[0], msg: "column not in " + tb, suggest: near(c, L) });
+    }
+    const refd = tables.filter((tb) => colsOf(tb)), allC = new Set(refd.flatMap((tb) => colsOf(tb)));
+    const bare = sql.replace(/\b[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*\b/gi, " ").replace(/\b[a-z0-9_]+\s*\(/gi, "(").replace(/\b(from|join)\s+[a-z0-9_.]+(\s+(as\s+)?[a-z_][a-z0-9_]*)?/gi, " ");
+    if (refd.length === tables.length && tables.length) for (const m of bare.matchAll(/\b([a-z_][a-z0-9_]*)\b/gi)) {
+      const w = m[1].toLowerCase(); if (KW.has(w) || ignore.has(w) || alias[w] || seen.has("~" + w) || /^\d/.test(w)) continue; seen.add("~" + w);
+      if (!allC.has(w)) problems.push({ ref: m[1], msg: "column not found in " + tables.join(", "), suggest: near(w, [...allC]) });
+    }
+    return J(200, { ok: true, tables, unknownTables, noCols: tables.filter((tb) => !colsOf(tb)), problems: problems.slice(0, 40) });
+  }
   if (b.action === "sq-ai") {
     if (!askAI) return J(400, { ok: false, error: "AI is not set up yet." });
     const M = await allCols(), mode = b.mode, pick = (Array.isArray(b.tables) ? b.tables : []).filter((n) => TNX.includes(n));

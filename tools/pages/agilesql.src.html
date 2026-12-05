@@ -228,16 +228,30 @@
     if (btn) btn.disabled = true; $("out").innerHTML = '<div class="card" style="margin-top:12px"><div class="loading"><div class="spin"></div>Writing the SQL…</div></div>';
     api(Object.assign({ action: "sq-ai", tables: tabs, history: HIST }, body)).then(function (r) { if (btn) btn.disabled = false; if (!r.ok) { $("out").innerHTML = ""; return toast(r.error); } OUT = r.out; if (body.q) HIST.push({ q: body.q, a: (OUT.sql || "").slice(0, 1100) }); showOut(); try { $("out").scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { } });
   }
+  // ✅ exact check of every table / column name against the columns loaded in 📚 Tables (no AI, instant)
+  function checkSql(sql, box) {
+    box.innerHTML = '<div class="help">Checking…</div>';
+    api({ action: "sq-check", sql: sql }).then(function (r) {
+      if (!r.ok) { box.innerHTML = '<div class="help w">' + esc(r.error) + "</div>"; return; }
+      var h = "";
+      if (r.unknownTables.length) h += '<div class="help w"><b>Tables not in the list:</b> ' + r.unknownTables.map(esc).join(", ") + " — check the spelling or add them in 📚 Tables.</div>";
+      if (r.noCols.length) h += '<div class="help w"><b>Columns not loaded for:</b> ' + r.noCols.map(esc).join(", ") + " — load them once in 📚 Tables to check these.</div>";
+      if (r.problems.length) h += '<div class="help w"><b>⚠ ' + r.problems.length + ' name' + (r.problems.length > 1 ? "s" : "") + ' to fix</b><br>' + r.problems.map(function (p) { return "• <code>" + esc(p.ref) + "</code> — " + esc(p.msg) + (p.suggest && p.suggest.length ? " · did you mean <code>" + p.suggest.map(esc).join("</code> / <code>") + "</code>?" : ""); }).join("<br>") + "</div>";
+      if (!h) h = '<div class="help" style="background:#E9F7EF"><b>✅ All ' + r.tables.length + " table(s) and every column name exist.</b> Paste it in Agile BI.</div>";
+      box.innerHTML = h;
+    });
+  }
   function showOut() {
     var o = OUT, name = function (n) { var t = D.tables.filter(function (x) { return x.name === n; })[0]; return t ? t.en : n; };
     var need = o.need && o.need.length ? '<div class="help w"><b>⚠ Some column names are guesses</b><br>The columns of <b>' + o.need.map(name).map(esc).join(", ") + '</b> are not loaded yet, so I used the most likely names' + (o.guessed && o.guessed.length ? ': <code>' + o.guessed.map(esc).join(", ") + "</code>" : "") + '.<br>Try the query in Agile BI. If it says <i>Unknown column</i>, paste the error in 🩹 Fix — or load the real columns once in 📚 Tables (2 minutes) and every query is exact.</div><div class="bar2"><button class="btn sec sm" id="toT">📚 Load the columns</button></div>' : "";
-    $("out").innerHTML = '<div class="card" style="margin-top:12px"><b>' + esc(o.title || "Your query") + "</b>" + need + (o.sql ? '<div class="code" id="sqlc">' + hl(o.sql) + '</div><div class="bar2"><button class="btn pri" id="cp" style="flex:2">📋 Copy SQL</button><button class="btn ghost" id="sv" style="flex:1">⭐ Save</button></div>' +
+    $("out").innerHTML = '<div class="card" style="margin-top:12px"><b>' + esc(o.title || "Your query") + "</b>" + need + (o.sql ? '<div class="code" id="sqlc">' + hl(o.sql) + '</div><div class="bar2"><button class="btn pri" id="cp" style="flex:2">📋 Copy SQL</button><button class="btn ghost" id="sv" style="flex:1">⭐ Save</button><button class="btn ghost" id="ck" style="flex:1">✅ Check</button></div><div id="ckr"></div>' +
       (o.explain ? '<div class="help"><b>What it does</b><br>' + esc(o.explain) + "</div>" : "") + (o.chart ? '<div class="help"><b>Chart to build</b><br>' + esc(o.chart) + "</div>" : "") + (o.checks && o.checks.length ? '<div class="help w"><b>Please check</b><br>• ' + o.checks.map(esc).join("<br>• ") + "</div>" : "") +
       '<div class="help"><b>Next in Agile BI</b><br>Data set → Create → Create dataset → connection <b>Starrocks_pro</b> → <b>Custom SQL</b> → paste → ▶ Run query → Read data → name it → Save. Full steps are in 🧭.</div>' +
       '<label class="lb">Change something?</label><div class="bar2" style="margin-top:0"><input class="tx" id="ch" placeholder="e.g. add model name, only Bihar, last 3 months" style="flex:1"><button class="btn sec" id="chg">Update</button></div>' : (need ? "" : '<div class="help w">' + esc(o.explain || "No query came back — try wording it differently.") + "</div>")) + "</div>";
     if ($("toT")) $("toT").onclick = function () { TAB = "tables"; draw(); };
     if (!o.sql) return;
     $("cp").onclick = function () { copy(o.sql, "SQL copied — paste it in Agile BI"); };
+    $("ck").onclick = function () { checkSql(o.sql, $("ckr")); };
     $("sv").onclick = function () { api({ action: "sq-save", title: o.title || LASTQ, sql: o.sql, note: o.explain }).then(function (r) { if (!r.ok) return toast(r.error); toast("Saved"); api({ action: "sq-get" }).then(function (x) { if (x.ok) D = x; }); }); };
     $("chg").onclick = function () { var c = $("ch").value.trim(); if (c.length < 3) return toast("Say what to change"); run({ mode: "write", q: "Change the previous query: " + c + ". Original request: " + LASTQ.slice(0, 300) }, $("chg")); };
   }

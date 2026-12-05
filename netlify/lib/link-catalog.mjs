@@ -1068,6 +1068,8 @@ export const LINK_CATALOG = {
 "name": "VBM Dashboard · from vWork raw data (MIS)",
 "ho": false,
 "acts": [
+"vai-rep-list",
+"vai-snap-get",
 "vmis-cfg",
 "vmis-del",
 "vmis-get",
@@ -1119,6 +1121,10 @@ export const LINK_CATALOG = {
 [
 "upb",
 "📂 Choose vWork files"
+],
+[
+"apb",
+"🌅 Use Autopilot reports"
 ],
 [
 "sv",
@@ -6024,6 +6030,7 @@ export const LINK_CATALOG = {
 "acts": [
 "sq-addtable",
 "sq-ai",
+"sq-check",
 "sq-cols",
 "sq-del",
 "sq-get",
@@ -6111,6 +6118,10 @@ export const LINK_CATALOG = {
 [
 "sv",
 "⭐ Save"
+],
+[
+"ck",
+"✅ Check"
 ],
 [
 "chg",
@@ -6836,6 +6847,108 @@ export const LINK_CATALOG = {
 [
 "sp",
 "🔊 Read aloud"
+]
+]
+},
+"golive.html": {
+"id": "golive",
+"icon": "🚦",
+"name": "Go-Live Control Tower",
+"ho": true,
+"acts": [
+"gl-brief",
+"gl-cfg",
+"gl-chase",
+"gl-get"
+],
+"tabs": [],
+"feats": [
+[
+"ch",
+"✉️ Chase the ticked partners"
+],
+[
+"br",
+"📋 Today s management update"
+],
+[
+"cfg",
+"⚙️ Deadline & plan"
+],
+[
+"cb",
+"📋 Copy"
+]
+]
+},
+"uatcert.html": {
+"id": "uatcert",
+"icon": "🧪",
+"name": "UAT certifier & log detective",
+"ho": true,
+"acts": [
+"gl-get",
+"uat-cert",
+"uat-check",
+"uat-get",
+"uat-save"
+],
+"tabs": [],
+"feats": [
+[
+"go",
+"🔍 Explain"
+],
+[
+"mk",
+"🏅 Issue the UAT certificate"
+],
+[
+"sh",
+"📄 Show certificate"
+],
+[
+"eck",
+"🔍 Check & save"
+]
+]
+},
+"xlmap.html": {
+"id": "xlmap",
+"icon": "🔀",
+"name": "Excel shape-shifter",
+"ho": false,
+"acts": [
+"xmap-ai",
+"xmap-tpl-del",
+"xmap-tpl-save",
+"xmap-tpls"
+],
+"tabs": [],
+"feats": [
+[
+"sc",
+"Clear"
+],
+[
+"ai",
+"✨ Match with AI"
+],
+[
+"pv",
+"👁 Preview"
+],
+[
+"dx",
+"⬇ Excel"
+],
+[
+"dc",
+"⬇ CSV"
+],
+[
+"msv",
+"💾 Save these matches"
 ]
 ]
 },

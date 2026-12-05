@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Go-Live Control Tower</title>
+<style>
+/*@@CSS@@*/
+.cd{background:linear-gradient(135deg,#1F2347,#4B3FD1);color:#fff;border-radius:20px;padding:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}.cd .n{font-size:44px;font-weight:900;line-height:1}.cd .t{flex:1;min-width:180px}.cd .t b{font-size:16px}
+.kg{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}.kg div{background:#fff;border-radius:14px;padding:10px;box-shadow:0 2px 8px rgba(20,24,51,.06);text-align:center}.kg b{display:block;font-size:24px}.kg span{font-size:11.5px;color:var(--mut);font-weight:700}
+.fn{display:flex;gap:4px;margin-top:10px;overflow-x:auto}.fn div{flex:1;min-width:76px;background:#fff;border-radius:12px;padding:8px 6px;text-align:center;box-shadow:0 1px 6px rgba(20,24,51,.05)}.fn b{display:block;font-size:20px}.fn span{font-size:10.5px;color:var(--mut);font-weight:700}
+.pr{display:flex;gap:10px;align-items:center;background:var(--card);border-radius:12px;padding:10px 11px;margin-top:7px;box-shadow:0 1px 5px rgba(20,24,51,.05);font-size:13px}.pr .d{width:12px;height:12px;border-radius:50%;flex:0 0 12px}.pr .m{flex:1;min-width:0}.pr .s{font-size:11.5px;color:var(--mut)}
+.red{background:#DC2626}.amber{background:#F59E0B}.green{background:#16A34A}.grey{background:#9CA3AF}
+.help{background:#F7F8FC;border-radius:12px;padding:10px 12px;font-size:12.5px;margin-top:8px;line-height:1.55;white-space:pre-wrap}
+.ml{background:#fff;border:1px solid #E5E7EB;border-radius:12px;padding:10px;margin-top:8px;font-size:13px}.ml pre{white-space:pre-wrap;font:inherit;margin:6px 0}
+</style>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🚦</span></div>
+<h1>🚦 Go-Live Control Tower</h1><p>Every EMI / affordability partner against the deadline: who is on track, who is behind, one-tap chase mails and the daily management update</p></div>
+<div class="wrap" id="view"></div>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var V = $("view"), D = null, F = "all";
+  function load() { api({ action: "gl-get" }).then(function (r) { if (!r.ok) { V.innerHTML = '<div class="card">' + esc(r.error) + "</div>"; return; } D = r; draw(); }); }
+  function copy(t) { var a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); toast("Copied"); } catch (e) { } a.remove(); }
+  function draw() {
+    var R = D.rows, left = Math.round((Date.parse(D.cfg.deadline) - Date.parse(D.today)) / 864e5), c = function (k) { return R.filter(function (x) { return x.r === k; }).length; }, live = R.filter(function (x) { return x.stage === "prod_live"; }).length;
+    var L = R.filter(function (x) { return F === "all" || x.r === F; }).sort(function (a, b) { var o = { red: 0, amber: 1, green: 2, grey: 3 }; return o[a.r] - o[b.r] || a.name.localeCompare(b.name); });
+    V.innerHTML = '<div class="cd"><div class="n">' + left + '</div><div class="t"><b>days to ' + esc(D.cfg.deadline) + "</b><div>Old IMEI Business APIs stop the next day · " + live + " of " + R.length + " partners live</div></div></div>" +
+      '<div class="kg"><div><b style="color:#DC2626">' + c("red") + '</b><span>Behind plan</span></div><div><b style="color:#D97706">' + c("amber") + '</b><span>Stuck</span></div><div><b style="color:#16A34A">' + c("green") + '</b><span>On track / live</span></div><div><b>' + R.length + "</b><span>Partners</span></div></div>" +
+      '<div class="fn">' + D.stages.filter(function (s) { return s !== "paused"; }).map(function (s) { return "<div><b>" + R.filter(function (x) { return x.stage === s; }).length + "</b><span>" + esc(D.names[s]) + "</span></div>"; }).join("") + "</div>" +
+      '<div class="card" style="margin-top:12px"><div class="row"><b style="flex:1">Partners</b><select id="ft"><option value="all">All</option><option value="red">🔴 Behind</option><option value="amber">🟠 Stuck</option><option value="green">🟢 On track</option></select></div>' +
+      '<div class="row" style="margin-top:8px"><button class="btn" id="ch">✉️ Chase the ticked partners</button><button class="btn ghost" id="br">📋 Today\'s management update</button><button class="btn ghost" id="cfg">⚙️ Deadline & plan</button><a class="btn ghost" href="partnerhub.html">🤝 Partner hub</a><a class="btn ghost" href="uatcert.html">🧪 UAT certifier</a></div>' +
+      L.map(function (x) { return '<div class="pr"><input type="checkbox" data-id="' + x.id + '"' + (x.r === "red" || x.r === "amber" ? " checked" : "") + '><span class="d ' + x.r + '"></span><div class="m"><b>' + esc(x.name) + '</b><div class="s">' + esc(x.stageName) + (x.why !== x.stageName ? " · " + esc(x.why) : "") + (x.spoc ? " · 👤 " + esc(x.spoc) : "") + (x.email ? " · ✉️ " + esc(x.email) : "") + "</div></div></div>"; }).join("") + '</div><div id="out"></div>';
+    $("ft").value = F; $("ft").onchange = function () { F = this.value; draw(); };
+    $("ch").onclick = function () {
+      var ids = [].filter.call(V.querySelectorAll("[data-id]"), function (c) { return c.checked; }).map(function (c) { return c.dataset.id; });
+      if (!ids.length) return toast("Tick the partners to chase"); if (ids.length > 12) return toast("12 at a time, please");
+      $("out").innerHTML = '<div class="card">⏳ Writing ' + ids.length + " follow-ups…</div>";
+      api({ action: "gl-chase", ids: ids }).then(function (r) {
+        if (!r.ok) { $("out").innerHTML = '<div class="card">' + esc(r.error) + "</div>"; return; }
+        $("out").innerHTML = '<div class="card"><b>✉️ Follow-ups</b>' + r.items.map(function (x, i) { return '<div class="ml"><b>' + esc(x.name) + "</b> " + (x.to ? "· " + esc(x.to) : "") + '<div class="muted2">' + esc(x.subject) + "</div><pre>" + esc(x.email) + '</pre><div class="row"><a class="btn sm" href="mailto:' + encodeURIComponent(x.to) + "?subject=" + encodeURIComponent(x.subject) + "&body=" + encodeURIComponent(x.email) + '">✉️ Open in mail</a><button class="btn ghost sm" data-ce="' + i + '">📋 Copy email</button><button class="btn ghost sm" data-cv="' + i + '">💬 Copy vChat / WhatsApp</button></div></div>'; }).join("") + "</div>";
+        [].forEach.call(document.querySelectorAll("[data-ce]"), function (b) { b.onclick = function () { var x = r.items[+b.dataset.ce]; copy("Subject: " + x.subject + "\n\n" + x.email); }; });
+        [].forEach.call(document.querySelectorAll("[data-cv]"), function (b) { b.onclick = function () { copy(r.items[+b.dataset.cv].vchat); }; });
+      });
+    };
+    $("br").onclick = function () { $("out").innerHTML = '<div class="card">⏳ Writing today\'s update…</div>'; api({ action: "gl-brief" }).then(function (r) { if (!r.ok) return toast(r.error); $("out").innerHTML = '<div class="card"><b>📋 Management update — ' + esc(D.today) + '</b><div class="help">' + esc(r.brief) + '</div><div class="row" style="margin-top:8px"><button class="btn" id="cb">📋 Copy</button></div></div>'; $("cb").onclick = function () { copy(r.brief); }; }); };
+    $("cfg").onclick = function () {
+      var P = D.cfg.plan, st = ["uat_creds", "uat_test", "uat_signoff", "prod_creds", "prod_live"];
+      sheet("⚙️ Deadline & plan", "By how many days before the deadline each stage must be reached", [["💾", "Save", function () { var pl = {}; st.forEach(function (k) { pl[k] = +document.getElementById("p_" + k).value; }); api({ action: "gl-cfg", deadline: document.getElementById("dl").value, stuck: +document.getElementById("sk").value, plan: pl }).then(function (r) { if (r.ok) { toast("Saved"); load(); } }); }]],
+        '<label class="lb">Deadline (all partners live)</label><input type="date" id="dl" class="tx" value="' + esc(D.cfg.deadline) + '">' + st.map(function (k) { return '<label class="lb">' + esc(D.names[k]) + " — days before the deadline</label><input type=\"number\" class=\"tx\" id=\"p_" + k + '" value="' + P[k] + '">'; }).join("") + '<label class="lb">Call it “stuck” after this many days in one stage</label><input type="number" class="tx" id="sk" value="' + D.cfg.stuck + '">');
+    };
+  }
+  load();
+})();
+</script>
+</body>
+</html>
