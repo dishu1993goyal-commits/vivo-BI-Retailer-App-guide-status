@@ -6594,6 +6594,7 @@ export const LINK_CATALOG = {
 "ho": false,
 "acts": [
 "vai-ask",
+"vai-dash",
 "vai-del",
 "vai-file",
 "vai-get",
@@ -6631,6 +6632,10 @@ export const LINK_CATALOG = {
 "📋 Copy"
 ],
 [
+"dsh",
+"📊 Visual dashboard"
+],
+[
 "clr",
 "🗑 Clear all"
 ],
@@ -6661,6 +6666,10 @@ export const LINK_CATALOG = {
 [
 "put",
 "✍️ Put in reply box"
+],
+[
+"dsh2",
+"📊 Dashboard"
 ]
 ]
 },
