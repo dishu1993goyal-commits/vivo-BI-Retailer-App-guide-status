@@ -12,6 +12,8 @@
     if (d.biX === "stop") chrome.runtime.sendMessage({ t: "xstop" });
     if (d.biAi === "tok" && typeof d.tok === "string") chrome.storage.local.set({ biaiTok: d.tok, biaiApi: location.origin + "/api/auth", biaiOff: false }, function () { window.postMessage({ biAiAck: { ok: true } }, "*"); });   // ✨ vWork AI: connect the panel to this BI login
     if (d.biAi === "off") chrome.storage.local.set({ biaiTok: "", biaiOff: true }, function () { window.postMessage({ biAiAck: { ok: true, off: true } }, "*"); });
+    if (d.biAi === "run" && Array.isArray(d.list)) chrome.runtime.sendMessage({ t: "autoRun", list: d.list }, function () { window.postMessage({ biAiAck: { ok: true, run: true } }, "*"); });   // 🌅 Capture now
+    if (d.biAi === "sched") chrome.runtime.sendMessage({ t: "autoSched", sched: d.sched || null }, function () { window.postMessage({ biAiAck: { ok: true, sched: true } }, "*"); });
     if (d.biAi === "state") chrome.storage.local.get(["biaiTok", "biaiOff"], function (v) { window.postMessage({ biAiState: { on: !!v.biaiTok && !v.biaiOff } }, "*"); });
     if (d.biX === "state") chrome.runtime.sendMessage({ t: "xstate" }, function (r) { window.postMessage({ biXState: r || { ok: false } }, "*"); });
   });

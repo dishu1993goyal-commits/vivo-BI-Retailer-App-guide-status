@@ -569,7 +569,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
   if (/^hr-p-/.test(b.action)) return hrPublic(b, { store, t, pool, env, mailFetch });   // referral link (no login) + candidate status link
   if (/^pc-p-/.test(b.action)) return pcPublic(b, { store, t, pool, env, mailFetch });   // photo contest link (no login)
   if (/^ms-p-/.test(b.action)) return msPublic(b, { store, t, pool, env });   // market survey link (no login)
-  if (/^vai-p-/.test(b.action)) return withCors(await vaiPublic(b, { store, t, env, aiFetch, askAI }), vaiCorsOrigin(req));   // ✨ vWork AI panel (token)
+  if (/^vai-p-/.test(b.action)) return withCors(await vaiPublic(b, { store, t, env, aiFetch, askAI, jobFetch, siteUrl: env.SITE_URL || "" }), vaiCorsOrigin(req));   // ✨ vWork AI panel (token)
   if (/^tlk-p-/.test(b.action)) return tlkPublic(b, { store, t, cli: cliOf(req), payFetch });
   if (/^ux-p-/.test(b.action)) return uxPublic(b, { store, t });
   if (b.action === "vg-p-get") return vgPublic(b, { store, t });
@@ -989,7 +989,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
       await logEvent(store, t, app, rec, "vchat-linked", b);
       return json(200, { ok: true, profile: publicProfile(rec) });
     }
-    if (b.action.startsWith("vai-")) { if (rec.linkOnly) return json(403, { ok: false, error: "Not available on a shared link." }); return vaiOwner(b, { store, t, app, key, rec, env, aiFetch, askAI }); }
+    if (b.action.startsWith("vai-")) { if (rec.linkOnly) return json(403, { ok: false, error: "Not available on a shared link." }); return vaiOwner(b, { store, t, app, key, rec, env, aiFetch, askAI, jobFetch, siteUrl: env.SITE_URL || "" }); }
     if (b.action.startsWith("vdir-")) return vchatAdminAction(b, { store, t, app, rec, pool, normalizePhone, logEvent });
     const surveyCtx = () => ({ store, t, app, rec, key, who, sameUser, userKey, pool, logEvent, askAI, env, aiFetch });
     const photoKey = `photo:${app}:${key}`;
@@ -1059,6 +1059,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
         app === "admin" ? jr(iubAction({ action: "iub-notify" }, Object.assign({}, ctx, { mailFetch }))) : {},
       ]);
       const tlk = app === "admin" && !rec.linkOnly ? await safe(tlkFeed(store, key), null) : null;
+      const vaiN = !rec.linkOnly ? await safe((async () => (await import("./vai-flow.mjs")).vaiNews(store, app, key))(), null) : null;   // 🌅 Autopilot results
       let notices = 0, calSoon = 0, pinned = [], geoReq = 0, insAlerts = 0;
       await Promise.all([(async () => { try {
         const td = new Date(t + 5.5 * 3600000).toISOString().slice(0, 10), soon = new Date(t + 5.5 * 3600000 + 3 * 864e5).toISOString().slice(0, 10);
@@ -1070,7 +1071,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
       try { geoReq = (await pool(await store.list("geoq:"), 40, (k) => store.get(k))).filter((q) => q && q.to.app === app && q.to.key === key && q.status === "pending" && q.exp > t).length; } catch (e) { } })(), (async () => {
       try { const cs = await cachedSnapshot(store); if (cs) { const al = await alertsFor(store, pool, cs.snap, app, rec), seen = ((await store.get(`insseen:${app}:${key}`)) || { ids: [] }).ids; insAlerts = al.filter((x) => !seen.includes(x.id) && (app !== "admin" || x.sev === "high")).length; } } catch (e) { } })()]);
       return json(200, { ok: true, surveys: sv, supportUnread: su.unread || 0, chat, matrix, pwreq, modules: mods,
-        disputes: { unread: dp.unread || 0, assigned: dp.assignedOpen || 0, breached: dp.breached || 0 }, hygiene: hy.pending || 0, quizNew: mods.quiz ? en.quizNew || 0 : 0, pollNew: mods.polls ? en.pollNew || 0 : 0, autorep: ar.fresh || 0, iub: iubN.n || 0, hoReports: ml.fresh || 0, tlk, insAlerts, notices, calSoon, pinned, geoReq });
+        disputes: { unread: dp.unread || 0, assigned: dp.assignedOpen || 0, breached: dp.breached || 0 }, hygiene: hy.pending || 0, quizNew: mods.quiz ? en.quizNew || 0 : 0, pollNew: mods.polls ? en.pollNew || 0 : 0, autorep: ar.fresh || 0, iub: iubN.n || 0, hoReports: ml.fresh || 0, tlk, vai: vaiN, insAlerts, notices, calSoon, pinned, geoReq });
     }
     if (b.action === "hub") return json(200, { ok: true, modules: await modulesFor(store, app, rec), app, role: roleOf(app, rec), master: !!rec.master, state: rec.state || "", name: rec.fullName });
     {

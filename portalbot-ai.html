@@ -222,6 +222,11 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
 .acts2>div{display:flex;gap:10px;align-items:flex-start;background:#fff;border-radius:14px;padding:10px 12px;margin-top:7px;font-size:13px;box-shadow:0 1px 6px rgba(20,24,51,.05)}.acts2 .n{flex:0 0 26px;height:26px;border-radius:50%;background:#EDEBFF;color:#3C3CD6;font-weight:900;display:flex;align-items:center;justify-content:center}.acts2 .m{font-size:11.5px;color:#6B7090;margin-top:2px}
 .sec{font-size:13px;font-weight:900;color:#2E2A8F;margin:18px 2px 0;text-transform:uppercase;letter-spacing:.04em}
 .dft{font-size:11px;color:#8A8FAF;text-align:center;margin-top:16px}
+
+.ab{display:flex;flex-direction:column;gap:10px;margin-top:8px}.ab .u{align-self:flex-end;background:#3C3CD6;color:#fff;border-radius:16px 16px 4px 16px;padding:9px 13px;max-width:85%;font-size:14px}.ab .a{background:#fff;border-radius:16px 16px 16px 4px;padding:11px 13px;box-shadow:0 1px 6px rgba(20,24,51,.06);font-size:13.5px;line-height:1.5}.ab .src{font-size:11.5px;color:#6B7090;margin-top:6px}
+.rp{display:flex;gap:8px;align-items:center;background:var(--card);border-radius:12px;padding:9px 11px;margin-top:7px;box-shadow:0 1px 5px rgba(20,24,51,.05);font-size:13px}.rp .nm{flex:1;min-width:0}.rp .nm div{font-size:11.5px;color:var(--mut)}.rp button{border:0;background:#F1F2F9;border-radius:9px;padding:6px 8px;cursor:pointer;font-size:12px}
+.st2{border:1px solid #E2E4F2;border-radius:12px;padding:9px;margin-top:7px;background:#FAFAFE}.st2 .hd2{display:flex;gap:6px;align-items:center;font-weight:800;font-size:13px}.st2 .hd2 span{flex:1}.st2 select,.st2 input,.st2 textarea{width:100%;margin-top:5px;font:inherit;font-size:13px;border:1px solid #DADCEB;border-radius:9px;padding:6px 8px;background:#fff}.st2 textarea{height:60px}
+.run{background:var(--card);border-radius:14px;padding:11px 12px;margin-top:8px;box-shadow:0 1px 6px rgba(20,24,51,.05);cursor:pointer}.run b{font-size:13.5px}.run .s{font-size:12px;color:var(--mut);margin-top:3px}
 </style>
 <script src="theme.js?v=8"></script>
 <script src="lang.js?v=3" defer></script>
@@ -432,13 +437,13 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
   function plain(t) { return String(t).replace(/\*\*(.+?)\*\*/g, "*$1*").replace(/^#{1,4}\s*/gm, ""); }
   function copy(t) { var v = plain(t); var done = function () { toast("Copied — paste it in vChat / WhatsApp"); }; if (navigator.clipboard) navigator.clipboard.writeText(v).then(done, fb); else fb(); function fb() { var a = document.createElement("textarea"); a.value = v; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); done(); } catch (e) { } a.remove(); } }
   function tabs() {
-    var T = [["use", "✨ Use in vWork"], ["ask", "📋 Ask about a report"], ["hist", "🕘 History"], ["pr", "⭐ My prompts"], ["vchat", "💬 vChat"], ["mcp", "🔌 Claude / ChatGPT"]];
+    var T = [["askbi", "💬 Ask BI"], ["auto", "🌅 Autopilot"], ["use", "✨ Use in vWork"], ["ask", "📋 Ask about a report"], ["hist", "🕘 History"], ["pr", "⭐ My prompts"], ["vchat", "💬 vChat"], ["mcp", "🔌 Claude / ChatGPT"]];
     $("tabs").innerHTML = T.map(function (x) { return '<button data-t="' + x[0] + '" class="' + (TAB === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join("");
     [].forEach.call($("tabs").querySelectorAll("button"), function (b) { b.onclick = function () { TAB = b.dataset.t; draw(); }; });
   }
   var LOGIC = [];
   function load() { return Promise.all([api({ action: "vai-hist" }), api({ action: "vai-meta" })]).then(function (rr) { var r = rr[0]; if (r.ok) { HIST = r.items; USED = r.used; LIMIT = r.limit; PROMPTS = r.prompts || []; } else HIST = HIST || []; if (rr[1].ok) { MODES = rr[1].modes; LOGIC = rr[1].logic; } }); }
-  function draw() { tabs(); if (TAB === "use") return dUse(); if (TAB === "ask") return dAsk(); if (TAB === "hist") return dHist(); if (TAB === "vchat") return dVchat(); if (TAB === "mcp") return dMcp(); return dPr(); }
+  function draw() { tabs(); if (TAB === "use") return dUse(); if (TAB === "ask") return dAsk(); if (TAB === "hist") return dHist(); if (TAB === "vchat") return dVchat(); if (TAB === "auto") return dAuto(); if (TAB === "askbi") return dAskBI(); if (TAB === "mcp") return dMcp(); return dPr(); }
   var FEAT = '<div class="feat"><div><b>📝 Summary</b>Headline numbers, best &amp; weakest, what to do next</div><div><b>💡 Insights</b>Outliers, gaps and risks, ranked by impact</div><div><b>🏆 Top / bottom</b>Top 5 and bottom 5 with their numbers</div><div><b>💬 vChat message</b>Ready to paste in vChat or WhatsApp</div><div><b>📚 All pages</b>Turns every page (or scrolls the list) and reads all rows — up to 10,000</div><div><b>🧮 Formulas</b>14 exact templates: count, total, pivot, ageing, achievement %, growth…</div><div><b>📄 PDF · 📝 Word · 📊 Excel</b>Every answer as a file; the Excel keeps live formulas</div><div><b>➕ 18 questions</b>Status-wise, pending &amp; oldest, workload, trend, KPI table, HO summary, Hindi…</div><div><b>❓ Explain screen</b>What each filter and column means</div><div><b>⭐ Your prompts</b>Your own one-tap questions</div></div>';
 
   // ---------------- use inside vWork
@@ -667,6 +672,120 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
       }).catch(function (e) { toast("Couldn't make the file: " + (e && e.message || e)); });
     }; });
   }
+
+  // ---------------- 💬 Ask BI: one question over everything saved
+  var ABH = [];
+  function dAskBI() {
+    VIEW.innerHTML = '<div class="card"><b>💬 Ask BI</b><p class="muted2">Ask anything — it looks in your saved vWork reports (any day), your earlier ✨ answers (vWork and vChat), your workflows and the BI tools, and works out numbers exactly.</p>' +
+      '<div class="chips" id="abx">' + ["How did today's numbers change vs yesterday?", "Which state is lowest today and why?", "Summarise what I read on vChat today", "Which BI tool should I use to unblock IMEIs?", "Top 5 and bottom 5 states this week"].map(function (x) { return "<button>" + esc(x) + "</button>"; }).join("") + '</div>' +
+      '<div class="ab" id="abl"></div><div class="row" style="margin-top:10px"><input id="abq" style="flex:1;min-width:200px" placeholder="Ask BI anything…"><button class="btn" id="abgo">Ask</button>' + (ABH.length ? '<button class="btn ghost" id="abnew">↺ New</button>' : "") + "</div></div>";
+    var L = $("abl");
+    ABH.forEach(function (h) { L.insertAdjacentHTML("beforeend", '<div class="u">' + esc(h.q) + "</div>" + abA(h)); });
+    wireAB();
+    [].forEach.call($("abx").querySelectorAll("button"), function (b) { b.onclick = function () { $("abq").value = b.textContent; $("abgo").click(); }; });
+    $("abgo").onclick = function () {
+      var q = $("abq").value.trim(); if (!q) return toast("Type a question"); $("abq").value = "";
+      L.insertAdjacentHTML("beforeend", '<div class="u">' + esc(q) + '</div><div class="a" id="abw">⏳ Looking through your saved reports and answers…</div>');
+      api({ action: "vai-askbi", q: q, history: ABH.slice(-4).map(function (h) { return { q: h.q, a: h.a }; }) }).then(function (r) {
+        var w = $("abw"); if (w) w.remove();
+        if (!r.ok) { L.insertAdjacentHTML("beforeend", '<div class="a"><div class="help w">' + esc(r.error) + "</div></div>"); return; }
+        var h = { q: q, a: r.answer, id: r.id, used: r.used || [] }; ABH.push(h); HIST = null;
+        L.insertAdjacentHTML("beforeend", abA(h)); wireAB();
+      });
+    };
+    $("abq").onkeydown = function (e) { if (e.key === "Enter") $("abgo").click(); };
+    if ($("abnew")) $("abnew").onclick = function () { ABH = []; dAskBI(); };
+  }
+  function abA(h) { return '<div class="a">' + md(h.a) + (h.used.length ? '<div class="src">Sources: ' + h.used.map(esc).join(" · ") + "</div>" : "") + '<div class="row" style="margin-top:6px"><button class="btn ghost" data-cp="' + esc(h.id) + '">📋 Copy</button><button class="btn ghost" data-ds="' + esc(h.id) + '">📊 Dashboard</button><button class="btn ghost" data-xl="' + esc(h.id) + '">📊 Excel</button></div></div>'; }
+  function wireAB() {
+    [].forEach.call(VIEW.querySelectorAll("[data-cp]"), function (b) { b.onclick = function () { var h = ABH.filter(function (x) { return x.id === b.dataset.cp; })[0]; if (h) copy(h.a); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-ds]"), function (b) { b.onclick = function () { showDash(b.dataset.ds); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-xl]"), function (b) { b.onclick = function () { fileOf(b.dataset.xl, "xlsx"); }; });
+  }
+
+  // ---------------- 🌅 Autopilot: saved reports, capture, workflows, inbox
+  var AP = null, RUNS = [], DOWS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  function apLoad() { return Promise.all([api({ action: "vai-rep-list" }), api({ action: "vai-runs" })]).then(function (rr) { AP = rr[0].ok ? rr[0] : { reps: [], flows: [], steps: [], logic: [] }; RUNS = rr[1].ok ? rr[1].runs : []; }); }
+  function dAuto(focus) {
+    if (!AP) { VIEW.innerHTML = '<div class="card">Loading…</div>'; return apLoad().then(function () { dAuto(focus); }); }
+    var reps = AP.reps || [], cap = AP.cap, sched = BB && window.BIApp && window.BIApp.getAutopilot ? window.BIApp.getAutopilot().split("|") : null;
+    var h = '<div class="card"><b>🌅 Morning Autopilot</b><p class="muted2">Every morning: your saved vWork reports are opened, Query is pressed and all pages are read. Then the workflows make the brief, the dashboard and a message for each state — and you get a notification. Nothing in vWork is changed.</p>' +
+      '<div class="help">1️⃣ <b>Save reports:</b> in vWork open a report, set the filters, press Query, tap ✨ → <b>⭐</b>. &nbsp;2️⃣ <b>Turn on the morning time</b> below. &nbsp;3️⃣ <b>Add the 🌅 workflow</b> (one tap).</div></div>';
+    h += '<div class="card"><b>📥 Saved reports (' + reps.length + ')</b>' + (reps.length ? reps.map(function (r) { return '<div class="rp"><input type="checkbox" data-au="' + r.rid + '"' + (r.auto !== false ? " checked" : "") + ' title="Read every morning"><div class="nm"><b>' + esc(r.name) + "</b><div>" + (r.last ? "Last read " + dt(r.last) + " · " + r.lastRows + " rows" : "Not read yet") + '</div></div><button data-vw="' + r.rid + '">👁</button><button data-rn="' + r.rid + '">✏️</button><button data-dl="' + r.rid + '">🗑</button></div>'; }).join("") : '<div class="help w">No reports saved yet. Open vWork with ✨ (tab ✨ Use in vWork), open a report, press Query, then tap ✨ → ⭐.</div>') +
+      '<div class="row" style="margin-top:10px"><button class="btn" id="capnow"' + (reps.length ? "" : " disabled") + '>📥 Read them now</button>' + (cap ? '<span class="muted2">Last morning read: ' + esc(cap.day) + " · " + cap.n + " report" + (cap.n === 1 ? "" : "s") + (cap.fail && cap.fail.length ? " · couldn't read: " + esc(cap.fail.join(", ")) : "") + "</span>" : "") + "</div>" +
+      '<div class="st2" style="margin-top:10px"><div class="hd2"><span>⏰ Every morning at</span></div><div class="row"><select id="aph">' + ["off"].concat(Array.from({ length: 17 }, function (_, i) { return i + 5; })).map(function (x) { return '<option value="' + (x === "off" ? -1 : x) + '">' + (x === "off" ? "Off" : (x < 10 ? "0" : "") + x + ":00") + "</option>"; }).join("") + '</select><span class="muted2">on</span>' + DOWS.map(function (d, i) { return '<label class="muted2"><input type="checkbox" data-dw="' + i + '"' + (i ? " checked" : "") + "> " + d + "</label>"; }).join(" ") + '</div><div class="muted2" style="margin-top:5px">' + (BB ? "📱 This phone gets a reminder at that time — one tap and it reads all reports. Keep the BI app logged in." : HOK ? "💻 This computer reads them by itself at that time if Chrome is open and you are logged in to vWork." : "Use the BI Admin app (phone) or Chrome with the vivo BI helper 2.3 (computer) for the morning read.") + '</div><button class="btn ghost" id="apsave" style="margin-top:6px">Save time</button></div></div>';
+    h += '<div class="card"><b>⚙️ Workflows</b><p class="muted2">Steps that run on the saved reports: compare with an earlier day, formulas, AI answers with exact maths, a dashboard, a message per state, a notification.</p>' +
+      (AP.flows || []).map(function (f, i) { return '<div class="rp"><input type="checkbox" data-fon="' + f.id + '"' + (f.on ? " checked" : "") + '><div class="nm"><b>' + esc(f.name) + "</b><div>" + ({ capture: "After the morning read", time: "Every day at " + f.when.hour + ":00", manual: "Only when you run it" }[f.when.kind]) + " · " + f.steps.length + " steps" + (f.lastDay ? " · last run " + esc(f.lastDay) : "") + '</div></div><button data-fr="' + f.id + '">▶</button><button data-fe="' + i + '">✏️</button><button data-fd="' + f.id + '">🗑</button></div>'; }).join("") +
+      '<div class="row" style="margin-top:10px"><button class="btn" id="fmorn">🌅 ' + ((AP.flows || []).some(function (f) { return /Morning Autopilot/.test(f.name); }) ? "Refresh" : "Add") + ' Morning Autopilot</button><button class="btn ghost" id="fnew">＋ New workflow</button></div></div>';
+    h += '<div class="card" id="inbox"><b>📬 Inbox</b>' + (RUNS.length ? RUNS.map(function (r) { return '<div class="run" data-run="' + r.id + '"><b>' + (r.st === "done" ? "✅" : r.st === "running" ? "⏳" : "⚠️") + " " + esc(r.name) + '</b><div class="s">' + dt(r.at) + " · " + esc(r.msg || "") + "</div>" + (r.headline ? '<div class="s">' + esc(r.headline) + "</div>" : "") + "</div>"; }).join("") : '<p class="muted2">Results of the Autopilot and workflows show here.</p>') + '<div class="row" style="margin-top:8px"><button class="btn ghost" id="rref">🔄 Refresh</button></div></div>';
+    VIEW.innerHTML = h;
+    if (sched) { $("aph").value = sched[0]; [].forEach.call(VIEW.querySelectorAll("[data-dw]"), function (c) { c.checked = ("," + sched[1] + ",").indexOf("," + c.dataset.dw + ",") >= 0; }); }
+    else { var fl = (AP.flows || []).filter(function (f) { return /Morning Autopilot/.test(f.name); })[0]; if (fl) $("aph").value = fl.when.hour; }
+    $("apsave").onclick = function () {
+      var hr = +$("aph").value, days = [].filter.call(VIEW.querySelectorAll("[data-dw]"), function (c) { return c.checked; }).map(function (c) { return +c.dataset.dw; });
+      if (BB && window.BIApp.setAutopilot) window.BIApp.setAutopilot(hr, days.join(","));
+      if (!BB && HOK) window.postMessage({ biAi: "sched", sched: hr < 0 ? null : { hour: hr, days: days } }, "*");
+      var fl = (AP.flows || []).filter(function (f) { return /Morning Autopilot/.test(f.name); })[0];
+      (fl ? api({ action: "vai-flow-save", flow: Object.assign({}, fl, { when: { kind: "capture", hour: hr < 0 ? 8 : hr, days: days } }) }) : Promise.resolve({})).then(function () { toast(hr < 0 ? "Morning read switched off" : "✅ Every morning at " + hr + ":00"); AP = null; dAuto(); });
+    };
+    $("capnow").onclick = function () { capture(); };
+    $("rref").onclick = function () { AP = null; dAuto("inbox"); };
+    $("fmorn").onclick = function () { api({ action: "vai-flow-save", template: "morning" }).then(function (r) { if (!r.ok) return toast(r.error); toast("🌅 Morning Autopilot added — it runs after the morning read"); AP = null; dAuto(); }); };
+    $("fnew").onclick = function () { flowEdit({ name: "My workflow", steps: [{ t: "report", rid: reps[0] ? reps[0].rid : "" }, { t: "ask", q: "" }, { t: "notify" }], when: { kind: "manual", hour: 9, days: [1, 2, 3, 4, 5, 6] }, on: true }); };
+    [].forEach.call(VIEW.querySelectorAll("[data-au]"), function (c) { c.onchange = function () { api({ action: "vai-rep-edit", rid: c.dataset.au, auto: c.checked }); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-rn]"), function (b) { b.onclick = function () { var r = reps.filter(function (x) { return x.rid === b.dataset.rn; })[0], n = prompt("Name of this report:", r.name); if (n) api({ action: "vai-rep-edit", rid: r.rid, name: n }).then(function () { AP = null; dAuto(); }); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-dl]"), function (b) { b.onclick = function () { if (confirm("Remove this saved report and its saved days?")) api({ action: "vai-rep-del", rid: b.dataset.dl }).then(function () { AP = null; dAuto(); }); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-vw]"), function (b) { b.onclick = function () { api({ action: "vai-snap-get", rid: b.dataset.vw }).then(function (r) { if (!r.ok || !r.snap) return toast("Not read yet"); var sn = r.snap; sheet("📥 " + sn.day + " · " + sn.n + " rows", "", [], '<p class="muted2">Saved days: ' + esc(r.days.join(", ")) + '</p><div style="overflow:auto;max-height:60vh"><table style="border-collapse:collapse;font-size:12px"><tr>' + sn.head.map(function (x) { return '<th style="border:1px solid #E6E7F2;padding:4px;background:#F1F0FF">' + esc(x) + "</th>"; }).join("") + "</tr>" + sn.rows.slice(0, 100).map(function (row) { return "<tr>" + row.map(function (c) { return '<td style="border:1px solid #E6E7F2;padding:4px">' + esc(c) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div>"); }); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-fon]"), function (c) { c.onchange = function () { var f = AP.flows.filter(function (x) { return x.id === c.dataset.fon; })[0]; f.on = c.checked; api({ action: "vai-flow-save", flow: f }); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-fr]"), function (b) { b.onclick = function () { api({ action: "vai-flow-run", id: b.dataset.fr }).then(function (r) { toast(r.ok ? r.msg : r.error); setTimeout(function () { AP = null; dAuto("inbox"); }, 1500); }); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-fd]"), function (b) { b.onclick = function () { if (confirm("Delete this workflow?")) api({ action: "vai-flow-del", id: b.dataset.fd }).then(function () { AP = null; dAuto(); }); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-fe]"), function (b) { b.onclick = function () { flowEdit(JSON.parse(JSON.stringify(AP.flows[+b.dataset.fe]))); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-run]"), function (d) { d.onclick = function () { openRun(d.dataset.run); }; });
+    if (RUNS.some(function (r) { return r.st === "running"; })) setTimeout(function () { if (TAB === "auto" && document.getElementById("inbox")) { apLoad().then(function () { if (TAB === "auto") dAuto(); }); } }, 15000);
+    if (focus === "inbox") setTimeout(function () { var e = $("inbox"); if (e) e.scrollIntoView({ behavior: "smooth" }); }, 100);
+  }
+  function capture() {
+    var reps = (AP.reps || []).filter(function (r) { return r.auto !== false; }); if (!reps.length) return toast("Tick at least one saved report");
+    var list = reps.map(function (r) { return { rid: r.rid, name: r.name, url: r.url }; });
+    if (BB) return api({ action: "vai-tok" }).then(function (t) { if (!t.ok) return toast(t.error); var res = BB.run(JSON.stringify({ id: "au" + Date.now().toString(36), mode: "ai", tok: t.tok, api: location.origin + "/api/auth", auto: list }), list[0].url); toast(res === "ok" ? "📥 Reading " + list.length + " reports… log in to vWork if asked" : res === "busy" ? "Another portal window is open — close it first" : "Update the vivo BI Admin app"); });
+    if (HOK) { window.postMessage({ biAi: "run", list: list }, "*"); return toast("📥 Reading " + list.length + " reports in a background window — the result comes to 📬 Inbox"); }
+    toast("Use the BI Admin app or Chrome with the vivo BI helper 2.3");
+  }
+  function openRun(id) {
+    var r = RUNS.filter(function (x) { return x.id === id; })[0]; if (!r) return;
+    if (!r.hid) return sheet(r.name, "", [], '<div class="help w">' + esc(r.msg || "") + "</div>" + (r.log ? '<p class="muted2">' + r.log.map(esc).join("<br>") + "</p>" : ""));
+    api({ action: "vai-get", id: r.hid }).then(function (g) {
+      var it = g.ok ? g.item : { a: "" };
+      sheet("🌅 " + r.name, dt(r.at), [["📊", "Visual dashboard", function () { showDash(r.hid); }], ["📋", "Copy the brief", function () { copy(it.a); return false; }], ["📊", "Excel", function () { fileOf(r.hid, "xlsx"); return false; }], ["📄", "PDF", function () { fileOf(r.hid, "pdf"); return false; }], ["🗑", "Remove from Inbox", function () { api({ action: "vai-run-del", id: r.id }).then(function () { AP = null; dAuto("inbox"); }); }]],
+        '<div class="ans">' + md(it.a) + "</div>" + (r.msgs && r.msgs.length ? '<p class="muted2" style="margin-top:10px"><b>💬 Messages for each state</b> — tap to copy</p>' + r.msgs.map(function (m, i) { return '<div class="hi" data-mi="' + i + '"><b>' + esc(m.to) + '</b><div class="s" style="white-space:pre-wrap">' + esc(m.text) + "</div></div>"; }).join("") : "") + (r.log ? '<details style="margin-top:8px"><summary class="muted2">Steps</summary><p class="muted2">' + r.log.map(esc).join("<br>") + "</p></details>" : ""));
+      setTimeout(function () { [].forEach.call(document.querySelectorAll("[data-mi]"), function (d) { d.onclick = function () { copy(r.msgs[+d.dataset.mi].text); }; }); }, 300);
+    });
+  }
+  function flowEdit(f) {
+    var ST = AP.steps || [], reps = AP.reps || [];
+    function stepHtml(x, i) {
+      var T0 = ST.filter(function (y) { return y.t === x.t; })[0] || { n: x.t }, body = "";
+      if (x.t === "report") body = '<select data-k="rid">' + reps.map(function (r) { return '<option value="' + r.rid + '"' + (r.rid === x.rid ? " selected" : "") + ">" + esc(r.name) + "</option>"; }).join("") + "</select>";
+      if (x.t === "compare") body = '<select data-k="vs">' + [[1, "the previous day read"], [7, "7 days earlier"], [30, "30 days earlier"]].map(function (o) { return '<option value="' + o[0] + '"' + (+x.vs === o[0] ? " selected" : "") + ">vs " + o[1] + "</option>"; }).join("") + "</select>";
+      if (x.t === "ask") body = '<textarea data-k="q" placeholder="e.g. Which states dropped most vs yesterday and why? Total and % change.">' + esc(x.q || "") + "</textarea>";
+      if (x.t === "messages") body = '<input data-k="by" value="' + esc(x.by || "State") + '" placeholder="Column to split by (e.g. State)"><textarea data-k="q" placeholder="What each message should say">' + esc(x.q || "") + "</textarea>";
+      if (x.t === "formula") { var sp = x.spec || {}; body = '<select data-k="ft">' + (AP.logic || []).map(function (L) { return '<option value="' + L.id + '"' + (sp.t === L.id ? " selected" : "") + ">" + esc(L.n) + "</option>"; }).join("") + '</select><input data-k="fa" value="' + esc(sp.a || "") + '" placeholder="Column A (exact name)"><input data-k="fb" value="' + esc(sp.b || "") + '" placeholder="Column B (if needed)"><input data-k="fc" value="' + esc(sp.c || "") + '" placeholder="Column C (if needed)">'; }
+      return '<div class="st2" data-i="' + i + '"><div class="hd2"><span>' + (i + 1) + ". " + esc(T0.n) + '</span><button data-up="' + i + '">↑</button><button data-rm="' + i + '">✕</button></div>' + body + "</div>";
+    }
+    function read() { [].forEach.call(document.querySelectorAll("#fe .st2[data-i]"), function (d) { var x = f.steps[+d.dataset.i], g = function (k) { var e = d.querySelector('[data-k="' + k + '"]'); return e ? e.value : ""; }; if (x.t === "report") x.rid = g("rid"); if (x.t === "compare") x.vs = +g("vs"); if (x.t === "ask") x.q = g("q"); if (x.t === "messages") { x.by = g("by"); x.q = g("q"); } if (x.t === "formula") x.spec = { t: g("ft"), a: g("fa"), b: g("fb"), c: g("fc") }; }); f.name = $("fn").value; f.when = { kind: $("fk").value, hour: +$("fhr").value, days: f.when.days || [1, 2, 3, 4, 5, 6] }; }
+    function draw2() {
+      VIEW.innerHTML = '<div class="card" id="fe"><button class="btn ghost" id="fbk">‹ Back</button><div class="lb" style="margin-top:8px">Name</div><input id="fn" value="' + esc(f.name) + '" style="width:100%"><div class="row" style="margin-top:8px"><select id="fk"><option value="capture">After the morning read</option><option value="time">Every day at a time</option><option value="manual">Only when I run it</option></select><select id="fhr">' + Array.from({ length: 24 }, function (_, i) { return '<option value="' + i + '">' + (i < 10 ? "0" : "") + i + ":00</option>"; }).join("") + "</select></div>" +
+        f.steps.map(stepHtml).join("") + '<div class="row" style="margin-top:8px"><select id="fadd"><option value="">＋ Add a step…</option>' + ST.map(function (y) { return '<option value="' + y.t + '">' + esc(y.n) + " — " + esc(y.d) + "</option>"; }).join("") + '</select></div><div class="row" style="margin-top:10px"><button class="btn" id="fsv">Save</button><button class="btn ghost" id="frn">Save & ▶ run now</button></div></div>';
+      $("fk").value = f.when.kind; $("fhr").value = f.when.hour;
+      $("fbk").onclick = function () { dAuto(); };
+      $("fadd").onchange = function () { read(); var t2 = this.value; if (!t2) return; f.steps.push({ t: t2, rid: reps[0] ? reps[0].rid : "", vs: 1, by: "State" }); draw2(); };
+      [].forEach.call(VIEW.querySelectorAll("[data-rm]"), function (b) { b.onclick = function () { read(); f.steps.splice(+b.dataset.rm, 1); draw2(); }; });
+      [].forEach.call(VIEW.querySelectorAll("[data-up]"), function (b) { b.onclick = function () { read(); var i = +b.dataset.up; if (i > 0) { var x = f.steps[i]; f.steps[i] = f.steps[i - 1]; f.steps[i - 1] = x; } draw2(); }; });
+      var save = function (run) { read(); api({ action: "vai-flow-save", flow: f }).then(function (r) { if (!r.ok) return toast(r.error); toast("Saved"); AP = null; if (run) api({ action: "vai-flow-run", id: r.flow.id }).then(function (x) { toast(x.ok ? x.msg : x.error); }); dAuto(run ? "inbox" : ""); }); };
+      $("fsv").onclick = function () { save(false); }; $("frn").onclick = function () { save(true); };
+    }
+    draw2();
+  }
   // ---------------- my prompts
   function dPr() {
     var P = PROMPTS.length ? PROMPTS.slice() : [{ n: "Visit gaps", q: "Which areas or staff have the fewest visits, and how far below the average are they?" }, { n: "Stock risk", q: "Which items or stores look at risk of stock-out or over-stock? List them with numbers." }, { n: "Hindi summary", q: "Summarise this page in simple Hindi for my team, with the key numbers." }];
@@ -718,7 +837,11 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
     $("ask").onclick = function () { var q = $("q").value.trim(); if (!q) return toast("Type a question"); run("ask", q); };
   }
   if (VB && /vchat=1/.test(location.search)) load().then(dSheet, dSheet);
-  else load().then(draw, draw);
+  else {
+    var HS = location.hash.replace("#", "");
+    if (HS === "run" || HS === "inbox") TAB = "auto";
+    load().then(function () { draw(); if (HS === "run") apLoad().then(function () { dAuto(); capture(); }); if (HS === "inbox") { AP = null; dAuto("inbox"); } }, draw);
+  }
 })();
 </script>
 </body>

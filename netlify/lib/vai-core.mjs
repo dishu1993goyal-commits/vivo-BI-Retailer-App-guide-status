@@ -102,6 +102,7 @@ function profile(t) {
   for (let x = 0; x < cats.length; x++) for (let y = x + 1; y < cats.length; y++) { const a = cats[x], b = cats[y]; if (a.distinct * b.distinct > 200) continue; const m = {}; t.rows.forEach((r) => { const k = (r[a.i] || "(blank)") + " × " + (r[b.i] || "(blank)"); m[k] = (m[k] || 0) + 1; }); out.push(`- Count by ${a.h} × ${b.h}: ` + Object.entries(m).sort((p, q) => q[1] - p[1]).slice(0, 60).map(([k, n]) => k + "=" + n).join("; ")); }
   return out.join("\n");
 }
+export function pageTextFor(p, max) { return pageText(cleanPage(p), max); }
 function pageText(p, max) {
   const out = [];
   out.push("PAGE: " + (p.title || "(no title)") + (p.crumbs ? "  |  MENU: " + p.crumbs : "") + (p.tab ? "  |  TAB: " + p.tab : ""));
@@ -186,6 +187,7 @@ export async function vaiPublic(b, ctx) {
   if (b.action === "vai-p-ask") return ask(ctx, who, b);
   if (b.action === "vai-p-logic") return logic(ctx, who, b);
   if (b.action === "vai-p-file") return file(ctx, who, b);
+  if (/^vai-p-(rep-save|reps|snap|cap-done)$/.test(b.action)) { const { vaiFlowPublic } = await import("./vai-flow.mjs"); return vaiFlowPublic(b, ctx, who); }
   return J(400, { ok: false, error: "Unknown action" });
 }
 
@@ -211,6 +213,7 @@ export async function vaiOwner(b, ctx) {
   }
   if (b.action === "vai-file") return file(ctx, who, b);
   if (b.action === "vai-dash") return dash(ctx, who, b);
+  if (/^vai-(rep-|snap-|flow-|runs|run-del|askbi)/.test(b.action)) { const { vaiFlowOwner } = await import("./vai-flow.mjs"); return vaiFlowOwner(b, ctx); }
   if (b.action === "vai-meta") return J(200, { ok: true, modes: MODE_LIST, logic: LOGIC, prompts: await prompts(store, who) });
   if (b.action === "vai-hist") {
     const H = (await store.get(`vai:h:${app}:${key}`)) || [];

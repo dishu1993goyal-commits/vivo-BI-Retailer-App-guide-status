@@ -96,7 +96,9 @@ export function runCalcs(T, calcs) {
         const t = pickTable(T, c.table); if (!t) throw new Error("no table");
         res.table = t.name;
         let rows = t.rows;
-        (Array.isArray(c.where) ? c.where : []).forEach((w) => { const ci = pickCol(t, w && w.col); if (ci < 0) { res.note += "column “" + S(w && w.col, 30) + "” not found; "; return; } rows = rows.filter((r) => test(r[ci], w.op, w.value)); });
+        let bad = false;
+        (Array.isArray(c.where) ? c.where : []).forEach((w) => { const ci = pickCol(t, w && w.col); if (ci < 0) { res.note += "column “" + S(w && w.col, 30) + "” not found; "; bad = true; return; } rows = rows.filter((r) => test(r[ci], w.op, w.value)); });
+        if (bad) throw new Error("can't filter");
         const ci = pickCol(t, c.col), bi = pickCol(t, c.by), vals = ci >= 0 ? rows.map((r) => num(r[ci])).filter((x) => x != null) : [];
         if (op === "count") res.value = rows.length;
         else if (["sum", "avg", "min", "max", "median"].includes(op)) {

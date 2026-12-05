@@ -202,10 +202,14 @@
   function fetchHere(url) {
     return fetch(url, { credentials: "include" }).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); var cd = r.headers.get("content-disposition") || "", m = cd.match(/filename\*?=(?:UTF-8'')?"?([^";]+)/i); return r.arrayBuffer().then(function (b) { if (b.byteLength > 4.5e6) throw new Error("bigger than 4.5 MB"); return { b64: b64OfBuf(b), mime: r.headers.get("content-type") || "", name: m ? decodeURIComponent(m[1]) : "" }; }); });
   }
+  // the report's Query / Search button (only that: it reads data, it doesn't change anything)
+  function queryBtn(doc) { return [].filter.call(doc.querySelectorAll("button, .el-button, .ant-btn, .vxe-button, [role=button]"), function (b) { return vis(b) && !b.disabled && /^(query|search|查询|搜索|查 询|搜 索|inquire|filter)$/i.test(tx(b).replace(/\s+/g, "")); })[0] || null; }
+  function pressQuery() { var n = 0; sameDocs(D, 0).forEach(function (d) { var b = queryBtn(d); if (b) { tap(b); n++; } }); crossFrames().forEach(function (f) { try { f.contentWindow.postMessage({ biaiQuery: 1 }, "*"); } catch (e) { } }); return n; }
   if (!TOP) {   // inside a report window: hand over what is here, nothing else
     W.addEventListener("message", function (e) {
       var d = e.data; if (!d) return;
       if (d.biaiSnap) { try { var s2 = snapDoc(D); e.source.postMessage({ biaiSnapR: d.biaiSnap, snap: s2 }, "*"); } catch (x) { } }
+      if (d.biaiQuery) { var qb = queryBtn(D); if (qb) tap(qb); }
       if (d.biaiFetch) { var sr = e.source; fetchHere(d.biaiFetch).then(function (f) { sr.postMessage({ biaiFetchR: d.rid, file: f }, "*"); }, function (x) { sr.postMessage({ biaiFetchR: d.rid, err: String(x && x.message || x) }, "*"); }); }
       if (d.biaiAll) { var src = e.source; readAllDoc(D, function (m) { try { src.postMessage({ biaiAllP: d.biaiAll, msg: m }, "*"); } catch (x) { } }).then(function (t) { src.postMessage({ biaiAllR: d.biaiAll, table: t }, "*"); }, function () { src.postMessage({ biaiAllR: d.biaiAll, table: null }, "*"); }); }
     });
@@ -290,7 +294,7 @@
     R.innerHTML = "<style>" + CSS + "</style>" +
       '<button class="fab" title="vWork AI">✨<small>AI</small></button>' +
       '<div class="pan"><div class="hd"><div class="tt"><b>✨ vWork AI</b><div class="pg"></div></div><button class="x" data-k="new" title="New chat">↺</button><button class="x" data-k="close" title="Close">✕</button></div>' +
-      '<div class="tb"><button data-v="chat" class="on">💬 Ask</button><button data-v="fx">🧮 Formulas</button><label title="Turn the report\'s pages (or scroll the list) and read every row before answering"><input type="checkbox" class="all"> 📚 All pages</label><label class="atl" style="margin-left:6px;display:none" title="Download and read the files attached on this page (Excel, Word, PDF, pictures) — up to 5"><input type="checkbox" class="att" checked> <span>📎</span></label></div>' +
+      '<div class="tb"><button data-v="chat" class="on">💬 Ask</button><button data-v="fx">🧮 Formulas</button><label title="Turn the report\'s pages (or scroll the list) and read every row before answering"><input type="checkbox" class="all"> 📚 All pages</label><button data-v="save" title="Save this report for the 🌅 Morning Autopilot">⭐</button><label class="atl" style="margin-left:6px;display:none" title="Download and read the files attached on this page (Excel, Word, PDF, pictures) — up to 5"><input type="checkbox" class="att" checked> <span>📎</span></label></div>' +
       '<div class="ch"></div><div class="rd"></div><div class="ms"></div><div class="lg" style="display:none"></div>' +
       '<div class="in"><textarea placeholder="Ask about this report… e.g. Which state is lowest?"></textarea><button>Ask</button></div></div>';
     q(".fab").onclick = function () { toggle(); };
@@ -298,11 +302,19 @@
     q('[data-k="new"]').onclick = function () { HIST = []; FULL = null; q(".ms").innerHTML = ""; hello(); readInfo(); };
     q(".att").onchange = function () { ATT = this.checked; };
     q(".all").checked = ALL; q(".all").onchange = function () { ALL = this.checked; FULL = null; try { localStorage.setItem("__biai_all", ALL ? "1" : "0"); } catch (e) { } readInfo(); };
-    [].forEach.call(R.querySelectorAll(".tb button"), function (b) { b.onclick = function () { view(b.dataset.v); }; });
+    [].forEach.call(R.querySelectorAll(".tb button"), function (b) { b.onclick = function () { if (b.dataset.v === "save") return saveRep(); view(b.dataset.v); }; });
     q(".in button").onclick = function () { var v = q("textarea").value.trim(); if (v) { q("textarea").value = ""; go("ask", v); } };
     q("textarea").onkeydown = function (e) { e.stopPropagation(); if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); q(".in button").click(); } };
     q("textarea").onkeyup = q("textarea").onkeypress = function (e) { e.stopPropagation(); };
     chips(); hello();
+  }
+  function saveRep() {
+    if (!CFG.tok) return hello();
+    var m = readMeta(D), name = (m.crumbs ? m.crumbs.split(/\s*[›>\/]\s*/).slice(-2).join(" › ") : "") || D.title || "vWork report";
+    call({ action: "vai-p-rep-save", name: name, url: location.href, crumbs: m.crumbs }).then(function (r) {
+      if (!r.ok) return msg("e", r.error || "Couldn't save");
+      msg("n", "⭐ Saved “" + esc(r.rep.name) + "” for the 🌅 Morning Autopilot (" + r.reps.length + " saved). Every morning it is opened, Query is pressed and all pages are read. Rename or remove it in BI app → ✨ vWork AI → 🌅 Autopilot.", true);
+    });
   }
   function view(v) {
     VIEWK = v;
@@ -471,9 +483,51 @@
     if (!/(^|\.)vivo\.(xyz|com|in|com\.cn)$/i.test(location.hostname)) return;
     var startExt = function () { chrome.storage.local.get(["biaiTok", "biaiApi", "biaiOff"], function (v) { if (v.biaiOff) return; CFG.tok = v.biaiTok || ""; CFG.api = v.biaiApi || DEF_API; if (!onLogin()) build(); ping(); }); };
     if (D.readyState === "loading") D.addEventListener("DOMContentLoaded", startExt); else startExt();
+    // 📥 Autopilot capture on a computer: the helper opened this tab for a saved report
+    try { chrome.runtime.sendMessage({ t: "autoMine" }, function (r) {
+      if (!r || !r.item) return;
+      var it = r.item; chrome.storage.local.get(["biaiTok", "biaiApi"], function (v) { CFG.tok = v.biaiTok || ""; CFG.api = v.biaiApi || DEF_API;
+        setTimeout(function () { pressQuery(); var t0 = Date.now(); (function wait() { var has = sameDocs(D, 0).some(function (d) { return mainEl(d) && !busy(d); }) || crossFrames().length > 0 && Date.now() - t0 > 6000; if (!has && Date.now() - t0 < 25000) return setTimeout(wait, 800);
+          capOne(it, function (ok, n) { chrome.runtime.sendMessage({ t: "autoNext", ok: ok, name: it.name }); }); })(); }, 4500);
+      });
+    }); } catch (e) { }
     setInterval(function () { if (!host && !onLogin() && D.body) build(); }, 3000);
     try { chrome.storage.onChanged.addListener(function (c) { if (c.biaiTok) { CFG.tok = c.biaiTok.newValue || ""; HIST = []; if (R) { q(".ms").innerHTML = ""; } ping(); } }); } catch (e) { }
     return;
+  }
+  // ---------------- 📥 Autopilot capture: open each saved report, press Query, read all pages, send the table (app runner)
+  var AK = "__biai_auto", AREAD = false;
+  function aget(id) { try { var x = JSON.parse(sessionStorage.getItem(AK) || "null"); return x && x.id === id ? x : null; } catch (e) { return null; } }
+  function aset(x) { try { sessionStorage.setItem(AK, JSON.stringify(x)); } catch (e) { } }
+  function sameUrl(a, b) { return String(a).replace(/[?&](t|_t|timestamp)=\d+/g, "").replace(/\/$/, "") === String(b).replace(/[?&](t|_t|timestamp)=\d+/g, "").replace(/\/$/, ""); }
+  function capOne(item, done) {
+    AREAD = true;
+    readAll(function () { }).then(function (t) {
+      if (!t || !t.rows.length) { AREAD = false; return done(false); }
+      var m = readMeta(D);
+      call({ action: "vai-p-snap", rid: item.rid, table: { name: item.name, head: t.head, rows: t.rows }, total: t.total, crumbs: m.crumbs, filters: readFilters(D) }).then(function (r) { AREAD = false; done(!!(r && r.ok), t.rows.length); });
+    }, function () { AREAD = false; done(false); });
+  }
+  function autoTick(job) {
+    var L = job.auto, st = aget(job.id) || { id: job.id, i: 0, ph: "nav", at: Date.now(), ok: 0, fail: [], q: 0 };
+    if (st.i >= L.length) {
+      if (!st.sent) { st.sent = 1; aset(st); call({ action: "vai-p-cap-done", n: st.ok, fail: st.fail }); }
+      return JSON.stringify({ s: "done", msg: "✅ Read " + st.ok + " of " + L.length + " reports" + (st.fail.length ? " (couldn't read: " + st.fail.join(", ") + ")" : "") + ". 🌅 The Autopilot is working on them — the result comes as a notification." });
+    }
+    var it = L[st.i], tag = "📥 " + (st.i + 1) + " of " + L.length + ": " + it.name;
+    if (AREAD) return JSON.stringify({ s: "wait" });
+    if (st.ph === "nav") { st.ph = "load"; st.at = Date.now(); aset(st); if (!sameUrl(location.href, it.url)) { location.href = it.url; } return JSON.stringify({ s: "you", msg: tag + " — opening…" }); }
+    var age = Date.now() - st.at;
+    if (st.ph === "load") { if (age < 4000) return JSON.stringify({ s: "you", msg: tag + " — opening…" }); if (!st.q) { st.q = 1; pressQuery(); } st.ph = "wait"; st.at = Date.now(); aset(st); return JSON.stringify({ s: "you", msg: tag + " — pressing Query…" }); }
+    if (st.ph === "wait") {
+      var has = sameDocs(D, 0).some(function (d) { return mainEl(d) && !busy(d); }) || crossFrames().length > 0 && age > 6000;
+      if (!has && age < 25000) return JSON.stringify({ s: "you", msg: tag + " — waiting for the table…" });
+      st.ph = "read"; aset(st);
+      capOne(it, function (ok, n) { var x = aget(job.id) || st; if (ok) x.ok++; else x.fail.push(it.name); x.i++; x.ph = "nav"; x.q = 0; aset(x); });
+      return JSON.stringify({ s: "you", msg: tag + " — reading all pages…" });
+    }
+    if (st.ph === "read" && !AREAD) { st.ph = "nav"; st.i++; aset(st); }
+    return JSON.stringify({ s: "wait" });
   }
   // BI Admin app: called every 1.5 s with the job; fills the saved vWork login (if the person asked the app to remember it)
   W.__biAiAppMode = 1;
@@ -489,6 +543,7 @@
         if (f && f.p && !pw.value) { if (us && f.u && !us.value) set(us, f.u); set(pw, f.p); }
         return JSON.stringify({ s: "login", u: us ? us.value : "", p: pw.value, cap: !!cap });
       }
+      if (job && job.auto && job.auto.length) return autoTick(job);
       build();
       return JSON.stringify({ s: BUSY ? "wait" : "you", msg: "✨ vWork AI is on. Open a report, press Query, tap ✨ (bottom right). 📚 All pages reads every page; 🧮 Formulas gives exact numbers." });
     } catch (e) { return JSON.stringify({ s: "wait" }); }

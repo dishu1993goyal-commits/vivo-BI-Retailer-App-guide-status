@@ -6594,15 +6594,25 @@ export const LINK_CATALOG = {
 "ho": false,
 "acts": [
 "vai-ask",
+"vai-askbi",
 "vai-dash",
 "vai-del",
 "vai-file",
+"vai-flow-del",
+"vai-flow-run",
+"vai-flow-save",
 "vai-get",
 "vai-hist",
 "vai-logic",
 "vai-mcp",
 "vai-meta",
 "vai-prompts-save",
+"vai-rep-del",
+"vai-rep-edit",
+"vai-rep-list",
+"vai-run-del",
+"vai-runs",
+"vai-snap-get",
 "vai-tok"
 ],
 "tabs": [],
@@ -6621,7 +6631,7 @@ export const LINK_CATALOG = {
 ],
 [
 "ask",
-"Ask"
+"Ask — after “Switch the panel off”"
 ],
 [
 "fxgo",
@@ -6644,12 +6654,48 @@ export const LINK_CATALOG = {
 "📋 Copy link"
 ],
 [
+"abgo",
+"Ask — after “📋 Copy link”"
+],
+[
+"abnew",
+"↺ New"
+],
+[
+"capnow",
+"📥 Read them now"
+],
+[
+"apsave",
+"Save time"
+],
+[
+"fnew",
+"＋ New workflow"
+],
+[
+"rref",
+"🔄 Refresh"
+],
+[
+"fbk",
+"‹ Back"
+],
+[
+"fsv",
+"Save — after “‹ Back”"
+],
+[
+"frn",
+"Save & ▶ run now"
+],
+[
 "add",
 "＋ Add"
 ],
 [
 "sv",
-"Save"
+"Save — after “＋ Add”"
 ],
 [
 "xx",

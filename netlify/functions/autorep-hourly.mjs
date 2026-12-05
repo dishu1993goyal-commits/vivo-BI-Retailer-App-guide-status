@@ -5,6 +5,7 @@ import { isDue } from "../lib/autorep-core.mjs";
 import { runReminders } from "../lib/insights-core.mjs";
 import { runRewardsAuto } from "../lib/rewards-core.mjs";
 import { runKhataDaily } from "../lib/kh-core.mjs";
+import { dueFlows, startJob } from "../lib/vai-flow.mjs";
 
 export default async () => {
   const blobs = getStore({ name: "bi-users", consistency: "strong" });
@@ -15,6 +16,7 @@ export default async () => {
     await runReminders(store, { BREVO_API_KEY: Netlify.env.get("BREVO_API_KEY"), OTP_FROM_EMAIL: Netlify.env.get("OTP_FROM_EMAIL"), OTP_FROM_NAME: Netlify.env.get("OTP_FROM_NAME") });
     try { await runRewardsAuto(store, { SITE_URL: Netlify.env.get("URL") }); } catch (e) { }   // rewards: credit the period that just ended
     try { await runKhataDaily(store, { URL: Netlify.env.get("URL"), BREVO_API_KEY: Netlify.env.get("BREVO_API_KEY"), OTP_FROM_EMAIL: Netlify.env.get("OTP_FROM_EMAIL") }, Date.now(), fetch); } catch (e) { }   // Shop Khata: each shop's automatic reminders / alerts, once a day
+    try { for (const d of (await dueFlows(store, Date.now(), store.list)).slice(0, 30)) await startJob(store, d.u, d.id, "schedule", { jobFetch: fetch, siteUrl: Netlify.env.get("URL") }); } catch (e) { }   // ✨ vWork AI workflows due this hour
   } catch (e) { }
   const cfg = await blobs.get("config:autorep", { type: "json" });
   const t = Date.now();
