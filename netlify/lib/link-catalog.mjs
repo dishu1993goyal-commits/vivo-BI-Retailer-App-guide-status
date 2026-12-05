@@ -6595,8 +6595,12 @@ export const LINK_CATALOG = {
 "acts": [
 "vai-ask",
 "vai-del",
+"vai-file",
 "vai-get",
 "vai-hist",
+"vai-logic",
+"vai-mcp",
+"vai-meta",
 "vai-prompts-save",
 "vai-tok"
 ],
@@ -6619,12 +6623,20 @@ export const LINK_CATALOG = {
 "Ask"
 ],
 [
+"fxgo",
+"▶ Work it out"
+],
+[
 "cp",
 "📋 Copy"
 ],
 [
 "clr",
 "🗑 Clear all"
+],
+[
+"cpl",
+"📋 Copy link"
 ],
 [
 "add",

@@ -13,6 +13,7 @@
 //   vai:pr:<app>:<key>        [ { n, q } ]                     the user's saved prompts (chips in the panel)
 //   vai:n:<day>:<app>:<key>   { n }                            answers today
 import { createHash, randomBytes } from "node:crypto";
+import { xlsxFile, docxFile, pdfFile, colL } from "./vai-files.mjs";
 
 const J = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const sha = (s) => createHash("sha256").update(String(s)).digest("hex");
@@ -39,7 +40,25 @@ const MODES = {
   wa: "Write a WhatsApp / vChat message for my team summarising this page.",
   exp: "Explain this screen: what it is for, what the filters and columns mean, and how to use it step by step.",
   mail: "Draft a short email to the state teams based on this page, with the key numbers and the actions needed.",
+  status: "Give a status-wise count with % share (use the status / stage column). Say which status needs attention and why.",
+  pend: "List the pending / open items (not completed, closed, approved or rejected): how many, the oldest ones first with their age, and who or which area holds the most.",
+  owner: "Workload by person / creator / owner / area: count per person, who has the most open items, and who needs a follow-up.",
+  trend: "Show the trend over time (by day, week or month from the date column): totals per period, direction, and any spike or drop.",
+  dq: "Check data quality: blank or missing values per column, duplicates, odd values, and what to fix first.",
+  risk: "What needs action TODAY? List risks, exceptions and overdue or stuck items, with the reason and who should act.",
+  cmp: "Compare the groups (state / region / area / type): best vs weakest with numbers, the gap, and what the best do differently if the data shows it.",
+  plan: "Make an action plan: a table of Action, Owner (person / area from the data), Why (with the number), By when.",
+  kpi: "Build a KPI table: the 5–8 most important metrics on this page with their values, and a one-line comment for each.",
+  mgmt: "Write a 5-line management summary for HO: the headline, 2 key numbers, the biggest risk and the main ask.",
+  hindi: "Summarise this page in simple Hindi (Devanagari) for my team, with the key numbers.",
+  next: "Based on only this data, what is likely next week / month if the pattern continues? Be careful, say what it rests on.",
+  csum: "This is a chat screen. Summarise the conversation: who said what (key points), decisions, open questions.",
+  reply: "This is a chat screen. Draft a short, polite, professional reply I can send to the last message(s). Give only the reply text.",
+  tasks: "This is a chat screen. List the action items / requests in it: what, who, by when (if said).",
+  tr: "Translate the text on this screen: Hindi to English, or English to simple Hindi. Keep names and numbers.",
+  polish: "Rewrite the text as a clear, polite, professional message. Keep it short. Give only the rewritten message.",
 };
+export const MODE_LIST = [["sum", "📝 Summarise"], ["ins", "💡 Insights & actions"], ["top", "🏆 Top / bottom"], ["wa", "💬 vChat / WhatsApp message"], ["exp", "❓ Explain this screen"], ["mail", "✉️ Email draft"], ["status", "📊 Status-wise count"], ["pend", "⏳ Pending & oldest"], ["owner", "👤 Workload by person"], ["trend", "📈 Trend over time"], ["cmp", "⚖️ Compare groups"], ["risk", "🚨 Action needed today"], ["plan", "🗂 Action plan table"], ["kpi", "🎯 KPI table"], ["mgmt", "🧾 HO summary (5 lines)"], ["dq", "🧹 Data quality check"], ["hindi", "🇮🇳 Hindi summary"], ["next", "🔮 What next?"]];
 
 // page = { title, url, crumbs, tab, filters, total, text, tables: [ { name, head: [], rows: [[]], total } ] }
 function cleanPage(p) {
@@ -47,10 +66,36 @@ function cleanPage(p) {
   const tables = (Array.isArray(p.tables) ? p.tables : []).slice(0, 10).map((t) => ({
     name: s(t && t.name, 120),
     head: (Array.isArray(t && t.head) ? t.head : []).slice(0, 50).map((h) => s(h, 60)),
-    rows: (Array.isArray(t && t.rows) ? t.rows : []).slice(0, 500).map((r) => (Array.isArray(r) ? r : []).slice(0, 50).map((c) => s(c, 120))),
+    rows: (Array.isArray(t && t.rows) ? t.rows : []).slice(0, 10000).map((r) => (Array.isArray(r) ? r : []).slice(0, 50).map((c) => s(c, 120))),
+    all: !!(t && t.all),
     total: s(t && t.total, 80),
   })).filter((t) => t.rows.length || t.head.length);
   return { title: s(p.title, 160), url: s(p.url, 400), crumbs: s(p.crumbs, 300), tab: s(p.tab, 120), filters: s(p.filters, 1500), total: s(p.total, 200), text: String(p.text || "").slice(0, 8000), tables };
+}
+// ---- big tables (all pages read): exact numbers are worked out here, the AI gets the profile + a sample
+const nv = (v) => { const t = String(v == null ? "" : v).replace(/[,₹\s]/g, "").replace(/%$/, ""); return /^-?\d+(\.\d+)?$/.test(t) && t.length < 16 ? +t : null; };
+const dv = (v) => { const t = String(v || "").trim(); let m = t.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/); if (m) return Date.UTC(+m[1], +m[2] - 1, +m[3]); m = t.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/); if (m) return Date.UTC(+m[3], +m[2] - 1, +m[1]); return null; };
+const fmt = (n) => (Math.round(n * 100) / 100).toLocaleString("en-IN");
+export function colTypes(t) {
+  return t.head.map((h, i) => {
+    const vals = t.rows.map((r) => r[i]).filter((v) => v != null && String(v).trim() !== ""), n = vals.length || 1;
+    const nn = vals.filter((v) => nv(v) != null).length, dd = vals.filter((v) => dv(v) != null).length;
+    return { i, h: h || "Column " + (i + 1), filled: vals.length, type: dd / n > 0.8 ? "date" : nn / n > 0.8 && !/(^|\s)(id|no|num|code|mobile|phone|imei|pin)/i.test(h) ? "num" : "text", distinct: new Set(vals).size };
+  });
+}
+function profile(t) {
+  const C = colTypes(t), N = t.rows.length, out = ["FULL DATA PROFILE — worked out exactly over ALL " + N + " rows" + (t.name ? " of " + t.name : "") + ":"];
+  C.forEach((c) => {
+    const vals = t.rows.map((r) => r[c.i]);
+    if (c.type === "num") { const a = vals.map(nv).filter((x) => x != null), sum = a.reduce((x, y) => x + y, 0); out.push(`- ${c.h} (number): filled ${c.filled}/${N}, total ${fmt(sum)}, average ${fmt(sum / (a.length || 1))}, min ${fmt(Math.min(...a))}, max ${fmt(Math.max(...a))}`); }
+    else if (c.type === "date") { const a = vals.map(dv).filter((x) => x != null).sort((x, y) => x - y), m = {}; a.forEach((x) => { const k = new Date(x).toISOString().slice(0, 7); m[k] = (m[k] || 0) + 1; }); out.push(`- ${c.h} (date): ${new Date(a[0]).toISOString().slice(0, 10)} to ${new Date(a[a.length - 1]).toISOString().slice(0, 10)}; rows per month: ` + Object.keys(m).sort().map((k) => k + "=" + m[k]).join(", ")); }
+    else if (c.distinct >= c.filled * 0.95 && c.filled > 50) out.push(`- ${c.h} (text): ${c.distinct} different values — almost every row is different (an ID / name)`);
+    else { const m = {}; vals.forEach((v) => { const k = String(v == null ? "" : v).trim() || "(blank)"; m[k] = (m[k] || 0) + 1; }); const top = Object.entries(m).sort((x, y) => y[1] - x[1]); out.push(`- ${c.h} (text): ${c.distinct} different values; ` + (c.distinct <= 60 ? "counts: " : "top 15: ") + top.slice(0, c.distinct <= 60 ? 60 : 15).map(([k, n]) => k.slice(0, 40) + "=" + n + " (" + Math.round(n * 100 / N) + "%)").join("; ")); }
+  });
+  const cats = C.filter((c) => c.type === "text" && c.distinct >= 2 && c.distinct <= 40).slice(0, 3), nums = C.filter((c) => c.type === "num").slice(0, 3);
+  cats.forEach((c) => nums.forEach((n) => { const m = {}; t.rows.forEach((r) => { const k = String(r[c.i] || "(blank)").trim() || "(blank)", v = nv(r[n.i]); if (v != null) m[k] = (m[k] || 0) + v; }); out.push(`- Total ${n.h} by ${c.h}: ` + Object.entries(m).sort((x, y) => y[1] - x[1]).slice(0, 40).map(([k, v]) => k.slice(0, 30) + "=" + fmt(v)).join("; ")); }));
+  for (let x = 0; x < cats.length; x++) for (let y = x + 1; y < cats.length; y++) { const a = cats[x], b = cats[y]; if (a.distinct * b.distinct > 200) continue; const m = {}; t.rows.forEach((r) => { const k = (r[a.i] || "(blank)") + " × " + (r[b.i] || "(blank)"); m[k] = (m[k] || 0) + 1; }); out.push(`- Count by ${a.h} × ${b.h}: ` + Object.entries(m).sort((p, q) => q[1] - p[1]).slice(0, 60).map(([k, n]) => k + "=" + n).join("; ")); }
+  return out.join("\n");
 }
 function pageText(p, max) {
   const out = [];
@@ -59,6 +104,7 @@ function pageText(p, max) {
   if (p.filters) out.push("FILTERS: " + p.filters);
   if (p.total) out.push("PAGER: " + p.total);
   p.tables.forEach((t, i) => {
+    if (t.rows.length > 150) { out.push("\n" + profile(t)); out.push("SAMPLE — first 60 of the " + t.rows.length + " rows (use the profile above for totals and counts):"); if (t.head.length) out.push(t.head.join("\t")); t.rows.slice(0, 60).forEach((r) => out.push(r.join("\t"))); return; }
     out.push("\nTABLE " + (i + 1) + (t.name ? " — " + t.name : "") + " (" + t.rows.length + " rows shown" + (t.total ? ", " + t.total : "") + ")");
     if (t.head.length) out.push(t.head.join("\t"));
     t.rows.forEach((r) => out.push(r.join("\t")));
@@ -88,7 +134,7 @@ async function ask(ctx, who, b) {
   H.unshift({ id, at: t, title: page.title || "vWork", url: page.url, crumbs: page.crumbs, mode, q: mode === "ask" ? q : (b.q ? s(b.q, 300) : ""), a: String(r.text).slice(0, 12000), rows, src: b.src === "paste" ? "paste" : "vwork" });
   const gone = H.splice(KEEP);
   await store.set(hk, H);
-  if (page.tables.length) await store.set("vai:s:" + id, { tables: page.tables.map((x) => ({ name: x.name, head: x.head, rows: x.rows.slice(0, 500) })) });
+  if (page.tables.length) await store.set("vai:s:" + id, { tables: page.tables.map((x) => ({ name: x.name, head: x.head, rows: x.rows.slice(0, 10000) })), result: b.result || null });
   for (const g of gone) { try { await store.delete("vai:s:" + g.id); } catch (e) { } }
   return J(200, { ok: true, id, answer: r.text, model: r.model, left: DAILY - used - 1 });
 }
@@ -105,8 +151,10 @@ export async function vaiPublic(b, ctx) {
   const rec = await store.get(`user:${T.app}:${T.key}`);
   if (!rec || rec.disabled) return J(401, { ok: false, needTok: true, error: "Your BI account is not active." });
   const who = { app: T.app, key: T.key };
-  if (b.action === "vai-p-ping") return J(200, { ok: true, name: rec.fullName || rec.username || "", prompts: await prompts(store, who) });
+  if (b.action === "vai-p-ping") return J(200, { ok: true, name: rec.fullName || rec.username || "", prompts: await prompts(store, who), modes: MODE_LIST, logic: LOGIC });
   if (b.action === "vai-p-ask") return ask(ctx, who, b);
+  if (b.action === "vai-p-logic") return logic(ctx, who, b);
+  if (b.action === "vai-p-file") return file(ctx, who, b);
   return J(400, { ok: false, error: "Unknown action" });
 }
 
@@ -123,6 +171,15 @@ export async function vaiOwner(b, ctx) {
     return J(200, { ok: true, tok, exp: t + TOK_MS });
   }
   if (b.action === "vai-ask") return ask(ctx, who, b);
+  if (b.action === "vai-logic") return logic(ctx, who, b);
+  if (b.action === "vai-mcp") {   // 🔌 connector link for Claude / ChatGPT
+    const { mcpToken, mcpRevoke, mcpStatus } = await import("./vai-mcp.mjs");
+    if (b.op === "make") { const tok = await mcpToken(store, app, key, t); return J(200, { ok: true, url: (ctx.env && ctx.env.SITE_URL || "https://vivo-business-innovation-dashboard-22.netlify.app") + "/api/mcp/" + tok }); }
+    if (b.op === "off") { await mcpRevoke(store, app, key); return J(200, { ok: true }); }
+    return J(200, Object.assign({ ok: true }, await mcpStatus(store, app, key)));
+  }
+  if (b.action === "vai-file") return file(ctx, who, b);
+  if (b.action === "vai-meta") return J(200, { ok: true, modes: MODE_LIST, logic: LOGIC, prompts: await prompts(store, who) });
   if (b.action === "vai-hist") {
     const H = (await store.get(`vai:h:${app}:${key}`)) || [];
     const used = ((await store.get(`vai:n:${istDay(t)}:${app}:${key}`)) || { n: 0 }).n;
@@ -163,4 +220,120 @@ export function withCors(res, origin) {
 }
 export function corsPreflight(origin) {
   return new Response(null, { status: 204, headers: origin ? { "access-control-allow-origin": origin, "access-control-allow-methods": "POST, OPTIONS", "access-control-allow-headers": "content-type, x-bi-app", "access-control-max-age": "86400", vary: "origin" } : {} });
+}
+
+// ---------------------------------------------------------------- 🧮 formula templates (exact, no AI) — the Excel gets real formulas
+export const LOGIC = [
+  { id: "count", n: "Count by a column", d: "How many rows for each value, with % share", f: "=COUNTIF(Data!A:A, value)", a: "Column to group by" },
+  { id: "sum", n: "Total by a column", d: "Sum, average and % share of a number column for each group", f: "=SUMIF(Data!A:A, value, Data!B:B)", a: "Group by", b: "Number column" },
+  { id: "pivot", n: "Pivot (rows × columns)", d: "Count of rows for every pair of values", f: "=COUNTIFS(Data!A:A, row, Data!B:B, col)", a: "Rows", b: "Columns" },
+  { id: "top", n: "Top N", d: "Biggest rows by a number column", f: "=LARGE(Data!B:B, n)", a: "Label column", b: "Number column", k: "N (e.g. 10)" },
+  { id: "bottom", n: "Bottom N", d: "Smallest rows by a number column", f: "=SMALL(Data!B:B, n)", a: "Label column", b: "Number column", k: "N (e.g. 10)" },
+  { id: "age", n: "Ageing (days pending)", d: "Days since a date: 0–7, 8–15, 16–30, 31–60, 60+ days — optionally only open items", f: "=TODAY()-date", a: "Date column", b: "Status column (optional)" },
+  { id: "month", n: "Month-wise trend", d: "Rows (or total of a number column) per month", f: "=COUNTIFS(Data!A:A, \">=\"&start, Data!A:A, \"<\"&end)", a: "Date column", b: "Number column (optional)" },
+  { id: "ach", n: "Achievement %", d: "Actual ÷ Target for each row or group, with gap", f: "=Actual/Target", a: "Group / label column", b: "Actual column", c: "Target column" },
+  { id: "growth", n: "Growth % (two columns)", d: "Change from an old value column to a new one", f: "=(New-Old)/Old", a: "Label column", b: "Old value column", c: "New value column" },
+  { id: "open", n: "Open items by owner", d: "Items not completed / closed / approved / rejected, counted per person or area", f: "=COUNTIFS(Data!A:A, owner, Data!B:B, \"<>Completed\")", a: "Owner / creator / area column", b: "Status column" },
+  { id: "dup", n: "Duplicates", d: "Values that appear more than once", f: "=COUNTIF(Data!A:A, value)>1", a: "Column to check" },
+  { id: "blank", n: "Blanks per column", d: "Missing values in every column", f: "=COUNTBLANK(Data!A:A)" },
+  { id: "stats", n: "Number summary", d: "Total, average, min, max, median of every number column", f: "=SUM / AVERAGE / MIN / MAX / MEDIAN" },
+  { id: "find", n: "Filter rows containing…", d: "Only the rows where a column contains your text", f: "=FILTER(Data!A:Z, ISNUMBER(SEARCH(text, Data!A:A)))", a: "Column", k: "Text to find" },
+];
+const OPEN_RX = /complet|closed|close|approv|reject|done|cancel|finish|resolved|success/i;
+const ci = (head, name) => { if (name === "" || name == null) return -1; const i = head.indexOf(name); return i >= 0 ? i : (/^\d+$/.test(String(name)) ? +name : -1); };
+const pct = (a, b) => (b ? Math.round(a * 1000 / b) / 10 : 0);
+export function runLogic(t, q) {
+  const L = LOGIC.find((x) => x.id === q.t); if (!L) return { error: "Pick a formula" };
+  const H = t.head, R = t.rows, N = R.length, A = ci(H, q.a), Bi = ci(H, q.b), Ci = ci(H, q.c), K = String(q.k || "").trim();
+  if (L.a && !/optional/.test(L.a) && A < 0) return { error: "Choose: " + L.a };
+  if (L.b && !/optional/.test(L.b) && Bi < 0) return { error: "Choose: " + L.b };
+  if (L.c && Ci < 0) return { error: "Choose: " + L.c };
+  const D = (i) => "Data!$" + colL(i) + "$2:$" + colL(i) + "$" + (N + 1), key = (v) => String(v == null ? "" : v).trim() || "(blank)";
+  const groups = (i) => { const m = new Map(); R.forEach((r) => { const k = key(r[i]); m.set(k, (m.get(k) || []).concat([r])); }); return m; };
+  let head, rows, note = "";
+  if (L.id === "count") {
+    const g = [...groups(A)].sort((x, y) => y[1].length - x[1].length);
+    head = [H[A], "Count", "% share"]; rows = g.map(([k, v], j) => [k, { f: `COUNTIF(${D(A)},A${j + 2})`, v: v.length }, { f: `B${j + 2}/${N}`, v: pct(v.length, N) / 100 }]);
+    rows.push(["Total", { f: `SUM(B2:B${g.length + 1})`, v: N }, ""]);
+  } else if (L.id === "sum") {
+    const g = [...groups(A)].map(([k, v]) => [k, v.reduce((s, r) => s + (nv(r[Bi]) || 0), 0), v.length]).sort((x, y) => y[1] - x[1]), tot = g.reduce((s, x) => s + x[1], 0);
+    head = [H[A], "Total " + H[Bi], "Rows", "Average", "% share"]; rows = g.map(([k, s, n], j) => [k, { f: `SUMIF(${D(A)},A${j + 2},${D(Bi)})`, v: s }, { f: `COUNTIF(${D(A)},A${j + 2})`, v: n }, { f: `IFERROR(B${j + 2}/C${j + 2},0)`, v: n ? s / n : 0 }, { f: `IFERROR(B${j + 2}/${tot || 1},0)`, v: tot ? s / tot : 0 }]);
+    rows.push(["Total", { f: `SUM(B2:B${g.length + 1})`, v: tot }, { f: `SUM(C2:C${g.length + 1})`, v: N }, "", ""]);
+  } else if (L.id === "pivot") {
+    const ra = [...groups(A).keys()].slice(0, 200), cb = [...groups(Bi).keys()].slice(0, 30);
+    head = [H[A] + " \\ " + H[Bi]].concat(cb, ["Total"]);
+    rows = ra.map((a, j) => { const cells = cb.map((b, x) => ({ f: `COUNTIFS(${D(A)},$A${j + 2},${D(Bi)},${colL(x + 1)}$1)`, v: R.filter((r) => key(r[A]) === a && key(r[Bi]) === b).length })); return [a].concat(cells, [{ f: `SUM(B${j + 2}:${colL(cb.length)}${j + 2})`, v: cells.reduce((s, c) => s + c.v, 0) }]); }).sort((x, y) => y[y.length - 1].v - x[x.length - 1].v);
+    rows = rows.map((r, j) => r.map((c, x) => (c && c.f ? { f: x === r.length - 1 ? `SUM(B${j + 2}:${colL(cb.length)}${j + 2})` : `COUNTIFS(${D(A)},$A${j + 2},${D(Bi)},${colL(x)}$1)`, v: c.v } : c)));
+  } else if (L.id === "top" || L.id === "bottom") {
+    const n = Math.max(1, Math.min(200, parseInt(K, 10) || 10)), s = R.map((r) => [r, nv(r[Bi])]).filter((x) => x[1] != null).sort((x, y) => (L.id === "top" ? y[1] - x[1] : x[1] - y[1])).slice(0, n);
+    head = ["#", H[A], H[Bi]].concat(H.filter((h, i) => i !== A && i !== Bi).slice(0, 6)); rows = s.map(([r, v], j) => [j + 1, r[A], v].concat(r.filter((c, i) => i !== A && i !== Bi).slice(0, 6)));
+  } else if (L.id === "age") {
+    const now = Date.now(), B = [[0, 7, "0–7 days"], [8, 15, "8–15 days"], [16, 30, "16–30 days"], [31, 60, "31–60 days"], [61, 1e9, "60+ days"]], open = R.filter((r) => Bi < 0 || !OPEN_RX.test(r[Bi] || "")), days = open.map((r) => { const d = dv(r[A]); return d == null ? null : Math.floor((now - d) / 864e5); }).filter((x) => x != null);
+    head = ["Age", "Items", "% share"]; rows = B.map(([a, b, n]) => { const c = days.filter((x) => x >= a && x <= b).length; return [n, c, pct(c, days.length) / 100]; });
+    rows.push(["Total" + (Bi >= 0 ? " open" : ""), days.length, 1]); note = "Oldest: " + (days.length ? Math.max(...days) + " days" : "-") + (Bi >= 0 ? " · open = status not like completed / closed / approved / rejected" : "");
+  } else if (L.id === "month") {
+    const m = {}; R.forEach((r) => { const d = dv(r[A]); if (d == null) return; const k = new Date(d).toISOString().slice(0, 7); m[k] = m[k] || [0, 0]; m[k][0]++; m[k][1] += Bi >= 0 ? nv(r[Bi]) || 0 : 0; });
+    const ks = Object.keys(m).sort(); head = ["Month", "Rows"].concat(Bi >= 0 ? ["Total " + H[Bi]] : [], ["Change vs last month"]);
+    rows = ks.map((k, j) => [k, m[k][0]].concat(Bi >= 0 ? [m[k][1]] : [], [j ? { f: `IFERROR(${Bi >= 0 ? "C" : "B"}${j + 2}/${Bi >= 0 ? "C" : "B"}${j + 1}-1,"")`, v: (Bi >= 0 ? m[ks[j - 1]][1] : m[ks[j - 1]][0]) ? (Bi >= 0 ? m[k][1] / m[ks[j - 1]][1] : m[k][0] / m[ks[j - 1]][0]) - 1 : "" } : ""]));
+  } else if (L.id === "ach") {
+    const g = [...groups(A)].map(([k, v]) => [k, v.reduce((s, r) => s + (nv(r[Bi]) || 0), 0), v.reduce((s, r) => s + (nv(r[Ci]) || 0), 0)]).sort((x, y) => (y[2] ? y[1] / y[2] : 0) - (x[2] ? x[1] / x[2] : 0));
+    head = [H[A], H[Bi] + " (actual)", H[Ci] + " (target)", "Achievement %", "Gap"]; rows = g.map(([k, a, tg], j) => [k, a, tg, { f: `IFERROR(B${j + 2}/C${j + 2},0)`, v: tg ? a / tg : 0 }, { f: `B${j + 2}-C${j + 2}`, v: a - tg }]);
+  } else if (L.id === "growth") {
+    head = [H[A], H[Bi], H[Ci], "Change", "Growth %"]; rows = R.map((r) => [r[A], nv(r[Bi]), nv(r[Ci])]).filter((x) => x[1] != null && x[2] != null).sort((x, y) => (y[1] ? (y[2] - y[1]) / Math.abs(y[1]) : 0) - (x[1] ? (x[2] - x[1]) / Math.abs(x[1]) : 0)).map(([k, o, n], j) => [k, o, n, { f: `C${j + 2}-B${j + 2}`, v: n - o }, { f: `IFERROR((C${j + 2}-B${j + 2})/ABS(B${j + 2}),"")`, v: o ? (n - o) / Math.abs(o) : "" }]);
+  } else if (L.id === "open") {
+    const open = R.filter((r) => !OPEN_RX.test(r[Bi] || "")), m = {}; open.forEach((r) => { const k = key(r[A]); m[k] = (m[k] || 0) + 1; });
+    head = [H[A], "Open items", "% of open"]; rows = Object.entries(m).sort((x, y) => y[1] - x[1]).map(([k, n]) => [k, n, pct(n, open.length) / 100]); rows.push(["Total open", open.length, 1]); note = (N - open.length) + " of " + N + " rows are completed / closed / approved / rejected and left out";
+  } else if (L.id === "dup") {
+    const m = {}; R.forEach((r, i) => { const k = String(r[A] || "").trim(); if (k) (m[k] = m[k] || []).push(i + 2); });
+    head = [H[A], "Times", "Rows in Data sheet"]; rows = Object.entries(m).filter((x) => x[1].length > 1).sort((x, y) => y[1].length - x[1].length).map(([k, v], j) => [k, { f: `COUNTIF(${D(A)},A${j + 2})`, v: v.length }, v.slice(0, 20).join(", ")]);
+    if (!rows.length) note = "No duplicates in " + H[A];
+  } else if (L.id === "blank") {
+    head = ["Column", "Blank", "Filled", "% blank"]; rows = H.map((h, i) => { const b = R.filter((r) => String(r[i] == null ? "" : r[i]).trim() === "").length; return [h || "Column " + (i + 1), { f: `COUNTBLANK(${D(i)})`, v: b }, N - b, pct(b, N) / 100]; }).sort((x, y) => y[1].v - x[1].v);
+  } else if (L.id === "stats") {
+    head = ["Column", "Total", "Average", "Min", "Max", "Median", "Filled"]; rows = colTypes(t).filter((c) => c.type === "num").map((c) => { const a = R.map((r) => nv(r[c.i])).filter((x) => x != null).sort((x, y) => x - y), s = a.reduce((x, y) => x + y, 0), r = D(c.i); return [c.h, { f: `SUM(${r})`, v: s }, { f: `AVERAGE(${r})`, v: a.length ? s / a.length : 0 }, { f: `MIN(${r})`, v: a[0] }, { f: `MAX(${r})`, v: a[a.length - 1] }, { f: `MEDIAN(${r})`, v: a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2 }, { f: `COUNT(${r})`, v: a.length }]; });
+    if (!rows.length) note = "No number columns found";
+  } else if (L.id === "find") {
+    if (!K) return { error: "Type the text to find" };
+    const k = K.toLowerCase(); head = H.slice(); rows = R.filter((r) => String(r[A] || "").toLowerCase().indexOf(k) >= 0); note = rows.length + " of " + N + " rows contain “" + K + "” in " + H[A];
+  }
+  rows = (rows || []).slice(0, 5000);
+  return { title: L.n + (A >= 0 ? " · " + H[A] : "") + (Bi >= 0 && L.b ? " · " + H[Bi] : ""), formula: L.f, head, rows, note, n: N };
+}
+const plainCell = (c) => (c && typeof c === "object" ? (typeof c.v === "number" ? Math.round(c.v * 10000) / 10000 : c.v) : c);
+function resultText(res) {
+  const show = (c, h) => { const v = plainCell(c); return typeof v === "number" && /%|share|achiev|growth|change/i.test(h || "") && Math.abs(v) <= 50 ? (Math.round(v * 1000) / 10) + "%" : typeof v === "number" ? v.toLocaleString("en-IN") : v; };
+  return "## " + res.title + "\n" + (res.note ? res.note + "\n" : "") + "Formula: " + res.formula + " · worked out over " + res.n + " rows\n\n" + res.rows.slice(0, 15).map((r) => "- " + r.map((c, i) => (i ? res.head[i] + ": " : "") + show(c, res.head[i])).join(" · ")).join("\n") + (res.rows.length > 15 ? "\n- … " + (res.rows.length - 15) + " more rows in the Excel" : "");
+}
+function mainTable(page) { return page.tables.slice().sort((x, y) => y.rows.length - x.rows.length)[0]; }
+async function logic(ctx, who, b) {
+  const { store, t } = ctx, page = cleanPage(b.page), T = mainTable(page);
+  if (!T || !T.rows.length) return J(400, { ok: false, error: "No table to work on — open a report first." });
+  const res = runLogic(T, b.spec || {});
+  if (res.error) return J(400, { ok: false, error: res.error });
+  const text = resultText(res), id = "va" + t.toString(36) + randomBytes(3).toString("hex");
+  const hk = `vai:h:${who.app}:${who.key}`, H = (await store.get(hk)) || [];
+  H.unshift({ id, at: t, title: page.title || T.name || "vWork", url: page.url, crumbs: page.crumbs, mode: "logic", q: res.title, a: text, rows: T.rows.length, src: b.src === "paste" ? "paste" : "vwork" });
+  const gone = H.splice(KEEP); await store.set(hk, H);
+  await store.set("vai:s:" + id, { tables: [{ name: T.name || "Data", head: T.head, rows: T.rows.slice(0, 10000) }], result: { title: res.title, head: res.head, rows: res.rows, formula: res.formula, note: res.note } });
+  for (const g of gone) { try { await store.delete("vai:s:" + g.id); } catch (e) { } }
+  return J(200, { ok: true, id, answer: text, result: { title: res.title, head: res.head, rows: res.rows.slice(0, 300).map((r) => r.map(plainCell)), formula: res.formula, note: res.note } });
+}
+// files from a saved answer: xlsx (Answer + Result with formulas + Data), docx, pdf
+async function file(ctx, who, b) {
+  const { store } = ctx, H = (await store.get(`vai:h:${who.app}:${who.key}`)) || [], it = H.find((x) => x.id === b.id);
+  if (!it) return J(404, { ok: false, error: "Answer not found" });
+  const d = (await store.get("vai:s:" + it.id)) || {}, data = (d.tables || [])[0], R = d.result, base = ("vWork_AI_" + String(it.q && it.mode === "logic" ? it.q : it.title || "answer")).replace(/[^A-Za-z0-9]+/g, "_").slice(0, 50);
+  const sub = (it.crumbs || it.title || "vWork") + " · " + new Date(it.at + 19800000).toISOString().slice(0, 16).replace("T", " ") + " IST" + (it.rows ? " · " + it.rows + " rows read" : "");
+  const tables = (R ? [{ name: R.title, head: R.head, rows: R.rows.map((r) => r.map(plainCell)) }] : []).concat(data ? [Object.assign({ name: "Data" }, data)] : []);
+  const fmt = b.fmt === "docx" || b.fmt === "pdf" ? b.fmt : "xlsx";
+  let buf, mime, name;
+  if (fmt === "xlsx") {
+    const sheets = [{ name: "AI answer", head: false, wrap: true, rows: [[it.mode === "logic" ? it.q : "vWork AI"], [sub], [""]].concat(String(it.a).replace(/\*\*/g, "").split("\n").map((l) => [l])) }];
+    if (R) sheets.push({ name: "Result", rows: [R.head].concat(R.rows) });
+    if (data) sheets.push({ name: "Data", rows: [data.head].concat(data.rows) });
+    buf = xlsxFile(sheets); mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"; name = base + ".xlsx";
+  } else if (fmt === "docx") { buf = docxFile({ title: it.mode === "logic" ? it.q : "vWork AI — " + (it.title || ""), sub, text: it.a, tables: tables.slice(0, R ? 1 : 1) }); mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"; name = base + ".docx"; }
+  else { buf = pdfFile({ title: it.mode === "logic" ? it.q : "vWork AI - " + (it.title || ""), sub, text: it.a, tables: tables.slice(0, 1) }); mime = "application/pdf"; name = base + ".pdf"; }
+  if (buf.length > 4.5e6) return J(413, { ok: false, error: "The file is too big to send — use ⬇ Excel from 🕘 History in the BI app." });
+  return J(200, { ok: true, name, mime, b64: buf.toString("base64"), hindi: fmt === "pdf" && /[ऀ-ॿ]/.test(it.a) });
 }

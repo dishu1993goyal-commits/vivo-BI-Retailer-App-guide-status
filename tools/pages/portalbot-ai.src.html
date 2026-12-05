@@ -43,13 +43,14 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
   function plain(t) { return String(t).replace(/\*\*(.+?)\*\*/g, "*$1*").replace(/^#{1,4}\s*/gm, ""); }
   function copy(t) { var v = plain(t); var done = function () { toast("Copied — paste it in vChat / WhatsApp"); }; if (navigator.clipboard) navigator.clipboard.writeText(v).then(done, fb); else fb(); function fb() { var a = document.createElement("textarea"); a.value = v; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); done(); } catch (e) { } a.remove(); } }
   function tabs() {
-    var T = [["use", "✨ Use in vWork"], ["ask", "📋 Ask about a report"], ["hist", "🕘 History"], ["pr", "⭐ My prompts"]];
+    var T = [["use", "✨ Use in vWork"], ["ask", "📋 Ask about a report"], ["hist", "🕘 History"], ["pr", "⭐ My prompts"], ["vchat", "💬 vChat"], ["mcp", "🔌 Claude / ChatGPT"]];
     $("tabs").innerHTML = T.map(function (x) { return '<button data-t="' + x[0] + '" class="' + (TAB === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join("");
     [].forEach.call($("tabs").querySelectorAll("button"), function (b) { b.onclick = function () { TAB = b.dataset.t; draw(); }; });
   }
-  function load() { return api({ action: "vai-hist" }).then(function (r) { if (r.ok) { HIST = r.items; USED = r.used; LIMIT = r.limit; PROMPTS = r.prompts || []; } else HIST = HIST || []; }); }
-  function draw() { tabs(); if (TAB === "use") return dUse(); if (TAB === "ask") return dAsk(); if (TAB === "hist") return dHist(); return dPr(); }
-  var FEAT = '<div class="feat"><div><b>📝 Summary</b>Headline numbers, best &amp; weakest, what to do next</div><div><b>💡 Insights</b>Outliers, gaps and risks, ranked by impact</div><div><b>🏆 Top / bottom</b>Top 5 and bottom 5 with their numbers</div><div><b>💬 vChat message</b>Ready to paste in vChat or WhatsApp</div><div><b>❓ Explain screen</b>What each filter and column means</div><div><b>⭐ Your prompts</b>Your own one-tap questions</div></div>';
+  var LOGIC = [];
+  function load() { return Promise.all([api({ action: "vai-hist" }), api({ action: "vai-meta" })]).then(function (rr) { var r = rr[0]; if (r.ok) { HIST = r.items; USED = r.used; LIMIT = r.limit; PROMPTS = r.prompts || []; } else HIST = HIST || []; if (rr[1].ok) { MODES = rr[1].modes; LOGIC = rr[1].logic; } }); }
+  function draw() { tabs(); if (TAB === "use") return dUse(); if (TAB === "ask") return dAsk(); if (TAB === "hist") return dHist(); if (TAB === "vchat") return dVchat(); if (TAB === "mcp") return dMcp(); return dPr(); }
+  var FEAT = '<div class="feat"><div><b>📝 Summary</b>Headline numbers, best &amp; weakest, what to do next</div><div><b>💡 Insights</b>Outliers, gaps and risks, ranked by impact</div><div><b>🏆 Top / bottom</b>Top 5 and bottom 5 with their numbers</div><div><b>💬 vChat message</b>Ready to paste in vChat or WhatsApp</div><div><b>📚 All pages</b>Turns every page (or scrolls the list) and reads all rows — up to 10,000</div><div><b>🧮 Formulas</b>14 exact templates: count, total, pivot, ageing, achievement %, growth…</div><div><b>📄 PDF · 📝 Word · 📊 Excel</b>Every answer as a file; the Excel keeps live formulas</div><div><b>➕ 18 questions</b>Status-wise, pending &amp; oldest, workload, trend, KPI table, HO summary, Hindi…</div><div><b>❓ Explain screen</b>What each filter and column means</div><div><b>⭐ Your prompts</b>Your own one-tap questions</div></div>';
 
   // ---------------- use inside vWork
   function dUse() {
@@ -90,7 +91,8 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
     VIEW.innerHTML = '<div class="card"><b>Ask about any report</b><p class="muted2">Download a report from vWork (or any Excel), then upload it here — or copy the cells in Excel and paste them below.</p>' +
       '<div class="row"><label class="btn ghost" style="cursor:pointer">📂 Upload Excel / CSV<input type="file" id="f" accept=".xlsx,.xls,.csv" style="display:none"></label><span class="muted2" id="fi">' + (PASTE ? esc(PASTE.title) + " · " + PASTE.tables[0].rows.length + " rows" : "") + '</span></div>' +
       '<textarea class="paste" id="p" placeholder="…or paste the table here (copied from Excel)"></textarea>' +
-      '<div class="chips" id="ch">' + MODES.map(function (m) { return '<button data-m="' + m[0] + '">' + m[1] + "</button>"; }).join("") + PROMPTS.map(function (p, i) { return '<button data-p="' + i + '">⭐ ' + esc(p.n) + "</button>"; }).join("") + '</div>' +
+      '<div class="chips" id="ch">' + MODES.filter(function (m) { return ["exp", "csum", "reply", "tasks", "tr", "polish"].indexOf(m[0]) < 0; }).map(function (m) { return '<button data-m="' + m[0] + '">' + m[1] + "</button>"; }).join("") + PROMPTS.map(function (p, i) { return '<button data-p="' + i + '">⭐ ' + esc(p.n) + "</button>"; }).join("") + '</div>' +
+      '<div class="row" style="margin-top:8px"><select id="fx" style="flex:1;min-width:200px"></select></div><div id="fxf"></div>' +
       '<div class="row" style="margin-top:8px"><input id="q" style="flex:1;min-width:200px" placeholder="Or ask anything, e.g. Which state is lowest and why?"><button class="btn" id="ask">Ask</button></div><div id="out"></div></div>';
     $("f").onchange = function () {
       var file = this.files[0]; if (!file) return;
@@ -115,12 +117,34 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
       api({ action: "vai-ask", mode: mode, q: q, page: p, src: "paste" }).then(function (r) {
         if (!r.ok) { $("out").innerHTML = '<div class="help w">' + esc(r.error) + "</div>"; return; }
         USED++; HIST = null; LASTANS = r.answer;
-        $("out").innerHTML = '<div class="ans">' + md(r.answer) + '</div><div class="row" style="margin-top:8px"><button class="btn ghost" id="cp">📋 Copy</button><span class="muted2">Saved in 🕘 History</span></div>';
-        $("cp").onclick = function () { copy(LASTANS); };
+        showAns(r.answer, r.id);
       });
     }
     [].forEach.call($("ch").querySelectorAll("button"), function (b) { b.onclick = function () { if (b.dataset.m) run(b.dataset.m, "", b.textContent); else { var p = PROMPTS[+b.dataset.p]; run("ask", p.q, "⭐ " + p.n); } }; });
     $("ask").onclick = function () { var q = $("q").value.trim(); if (!q) return toast("Type a question"); run("ask", q); };
+    // 🧮 formulas on the uploaded / pasted table
+    $("fx").innerHTML = '<option value="">🧮 Exact formula…</option>' + LOGIC.map(function (L) { return '<option value="' + L.id + '">' + esc(L.n) + "</option>"; }).join("");
+    $("fx").onchange = function () {
+      var L = LOGIC.filter(function (x) { return x.id === $("fx").value; })[0], p = pageFrom(), f = $("fxf");
+      if (!L) { f.innerHTML = ""; return; } if (!p) { f.innerHTML = '<div class="help w">Upload a file or paste a table first.</div>'; return; }
+      var H = p.tables[0].head, o = function (opt) { return '<option value="">' + (opt ? "(none)" : "— choose —") + "</option>" + H.map(function (h) { return '<option>' + esc(h) + "</option>"; }).join(""); };
+      f.innerHTML = '<div class="help">' + esc(L.d) + ' · <code>' + esc(L.f) + "</code></div>" + [["a", L.a], ["b", L.b], ["c", L.c]].filter(function (x) { return x[1]; }).map(function (x) { return '<div class="row" style="margin-top:6px"><span class="muted2" style="min-width:150px">' + esc(x[1]) + '</span><select data-p="' + x[0] + '" style="flex:1">' + o(/optional/.test(x[1])) + "</select></div>"; }).join("") + (L.k ? '<div class="row" style="margin-top:6px"><span class="muted2" style="min-width:150px">' + esc(L.k) + '</span><input data-p="k" style="flex:1" value="' + (/N /.test(L.k) ? "10" : "") + '"></div>' : "") + '<button class="btn" id="fxgo" style="margin-top:8px">▶ Work it out</button>';
+      $("fxgo").onclick = function () {
+        var spec = { t: L.id }; [].forEach.call(f.querySelectorAll("[data-p]"), function (x) { spec[x.dataset.p] = x.value; });
+        api({ action: "vai-logic", spec: spec, page: p, src: "paste" }).then(function (r) { if (!r.ok) return toast(r.error); HIST = null; var R2 = r.result;
+          showAns(r.answer, r.id, '<div style="overflow:auto;max-height:340px;margin-top:8px"><table class="tbl" style="border-collapse:collapse;font-size:12px">' + "<tr>" + R2.head.map(function (h) { return '<th style="border:1px solid #E6E7F2;padding:4px 6px;background:#F1F0FF">' + esc(h) + "</th>"; }).join("") + "</tr>" + R2.rows.slice(0, 100).map(function (row) { return "<tr>" + row.map(function (c, i) { return '<td style="border:1px solid #E6E7F2;padding:4px 6px">' + esc(typeof c === "number" ? (/%|share|achiev|growth|change/i.test(R2.head[i]) && Math.abs(c) <= 50 ? Math.round(c * 1000) / 10 + "%" : Math.round(c * 100) / 100) : c) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div>"); });
+      };
+    };
+  }
+  function showAns(text, id, extra) {
+    LASTANS = text;
+    $("out").innerHTML = '<div class="ans">' + md(text) + (extra || "") + '</div><div class="row" style="margin-top:8px"><button class="btn ghost" id="cp">📋 Copy</button><button class="btn ghost" data-f="xlsx">📊 Excel</button><button class="btn ghost" data-f="docx">📝 Word</button><button class="btn ghost" data-f="pdf">📄 PDF</button><span class="muted2">Saved in 🕘 History</span></div>';
+    $("cp").onclick = function () { copy(text); };
+    [].forEach.call($("out").querySelectorAll("[data-f]"), function (b) { b.onclick = function () { fileOf(id, b.dataset.f); }; });
+  }
+  function fileOf(id, fmt) {
+    toast("Making the " + { xlsx: "Excel", docx: "Word file", pdf: "PDF" }[fmt] + "…");
+    api({ action: "vai-file", id: id, fmt: fmt }).then(function (r) { if (!r.ok) return toast(r.error || "Couldn't make the file"); if (r.hindi) toast("The PDF can't show Hindi letters — use Word for Hindi"); download(b64ToBlob(r.b64, r.mime), r.name); });
   }
 
   // ---------------- history
@@ -138,10 +162,35 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
       var it = r.item, T = r.tables || [];
       var body = (it.q ? '<p class="muted2">Question: ' + esc(it.q) + "</p>" : "") + '<div class="ans">' + md(it.a) + "</div>" +
         '<p class="muted2">' + esc(it.crumbs || it.title) + (it.url ? ' · <a href="' + esc(it.url) + '" target="_blank" rel="noopener">open page ↗</a>' : "") + " · " + dt(it.at) + (T.length ? " · data: " + T.map(function (t) { return t.rows.length + " rows"; }).join(", ") : "") + "</p>";
-      sheet("✨ " + (it.title || "Answer"), "", [["📋", "Copy", function () { copy(it.a); return false; }], T.length ? ["⬇", "Excel of the data", function () { download(xlsx([{ name: "AI answer", rows: plain(it.a).split("\n").map(function (l) { return [l]; }) }].concat(T.map(function (t, i) { return { name: (t.name || "Data " + (i + 1)).replace(/[\\\/?*\[\]:]/g, " ").slice(0, 28) || "Data " + (i + 1), rows: [t.head].concat(t.rows) }; }))), "vWork_AI_" + String(it.title || "report").replace(/[^A-Za-z0-9]+/g, "_").slice(0, 40) + ".xlsx"); return false; }] : null, ["🗑", "Delete", function () { api({ action: "vai-del", id: it.id }).then(function () { HIST = null; toast("Deleted"); draw(); }); }]].filter(Boolean), body);
+      sheet("✨ " + (it.title || "Answer"), "", [["📋", "Copy", function () { copy(it.a); return false; }], ["📊", "Excel (answer, result with formulas, data)", function () { fileOf(it.id, "xlsx"); return false; }], ["📝", "Word document", function () { fileOf(it.id, "docx"); return false; }], ["📄", "PDF", function () { fileOf(it.id, "pdf"); return false; }], false ? ["⬇", "Excel of the data", function () { download(xlsx([{ name: "AI answer", rows: plain(it.a).split("\n").map(function (l) { return [l]; }) }].concat(T.map(function (t, i) { return { name: (t.name || "Data " + (i + 1)).replace(/[\\\/?*\[\]:]/g, " ").slice(0, 28) || "Data " + (i + 1), rows: [t.head].concat(t.rows) }; }))), "vWork_AI_" + String(it.title || "report").replace(/[^A-Za-z0-9]+/g, "_").slice(0, 40) + ".xlsx"); return false; }] : null, ["🗑", "Delete", function () { api({ action: "vai-del", id: it.id }).then(function () { HIST = null; toast("Deleted"); draw(); }); }]].filter(Boolean), body);
     });
   }
 
+  // ---------------- vChat
+  var VC = window.BIApp && window.BIApp.vchatAi ? window.BIApp : null;
+  function dVchat() {
+    var on = VC ? VC.vchatAi() : "";
+    VIEW.innerHTML = '<div class="card"><b>✨ AI on vChat</b><p class="muted2">A small ✨ bubble shows on top of vChat. Tap it: the BI Admin app reads the chat on the screen and gives you a summary, a reply draft, action items or a translation. ✍️ <b>Put in reply box</b> types the reply into vChat — you check it and press Send yourself. vivo IT doesn\'t need to change anything.</p>' +
+      (VC ? '<div class="help ' + (on === "on" ? "g" : "w") + '">' + (on === "on" ? "✅ The ✨ bubble is on. Open vChat — it shows at the right edge." : "The ✨ bubble is off. Tap the button, find <b>vivo BI Admin — ✨ AI bubble</b> in the list and turn it on.") + '</div><button class="big" id="vcon">' + (on === "on" ? "⚙️ Bubble settings" : "✨ Turn on the bubble for vChat") + '</button>' +
+        '<div class="help">Also: in vChat (or any app) <b>select text → ⋮ → ✨ BI AI</b>, or <b>Share → vivo BI Admin</b>, to summarise, translate or reply.</div>'
+        : '<div class="help w">This needs the <b>vivo BI Admin app 9.6</b> or newer on your phone. Open this tool in the app after updating.</div>') +
+      '<div class="help">The bubble reads only the screen you open, only when you tap it, and sends that text to the BI AI. Messages are never sent by the app.</div></div>';
+    if ($("vcon")) $("vcon").onclick = function () { VC.vchatAiSettings(); };
+  }
+  // ---------------- 🔌 Claude / ChatGPT connector
+  function dMcp() {
+    VIEW.innerHTML = '<div class="card">Loading…</div>';
+    api({ action: "vai-mcp", op: "status" }).then(function (r) {
+      VIEW.innerHTML = '<div class="card"><b>🔌 Use your vWork data in Claude or ChatGPT</b><p class="muted2">Make a private connector link and add it in Claude or ChatGPT. Then ask there, e.g. <i>"Summarise my last vWork visit report"</i> or <i>"Pivot status by state for the Process Center list I read today"</i>. It can read your saved ✨ answers and the vWork rows read with them, and work out the formula templates exactly. It cannot change anything.</p>' +
+        '<div class="help ' + (r.on ? "g" : "") + '">' + (r.on ? "✅ A connector link is active (made " + dt(r.at) + "). Making a new link switches the old one off." : "No connector link yet.") + '</div>' +
+        '<div class="row" style="margin-top:8px"><button class="btn" id="mk">' + (r.on ? "🔄 Make a new link" : "🔗 Make my connector link") + '</button>' + (r.on ? '<button class="btn ghost" id="off">Switch off</button>' : "") + '</div><div id="lk"></div>' +
+        '<div class="help" style="margin-top:10px"><b>Claude</b> (paid plan): Settings → Connectors → <b>Add custom connector</b> → give it a name, paste the link → Add. Then turn it on in a chat (the 🔌 / tools menu).</div>' +
+        '<div class="help"><b>ChatGPT</b> (plans with developer mode / custom connectors): Settings → Apps &amp; Connectors → Advanced → turn on <b>Developer mode</b> → Create → paste the link, no authentication. Menu names change from time to time.</div>' +
+        '<div class="help w">The link works like a password: anyone with it can read your saved vWork AI data. Don\'t share it; use Switch off if it leaks.</div></div>';
+      $("mk").onclick = function () { api({ action: "vai-mcp", op: "make" }).then(function (x) { if (!x.ok) return toast(x.error); $("lk").innerHTML = '<div class="help g" style="word-break:break-all"><b>Your link</b> (shown once):<br><code>' + esc(x.url) + '</code><br><button class="btn ghost" id="cpl" style="margin-top:6px">📋 Copy link</button></div>'; $("cpl").onclick = function () { var a = document.createElement("textarea"); a.value = x.url; document.body.appendChild(a); a.select(); document.execCommand("copy"); a.remove(); toast("Copied"); }; }); };
+      if ($("off")) $("off").onclick = function () { api({ action: "vai-mcp", op: "off" }).then(function () { toast("Switched off"); dMcp(); }); };
+    });
+  }
   // ---------------- my prompts
   function dPr() {
     var P = PROMPTS.length ? PROMPTS.slice() : [{ n: "Visit gaps", q: "Which areas or staff have the fewest visits, and how far below the average are they?" }, { n: "Stock risk", q: "Which items or stores look at risk of stock-out or over-stock? List them with numbers." }, { n: "Hindi summary", q: "Summarise this page in simple Hindi for my team, with the key numbers." }];

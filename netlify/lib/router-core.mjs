@@ -9,6 +9,12 @@ import { manTts, LANGS as TTS_LANGS } from "./man-core.mjs";
 const J = (s, o) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json" } });
 
 export const PROVIDERS = [
+  { id: "anthropic", name: "Claude (Anthropic) · paid", kind: "anth", base: "https://api.anthropic.com/v1", signup: "https://console.anthropic.com/settings/keys",
+    how: "console.anthropic.com → add billing → API keys → Create key. Paid per use; Anthropic says API data is not used to train its models by default.", best: "Best for long reports, careful analysis and Hindi (paid)", vision: true, paid: true,
+    def: { think: ["claude-sonnet-5-5", "claude-opus-5-5"], fast: ["claude-haiku-5-5", "claude-sonnet-5-5"], vision: ["claude-sonnet-5-5"] } },
+  { id: "openai", name: "ChatGPT (OpenAI) · paid", kind: "oai", base: "https://api.openai.com/v1", signup: "https://platform.openai.com/api-keys",
+    how: "platform.openai.com → add billing → API keys → Create new secret key. Paid per use; API data is not used for training by default.", best: "Strong writing and analysis (paid)", vision: true, paid: true,
+    def: { think: ["gpt-5.1", "gpt-5", "gpt-4.1"], fast: ["gpt-5-mini", "gpt-4.1-mini"], vision: ["gpt-5.1", "gpt-4.1"] } },
   { id: "gemini", name: "Google Gemini (AI Studio)", kind: "gemini", base: "https://generativelanguage.googleapis.com/v1beta", signup: "https://aistudio.google.com/apikey",
     how: "Sign in with a Google account → Get API key → Create API key.", best: "Long context, writing, pictures (vision)", vision: true,
     def: { think: ["gemini-3.5-flash", "gemini-2.5-flash"], fast: ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite"], vision: ["gemini-3.5-flash", "gemini-2.5-flash"] } },
@@ -39,14 +45,14 @@ export const PROVIDERS = [
 ];
 const PBY = Object.fromEntries(PROVIDERS.map((p) => [p.id, p]));
 const TASK_ORDER = {   // who is tried first for each kind of job (the HO order in the page overrides)
-  think: ["gemini", "github", "cerebras", "groq", "mistral", "openrouter", "sambanova", "nvidia", "cloudflare"],
-  fast: ["groq", "cerebras", "gemini", "sambanova", "mistral", "github", "openrouter", "nvidia", "cloudflare"],
-  vision: ["gemini", "github", "groq", "mistral", "openrouter"],
+  think: ["anthropic", "openai", "gemini", "github", "cerebras", "groq", "mistral", "openrouter", "sambanova", "nvidia", "cloudflare"],
+  fast: ["groq", "cerebras", "gemini", "anthropic", "openai", "sambanova", "mistral", "github", "openrouter", "nvidia", "cloudflare"],
+  vision: ["anthropic", "openai", "gemini", "github", "groq", "mistral", "openrouter"],
 };
 const PREF = {   // picking from the models a provider says it has
-  think: [/gpt-oss-120b/, /qwen-?3.*235b/i, /deepseek[-/]?(v3|chat|r1)/i, /gpt-4\.1(?!-mini|-nano)/, /gpt-4o(?!-mini)/, /gemini-[\d.]+-flash(?!-lite|.*(image|tts|live|audio))/, /mistral-(medium|large)/, /llama-4-maverick/i, /llama-3\.3-70b/i, /gpt-oss/],
-  fast: [/gpt-oss-20b/, /8b-instant|llama-?3\.1-8b/i, /flash-lite/, /4\.1-mini|4o-mini/, /mistral-small/, /gpt-oss-120b/, /70b/i],
-  vision: [/gemini-[\d.]+-flash(?!.*(image|tts|live|audio))/, /llama-4-(scout|maverick)/i, /gpt-4\.1(?!-nano)/, /gpt-4o/, /pixtral|mistral-small/, /gemma-3/, /vl\b|vision/i],
+  think: [/^claude-sonnet-\d/, /^claude-opus-\d/, /^gpt-5(\.\d)?$/, /gpt-oss-120b/, /qwen-?3.*235b/i, /deepseek[-/]?(v3|chat|r1)/i, /gpt-4\.1(?!-mini|-nano)/, /gpt-4o(?!-mini)/, /gemini-[\d.]+-flash(?!-lite|.*(image|tts|live|audio))/, /mistral-(medium|large)/, /llama-4-maverick/i, /llama-3\.3-70b/i, /gpt-oss/],
+  fast: [/^claude-haiku-\d/, /^gpt-5(\.\d)?-mini$/, /gpt-oss-20b/, /8b-instant|llama-?3\.1-8b/i, /flash-lite/, /4\.1-mini|4o-mini/, /mistral-small/, /gpt-oss-120b/, /70b/i],
+  vision: [/^claude-sonnet-\d/, /^gpt-5(\.\d)?$/, /gemini-[\d.]+-flash(?!.*(image|tts|live|audio))/, /llama-4-(scout|maverick)/i, /gpt-4\.1(?!-nano)/, /gpt-4o/, /pixtral|mistral-small/, /gemma-3/, /vl\b|vision/i],
 };
 export const TASKS = ["think", "fast", "vision"];
 
@@ -65,7 +71,7 @@ export async function loadRouter(store, env = {}) {
   return { prov, order: Array.isArray(c.order) ? c.order.filter((id) => PBY[id]) : [], custom };
 }
 function publicCfg(cfg, use) {
-  return PROVIDERS.map((p) => { const x = cfg.prov[p.id]; return { id: p.id, name: p.name, signup: p.signup, how: p.how, best: p.best, vision: !!p.vision, acctNeeded: !!p.acct, acct: x.acct ? mask(x.acct) : "",
+  return PROVIDERS.map((p) => { const x = cfg.prov[p.id]; return { id: p.id, name: p.name, paid: !!p.paid, signup: p.signup, how: p.how, best: p.best, vision: !!p.vision, acctNeeded: !!p.acct, acct: x.acct ? mask(x.acct) : "",
     keys: x.keys.filter((k) => !(x.fixed || []).includes(k)).map(mask), fixed: (x.fixed || []).length, on: x.on, conf: x.conf, models: x.models, found: (x.found || []).slice(0, 60), checked: x.checked, status: x.status, pick: pickModels(p, x), use: (use || {})[p.id] || null }; });
 }
 function pickModels(p, x) {
@@ -110,11 +116,28 @@ async function callOne(p, key, acct, model, rq, f, ms) {
     const text = r.ok ? ((((j.candidates || [])[0] || {}).content || {}).parts || []).map((x) => x.text || "").join("").trim() : "";
     return { status: r.status, text, err: j.error && j.error.message, ms: Date.now() - t0 };
   }
+  if (p.kind === "anth") {   // Claude: Messages API
+    const msgs = [];
+    (rq.messages || [{ role: "user", content: rq.prompt || "" }]).forEach((x, i, all) => {
+      const role = x.role === "assistant" || x.role === "model" ? "assistant" : "user";
+      let content = String(x.content);
+      if (i === all.length - 1 && rq.images && rq.images.length) content = [{ type: "text", text: content }].concat(rq.images.map((u) => { const m = /^data:([^;]+);base64,(.+)$/.exec(u); return m ? { type: "image", source: { type: "base64", media_type: m[1], data: m[2] } } : null; }).filter(Boolean));
+      if (msgs.length && msgs[msgs.length - 1].role === role && typeof content === "string" && typeof msgs[msgs.length - 1].content === "string") msgs[msgs.length - 1].content += "\n\n" + content; else msgs.push({ role, content });
+    });
+    if (msgs.length && msgs[0].role !== "user") msgs.unshift({ role: "user", content: "(start)" });
+    const body = { model, max_tokens: rq.maxTokens || 2000, temperature: rq.temperature != null ? Math.min(1, rq.temperature) : 0.5, messages: msgs };
+    if (rq.system || rq.json) body.system = (rq.system || "") + (rq.json ? "\nAnswer with JSON only." : "");
+    const r = await withTimeout(f, p.base + "/messages", { method: "POST", headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" }, body: JSON.stringify(body) }, ms);
+    const j = await r.json().catch(() => ({}));
+    const text = r.ok ? (j.content || []).filter((c) => c.type === "text").map((c) => c.text).join("").trim() : "";
+    return { status: r.status === 529 ? 429 : r.status, text, err: j.error && (j.error.message || j.error.type), ms: Date.now() - t0 };
+  }
   const base = p.base.replace("{acct}", encodeURIComponent(acct || "")), hdr = { "content-type": "application/json", authorization: "Bearer " + key };
   if (p.id === "openrouter") { hdr["HTTP-Referer"] = "https://vivo-business-innovation-dashboard-22.netlify.app"; hdr["X-Title"] = "vivo BI"; }
   const body = { model, messages: oaiMessages(rq), temperature: rq.temperature != null ? rq.temperature : 0.5, max_tokens: rq.maxTokens || 2000 };
   if (rq.json) body.response_format = { type: "json_object" };
   if (/gpt-oss/.test(model)) body.reasoning_effort = "low";
+  if (p.id === "openai" && /^(gpt-5|o\d)/.test(model)) { body.max_completion_tokens = body.max_tokens; delete body.max_tokens; delete body.temperature; }
   let r = await withTimeout(f, base + "/chat/completions", { method: "POST", headers: hdr, body: JSON.stringify(body) }, ms);
   if (r.status === 400 && (body.response_format || body.reasoning_effort)) { delete body.response_format; delete body.reasoning_effort; r = await withTimeout(f, base + "/chat/completions", { method: "POST", headers: hdr, body: JSON.stringify(body) }, ms); }
   const j = await r.json().catch(() => ({}));
@@ -169,6 +192,7 @@ async function discover(p, key, acct, f) {
     if (p.id === "github") { const r = await withTimeout(f, "https://models.github.ai/catalog/models", { headers: { authorization: "Bearer " + key, accept: "application/json" } }, 9000); const j = await r.json().catch(() => ([])); if (!r.ok) return { status: r.status, err: j.message };
       return { status: 200, ids: (Array.isArray(j) ? j : []).map((m) => m.id).filter(Boolean) }; }
     if (p.id === "cloudflare") return { status: 200, ids: [] };
+    if (p.kind === "anth") { const r = await withTimeout(f, p.base + "/models?limit=100", { headers: { "x-api-key": key, "anthropic-version": "2023-06-01" } }, 9000), j = await r.json().catch(() => ({})); if (!r.ok) return { status: r.status, err: j.error && j.error.message }; return { status: 200, ids: (j.data || []).map((m) => m.id).filter(Boolean) }; }
     const r = await withTimeout(f, p.base.replace("{acct}", encodeURIComponent(acct || "")) + "/models", { headers: { authorization: "Bearer " + key } }, 9000), j = await r.json().catch(() => ({}));
     if (!r.ok) return { status: r.status, err: j.error && (j.error.message || j.error) };
     let ids = (j.data || j.models || []).map((m) => m.id || m.name).filter(Boolean);
