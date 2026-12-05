@@ -34,6 +34,13 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         Window w = getWindow(); w.setStatusBarColor(Color.parseColor("#0B7A44"));
         web = new WebView(this); setContentView(web);
+        // Android 15+ draws apps edge to edge: keep the page clear of the status bar and the navigation bar
+        web.setOnApplyWindowInsetsListener((v, ins) -> {
+            if (Build.VERSION.SDK_INT >= 30) { android.graphics.Insets i = ins.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.ime()); v.setPadding(i.left, i.top, i.right, i.bottom); }
+            else v.setPadding(ins.getSystemWindowInsetLeft(), ins.getSystemWindowInsetTop(), ins.getSystemWindowInsetRight(), ins.getSystemWindowInsetBottom());
+            return ins;
+        });
+        web.setBackgroundColor(Color.parseColor("#0B7A44"));
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setDatabaseEnabled(true); s.setGeolocationEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false); s.setUserAgentString(s.getUserAgentString() + " GoyalKiranaApp/1.0");

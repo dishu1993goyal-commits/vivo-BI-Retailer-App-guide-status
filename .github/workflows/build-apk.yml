@@ -25,7 +25,7 @@ jobs:
       - name: Build admin and state APKs
         run: |
           set -o pipefail
-          gradle :app:assembleAdminRelease :app:assembleStateRelease :shop:assembleRelease --no-daemon 2>&1 | tee build.log
+          gradle :app:assembleAdminRelease :app:assembleStateRelease :shop:assembleRelease :shop:bundleRelease --no-daemon 2>&1 | tee build.log
 
       - name: Report build errors
         if: failure()
@@ -37,6 +37,7 @@ jobs:
           cp app/build/outputs/apk/admin/release/app-admin-release.apk vivo-BI-Dashboard.apk
           cp app/build/outputs/apk/state/release/app-state-release.apk vivo-BI-States.apk
           cp shop/build/outputs/apk/release/shop-release.apk Goyal-Kirana.apk
+          cp shop/build/outputs/bundle/release/shop-release.aab Goyal-Kirana-PlayStore.aab
 
       - uses: actions/upload-artifact@v4
         with:
@@ -45,6 +46,7 @@ jobs:
             vivo-BI-Dashboard.apk
             vivo-BI-States.apk
             Goyal-Kirana.apk
+            Goyal-Kirana-PlayStore.aab
 
       - name: Publish to Releases (easy phone download)
         if: github.ref == 'refs/heads/apk-build'
@@ -56,10 +58,12 @@ jobs:
             vivo-BI-Dashboard.apk = Admin app (full access)
             vivo-BI-States.apk = State app (view only)
             Goyal-Kirana.apk = Goyal Kirana Merchant customer shopping app
+            Goyal-Kirana-PlayStore.aab = the same app for Google Play upload
           files: |
             vivo-BI-Dashboard.apk
             vivo-BI-States.apk
             Goyal-Kirana.apk
+            Goyal-Kirana-PlayStore.aab
 
       # Tells installed apps that a new version is out: updates version.json on the live site.
       - name: Announce the update to the apps
