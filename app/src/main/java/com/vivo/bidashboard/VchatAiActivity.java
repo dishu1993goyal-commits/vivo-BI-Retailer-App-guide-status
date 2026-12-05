@@ -72,6 +72,11 @@ public class VchatAiActivity extends Activity {
     private class VBridge {
         @JavascriptInterface public String getText() { return text; }
         @JavascriptInterface public String getSource() { return source; }
+        @JavascriptInterface public String getShots() { try { org.json.JSONArray a = new org.json.JSONArray(); if ("bubble".equals(from)) for (String u : VchatAiService.lastShots) a.put(u); return a.toString(); } catch (Throwable t) { return "[]"; } }
+        @JavascriptInterface public int pages() { return "bubble".equals(from) ? VchatAiService.lastPages : 1; }
+        @JavascriptInterface public boolean canMore() { return "bubble".equals(from) && VchatAiService.instance != null; }
+        /** 📚 whole page: close this sheet, scroll the vChat screen down a few times reading as it goes, then come back. */
+        @JavascriptInterface public void captureMore() { ui.post(() -> { finish(); ui.postDelayed(() -> { if (VchatAiService.instance != null) VchatAiService.instance.captureMore(); }, 500); }); }
         @JavascriptInterface public String from() { return from; }
         /** "bubble": types into the chat app's box after this sheet closes; "select": replaces the selected text when the app allows it. */
         @JavascriptInterface public boolean canPut() { return ("bubble".equals(from) && VchatAiService.instance != null) || (processText && !readOnly); }

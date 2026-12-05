@@ -7,6 +7,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -133,39 +134,124 @@ public class VchatAiService extends AccessibilityService {
         bubble = null;
     }
 
-    /** Text on the screen right now, in reading order; password fields are skipped. */
-    private String screenText() {
-        AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root == null) return "";
-        StringBuilder sb = new StringBuilder();
-        walk(root, sb, 0);
-        String s = sb.toString();
-        return s.length() > 15000 ? s.substring(s.length() - 15000) : s;   // keep the latest part of a long chat
-    }
+    // ---------------- reading the screen: text of every app window (chat, Workplace modules, web reports) + a screenshot
+    static java.util.ArrayList<String> lastShots = new java.util.ArrayList<>();
+    static int lastPages = 1;
     private String lastLine = "";
+    private java.util.LinkedHashSet<String> seenLines = new java.util.LinkedHashSet<>();
+    private java.util.List<AccessibilityNodeInfo> appRoots() {
+        java.util.ArrayList<AccessibilityNodeInfo> out = new java.util.ArrayList<>();
+        try {
+            for (android.view.accessibility.AccessibilityWindowInfo w : getWindows()) {
+                if (w.getType() != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                AccessibilityNodeInfo r = w.getRoot();
+                if (r != null && r.getPackageName() != null && !r.getPackageName().toString().equals(getPackageName())) out.add(r);
+            }
+        } catch (Throwable ignored) { }
+        if (out.isEmpty()) { AccessibilityNodeInfo r = getRootInActiveWindow(); if (r != null) out.add(r); }
+        return out;
+    }
+    /** New lines of text on the screen (lines already read on an earlier scroll are skipped). */
+    private String screenText() {
+        StringBuilder sb = new StringBuilder();
+        lastLine = "";
+        for (AccessibilityNodeInfo r : appRoots()) { try { r.refresh(); } catch (Throwable ignored) { } walk(r, sb, 0); }
+        return sb.toString();
+    }
     private void walk(AccessibilityNodeInfo n, StringBuilder sb, int depth) {
-        if (n == null || depth > 60) return;
-        if (!n.isPassword() && n.isVisibleToUser()) {
+        if (n == null || depth > 80) return;
+        if (!n.isPassword()) {
             CharSequence t = n.getText();
-            if (t == null || t.length() == 0) t = n.getContentDescription();
-            if (t != null) {
-                String line = t.toString().trim();
-                if (!line.isEmpty() && !line.equals(lastLine) && line.length() < 4000) { sb.append(line).append('\n'); lastLine = line; }
+            CharSequence d = n.getContentDescription();
+            String line = t != null && t.length() > 0 ? t.toString().trim() : d != null ? d.toString().trim() : "";
+            if (!line.isEmpty() && !line.equals(lastLine) && line.length() < 6000) {
+                String key = line + "@" + depth;
+                if (seenLines.add(key)) { sb.append(line).append('\n'); lastLine = line; }
             }
         }
-        for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo c = n.getChild(i); walk(c, sb, depth + 1); }
+        for (int i = 0; i < n.getChildCount(); i++) walk(n.getChild(i), sb, depth + 1);
     }
-
-    private void open() {
-        lastLine = "";
-        lastText = screenText();
-        lastApp = fgPkg;
+    private interface Shot { void done(String dataUrl); }
+    /** Screenshot of the screen (Android 11+). Secure screens come back black or fail: then only the text is used. */
+    private void screenshot(Shot cb) {
+        if (Build.VERSION.SDK_INT < 30) { cb.done(null); return; }
         try {
-            PackageManager pm = getPackageManager();
-            lastApp = String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(fgPkg, 0)));
-        } catch (Throwable ignored) { }
-        Intent i = new Intent(this, VchatAiActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("from", "bubble");
+            takeScreenshot(android.view.Display.DEFAULT_DISPLAY, getMainExecutor(), new TakeScreenshotCallback() {
+                @Override public void onSuccess(ScreenshotResult r) {
+                    String u = null;
+                    try {
+                        android.graphics.Bitmap hb = android.graphics.Bitmap.wrapHardwareBuffer(r.getHardwareBuffer(), r.getColorSpace());
+                        if (hb != null) {
+                            android.graphics.Bitmap b = hb.copy(android.graphics.Bitmap.Config.ARGB_8888, false);
+                            int w = b.getWidth(), h = b.getHeight(); float k = Math.min(1f, 900f / w);
+                            android.graphics.Bitmap sm = android.graphics.Bitmap.createScaledBitmap(b, Math.round(w * k), Math.round(h * k), true);
+                            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                            sm.compress(android.graphics.Bitmap.CompressFormat.JPEG, 62, bo);
+                            u = "data:image/jpeg;base64," + android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP);
+                        }
+                        r.getHardwareBuffer().close();
+                    } catch (Throwable ignored) { }
+                    cb.done(u);
+                }
+                @Override public void onFailure(int code) { cb.done(null); }
+            });
+        } catch (Throwable t) { cb.done(null); }
+    }
+    private void captureNow(Runnable then) {
+        StringBuilder all = new StringBuilder(lastText);
+        all.append(screenText());
+        lastText = all.toString();
+        screenshot(u -> { if (u != null && lastShots.size() < 8) lastShots.add(u); then.run(); });
+    }
+    private void appLabel() {
+        lastApp = fgPkg;
+        try { PackageManager pm = getPackageManager(); lastApp = String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(fgPkg, 0))); } catch (Throwable ignored) { }
+    }
+    private void openSheet(boolean more) {
+        Intent i = new Intent(this, VchatAiActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("from", "bubble").putExtra("more", more);
         startActivity(i);
+    }
+    private void open() {
+        lastText = ""; lastShots.clear(); lastPages = 1; seenLines.clear();
+        appLabel();
+        if (bubble != null) bubble.setVisibility(View.INVISIBLE);   // keep the bubble out of the screenshot
+        ui.postDelayed(() -> captureNow(() -> { if (bubble != null) bubble.setVisibility(View.VISIBLE); openSheet(false); }), 150);
+    }
+    // ---------------- 📚 whole page: scroll down step by step, reading text and taking a screenshot each time (up to 8 screens)
+    private AccessibilityNodeInfo biggestScroller(AccessibilityNodeInfo n, AccessibilityNodeInfo best) {
+        if (n == null) return best;
+        if (n.isScrollable() && n.isVisibleToUser()) {
+            android.graphics.Rect a = new android.graphics.Rect(), b = new android.graphics.Rect();
+            n.getBoundsInScreen(a); if (best != null) best.getBoundsInScreen(b);
+            if (best == null || a.width() * a.height() > b.width() * b.height()) best = n;
+        }
+        for (int i = 0; i < n.getChildCount(); i++) best = biggestScroller(n.getChild(i), best);
+        return best;
+    }
+    private void swipeUp() {
+        android.util.DisplayMetrics m = getResources().getDisplayMetrics();
+        android.graphics.Path p = new android.graphics.Path();
+        p.moveTo(m.widthPixels * 0.5f, m.heightPixels * 0.72f); p.lineTo(m.widthPixels * 0.5f, m.heightPixels * 0.30f);
+        try { dispatchGesture(new android.accessibilityservice.GestureDescription.Builder().addStroke(new android.accessibilityservice.GestureDescription.StrokeDescription(p, 0, 350)).build(), null, null); } catch (Throwable ignored) { }
+    }
+    void captureMore() {
+        if (bubble != null) bubble.setVisibility(View.INVISIBLE);
+        final int[] n = { 0 }, still = { 0 };
+        Runnable[] step = new Runnable[1];
+        step[0] = () -> {
+            int before = lastText.length();
+            AccessibilityNodeInfo sc = null;
+            for (AccessibilityNodeInfo r : appRoots()) sc = biggestScroller(r, sc);
+            boolean ok = sc != null && sc.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+            if (!ok) swipeUp();
+            ui.postDelayed(() -> captureNow(() -> {
+                n[0]++; lastPages++;
+                still[0] = lastText.length() == before ? still[0] + 1 : 0;
+                if (n[0] >= 7 || still[0] >= 2 || lastText.length() > 60000) { if (bubble != null) bubble.setVisibility(View.VISIBLE); openSheet(true); }
+                else step[0].run();
+            }), 900);
+        };
+        ui.postDelayed(step[0], 600);
     }
 
     /** Types the text into the chat app's message box (focused box first, else the last editable box on the screen). Never sends. */
