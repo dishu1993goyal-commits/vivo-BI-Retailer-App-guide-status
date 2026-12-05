@@ -2776,6 +2776,11 @@ public class MainActivity extends FragmentActivity {
                 return en != null && en.contains(getPackageName() + "/") && en.contains("VchatAiService") ? "on" : "off";
             } catch (Throwable t) { return "off"; }
         }
+        // 🌅 Morning Autopilot reminder: hour (IST, -1 = off) and days ("1,2,3" Sun=0)
+        @JavascriptInterface
+        public void setAutopilot(int hour, String days) { getSharedPreferences("vai_auto", MODE_PRIVATE).edit().putInt("hour", hour).putString("days", days == null ? "1,2,3,4,5,6" : days).apply(); }
+        @JavascriptInterface
+        public String getAutopilot() { SharedPreferences a = getSharedPreferences("vai_auto", MODE_PRIVATE); return a.getInt("hour", -1) + "|" + a.getString("days", "1,2,3,4,5,6"); }
         @JavascriptInterface
         public void vchatAiSettings() { ui.post(() -> { try { startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); Toast.makeText(MainActivity.this, "Find “✨ AI bubble for vChat” and turn it on", Toast.LENGTH_LONG).show(); } catch (Throwable t) { } }); }
 
@@ -4083,6 +4088,7 @@ public class MainActivity extends FragmentActivity {
         else if (open.equals("security") && !STATE_APP) showToolPage("security.html", tr("account_security"), "#list");
         else if (open.equals("update")) checkForUpdate(true);
         else if (open.startsWith("toollinks:") && !STATE_APP) showToolPage("toollinks.html", "Tool links", "#log=" + Uri.encode(open.substring(10)));
+        else if (open.startsWith("autopilot:") && !STATE_APP) showToolPage("portalbot-ai.html", "vWork AI", "#" + open.substring(10));   // 🌅 run / inbox
     }
 
     @Override

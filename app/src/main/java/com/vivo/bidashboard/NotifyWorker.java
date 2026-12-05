@@ -80,6 +80,32 @@ public class NotifyWorker extends Worker {
         return out;
     }
 
+    // 🌅 Autopilot / workflow results ready → pop-up notification that opens the 📬 Inbox
+    static void vaiNews(Context c, JSONObject res) {
+        JSONObject v = res == null ? null : res.optJSONObject("vai");
+        if (v == null) return;
+        SharedPreferences n = c.getSharedPreferences("notify", Context.MODE_PRIVATE);
+        long seq = v.optLong("seq"), seen = n.getLong("vai_seq", -1);
+        n.edit().putLong("vai_seq", seq).apply();
+        if (seen < 0 || seq <= seen) return;
+        JSONArray items = v.optJSONArray("items");
+        JSONObject last = items == null || items.length() == 0 ? null : items.optJSONObject(items.length() - 1);
+        if (last == null) return;
+        postHigh(c, 2700, last.optString("title", "🌅 Morning Autopilot is ready"), last.optString("text", "Tap to see it"), "autopilot:inbox");
+    }
+    // 🌅 the daily reminder to read today's vWork reports (time set in ✨ vWork AI → 🌅 Autopilot)
+    static void autopilotReminder(Context c) {
+        SharedPreferences a = c.getSharedPreferences("vai_auto", Context.MODE_PRIVATE);
+        int hour = a.getInt("hour", -1); String days = a.getString("days", "1,2,3,4,5,6");
+        if (hour < 0) return;
+        java.util.Calendar k = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Kolkata"));
+        String day = k.get(java.util.Calendar.YEAR) + "-" + k.get(java.util.Calendar.DAY_OF_YEAR);
+        int dow = k.get(java.util.Calendar.DAY_OF_WEEK) - 1;
+        if (k.get(java.util.Calendar.HOUR_OF_DAY) < hour || day.equals(a.getString("last", "")) || !("," + days + ",").contains("," + dow + ",")) return;
+        a.edit().putString("last", day).apply();
+        postHigh(c, 2701, "🌅 Morning Autopilot", "Tap to read today's vWork reports — the app opens each saved report, presses Query and reads all pages. Then the brief, dashboard and state messages come to you.", "autopilot:run");
+    }
+
     static void postHigh(Context c, int id, String title, String text, String open) {
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
         if (Build.VERSION.SDK_INT >= 26) {
@@ -139,6 +165,7 @@ public class NotifyWorker extends Worker {
                 if (res != null && res.optBoolean("ok")) handle(c, n, auth, res);
             } catch (Exception ignored) { }
         }
+        if (!BuildConfig.STATE_APP) { try { autopilotReminder(c); } catch (Throwable ignored) { } }
         checkUpdate(c, n);
         return Result.success();
     }
@@ -190,6 +217,7 @@ public class NotifyWorker extends Worker {
             auth.edit().putInt("pwreq_pending", pr).apply();
         }
         if (!BuildConfig.STATE_APP) linkNews(c, res);
+        vaiNews(c, res);
         JSONObject dp = res.optJSONObject("disputes");
         if (dp != null) {
             int du = dp.optInt("unread") + dp.optInt("assigned");
