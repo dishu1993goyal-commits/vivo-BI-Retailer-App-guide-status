@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>vWork AI</title>
+<style>
+/*@@CSS@@*/
+.tabs2{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}.tabs2 button{flex:0 0 auto;border:0;background:#fff;border-radius:99px;padding:8px 14px;font:inherit;font-weight:800;font-size:13px;cursor:pointer;color:var(--ink2);box-shadow:0 1px 6px rgba(20,24,51,.06)}.tabs2 button.on{background:#3C3CD6;color:#fff}
+.big{display:block;width:100%;border:0;border-radius:16px;padding:16px;font:inherit;font-size:16px;font-weight:800;color:#fff;background:linear-gradient(135deg,#3C3CD6,#8E3BE8);cursor:pointer;box-shadow:0 6px 20px rgba(80,60,200,.3);margin-top:10px}
+.help{background:#F7F8FC;border-radius:12px;padding:10px 12px;font-size:12.5px;margin-top:8px;line-height:1.6}.help.w{background:#FFF4E5}.help.g{background:#E9F7EF}
+.feat{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px}.feat div{background:#F6F6FE;border-radius:12px;padding:10px;font-size:12.5px}.feat b{display:block;font-size:13px;margin-bottom:2px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.chips button{border:1px solid #E2E4F2;background:#F6F6FE;color:#2b2f6a;border-radius:99px;padding:7px 12px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+.ans{background:#fff;border:1px solid #ECEDF5;border-radius:14px;padding:12px;margin-top:10px;line-height:1.5;font-size:13.5px}.ans ul{margin:4px 0 4px 18px;padding:0}.ans p{margin:4px 0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.muted2{color:var(--mut);font-size:12px}
+.hi{background:var(--card);border-radius:14px;padding:11px 12px;margin-top:8px;box-shadow:0 1px 6px rgba(20,24,51,.05);cursor:pointer}.hi b{font-size:13.5px}.hi .s{font-size:12px;color:var(--mut);margin-top:2px}
+.pr{display:grid;grid-template-columns:140px 1fr 34px;gap:6px;margin-top:6px}.pr input,.pr textarea{font:inherit;font-size:13px;border:1px solid #DADCEB;border-radius:10px;padding:7px 9px}.pr textarea{height:38px;resize:vertical}.pr button{border:0;background:#FDECEC;border-radius:10px;cursor:pointer}
+textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px solid #DADCEB;border-radius:12px;padding:9px;margin-top:8px}
+.step{display:flex;gap:10px;margin-top:8px;font-size:13px}.step i{flex:0 0 24px;height:24px;border-radius:50%;background:#EDEBFF;color:#3C3CD6;font-style:normal;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:12px}
+</style>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">✨</span></div>
+<h1>✨ vWork AI</h1><p>An AI assistant on top of vWork: summaries, insights, top / bottom lists and ready vChat / WhatsApp messages from the report you are looking at</p></div>
+<div class="wrap"><div class="tabs2" id="tabs"></div><div id="view" style="margin-top:10px"></div></div>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var VIEW = $("view"), TAB = "use", BB = window.BIBot && window.BIBot.version ? window.BIBot : null, VWURL = "https://in-vwork.vivo.xyz/vwork/#/home";
+  var HV = document.documentElement.getAttribute("data-bi-helper") || "", HOK = HV && vcmp(HV, "2.1.0") >= 0, HIST = null, USED = 0, LIMIT = 200, PROMPTS = [], PASTE = null, LASTANS = null;
+  var MODES = [["sum", "📝 Summarise"], ["ins", "💡 Insights & actions"], ["top", "🏆 Top / bottom"], ["wa", "💬 vChat / WhatsApp message"], ["mail", "✉️ Email draft"]];
+  function vcmp(a, b) { a = String(a).split(".").map(Number); b = String(b).split(".").map(Number); for (var i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) - (b[i] || 0); } return 0; }
+  function md(t) {
+    var L = esc(t).split("\n"), h = "", inL = false;
+    L.forEach(function (l) {
+      var b = l.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/^#{1,4}\s*(.+)$/, "<b>$1</b>"), m = b.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/);
+      if (m) { if (!inL) { h += "<ul>"; inL = true; } h += "<li>" + m[1] + "</li>"; return; }
+      if (inL) { h += "</ul>"; inL = false; } h += b.trim() ? "<p>" + b + "</p>" : "";
+    });
+    return h + (inL ? "</ul>" : "");
+  }
+  function plain(t) { return String(t).replace(/\*\*(.+?)\*\*/g, "*$1*").replace(/^#{1,4}\s*/gm, ""); }
+  function copy(t) { var v = plain(t); var done = function () { toast("Copied — paste it in vChat / WhatsApp"); }; if (navigator.clipboard) navigator.clipboard.writeText(v).then(done, fb); else fb(); function fb() { var a = document.createElement("textarea"); a.value = v; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); done(); } catch (e) { } a.remove(); } }
+  function tabs() {
+    var T = [["use", "✨ Use in vWork"], ["ask", "📋 Ask about a report"], ["hist", "🕘 History"], ["pr", "⭐ My prompts"]];
+    $("tabs").innerHTML = T.map(function (x) { return '<button data-t="' + x[0] + '" class="' + (TAB === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join("");
+    [].forEach.call($("tabs").querySelectorAll("button"), function (b) { b.onclick = function () { TAB = b.dataset.t; draw(); }; });
+  }
+  function load() { return api({ action: "vai-hist" }).then(function (r) { if (r.ok) { HIST = r.items; USED = r.used; LIMIT = r.limit; PROMPTS = r.prompts || []; } else HIST = HIST || []; }); }
+  function draw() { tabs(); if (TAB === "use") return dUse(); if (TAB === "ask") return dAsk(); if (TAB === "hist") return dHist(); return dPr(); }
+  var FEAT = '<div class="feat"><div><b>📝 Summary</b>Headline numbers, best &amp; weakest, what to do next</div><div><b>💡 Insights</b>Outliers, gaps and risks, ranked by impact</div><div><b>🏆 Top / bottom</b>Top 5 and bottom 5 with their numbers</div><div><b>💬 vChat message</b>Ready to paste in vChat or WhatsApp</div><div><b>❓ Explain screen</b>What each filter and column means</div><div><b>⭐ Your prompts</b>Your own one-tap questions</div></div>';
+
+  // ---------------- use inside vWork
+  function dUse() {
+    var h = '<div class="card"><b>Use AI right inside vWork</b><p class="muted2">Open vWork, log in yourself, open any report and press Query. Then tap the ✨ AI button at the bottom right of vWork.</p>';
+    if (BB) h += '<button class="big" id="go">✨ Open vWork with AI</button><div class="help">The app opens vWork. Log in yourself the first time; the app can remember the login on this phone. The ✨ panel reads only what is on the screen. Nothing in vWork is clicked, saved or changed.</div>';
+    else if (HOK) h += '<button class="big" id="con">🔗 Connect the ✨ panel to my BI login</button><div class="row" style="margin-top:8px"><a class="btn ghost" href="' + VWURL + '" target="_blank" rel="noopener">Open vWork ↗</a><button class="btn ghost" id="off">Switch the panel off</button><span class="muted2" id="hst"></span></div><div class="help">Do this once on this computer (and again if you log in to BI as someone else). After that the ✨ button shows on every vWork page in Chrome / Edge.</div>';
+    else h += '<div class="help w"><b>On a computer:</b> the ✨ panel comes with the <b>vivo BI helper</b> (Chrome / Edge), version 2.1 or newer' + (HV ? " — you have " + esc(HV) + ", please update" : "") + '.</div>' +
+      '<div class="step"><i>1</i><span><a href="/vivo-bi-helper.zip" download>⬇ Download the vivo BI helper</a> and unzip it.</span></div>' +
+      '<div class="step"><i>2</i><span>Open <b>chrome://extensions</b> (Edge: edge://extensions), turn on <b>Developer mode</b>' + (HV ? ", remove the old vivo BI helper" : "") + ', click <b>Load unpacked</b> and pick the unzipped folder.</span></div>' +
+      '<div class="step"><i>3</i><span>Reload this page and tap <b>Connect</b>.</span></div>' +
+      '<div class="help">On the phone, use the <b>vivo BI Admin app</b> → this same tool → ✨ Open vWork with AI. Phone browsers can\'t add the panel.</div>';
+    h += FEAT + '<p class="muted2" style="margin-top:10px">Used today: ' + USED + " / " + LIMIT + " answers · Every answer is kept in 🕘 History (with ⬇ Excel of the data).</p></div>";
+    h += '<div class="card"><b>💬 In vChat</b><p class="muted2">Every answer has 📋 Copy: paste it straight into a vChat chat or group. A ✨ app inside vChat → Workplace needs vivo IT to add it; you can ask for that later.</p></div>';
+    VIEW.innerHTML = h;
+    if ($("go")) $("go").onclick = function () {
+      var b = this; b.disabled = true;
+      api({ action: "vai-tok" }).then(function (r) {
+        b.disabled = false; if (!r.ok) return toast(r.error || "Couldn't start");
+        var res = BB.run(JSON.stringify({ id: "ai" + Date.now().toString(36), mode: "ai", tok: r.tok, api: location.origin + "/api/auth" }), VWURL);
+        if (res === "ok") return toast("Opening vWork… log in, then tap ✨");
+        toast(res === "busy" ? "Another portal window is open — close it first" : res === "blocked" ? "Open this from the BI Admin app" : "Update the vivo BI Admin app to use this");
+      });
+    };
+    if ($("con")) {
+      window.postMessage({ biAi: "state" }, "*");
+      $("con").onclick = function () { var b = this; b.disabled = true; api({ action: "vai-tok" }).then(function (r) { b.disabled = false; if (!r.ok) return toast(r.error || "Couldn't connect"); window.postMessage({ biAi: "tok", tok: r.tok }, "*"); }); };
+      $("off").onclick = function () { window.postMessage({ biAi: "off" }, "*"); };
+    }
+  }
+  window.addEventListener("message", function (e) {
+    if (e.source !== window || !e.data) return;
+    if (e.data.biAiAck) { toast(e.data.biAiAck.off ? "✨ panel switched off" : "✅ Connected — open vWork and tap ✨"); window.postMessage({ biAi: "state" }, "*"); }
+    if (e.data.biAiState && $("hst")) $("hst").textContent = e.data.biAiState.on ? "✅ Connected on this computer" : "Not connected yet";
+  });
+
+  // ---------------- paste / upload a report
+  function dAsk() {
+    VIEW.innerHTML = '<div class="card"><b>Ask about any report</b><p class="muted2">Download a report from vWork (or any Excel), then upload it here — or copy the cells in Excel and paste them below.</p>' +
+      '<div class="row"><label class="btn ghost" style="cursor:pointer">📂 Upload Excel / CSV<input type="file" id="f" accept=".xlsx,.xls,.csv" style="display:none"></label><span class="muted2" id="fi">' + (PASTE ? esc(PASTE.title) + " · " + PASTE.tables[0].rows.length + " rows" : "") + '</span></div>' +
+      '<textarea class="paste" id="p" placeholder="…or paste the table here (copied from Excel)"></textarea>' +
+      '<div class="chips" id="ch">' + MODES.map(function (m) { return '<button data-m="' + m[0] + '">' + m[1] + "</button>"; }).join("") + PROMPTS.map(function (p, i) { return '<button data-p="' + i + '">⭐ ' + esc(p.n) + "</button>"; }).join("") + '</div>' +
+      '<div class="row" style="margin-top:8px"><input id="q" style="flex:1;min-width:200px" placeholder="Or ask anything, e.g. Which state is lowest and why?"><button class="btn" id="ask">Ask</button></div><div id="out"></div></div>';
+    $("f").onchange = function () {
+      var file = this.files[0]; if (!file) return;
+      var libX = function (cb) { if (window.XLSX) return cb(); var s2 = document.createElement("script"); s2.src = "/vendor/xlsx.full.min.js"; s2.onload = cb; s2.onerror = function () { toast("Couldn't load the Excel reader"); }; document.head.appendChild(s2); };
+      libX(function () {
+        file.arrayBuffer().then(function (buf) {
+          var wb = XLSX.read(buf, { type: "array" }), tables = [];
+          wb.SheetNames.slice(0, 4).forEach(function (n) { var A = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: "", raw: false }).filter(function (r) { return r.some(function (c) { return String(c).trim(); }); }); if (A.length) tables.push({ name: n, head: A[0].map(String), rows: A.slice(1, 501).map(function (r) { return r.map(String); }), total: A.length - 1 > 500 ? (A.length - 1) + " rows in the file (first 500 read)" : "" }); });
+          if (!tables.length) return toast("That file looks empty");
+          PASTE = { title: file.name, tables: tables }; $("fi").textContent = file.name + " · " + tables.reduce(function (a, t) { return a + t.rows.length; }, 0) + " rows"; toast("Read " + file.name);
+        });
+      });
+    };
+    function pageFrom() {
+      var t = $("p").value.trim();
+      if (t) { var L = t.split(/\r?\n/).map(function (l) { return l.split(/\t|,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(function (c) { return c.replace(/^"|"$/g, "").trim(); }); }); return { title: "Pasted table", tables: [{ name: "Pasted", head: L[0], rows: L.slice(1, 501) }] }; }
+      return PASTE;
+    }
+    function run(mode, q, label) {
+      var p = pageFrom(); if (!p) return toast("Upload a file or paste a table first");
+      $("out").innerHTML = '<div class="ans">⏳ Reading ' + esc(label || "your question") + "…</div>";
+      api({ action: "vai-ask", mode: mode, q: q, page: p, src: "paste" }).then(function (r) {
+        if (!r.ok) { $("out").innerHTML = '<div class="help w">' + esc(r.error) + "</div>"; return; }
+        USED++; HIST = null; LASTANS = r.answer;
+        $("out").innerHTML = '<div class="ans">' + md(r.answer) + '</div><div class="row" style="margin-top:8px"><button class="btn ghost" id="cp">📋 Copy</button><span class="muted2">Saved in 🕘 History</span></div>';
+        $("cp").onclick = function () { copy(LASTANS); };
+      });
+    }
+    [].forEach.call($("ch").querySelectorAll("button"), function (b) { b.onclick = function () { if (b.dataset.m) run(b.dataset.m, "", b.textContent); else { var p = PROMPTS[+b.dataset.p]; run("ask", p.q, "⭐ " + p.n); } }; });
+    $("ask").onclick = function () { var q = $("q").value.trim(); if (!q) return toast("Type a question"); run("ask", q); };
+  }
+
+  // ---------------- history
+  function dHist() {
+    if (!HIST) { VIEW.innerHTML = '<div class="card">Loading…</div>'; return load().then(dHist); }
+    if (!HIST.length) { VIEW.innerHTML = '<div class="card"><b>No answers yet</b><p class="muted2">Answers from the ✨ panel in vWork and from 📋 Ask about a report show here.</p></div>'; return; }
+    VIEW.innerHTML = '<div class="row"><span class="muted2">' + HIST.length + ' answers · used today ' + USED + " / " + LIMIT + '</span><span class="sp" style="flex:1"></span><button class="btn ghost" id="clr">🗑 Clear all</button></div>' +
+      HIST.map(function (x) { var mn = { sum: "📝 Summary", ins: "💡 Insights", top: "🏆 Top / bottom", wa: "💬 Message", exp: "❓ Explain", mail: "✉️ Email" }[x.mode] || "💬 " + (x.q || "Question"); return '<div class="hi" data-id="' + esc(x.id) + '"><b>' + esc(mn).slice(0, 120) + '</b><div class="s">' + (x.src === "paste" ? "📋 " : "🟦 vWork · ") + esc(x.crumbs || x.title) + " · " + (x.rows ? x.rows + " rows · " : "") + dt(x.at) + '</div><div class="s">' + esc(String(x.a).replace(/\*\*/g, "").slice(0, 160)) + "…</div></div>"; }).join("");
+    $("clr").onclick = function () { if (!confirm("Delete all saved answers?")) return; api({ action: "vai-del", all: true }).then(function () { HIST = []; dHist(); }); };
+    [].forEach.call(VIEW.querySelectorAll(".hi"), function (d) { d.onclick = function () { openItem(d.dataset.id); }; });
+  }
+  function openItem(id) {
+    api({ action: "vai-get", id: id }).then(function (r) {
+      if (!r.ok) return toast(r.error);
+      var it = r.item, T = r.tables || [];
+      var body = (it.q ? '<p class="muted2">Question: ' + esc(it.q) + "</p>" : "") + '<div class="ans">' + md(it.a) + "</div>" +
+        '<p class="muted2">' + esc(it.crumbs || it.title) + (it.url ? ' · <a href="' + esc(it.url) + '" target="_blank" rel="noopener">open page ↗</a>' : "") + " · " + dt(it.at) + (T.length ? " · data: " + T.map(function (t) { return t.rows.length + " rows"; }).join(", ") : "") + "</p>";
+      sheet("✨ " + (it.title || "Answer"), "", [["📋", "Copy", function () { copy(it.a); return false; }], T.length ? ["⬇", "Excel of the data", function () { download(xlsx([{ name: "AI answer", rows: plain(it.a).split("\n").map(function (l) { return [l]; }) }].concat(T.map(function (t, i) { return { name: (t.name || "Data " + (i + 1)).replace(/[\\\/?*\[\]:]/g, " ").slice(0, 28) || "Data " + (i + 1), rows: [t.head].concat(t.rows) }; }))), "vWork_AI_" + String(it.title || "report").replace(/[^A-Za-z0-9]+/g, "_").slice(0, 40) + ".xlsx"); return false; }] : null, ["🗑", "Delete", function () { api({ action: "vai-del", id: it.id }).then(function () { HIST = null; toast("Deleted"); draw(); }); }]].filter(Boolean), body);
+    });
+  }
+
+  // ---------------- my prompts
+  function dPr() {
+    var P = PROMPTS.length ? PROMPTS.slice() : [{ n: "Visit gaps", q: "Which areas or staff have the fewest visits, and how far below the average are they?" }, { n: "Stock risk", q: "Which items or stores look at risk of stock-out or over-stock? List them with numbers." }, { n: "Hindi summary", q: "Summarise this page in simple Hindi for my team, with the key numbers." }];
+    function row(p, i) { return '<div class="pr" data-i="' + i + '"><input value="' + esc(p.n) + '" placeholder="Button name" maxlength="40"><textarea placeholder="What should the AI do?">' + esc(p.q) + '</textarea><button title="Remove">✕</button></div>'; }
+    VIEW.innerHTML = '<div class="card"><b>⭐ My prompts</b><p class="muted2">Your own one-tap questions. They show as ⭐ buttons in the ✨ panel in vWork and in 📋 Ask about a report.' + (PROMPTS.length ? "" : " Three examples are filled in — edit them and Save.") + '</p><div id="pl">' + P.map(row).join("") + '</div><div class="row" style="margin-top:10px"><button class="btn ghost" id="add">＋ Add</button><button class="btn" id="sv">Save</button></div></div>';
+    function wire() { [].forEach.call($("pl").querySelectorAll(".pr button"), function (b) { b.onclick = function () { b.parentNode.remove(); }; }); }
+    wire();
+    $("add").onclick = function () { var d = document.createElement("div"); d.innerHTML = row({ n: "", q: "" }, 99); $("pl").appendChild(d.firstChild); wire(); };
+    $("sv").onclick = function () {
+      var L = [].map.call($("pl").querySelectorAll(".pr"), function (r) { return { n: r.querySelector("input").value.trim(), q: r.querySelector("textarea").value.trim() }; }).filter(function (p) { return p.n && p.q; });
+      api({ action: "vai-prompts-save", prompts: L }).then(function (r) { if (!r.ok) return toast(r.error); PROMPTS = r.prompts; toast("Saved — they show in the ✨ panel"); dPr(); });
+    };
+  }
+  load().then(draw, draw);
+})();
+</script>
+</body>
+</html>

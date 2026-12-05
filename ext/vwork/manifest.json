@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "vivo BI helper",
-  "version": "2.0.1",
-  "description": "Lets the vivo BI tools on the web work like the Admin app: reads Outlook unblock mails, checks and unblocks IMEIs on the IMEI Query System, sets product permissions, plays portal tasks and reads vWork reports \u2014 in your own browser, after you log in yourself. It never types passwords or captchas.",
+  "version": "2.1.0",
+  "description": "Lets the vivo BI tools on the web work like the Admin app: reads Outlook unblock mails, checks and unblocks IMEIs on the IMEI Query System, sets product permissions, plays portal tasks and reads vWork reports, and adds the ✨ vWork AI panel (reads the page you are on and answers questions about it) — in your own browser, after you log in yourself. It never types passwords or captchas.",
   "permissions": [
     "scripting",
     "tabs",
@@ -36,6 +36,19 @@
         "bridge.js"
       ],
       "run_at": "document_start",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "https://*.vivo.xyz/*",
+        "https://*.vivo.com/*",
+        "https://*.vivo.in/*",
+        "https://*.vivo.com.cn/*"
+      ],
+      "js": [
+        "vivo_ai.js"
+      ],
+      "run_at": "document_idle",
       "all_frames": true
     }
   ],

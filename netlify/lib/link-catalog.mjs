@@ -6587,6 +6587,55 @@ export const LINK_CATALOG = {
 ]
 ]
 },
+"portalbot-ai.html": {
+"id": "vwai",
+"icon": "✨",
+"name": "vWork AI (summaries & chat on vWork)",
+"ho": false,
+"acts": [
+"vai-ask",
+"vai-del",
+"vai-get",
+"vai-hist",
+"vai-prompts-save",
+"vai-tok"
+],
+"tabs": [],
+"feats": [
+[
+"go",
+"✨ Open vWork with AI"
+],
+[
+"con",
+"🔗 Connect the ✨ panel to my BI login"
+],
+[
+"off",
+"Switch the panel off"
+],
+[
+"ask",
+"Ask"
+],
+[
+"cp",
+"📋 Copy"
+],
+[
+"clr",
+"🗑 Clear all"
+],
+[
+"add",
+"＋ Add"
+],
+[
+"sv",
+"Save"
+]
+]
+},
 "portalbot.html": {
 "id": "portalbot",
 "icon": "🤖",

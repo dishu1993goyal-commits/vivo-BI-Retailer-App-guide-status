@@ -48,8 +48,19 @@ async function tick() {
   } catch (e) { }
   if (RUN === R0) setTimeout(tick, 1000);
 }
+// ✨ vWork AI panel: its questions go to the BI server from here (no CORS / page rules in the way). Only the BI site's /api/auth, only vai-p-* actions.
+const AI_API = /^https:\/\/vivo-business-innovation-dashboard-22\.netlify\.app\/api\/auth$/;
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
-  if (m && (m.t === "xrun" || m.t === "xstop" || m.t === "xstate")) return false;
+  if (!m || m.t !== "aicall") return false;
+  const api = AI_API.test(m.api || "") ? m.api : "https://vivo-business-innovation-dashboard-22.netlify.app/api/auth";
+  if (!m.body || !/^vai-p-/.test(m.body.action || "")) { reply({ ok: false, error: "Not allowed" }); return false; }
+  fetch(api, { method: "POST", headers: { "content-type": "application/json", "x-bi-app": "1" }, body: JSON.stringify(m.body) })
+    .then(r => r.json().catch(() => ({ ok: false, error: "Server error " + r.status })))
+    .then(reply, () => reply({ ok: false, error: "No connection to the BI server." }));
+  return true;
+});
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (m && (m.t === "xrun" || m.t === "xstop" || m.t === "xstate" || m.t === "aicall")) return false;
   (async () => {
     if (m.t === "xrun" || m.t === "xstop" || m.t === "xstate") return;   // handled in runner.js
     if (m.t === "stop") { if (RUN) send({ s: "stopped", mode: "vw", id: RUN.job.id, rep: RUN.job.rep, msg: "Stopped" }, true); return reply({ ok: true }); }

@@ -88,6 +88,7 @@ export function cleanTheme(c) {
 }
 import { masterAction, MASTER_SETUP_SHA256, roleOf } from "./master-core.mjs";
 import { matrixAction } from "./matrix-core.mjs";
+import { vaiPublic, vaiOwner, vaiCorsOrigin, withCors, corsPreflight } from "./vai-core.mjs";
 import { vKey, checkVchat, vchatAdminAction, directory, accessCodeFor } from "./vchat-core.mjs";
 
 // SHA-256 of the sign-up access codes (vivoBI@2026 for admin, vivoState@2026 for state).
@@ -537,6 +538,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
         body: JSON.stringify({ app: u.searchParams.get("a"), username: u.searchParams.get("u"), token: u.searchParams.get("k"), action: "tl-ideas", op: body.action || "list", idea: body.idea, id: body.id, up: body.up, status: body.status }) });
     }
   } catch (e) { }
+  if (req.method === "OPTIONS") return corsPreflight(vaiCorsOrigin(req));   // ✨ vWork AI panel calls from vivo pages
   if (req.method === "GET") { try { const sp = new URL(req.url).searchParams, im = sp.get("img"); const kpi = sp.get("kpi"); if (kpi) return await kstImage(kpi, store); if (sp.get("kman")) return await kstManifest(sp.get("kman"), store, "man"); if (sp.get("kicon")) return await kstManifest(sp.get("kicon"), store, "icon"); if (im) return await servePublicImage(im, store); const av = sp.get("agvid"); if (av) return await serveAgVideo(av, store, env, aiFetch); } catch (e) { } }
   if (req.method !== "POST") return json(405, { ok: false, error: "Use POST" });
   if (!env.GROQ_API_KEY) {   // key saved by an admin in Affordability Corner → Data → AI keys
@@ -567,6 +569,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
   if (/^hr-p-/.test(b.action)) return hrPublic(b, { store, t, pool, env, mailFetch });   // referral link (no login) + candidate status link
   if (/^pc-p-/.test(b.action)) return pcPublic(b, { store, t, pool, env, mailFetch });   // photo contest link (no login)
   if (/^ms-p-/.test(b.action)) return msPublic(b, { store, t, pool, env });   // market survey link (no login)
+  if (/^vai-p-/.test(b.action)) return withCors(await vaiPublic(b, { store, t, env, aiFetch, askAI }), vaiCorsOrigin(req));   // ✨ vWork AI panel (token)
   if (/^tlk-p-/.test(b.action)) return tlkPublic(b, { store, t, cli: cliOf(req), payFetch });
   if (/^ux-p-/.test(b.action)) return uxPublic(b, { store, t });
   if (b.action === "vg-p-get") return vgPublic(b, { store, t });
@@ -950,7 +953,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
     "kb-list", "kb-read", "kb-get", "kb-att", "kb-save", "kb-delete",
     "aff-catalog", "aff-model", "aff-many", "aff-states", "aff-report-add", "aff-report-delete", "aff-report-verify", "aff-photo", "aff-refresh", "aff-hide", "aff-status", "aff-refresh-stale", "aff-keys", "aff-keys-test", "aff-model-edit", "aff-images", "aff-tpl-get", "aff-tpl-set", "aff-report-bulk", "aff-report-ai", "aff-amounts",
     "admin-security", "admin-set-auth", "admin-pwreq-decide", "admin-email-test", "admin-email-config", "admin-admin-emails", "vchat-link", "vdir-get", "vdir-import", "vdir-upsert", "vdir-delete", "vdir-unlink"];
-  const NEW_PREFIX = /^(rh|vx|bp|ph|ap|cr|dx|cs|vg|rpl|bot|eapi|hr|pc|ms|xm|oa|st|pp|sq|sf|tlk|ux|mod|faq|help|esc|flow|scheme|disp|hyg|quiz|poll|wall|recog|people|engage|autorep|inv|cust|ct|cxx|master|tl|sc|ml|theme|bnr|map|face|ins|board|cal|fest|launch|mkt|tr|my|acc|ds|pm|pt|rw|nl|ag|geo|store|phub|advis|scha|rp|pln|spol|roledir|rtp|iub|so|roi|fc|cmp|man|bm|sal|kh|lh|ls|lt|mp|cv|du|ar|vbm|vmis)-/;
+  const NEW_PREFIX = /^(rh|vx|bp|ph|ap|cr|dx|cs|vg|rpl|bot|eapi|hr|pc|ms|xm|oa|st|pp|sq|sf|tlk|ux|mod|faq|help|esc|flow|scheme|disp|hyg|quiz|poll|wall|recog|people|engage|autorep|inv|cust|ct|cxx|master|tl|sc|ml|theme|bnr|map|face|ins|board|cal|fest|launch|mkt|tr|my|acc|ds|pm|pt|rw|nl|ag|geo|store|phub|advis|scha|rp|pln|spol|roledir|rtp|iub|so|roi|fc|cmp|man|bm|sal|kh|lh|ls|lt|mp|cv|du|ar|vbm|vmis|vai)-/;
   if (SESSION_ACTIONS.includes(b.action) || NEW_PREFIX.test(b.action) || b.action === "hub") {
     const key = userKey(b.username), lnk = /^lnk_/i.test(String(b.username || "")), recKey = key ? (lnk ? "lnkuser:" + key : uKeyOf(key)) : "";
     const rec = key ? await store.get(recKey) : null;
@@ -986,6 +989,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
       await logEvent(store, t, app, rec, "vchat-linked", b);
       return json(200, { ok: true, profile: publicProfile(rec) });
     }
+    if (b.action.startsWith("vai-")) { if (rec.linkOnly) return json(403, { ok: false, error: "Not available on a shared link." }); return vaiOwner(b, { store, t, app, key, rec, env, aiFetch, askAI }); }
     if (b.action.startsWith("vdir-")) return vchatAdminAction(b, { store, t, app, rec, pool, normalizePhone, logEvent });
     const surveyCtx = () => ({ store, t, app, rec, key, who, sameUser, userKey, pool, logEvent, askAI, env, aiFetch });
     const photoKey = `photo:${app}:${key}`;

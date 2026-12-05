@@ -10,6 +10,9 @@
     if (d.biVw === "stop") chrome.runtime.sendMessage({ t: "stop" });
     if (d.biX === "run" && d.job) chrome.runtime.sendMessage({ t: "xrun", kind: d.kind, job: d.job, url: d.url }, function (r) { window.postMessage({ biXAck: Object.assign({ req: d.req }, r || { ok: false }) }, "*"); });
     if (d.biX === "stop") chrome.runtime.sendMessage({ t: "xstop" });
+    if (d.biAi === "tok" && typeof d.tok === "string") chrome.storage.local.set({ biaiTok: d.tok, biaiApi: location.origin + "/api/auth", biaiOff: false }, function () { window.postMessage({ biAiAck: { ok: true } }, "*"); });   // ✨ vWork AI: connect the panel to this BI login
+    if (d.biAi === "off") chrome.storage.local.set({ biaiTok: "", biaiOff: true }, function () { window.postMessage({ biAiAck: { ok: true, off: true } }, "*"); });
+    if (d.biAi === "state") chrome.storage.local.get(["biaiTok", "biaiOff"], function (v) { window.postMessage({ biAiState: { on: !!v.biaiTok && !v.biaiOff } }, "*"); });
     if (d.biX === "state") chrome.runtime.sendMessage({ t: "xstate" }, function (r) { window.postMessage({ biXState: r || { ok: false } }, "*"); });
   });
   chrome.runtime.onMessage.addListener(function (m) {
