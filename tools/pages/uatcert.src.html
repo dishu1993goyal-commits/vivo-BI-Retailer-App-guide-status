@@ -19,7 +19,7 @@ textarea.tx2{width:100%;min-height:110px;font:12.5px ui-monospace,Menlo,Consolas
 </head>
 <body>
 <div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🧪</span></div>
-<h1>🧪 UAT certifier & 🔍 API log detective</h1><p>Every partner's test cases checked one by one, then a UAT certificate — and any failing call explained with the fix and a ready reply</p></div>
+<h1>🧪 UAT & go-live certifier · 🔍 API log detective</h1><p>Every partner's test cases checked one by one, then a UAT certificate — and any failing call explained with the fix and a ready reply</p></div>
 <div class="wrap"><div class="tabs2" id="tabs"></div><div id="view" style="margin-top:10px"></div></div>
 <script>
 (function () {
@@ -44,39 +44,58 @@ textarea.tx2{width:100%;min-height:110px;font:12.5px ui-monospace,Menlo,Consolas
     V.innerHTML = '<div class="card"><b>🔍 Paste a call</b><p class="muted2">The partner\'s request JSON, and vivo\'s response or the error text. Passwords are masked before the AI sees them.</p><label class="lb">Request</label><textarea class="tx2" id="rq" placeholder=\'{"companyName":"…","password":"…","imei":"…","modelName":"…","scheme":"…","financeAmount":20000,"dealerCode":"…"}\'></textarea><label class="lb">Response / error</label><textarea class="tx2" id="rs" placeholder=\'{"code":200,"success":false,"message":"…","errorCode":"…"}  or the error text\'></textarea><div class="row" style="margin-top:8px"><button class="btn" id="go">🔍 Explain</button></div><div id="out"></div></div>';
     $("go").onclick = function () { var rs = $("rs").value.trim(); check($("rq").value, /^\s*\{/.test(rs) ? rs : "", /^\s*\{/.test(rs) ? "" : rs, $("out")); };
   }
+  // ---------- 🧪 automatic certification: pick partner → every scenario fires at vivo's gateway → certificate ----------
+  var ENV = "uat", G = null, RUN = false;
   function dCert() {
-    if (!PARTS) { V.innerHTML = '<div class="card">Loading partners…</div>'; return api({ action: "gl-get" }).then(function (r) { PARTS = r.ok ? r.rows : []; dCert(); }); }
-    V.innerHTML = '<div class="card"><b>Pick the partner</b><select class="tx" id="pp" style="margin-top:6px"><option value="">— choose —</option>' + PARTS.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + " · " + esc(p.stageName) + "</option>"; }).join("") + '</select><p class="muted2">Test cases come from the APIs ticked for the partner in 🤝 Partner hub. For each case, paste the request + response the partner sent you (or tick ✓ if you saw it work).</p></div><div id="cs"></div>';
-    $("pp").onchange = function () { if (this.value) openP(this.value); };
-    if (CUR) { $("pp").value = CUR; openP(CUR); }
+    if (!PARTS) { V.innerHTML = '<div class="card">Loading partners…</div>'; return api({ action: "gl-trk-get" }).then(function (r) { PARTS = r.ok ? r.trk.rows : []; dCert(); }); }
+    V.innerHTML = '<div class="card"><b>Pick the partner</b><select class="tx" id="pp" style="margin-top:6px"><option value="">— choose —</option>' + PARTS.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name) + " · " + esc(p.type) + "</option>"; }).join("") + '</select><div class="tabs2" style="margin-top:8px"><button data-e="uat" class="' + (ENV === "uat" ? "on" : "") + '">🧪 UAT</button><button data-e="prod" class="' + (ENV === "prod" ? "on" : "") + '">🚀 Production (go-live)</button></div><p class="muted2">All checks run by themselves as soon as you pick the partner. A call counts as <b>success only when code = 200 and processStatus = true</b>; anything else is a failure. Partners come from 📋 Migration tracker.</p></div><div id="cs"></div>';
+    [].forEach.call(V.querySelectorAll("[data-e]"), function (b) { b.onclick = function () { if (RUN) return toast("Wait for the run to finish"); ENV = b.dataset.e; dCert(); }; });
+    $("pp").onchange = function () { if (this.value) { CUR = this.value; openP(true); } };
+    if (CUR) { $("pp").value = CUR; openP(false); }
   }
-  function openP(pid) {
-    CUR = pid; $("cs").innerHTML = '<div class="card">Loading…</div>';
-    api({ action: "uat-get", pid: pid }).then(function (r) {
+  function openP(auto, prodWrite) {
+    $("cs").innerHTML = '<div class="card">Loading…</div>';
+    api({ action: "uat-get", pid: CUR, env: ENV, prodWrite: !!prodWrite }).then(function (r) {
       if (!r.ok) { $("cs").innerHTML = '<div class="card">' + esc(r.error) + "</div>"; return; }
-      var I = r.items, must = I.filter(function (x) { return x.must; }), passed = must.filter(function (x) { return x.st === "pass" || x.st === "na"; }).length;
-      $("cs").innerHTML = '<div class="card"><b>' + esc(r.partner.name) + "</b> · APIs: " + esc((r.partner.apis || []).join(", ") || "default three") + '<div class="bar3"><i style="width:' + Math.round(passed / (must.length || 1) * 100) + '%"></i></div><div class="muted2">' + passed + " of " + must.length + " mandatory cases passed" + (r.cert ? " · 🏅 certified " + dt(r.cert.at) + " (" + esc(r.cert.no) + ")" : "") + '</div><div class="row" style="margin-top:8px"><button class="btn" id="mk">🏅 Issue the UAT certificate</button>' + (r.cert ? '<button class="btn ghost" id="sh">📄 Show certificate</button>' : "") + "</div></div>" +
-        I.map(function (x, i) { return '<div class="sc" data-i="' + i + '"><div class="h"><b>' + esc(x.title) + "</b>" + (x.must ? '<span class="must">MUST</span>' : "") + '</div><div class="muted2">' + esc(x.api === "all" ? "All APIs" : x.api) + (x.at ? " · " + dt(x.at) + (x.by ? " · " + esc(x.by) : "") : "") + '</div><div class="row" style="margin-top:6px"><button class="sb p' + (x.st === "pass" ? " on" : "") + '" data-s="pass">✓ Pass</button><button class="sb f' + (x.st === "fail" ? " on" : "") + '" data-s="fail">✗ Fail</button><button class="sb n' + (x.st === "na" ? " on" : "") + '" data-s="na">N/A</button><button class="sb" data-ev>📋 Evidence & check</button></div>' + (x.verdict ? '<div class="muted2" style="margin-top:4px">' + esc(x.verdict) + "</div>" : "") + "</div>"; }).join("");
-      var save = function (x, st, ev, verdict) { api({ action: "uat-save", pid: pid, item: { id: x.id, st: st, ev: ev != null ? ev : x.ev || "", verdict: verdict != null ? verdict : x.verdict || "" } }).then(function () { openP(pid); }); };
-      [].forEach.call($("cs").querySelectorAll(".sc"), function (d) {
-        var x = I[+d.dataset.i];
-        [].forEach.call(d.querySelectorAll("[data-s]"), function (b) { b.onclick = function () { save(x, b.dataset.s); }; });
-        d.querySelector("[data-ev]").onclick = function () {
-          sheet("📋 " + x.title, "Paste the request and the response for this case", [], '<label class="lb">Request</label><textarea class="tx2" id="erq">' + esc((x.ev || "").split("\n---\n")[0] || "") + '</textarea><label class="lb">Response / error</label><textarea class="tx2" id="ers">' + esc((x.ev || "").split("\n---\n")[1] || "") + '</textarea><div class="row" style="margin-top:8px"><button class="btn" id="eck">🔍 Check & save</button></div><div id="eout"></div>');
-          setTimeout(function () { document.getElementById("eck").onclick = function () { var rq = document.getElementById("erq").value, rs = document.getElementById("ers").value; check(rq, /^\s*\{/.test(rs) ? rs : "", /^\s*\{/.test(rs) ? "" : rs, document.getElementById("eout"), function (res) { var v = res.ai ? res.ai.verdict : "", st = v === "pass" ? "pass" : v === "fail" ? "fail" : x.st || ""; save(x, st, rq + "\n---\n" + rs, (res.ai ? (v === "pass" ? "✅ " : v === "fail" ? "❌ " : "🤔 ") + res.ai.explain : "").slice(0, 600)); }); }; }, 300);
-        };
-      });
-      $("mk").onclick = function () { api({ action: "uat-cert", pid: pid }).then(function (c) { if (!c.ok) return sheet("Not yet", c.error, [], (c.open || []).map(function (t) { return "<div>• " + esc(t) + "</div>"; }).join("")); toast("🏅 Certified — stage moved to UAT signed off"); showCert(r.partner, c.cert, I); }); };
-      if ($("sh")) $("sh").onclick = function () { showCert(r.partner, r.cert, I); };
+      G = r; G.prodWrite = !!prodWrite; paint();
+      if (auto && r.hasLogin && r.envReady) runAll(); else if (auto && (!r.hasLogin || !r.envReady)) toast(!r.envReady ? "Set up the " + (ENV === "prod" ? "Production" : "UAT") + " URL and keys in the EMI API tester first" : "No login saved for “" + r.login + "” — open ⚙️ Partner set-up");
     });
   }
-  function showCert(p, c, I) {
-    var html = '<div class="cert" id="cert"><div style="font-size:12px;letter-spacing:.2em;color:#6B7280">VIVO INDIA · BUSINESS INNOVATION</div><h2>UAT Certificate</h2><div>IMEI Business APIs (JSON)</div><div class="nm">' + esc(p.name) + '</div><div>has passed all mandatory UAT test cases and is cleared for production logins.</div><table>' + I.filter(function (x) { return x.st; }).map(function (x) { return "<tr><td>" + (x.st === "pass" ? "✅" : x.st === "na" ? "➖" : "❌") + "</td><td>" + esc(x.title) + '</td><td style="color:#6B7280">' + esc(x.api === "all" ? "" : x.api) + "</td></tr>"; }).join("") + '</table><div style="margin-top:14px;font-size:12px;color:#374151">Certificate ' + esc(c.no) + " · " + new Date(c.at).toLocaleDateString("en-IN") + " · " + esc(c.by) + "</div></div>";
-    sheet("🏅 UAT certificate", "", [["📄", "PDF", function () { pdf(); return false; }]], html);
+  function paint() {
+    var r = G, R = (r.runs[ENV] || { items: {} }).items, P = r.plan, must = P.filter(function (x) { return x.must && !x.skip; }), ok = must.filter(function (x) { return R[x.id] && R[x.id].pass; }).length, cert = r.certs[ENV];
+    $("cs").innerHTML = '<div class="card"><div class="row"><b style="flex:1">' + esc(r.partner.name) + " · " + (ENV === "prod" ? "Production" : "UAT") + '</b><button class="btn ghost sm" id="cfg">⚙️ Partner set-up</button></div><div class="muted2">Login: <b>' + esc(r.login) + "</b>" + (r.hasLogin ? " ✅" : " ❌ not saved") + " · APIs: " + esc(r.apis.join(", ")) + " · test IMEI: " + esc(r.td.imei || "—") + " · model: " + esc(r.td.model || "—") + '</div><div class="bar3"><i style="width:' + Math.round(ok / (must.length || 1) * 100) + '%"></i></div><div class="muted2">' + ok + " of " + must.length + " mandatory checks passed" + (cert ? " · 🏅 certified " + dt(cert.at) + " (" + esc(cert.no) + ")" : "") + '</div><div class="row" style="margin-top:8px"><button class="btn" id="rn">' + (RUN ? "⏳ Running…" : "▶️ Run all checks again") + '</button><button class="btn ghost" id="mk">🏅 ' + (ENV === "prod" ? "Go-live certificate" : "UAT certificate") + "</button>" + (cert ? '<button class="btn ghost" id="sh">📄 Show</button>' : "") + "</div>" +
+      (ENV === "prod" && !G.prodWrite && P.some(function (x) { return x.skip; }) ? '<div class="help">🔒 Production: steps that would block / change a real IMEI are skipped. <a href="#" id="pw">Run them too with a production test IMEI</a></div>' : "") + "</div>" +
+      P.map(function (x) { var it = R[x.id]; return '<div class="sc"><div class="h"><span>' + (x.skip ? "⏭" : !it ? (RUN ? "⏳" : "▫️") : it.pass ? "✅" : "❌") + "</span><b>" + esc(x.title) + "</b>" + (x.must && !x.skip ? '<span class="must">MUST</span>' : "") + '</div><div class="muted2">' + esc(x.ep) + " · expected: " + (x.expect === "success" ? "success" : "rejected") + (it ? " · got: " + esc(it.got) + " · " + it.ms + " ms" : x.skip ? " · skipped on production" : "") + "</div>" + (it ? '<details><summary class="muted2" style="cursor:pointer">Request / response</summary><pre style="white-space:pre-wrap;font-size:11.5px">' + esc(it.req) + "\n\n" + esc(it.resp) + "</pre></details>" : "") + "</div>"; }).join("");
+    $("rn").onclick = function () { if (!RUN) runAll(); };
+    $("cfg").onclick = setup;
+    $("mk").onclick = function () { api({ action: "uat-cert", pid: CUR, env: ENV, prodWrite: G.prodWrite }).then(function (c) { if (!c.ok) return sheet("Not yet", c.error, [], (c.open || []).map(function (t) { return "<div>• " + esc(t) + "</div>"; }).join("")); G.certs[ENV] = c.cert; paint(); showCert(G.partner, c.cert, P, R); }); };
+    if ($("sh")) $("sh").onclick = function () { showCert(G.partner, cert, P, R); };
+    if ($("pw")) $("pw").onclick = function (e) { e.preventDefault(); if (confirm("This will BLOCK and then RELEASE the production test IMEI " + (G.td.imei || "(none set)") + " for " + G.partner.name + ". Use only a test IMEI. Continue?")) openP(true, true); };
+  }
+  function runAll() {
+    RUN = true; var P = G.plan.filter(function (x) { return !x.skip; }), i = 0; G.runs[ENV] = { items: {} }; paint();
+    var next = function () {
+      if (i >= P.length) { RUN = false; paint(); var R = G.runs[ENV].items, must = G.plan.filter(function (x) { return x.must && !x.skip; }); if (must.every(function (x) { return R[x.id] && R[x.id].pass; })) { toast("✅ All checks passed — issuing the certificate"); $("mk").click(); } else toast("Some checks failed — see ❌"); return; }
+      var x = P[i++];
+      api({ action: "uat-step", pid: CUR, env: ENV, sid: x.id, fresh: i === 1, prodWrite: G.prodWrite }).then(function (r) { if (!r.ok) { RUN = false; paint(); return toast(r.error); } G.runs[ENV].items[x.id] = r.row; paint(); next(); });
+    };
+    next();
+  }
+  function setup() {
+    var r = G, td = r.td;
+    sheet("⚙️ " + r.partner.name + " · " + (ENV === "prod" ? "Production" : "UAT"), "Which APIs to certify, the login name and the test data", [["💾", "Save & run", function () { var g = function (id) { return document.getElementById(id).value; }; api({ action: "uat-cfg", pid: CUR, env: ENV, apis: [].filter.call(document.querySelectorAll(".ap"), function (c) { return c.checked; }).map(function (c) { return c.value; }), login: g("u_l"), imei: g("u_i"), model: g("u_m"), dealer: g("u_d"), scheme: g("u_s"), amount: g("u_a"), plan: g("u_p") }).then(function () { openP(true, G.prodWrite); }); }]],
+      '<label class="lb">APIs this partner uses</label>' + r.all.map(function (a) { return '<label style="display:flex;gap:8px;margin:4px 0;font-size:13px"><input type="checkbox" class="ap" value="' + a.k + '"' + (r.apis.indexOf(a.k) >= 0 ? " checked" : "") + "> " + esc(a.name) + "</label>"; }).join("") +
+      '<label class="lb">Partner login (company name)</label><input class="tx" id="u_l" list="u_ll" value="' + esc(r.login) + '"><datalist id="u_ll">' + r.logins.map(function (l) { return '<option value="' + esc(l) + '">'; }).join("") + "</datalist>" +
+      '<div class="g2"><div><label class="lb">Test IMEI</label><input class="tx" id="u_i" value="' + esc(td.imei) + '"></div><div><label class="lb">Model name</label><input class="tx" id="u_m" value="' + esc(td.model) + '"></div></div><div class="g2"><div><label class="lb">Dealer code</label><input class="tx" id="u_d" value="' + esc(td.dealer) + '"></div><div><label class="lb">Scheme</label><input class="tx" id="u_s" value="' + esc(td.scheme) + '"></div></div><div class="g2"><div><label class="lb">Finance amount</label><input class="tx" id="u_a" value="' + esc(td.amount) + '"></div><div><label class="lb">Plan (service protection)</label><input class="tx" id="u_p" value="' + esc(td.plan) + '"></div></div><div class="muted2" style="margin-top:6px">Passwords stay in the EMI API tester (📱 IMEI data → Partner logins) and are never shown here.</div>');
+  }
+  function showCert(p, c, P, R) {
+    var I = P.filter(function (x) { return !x.skip; }).map(function (x) { var it = R[x.id] || {}; return { st: it.pass ? "pass" : it.id ? "fail" : "", title: x.title, api: x.ep }; }), isP = c.env === "prod";
+    var html = '<div class="cert" id="cert"><div style="font-size:12px;letter-spacing:.2em;color:#6B7280">VIVO INDIA · BUSINESS INNOVATION</div><h2>' + (isP ? "Go-Live Certificate" : "UAT Certificate") + '</h2><div>IMEI Business APIs (JSON) · ' + (isP ? "Production" : "UAT") + '</div><div class="nm">' + esc(p.name) + "</div><div>" + (isP ? "has passed all mandatory production checks and is cleared to go live on the new APIs." : "has passed all mandatory UAT checks and is cleared for production credentials.") + "</div><table>" + I.map(function (x) { return "<tr><td>" + (x.st === "pass" ? "✅" : x.st === "fail" ? "❌" : "➖") + "</td><td>" + esc(x.title) + '</td><td style="color:#6B7280">' + esc(x.api) + "</td></tr>"; }).join("") + '</table><div style="margin-top:10px;font-size:12px">Rule: success = response code 200 and processStatus true.</div><div style="margin-top:8px;font-size:12px;color:#374151">Certificate ' + esc(c.no) + " · " + new Date(c.at).toLocaleDateString("en-IN") + " · " + esc(c.by) + "</div></div>";
+    sheet("🏅 " + (isP ? "Go-live" : "UAT") + " certificate", "", [["📄", "PDF", function () { pdf(); return false; }]], html);
     function pdf() {
       var lib = function (src, test) { return new Promise(function (res, rej) { if (test()) return res(); var s2 = document.createElement("script"); s2.src = src; s2.onload = res; s2.onerror = rej; document.head.appendChild(s2); }); };
       lib("/vendor/html-to-image.js", function () { return window.htmlToImage; }).then(function () { return htmlToImage.toCanvas(document.getElementById("cert"), { pixelRatio: 2, backgroundColor: "#fff" }); }).then(function (cv) {
-        return lib("/vendor/jspdf/jspdf.umd.min.js", function () { return window.jspdf; }).then(function () { var d = new jspdf.jsPDF({ unit: "pt", format: "a4" }), w = d.internal.pageSize.getWidth() - 60, h = cv.height * w / cv.width; d.addImage(cv.toDataURL("image/jpeg", 0.92), "JPEG", 30, 40, w, h); download(d.output("blob"), "UAT_certificate_" + p.name.replace(/[^A-Za-z0-9]+/g, "_") + ".pdf"); });
+        return lib("/vendor/jspdf/jspdf.umd.min.js", function () { return window.jspdf; }).then(function () { var d = new jspdf.jsPDF({ unit: "pt", format: "a4" }), w = d.internal.pageSize.getWidth() - 60, h = cv.height * w / cv.width; d.addImage(cv.toDataURL("image/jpeg", 0.92), "JPEG", 30, 40, w, h); download(d.output("blob"), (isP ? "GoLive_certificate_" : "UAT_certificate_") + p.name.replace(/[^A-Za-z0-9]+/g, "_") + ".pdf"); });
       }).catch(function (e) { toast("Couldn't make the PDF: " + e.message); });
     }
   }

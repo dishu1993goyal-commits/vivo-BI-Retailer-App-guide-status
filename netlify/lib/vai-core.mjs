@@ -121,6 +121,26 @@ function pageText(p, max) {
   return txt;
 }
 
+// 🧠 Agile BI assistant (vivo IT's Power-BI-like tool, StarRocks SQL on app_vwork_indwarehouse): the panel reads the Agile BI screen
+// (SQL editor, error messages, dataset fields, charts) and answers with the table / column list kept in 🗄 Agile BI SQL helper.
+const ABI_SYS = `You are an expert assistant for vivo India's "Agile BI" (敏捷BI) — vivo IT's self-service BI tool, similar to Power BI — used by the BI team.
+Data: StarRocks database app_vwork_indwarehouse (vWork DMS warehouse views, data source Starrocks_pro), custom SQL datasets, then charts / dashboards / indicators.
+You see what is on the user's Agile BI screen (SQL editor text, error messages, dataset fields, chart settings, page text; Chinese labels are common — translate them) and the TABLES & COLUMNS the user has loaded.
+Rules:
+- Write StarRocks (MySQL-compatible) SELECT / WITH queries only — never INSERT / UPDATE / DELETE / DDL. Put SQL in a fenced \`\`\`sql block, formatted, with short comments.
+- Use ONLY tables and columns from the list (or visible on screen). If a needed column is unknown, say which one and how to find it (Agile BI → dataset → fields). Never invent column names.
+- For errors: quote the key error text, explain the cause in one line, give the fixed SQL. Common causes: unknown column / table (wrong name or missing alias), GROUP BY missing non-aggregated columns, ambiguous column (add table alias), wrong quotes (use single quotes for text, backticks for names), date functions (use DATE_FORMAT, DATE_SUB, CURDATE, STR_TO_DATE), division by zero (NULLIF), type mismatch (CAST), LIMIT / time-outs on big tables (filter by date first, partition columns).
+- For dashboards: say which chart type, dimension, measure, filter and sort to use in Agile BI, step by step.
+- Keep answers short and practical: numbered steps, then the SQL. English (add the Chinese menu name in brackets when helpful).`;
+async function abiSchema(store) {
+  try {
+    const { SQ_TABLES } = await import("./sq-core.mjs");
+    const extra = ((await store.get("sq:tables:extra")) || []).filter((x) => x && x.name);
+    const T = SQ_TABLES.map((x) => [x[0], x[1], x[3]]).concat(extra.map((x) => [x.name, x.en, x.about || ""]));
+    const cols = await Promise.all(T.map((x) => store.get("sq:cols:" + x[0]).catch(() => null)));
+    return "DATABASE app_vwork_indwarehouse — TABLES & COLUMNS loaded by the user:\n" + T.map((x, i) => "• " + x[0] + " — " + x[1] + (x[2] ? " (" + x[2] + ")" : "") + (cols[i] && cols[i].cols ? "\n   columns: " + cols[i].cols.map((c) => c.n + (c.t ? " " + c.t : "") + (c.c ? " /*" + c.c + "*/" : "")).join(", ").slice(0, 2500) : "\n   columns: (not loaded yet)")).join("\n");
+  } catch (e) { return ""; }
+}
 async function ask(ctx, who, b) {
   const { store, t, env, aiFetch, askAI } = ctx;
   const mode = MODES[b.mode] ? b.mode : "ask";
@@ -141,6 +161,17 @@ async function ask(ctx, who, b) {
   if (used >= DAILY) return J(429, { ok: false, error: "Today's limit of " + DAILY + " AI answers is used up. It resets at midnight." });
   const hist = (Array.isArray(b.history) ? b.history : []).slice(-6).map((h) => ({ q: s(h && h.q, 600), a: String((h && h.a) || "").slice(0, 1500) }));
   let r, t0 = Date.now();
+  if (b.abi) {   // 🧠 Agile BI
+    const sch = await abiSchema(store);
+    const r0 = await askAI(env, q, "AGILE BI SCREEN:\n" + pageText(page, 18000) + (b.page && b.page.sql ? "\n\nSQL IN THE EDITOR:\n" + String(b.page.sql).slice(0, 12000) : "") + (b.page && b.page.errs ? "\n\nERROR / MESSAGES ON SCREEN:\n" + String(b.page.errs).slice(0, 3000) : "") + "\n\n" + sch.slice(0, 26000), hist, aiFetch, { system: ABI_SYS, label: "CONTEXT", ctxMax: 48000, maxTokens: 2500, task: "think" });
+    if (!r0.ok) return J(502, { ok: false, error: r0.notConfigured ? "AI is not set up yet — HO adds a free key in 🔀 AI Router." : "The AI is busy right now. Try again in a minute." });
+    await store.set(nk, { n: used + 1 });
+    const id = "va" + t.toString(36) + randomBytes(3).toString("hex"), hk = `vai:h:${who.app}:${who.key}`, H = (await store.get(hk)) || [];
+    H.unshift({ id, at: t, title: "Agile BI · " + (page.title || ""), url: page.url, crumbs: page.crumbs, mode: "abi", q: s(q, 300), a: String(r0.text).slice(0, 12000), rows: 0, src: "abi" }); const gone = H.splice(KEEP); await store.set(hk, H);
+    await store.set("vai:s:" + id, { tables: page.tables.slice(0, 3), text: String(page.text || "").slice(0, 20000) });
+    for (const g of gone) { try { await store.delete("vai:s:" + g.id); } catch (e) { } }
+    return J(200, { ok: true, id, answer: r0.text, model: r0.model, left: DAILY - used - 1 });
+  }
   const wantCalc = ["calc", "kpi", "status"].includes(mode) || (mode === "ask" && CALC_RX.test(q)) || (["top", "owner", "pend", "cmp"].includes(mode) && (page.images.length > 0 || !page.tables.length));
   if (wantCalc) {   // 🧮 exact maths: screens → tables → calculation steps worked out in code
     try {

@@ -6058,6 +6058,10 @@ export const LINK_CATALOG = {
 "🧭 How to use Agile BI"
 ],
 [
+"desk",
+"🧠 AI on Agile BI (laptop)"
+],
+[
 "saved",
 "⭐ Saved"
 ]
@@ -6791,10 +6795,12 @@ export const LINK_CATALOG = {
 "itb-cfg",
 "itb-del",
 "itb-doc",
+"itb-export",
 "itb-get",
 "itb-list",
 "itb-make",
 "itb-save",
+"itb-seed",
 "itb-stt"
 ],
 "tabs": [],
@@ -6818,6 +6824,10 @@ export const LINK_CATALOG = {
 [
 "xl",
 "📊 Backlog Excel"
+],
+[
+"sd",
+"📥 Add Retailer App 3.0 backlog"
 ],
 [
 "sv",
@@ -6859,7 +6869,10 @@ export const LINK_CATALOG = {
 "gl-brief",
 "gl-cfg",
 "gl-chase",
-"gl-get"
+"gl-get",
+"gl-trk-chase",
+"gl-trk-get",
+"gl-trk-save"
 ],
 "tabs": [],
 "feats": [
@@ -6878,6 +6891,34 @@ export const LINK_CATALOG = {
 [
 "cb",
 "📋 Copy"
+],
+[
+"tadd",
+"➕ Partner"
+],
+[
+"tiss",
+"🐞 Issues log"
+],
+[
+"tset",
+"⚙️ Title & deadline"
+],
+[
+"tch",
+"✉️ Chase mails"
+],
+[
+"txl",
+"⬇ Excel"
+],
+[
+"tim",
+"🖼 Image"
+],
+[
+"tpd",
+"📄 PDF"
 ]
 ]
 },
@@ -6887,11 +6928,12 @@ export const LINK_CATALOG = {
 "name": "UAT certifier & log detective",
 "ho": true,
 "acts": [
-"gl-get",
+"gl-trk-get",
 "uat-cert",
+"uat-cfg",
 "uat-check",
 "uat-get",
-"uat-save"
+"uat-step"
 ],
 "tabs": [],
 "feats": [
@@ -6900,16 +6942,12 @@ export const LINK_CATALOG = {
 "🔍 Explain"
 ],
 [
-"mk",
-"🏅 Issue the UAT certificate"
+"cfg",
+"⚙️ Partner set-up"
 ],
 [
 "sh",
-"📄 Show certificate"
-],
-[
-"eck",
-"🔍 Check & save"
+"📄 Show"
 ]
 ]
 },

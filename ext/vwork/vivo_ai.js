@@ -263,15 +263,18 @@
     ".m{border-radius:14px;padding:10px 12px;line-height:1.45;font-size:13.5px;max-width:100%;word-wrap:break-word}.m.u{background:#EDEBFF;align-self:flex-end;max-width:85%}.m.a{background:#fff;border:1px solid #ECEDF5}.m.n{background:#FFF8E6;font-size:12.5px;color:#6b5200}.m.e{background:#FDECEC;color:#8c1d18;font-size:12.5px}" +
     ".m ul{margin:4px 0 4px 18px;padding:0}.m p{margin:4px 0}.m h4{margin:4px 0;font-size:13.5px}.m .ac{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.m .ac button{border:0;background:#F1F2F9;border-radius:8px;padding:5px 9px;font-size:12px;cursor:pointer;font-weight:700;color:#333}" +
     ".m table{border-collapse:collapse;font-size:11.5px;margin-top:6px;width:100%}.m td,.m th{border:1px solid #E6E7F2;padding:3px 5px;text-align:left}.m th{background:#F1F0FF}.m .tw{overflow:auto;max-height:260px}" +
+    ".m pre.sq{background:#0F172A;color:#E2E8F0;border-radius:10px;padding:10px;font:12px/1.45 Consolas,Menlo,monospace;white-space:pre-wrap;overflow:auto;max-height:340px;margin:6px 0}.m .cps{border:0;background:#EEF2FF;color:#3730A3;border-radius:8px;padding:4px 9px;font-size:12px;font-weight:800;cursor:pointer;margin-bottom:6px}" +
     ".rd{font-size:11.5px;color:#6a6f8f;padding:2px 12px 6px}.in{display:flex;gap:8px;padding:10px 12px;border-top:1px solid #EEF0F6;background:#fff}" +
     ".in textarea{flex:1;resize:none;border:1px solid #DADCEB;border-radius:12px;padding:9px 11px;font-size:13.5px;height:44px;max-height:120px;outline:none}.in textarea:focus{border-color:#7a6cf5}" +
     ".in button{border:0;border-radius:12px;background:#4B3FD1;color:#fff;font-weight:800;padding:0 14px;cursor:pointer;font-size:14px}.in button:disabled{opacity:.5}" +
     ".dots{display:inline-block;width:40px}.dots i{display:inline-block;width:6px;height:6px;border-radius:50%;background:#8a80f0;margin-right:4px;animation:b 1s infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}@keyframes b{0%,100%{opacity:.25}50%{opacity:1}}";
   function esc(x) { return String(x == null ? "" : x).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function md(t) {
-    var L = esc(t).split("\n"), h = "", inL = false, tb = null;
+    var L = esc(t).split("\n"), h = "", inL = false, tb = null, code = null;
     function flushT() { if (!tb) return; h += '<div class="tw"><table>' + tb.map(function (r, i) { return "<tr>" + r.map(function (c) { return (i ? "<td>" : "<th>") + c + (i ? "</td>" : "</th>"); }).join("") + "</tr>"; }).join("") + "</table></div>"; tb = null; }
     L.forEach(function (l) {
+      if (/^\s*```/.test(l)) { if (code) { h += '<pre class="sq">' + code.join("\n") + '</pre><button class="cps">📋 Copy SQL</button>'; code = null; } else { flushT(); if (inL) { h += "</ul>"; inL = false; } code = []; } return; }
+      if (code) { code.push(l); return; }
       if (/^\s*\|.*\|\s*$/.test(l)) { if (/^\s*\|[\s:|-]+\|\s*$/.test(l)) return; if (inL) { h += "</ul>"; inL = false; } (tb = tb || []).push(l.trim().replace(/^\||\|$/g, "").split("|").map(function (c) { return c.trim().replace(/\*\*(.+?)\*\*/g, "<b>$1</b>"); })); return; }
       flushT();
       var b = l.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>"), hh = b.match(/^#{1,4}\s*(.+)$/);
@@ -326,14 +329,24 @@
   function chips() {
     if (!R) return;
     var c = q(".ch"), all = CFG.modes || BASE; c.innerHTML = "";
+    var A = isAbi(); q(".hd b").textContent = A ? "🧠 Agile BI AI" : "✨ vWork AI"; q("textarea").placeholder = A ? "Ask anything about Agile BI… e.g. Write SQL for state-wise MTD sales" : "Ask about this report… e.g. Which state is lowest?";
+    if (A) {
+      (MORE ? ABIQ : ABIQ.slice(0, 8)).forEach(function (b) { var x = D.createElement("button"); x.textContent = b[0]; x.onclick = function () { if (!b[1]) { var ta = q("textarea"); ta.value = "Write SQL to "; ta.focus(); return; } go("ask", b[1], b[0]); }; c.appendChild(x); });
+      (CFG.prompts || []).forEach(function (p) { var x = D.createElement("button"); x.className = "my"; x.textContent = "⭐ " + p.n; x.onclick = function () { go("ask", p.q, "⭐ " + p.n); }; c.appendChild(x); });
+      var mo = D.createElement("button"); mo.className = "mo"; mo.textContent = MORE ? "▲ Fewer" : "➕ " + (ABIQ.length - 8) + " more questions"; mo.onclick = function () { MORE = !MORE; chips(); }; c.appendChild(mo);
+      var sw = D.createElement("button"); sw.className = "mo"; sw.textContent = "↩ vWork mode"; sw.onclick = function () { ABIF = "0"; try { localStorage.setItem("__biai_abi", "0"); } catch (e) { } chips(); }; c.appendChild(sw);
+      return;
+    }
     (MORE ? all : all.slice(0, 6)).forEach(function (b) { var x = D.createElement("button"); x.textContent = b[1]; x.onclick = function () { go(b[0], "", b[1]); }; c.appendChild(x); });
     (CFG.prompts || []).forEach(function (p) { var x = D.createElement("button"); x.className = "my"; x.textContent = "⭐ " + p.n; x.onclick = function () { go("ask", p.q, "⭐ " + p.n); }; c.appendChild(x); });
     if (all.length > 6) { var m = D.createElement("button"); m.className = "mo"; m.textContent = MORE ? "▲ Fewer" : "➕ " + (all.length - 6) + " more questions"; m.onclick = function () { MORE = !MORE; chips(); }; c.appendChild(m); }
+    var ab = D.createElement("button"); ab.className = "mo"; ab.textContent = "🧠 Agile BI mode"; ab.onclick = function () { ABIF = "1"; try { localStorage.setItem("__biai_abi", "1"); } catch (e) { } chips(); }; c.appendChild(ab);
   }
   function hello(err) {
     if (!R) return;
     var ms = q(".ms"); if (ms.children.length && !err) return;
     if (err || !CFG.tok) msg("n", err || "To start, connect this panel to your BI login: open the BI app (or the BI website) → ✨ vWork AI → <b>Connect</b>. On the BI app this happens by itself.", true);
+    else if (isAbi()) msg("n", "Hi" + (CFG.name ? " " + esc(CFG.name.split(" ")[0]) : "") + " 👋 I read this Agile BI screen — the SQL editor, error messages, fields and charts — plus the tables & columns you loaded in 🗄 Agile BI SQL helper. Tap a question or type yours (e.g. <i>Write SQL for state-wise MTD vs LMTD activations</i>). I only read; nothing is run or saved.", true);
     else msg("n", "Hi" + (CFG.name ? " " + esc(CFG.name.split(" ")[0]) : "") + " 👋 Open any vWork report and press <b>Query</b>. With <b>📚 All pages</b> on I turn every page (or scroll the list) and read all rows first. Tap a question, ask your own, or use <b>🧮 Formulas</b> for exact counts, totals, ageing and %. Nothing in vWork is saved or changed.", true);
   }
   function msg(k, html, raw) { var d = D.createElement("div"); d.className = "m " + k; d.innerHTML = raw ? html : esc(html); q(".ms").appendChild(d); q(".ms").scrollTop = 1e9; return d; }
@@ -371,6 +384,54 @@
     return p;
   }
   function busyOn(on) { BUSY = on; if (R) q(".in button").disabled = on; }
+
+  // ================================================================ 🧠 Agile BI mode (vivo IT's BI tool): SQL editor + errors + fields → SQL / fixes / dashboards
+  var ABIF = null; try { ABIF = localStorage.getItem("__biai_abi"); } catch (e) { }
+  function isAbi() { if (ABIF === "1") return true; if (ABIF === "0") return false; return /agile|敏捷|agilebi/i.test(location.href + " " + D.title) || /敏捷BI|Agile ?BI/i.test(String(D.body && D.body.innerText || "").slice(0, 4000)); }
+  var ABIQ = [
+    ["🧾 Write SQL for…", ""],
+    ["🔧 Fix the error on screen", "Read the error / message on the screen and the SQL in the editor. Explain the cause in one line and give the corrected SQL."],
+    ["📖 Explain this SQL", "Explain the SQL in the editor line by line in simple words: what each table, join, filter and calculation does, and what the result will look like."],
+    ["✅ Check tables & columns", "Check every table and column in the SQL in the editor against my loaded tables & columns. List any that don't exist, with the right name."],
+    ["⚡ Make it faster", "The SQL in the editor is slow / times out. Rewrite it to run faster on StarRocks (filter dates early, avoid SELECT *, pre-aggregate, correct joins) and explain each change."],
+    ["🧹 Format & comment", "Format the SQL in the editor neatly with comments on each block. Do not change the logic."],
+    ["📅 Date filters (MTD, LMTD, last 7 days)", "Add proper date filters to the SQL in the editor: this month till date (MTD), same period last month (LMTD) and last 7 days — and show MTD vs LMTD growth %."],
+    ["🏆 Top / bottom 10", "Write SQL for the top 10 and bottom 10 by sales — by state, by model and by dealer — using my tables."],
+    ["📈 Month-on-month growth", "Write SQL for month-wise totals for the last 6 months with month-on-month growth % (window function LAG)."],
+    ["🔗 Join tables correctly", "Which tables on this screen / in my list should be joined for this, on which keys, and with which join type? Give the SQL."],
+    ["🧮 Rank · running total · % share", "Show how to add RANK, running total and % share of total (window functions) to the SQL in the editor."],
+    ["🔄 Months as columns (pivot)", "Rewrite the SQL in the editor so months become columns (pivot with SUM(CASE WHEN …))."],
+    ["🧪 Data quality check", "Write SQL to find duplicates, NULLs / blanks and odd values in the main table of this dataset."],
+    ["📊 Best charts for this data", "Looking at this dataset's fields, suggest the best Agile BI charts (type, dimension, measure, sort, filters) for a management dashboard."],
+    ["🧭 Build the dashboard step by step", "Give me click-by-click steps in Agile BI to build a dashboard from this dataset: layout, KPI cards, charts, filters, linkage and publishing."],
+    ["🎯 KPI cards / indicators", "Which KPI cards / indicators should this dashboard have, with the exact measure formula (calculated field) for each?"],
+    ["🗂 Dimensions vs measures", "List the fields on this screen and say which are dimensions and which are measures, and the right aggregation for each measure."],
+    ["🛠 Why is my chart blank / wrong?", "My chart on this screen is blank or shows wrong numbers. List the likely reasons (filters, aggregation, data type, date field, dataset refresh) and how to check each."],
+    ["🧷 Filters · drill-down · linkage", "How do I add global filters, drill-down (state → city → dealer) and chart linkage in Agile BI for this dashboard?"],
+    ["🆕 New custom SQL dataset", "Steps to create a new custom SQL dataset in Agile BI on Starrocks_pro / app_vwork_indwarehouse, including field types and refresh."],
+    ["🔁 Refresh / extract schedule", "How do I set the dataset refresh / extract schedule in Agile BI, and what to check if data is not updating?"],
+    ["🔐 Share & permissions", "How do I publish and share this dashboard and control row-level permissions (e.g. each state sees only its own data)?"],
+    ["❓ Explain this screen", "Explain this Agile BI screen: what it shows, what each part / button is for, and what I should do next."],
+    ["🀄 Translate the screen", "Translate all Chinese text on this screen into English, as a short list: Chinese → English → what it does."],
+    ["📝 Summary for management", "Summarise this dashboard / data for management in 5 crisp bullets with the key numbers and one action."]
+  ];
+  function readSql(doc) {
+    var out = [];
+    [].forEach.call(doc.querySelectorAll(".cm-content"), function (e) { if (vis(e)) out.push(e.innerText); });
+    [].forEach.call(doc.querySelectorAll(".CodeMirror"), function (e) { if (!vis(e)) return; try { if (e.CodeMirror) return out.push(e.CodeMirror.getValue()); } catch (x) { } out.push([].map.call(e.querySelectorAll(".CodeMirror-line"), function (l) { return l.textContent; }).join("\n")); });
+    [].forEach.call(doc.querySelectorAll(".monaco-editor .view-lines"), function (e) { if (!vis(e)) return; out.push([].slice.call(e.querySelectorAll(".view-line")).sort(function (a, b) { return parseFloat(a.style.top) - parseFloat(b.style.top); }).map(function (l) { return l.textContent.replace(/\u00a0/g, " "); }).join("\n")); });
+    [].forEach.call(doc.querySelectorAll(".ace_editor"), function (e) { if (vis(e)) out.push([].map.call(e.querySelectorAll(".ace_line"), function (l) { return l.textContent; }).join("\n")); });
+    [].forEach.call(doc.querySelectorAll("textarea"), function (e) { if (vis(e) && !e.closest("#__biai_host") && /\b(select|from|where)\b/i.test(e.value)) out.push(e.value); });
+    return out.filter(function (x) { return x && x.trim(); }).join("\n\n-- next editor --\n").slice(0, 12000);
+  }
+  function readErrs(doc) {
+    var out = [];
+    [].forEach.call(doc.querySelectorAll(".el-message, .el-notification, .el-alert, .ant-message-notice, .ant-notification-notice, .ant-alert, .ant-form-item-explain-error, .el-form-item__error, [class*=error-msg], [class*=errorMsg], [class*=err-info], .el-dialog__body, .ant-modal-body"), function (e) {
+      if (!vis(e) || e.closest("#__biai_host")) return; var t = tx(e); if (t && (/error|exception|fail|invalid|unknown|denied|timeout|错误|异常|失败|不存在|超时|无效/i.test(t) || /message|notification|alert|error/.test(e.className))) out.push(t.slice(0, 800));
+    });
+    return out.slice(0, 8).join("\n");
+  }
+  function abiExtra(p) { var sql = [], err = []; [D].concat(sameDocs(D, 0).slice(1)).forEach(function (d2) { var a = readSql(d2), b = readErrs(d2); if (a) sql.push(a); if (b) err.push(b); }); p.sql = sql.join("\n\n").slice(0, 12000); p.errs = err.join("\n").slice(0, 3000); p.abi = 1; return p; }
   function go(mode, text, label) {
     if (BUSY) return;
     build(); if (!open) toggle(true); if (VIEWK !== "chat") view("chat");
@@ -381,7 +442,8 @@
     getPage(wait).then(function (p) {
       LASTP = p;
       wait.innerHTML = '<span class="dots"><i></i><i></i><i></i></span> Thinking' + (p.tables[0] && p.tables[0].all ? " over " + p.tables[0].rows.length + " rows" : "") + "…";
-      return call({ action: "vai-p-ask", mode: mode, q: text, page: p, history: HIST.slice(-6) });
+      var A = isAbi(); if (A) abiExtra(p);
+      return call({ action: "vai-p-ask", mode: A ? "ask" : mode, q: text, page: p, history: HIST.slice(-6), abi: A ? 1 : 0 });
     }).then(function (r) {
       busyOn(false); wait.remove();
       if (!r.ok) { msg("e", r.error || "Something went wrong."); if (r.needTok) CFG.tok = ""; return; }
@@ -392,6 +454,7 @@
   function answer(text, id, extraHtml) {
     var d = msg("a", md(text) + (extraHtml || "") + '<div class="ac"><button data-c>📋 Copy</button><button data-f="xlsx">📊 Excel</button><button data-f="docx">📝 Word</button><button data-f="pdf">📄 PDF</button>' + (EXT ? '<button data-w>💬 WhatsApp</button>' : "") + "</div>", true);
     d.querySelector("[data-c]").onclick = function () { copy(text, this); };
+    [].forEach.call(d.querySelectorAll(".cps"), function (b) { b.onclick = function () { var pre = b.previousElementSibling; copy(pre ? pre.textContent : "", b); }; });
     [].forEach.call(d.querySelectorAll("[data-f]"), function (b) { b.onclick = function () { getFile(id, b.dataset.f, b); }; });
     if (d.querySelector("[data-w]")) d.querySelector("[data-w]").onclick = function () { W.open("https://wa.me/?text=" + encodeURIComponent(plain(text)), "_blank"); };
     return d;
@@ -480,7 +543,7 @@
   function shell() { return !!D.querySelector(".el-menu, .ant-menu, .el-table, .vxe-table, .ant-table, table, [class*=sidebar], [class*=navbar]"); }   // inside vWork (not its login page)
   function onLogin() { return !shell() && [].some.call(D.querySelectorAll("input[type=password]"), vis); }
   if (EXT) {
-    if (!/(^|\.)vivo\.(xyz|com|in|com\.cn)$/i.test(location.hostname)) return;
+    if (!/(^|\.)vivo\.(xyz|com|in|com\.cn)$/i.test(location.hostname) && !W.__biaiAbiSite) return;   // other sites only after "Add AI panel to this site" (helper icon)
     var startExt = function () { chrome.storage.local.get(["biaiTok", "biaiApi", "biaiOff"], function (v) { if (v.biaiOff) return; CFG.tok = v.biaiTok || ""; CFG.api = v.biaiApi || DEF_API; if (!onLogin()) build(); ping(); }); };
     if (D.readyState === "loading") D.addEventListener("DOMContentLoaded", startExt); else startExt();
     // 📥 Autopilot capture on a computer: the helper opened this tab for a saved report

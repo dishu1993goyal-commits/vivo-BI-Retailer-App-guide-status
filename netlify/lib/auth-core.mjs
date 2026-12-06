@@ -989,7 +989,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
       await logEvent(store, t, app, rec, "vchat-linked", b);
       return json(200, { ok: true, profile: publicProfile(rec) });
     }
-    if (/^(gl|uat|xmap)-/.test(b.action)) { if (rec.linkOnly) return json(403, { ok: false, error: "Not available on a shared link." }); const { aix2Action } = await import("./aix2-core.mjs"); return aix2Action(b, { store, t, app, key, rec, env, aiFetch, askAI, pool }); }
+    if (/^(gl|uat|xmap)-/.test(b.action)) { if (rec.linkOnly) return json(403, { ok: false, error: "Not available on a shared link." }); const { aix2Action } = await import("./aix2-core.mjs"); return aix2Action(b, { store, t, app, key, rec, env, aiFetch, askAI, pool, apiFetch: mailFetch }); }
     if (/^(meet|itb|r360|vcmd)-/.test(b.action)) { if (rec.linkOnly) return json(403, { ok: false, error: "Not available on a shared link." }); const { aixAction } = await import("./aix-core.mjs"); return aixAction(b, { store, t, app, key, rec, env, aiFetch, askAI, routerChat }); }
     if (b.action.startsWith("vai-")) { if (rec.linkOnly) return json(403, { ok: false, error: "Not available on a shared link." }); return vaiOwner(b, { store, t, app, key, rec, env, aiFetch, askAI, jobFetch, siteUrl: env.SITE_URL || "" }); }
     if (b.action.startsWith("vdir-")) return vchatAdminAction(b, { store, t, app, rec, pool, normalizePhone, logEvent });

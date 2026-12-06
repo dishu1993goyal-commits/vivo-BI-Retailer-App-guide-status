@@ -89,13 +89,25 @@ const ITB_STATUS = ["Draft", "Sent to IT", "Accepted", "In development", "Testin
 const R360_SYS = `You prepare a vivo India sales person / state BI manager for a visit or call to ONE retailer. From the data found (payout ledger, visits, store record, vWork report rows), return ONLY JSON:
 {"name":"…","headline":"one line: how this retailer is doing","kpis":[{"label":"…","value":"…","sub":"…","status":"good|bad|warn|neutral"}],"talking_points":["…"],"upsell":["what to push and why (models / schemes / EMI) — only from the data"],"risks":["…"],"next_actions":["…"],"ask_them":["questions to ask the retailer"]}
 Use only numbers in the data. If data is thin, say what to check.`;
-async function r360Find(ctx, u, q) {
-  const { store } = ctx, ql = q.toLowerCase(), hits = new Map();
-  const add = (k, name, src, extra) => { const x = hits.get(k) || { key: k, name, srcs: [], extra: {} }; if (!x.srcs.includes(src)) x.srcs.push(src); Object.assign(x.extra, extra || {}); hits.set(k, x); };
+// one cached name index of payout ledgers + stores (rebuilt every 30 min, read in parallel) — reading thousands of records one by one timed out on the live server
+async function pmap(items, n, fn) { const out = new Array(items.length); let i = 0; await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; try { out[k] = await fn(items[k]); } catch (e) { out[k] = null; } } })); return out; }
+async function r360Index(store, t) {
+  const c = await store.get("r360:ix"); if (c && t - c.at < 30 * 60e3) return c;
+  const ix = { at: t, rpr: [], st: [] };
   if (store.list) {
-    for (const k of (await store.list("rpr:")).slice(0, 4000)) { const r = await store.get(k); if (r && (String(r.name || "").toLowerCase().includes(ql) || String(r.rid || "").toLowerCase() === ql || String(r.mobile || "").includes(q))) add("rpr:" + r.rid, r.name || r.rid, "💰 payouts", { rid: r.rid, state: r.state, city: r.city }); if (hits.size > 30) break; }
-    for (const k of (await store.list("store:")).slice(0, 4000)) { const r = await store.get(k); if (r && String(r.name || "").toLowerCase().includes(ql)) add("store:" + r.id, r.name, "📍 store", { city: r.city, state: r.state }); if (hits.size > 40) break; }
+    const [rk, sk] = await Promise.all([store.list("rpr:"), store.list("store:")]);
+    (await pmap(rk.slice(0, 6000), 48, (k) => store.get(k))).forEach((r) => { if (r && r.rid) ix.rpr.push([r.rid, String(r.name || ""), String(r.mobile || ""), r.state || "", r.city || ""]); });
+    (await pmap(sk.slice(0, 6000), 48, (k) => store.get(k))).forEach((r) => { if (r && r.id) ix.st.push([r.id, String(r.name || ""), r.city || "", r.state || ""]); });
   }
+  try { await store.set("r360:ix", ix); } catch (e) { }
+  return ix;
+}
+async function r360Find(ctx, u, q) {
+  const { store } = ctx, ql = q.toLowerCase(), hits = new Map(), t = ctx.t || Date.now();
+  const add = (k, name, src, extra) => { const x = hits.get(k) || { key: k, name, srcs: [], extra: {} }; if (!x.srcs.includes(src)) x.srcs.push(src); Object.assign(x.extra, extra || {}); hits.set(k, x); };
+  const ix = await r360Index(store, t);
+  ix.rpr.forEach((r) => { if (r[1].toLowerCase().includes(ql) || r[0].toLowerCase() === ql || (q.length >= 5 && r[2].includes(q))) add("rpr:" + r[0], r[1] || r[0], "💰 payouts", { state: r[3], city: r[4] }); });
+  ix.st.forEach((r) => { if (r[1].toLowerCase().includes(ql)) add("store:" + r[0], r[1], "📍 store", { city: r[2], state: r[3] }); });
   const reps = (await store.get("vai:rep:" + u)) || [];
   for (const r of reps) {
     const idx = (await store.get(`vai:snapi:${u}:${r.rid}`)) || []; if (!idx[0]) continue;
@@ -111,14 +123,14 @@ async function r360Card(ctx, u, b) {
   // payout ledger
   if (b.key && /^rpr:/.test(b.key) || !b.key) {
     const rids = b.key && /^rpr:/.test(b.key) ? [b.key.slice(4)] : [];
-    if (!rids.length && store.list) for (const k of (await store.list("rpr:")).slice(0, 4000)) { const r = await store.get(k); if (r && String(r.name || "").toLowerCase().includes(ql)) { rids.push(r.rid); if (rids.length >= 2) break; } }
+    if (!rids.length) (await r360Index(store, ctx.t || Date.now())).rpr.filter((r) => r[1].toLowerCase().includes(ql)).slice(0, 2).forEach((r) => rids.push(r[0]));
     for (const rid of rids) { const r = await store.get("rpr:" + rid); if (!r) continue; const E = (r.entries || []).slice(-60), cr = E.filter((e) => e.type === "cr").reduce((a, e) => a + (+e.amount || 0), 0), dr = E.filter((e) => e.type === "dr").reduce((a, e) => a + (+e.amount || 0), 0);
       sec.push({ t: "💰 Payouts — " + (r.name || rid), head: ["Date", "Type", "Kind", "Amount", "Scheme / note"], rows: E.slice(-25).reverse().map((e) => [s(e.date || istDay(e.at || 0), 10), e.type === "cr" ? "credit" : "debit", s(e.kind, 30), String(e.amount), s(e.scheme || e.note, 60)]) });
       data.push("PAYOUT LEDGER " + (r.name || rid) + " (" + (r.state || "") + " " + (r.city || "") + "): credits " + cr + ", debits " + dr + ", balance " + (cr - dr) + "\n" + E.map((e) => [e.date, e.type, e.kind, e.amount, e.scheme || e.note].join(" | ")).join("\n")); }
   }
   // visits (last 3 months)
   if (store.list) { const now = new Date(Date.now() + 19800000), months = [0, 1, 2].map((i) => { const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)); return d.toISOString().slice(0, 7).replace("-", ""); }), V = [];
-    for (const m of months) { for (const k of (await store.list("visit:" + m + ":")).slice(0, 3000)) { const v = await store.get(k); if (v && JSON.stringify([v.store, v.storeName, v.name, v.retailer]).toLowerCase().includes(ql)) V.push(v); if (V.length >= 30) break; } }
+    const vk = (await Promise.all(months.map((m) => store.list("visit:" + m + ":")))).flat().slice(0, 4000); (await pmap(vk, 48, (k) => store.get(k))).forEach((v) => { if (V.length < 30 && v && JSON.stringify([v.store, v.storeName, v.name, v.retailer]).toLowerCase().includes(ql)) V.push(v); });
     if (V.length) { sec.push({ t: "📍 Visits (last 3 months)", head: ["Date", "By", "Purpose / notes"], rows: V.slice(0, 20).map((v) => [istDay(v.at || v.startAt || 0), s(v.byName || v.by || v.user, 40), s(v.purpose || v.notes || v.note || "", 120)]) }); data.push("VISITS: " + V.map((v) => istDay(v.at || v.startAt || 0) + " " + s(v.byName || v.by, 30) + ": " + s(v.purpose || v.notes || v.note || "", 200)).join("\n")); } }
   // saved vWork reports (latest snapshot rows that mention the retailer)
   const reps = (await store.get("vai:rep:" + u)) || [];
@@ -171,7 +183,7 @@ export async function aixAction(b, ctx) {
     return J(200, { ok: true, open: out, today: istDay(Date.now()) });
   }
   if (a === "itb-make") return itbMake(ctx, u, b);
-  if (a === "itb-list") { const I = (await store.get("itbi:" + u)) || [], out = []; for (const id of I.slice(0, 300)) { const x = await store.get(`itb:${u}:${id}`); if (x) out.push({ id: x.id, no: x.no, at: x.at, status: x.status, title: x.req.title_en, title_zh: x.req.title_zh, module: x.req.module, priority: x.req.priority }); } return J(200, { ok: true, list: out, cfg: (await store.get("itbcfg:" + u)) || { prefix: "RAV3-", next: 1 }, statuses: ITB_STATUS }); }
+  if (a === "itb-list") { const I = (await store.get("itbi:" + u)) || [], out = []; for (const id of I.slice(0, 500)) { const x = await store.get(`itb:${u}:${id}`); if (x) out.push({ id: x.id, no: x.no, at: x.at, status: x.status, title: x.req.title_en, title_zh: x.req.title_zh, module: x.req.module, priority: x.req.priority }); } return J(200, { ok: true, list: out, cfg: (await store.get("itbcfg:" + u)) || { prefix: "RAV3-", next: 1 }, statuses: ITB_STATUS }); }
   if (a === "itb-get") { const x = await store.get(`itb:${u}:${s(b.id, 40)}`); return x ? J(200, { ok: true, item: x, statuses: ITB_STATUS }) : J(404, { ok: false, error: "Not found" }); }
   if (a === "itb-save") {
     const k = `itb:${u}:${s(b.id, 40)}`, x = await store.get(k); if (!x) return J(404, { ok: false, error: "Not found" });
@@ -179,6 +191,20 @@ export async function aixAction(b, ctx) {
     if (b.req && typeof b.req === "object") ["title_en", "title_zh", "module", "priority", "problem_en", "problem_zh", "current_en", "current_zh", "expected_en", "expected_zh", "story_en", "story_zh"].forEach((f) => { if (b.req[f] != null) x.req[f] = s(b.req[f], 2000); });
     if (b.no) x.no = s(b.no, 30);
     await store.set(k, x); return J(200, { ok: true, item: x });
+  }
+  if (a === "itb-seed") {   // 📥 add the Retailer App 3.0 requirements (RAV3-001…013) and the state backlog (RA-xx) — skips numbers already there
+    const SEED = (await import("./itb-seed-rav3.mjs")).default, ik = "itbi:" + u, I = (await store.get(ik)) || [], have = new Set();
+    for (const id of I) { const x = await store.get(`itb:${u}:${id}`); if (x) have.add(x.no); }
+    let n = 0; const add = [];
+    for (const r of SEED) { if (have.has(r.no)) continue; const it = { id: nid("q"), no: r.no, at: Date.now() + n, status: r.status === "Rejected" ? "Rejected" : "Draft", history: [{ at: Date.now(), status: "Draft", note: "Imported from the Retailer App 3.0 backlog" }], images: [],
+      req: { title_en: r.title_en, title_zh: r.title_zh, module: r.module, type: r.type, priority: r.priority, phase: r.phase || "", problem_en: r.problem_en || "", problem_zh: r.problem_zh || "", current_en: "", current_zh: "", expected_en: r.expected_en || "", expected_zh: r.expected_zh || "", story_en: "", story_zh: "", details_en: r.details_en || [], details_zh: r.details_zh || [], acceptance_en: r.acceptance_en || [], acceptance_zh: [], questions_en: [], questions_zh: [], fields: [], ui: [], flow: [], link: r.link || "", state: r.state || "", source: "RAV3 backlog" } };
+      await store.set(`itb:${u}:${it.id}`, it); add.push(it.id); n++; }
+    await store.set(ik, I.concat(add).slice(0, 500)); return J(200, { ok: true, added: n });
+  }
+  if (a === "itb-export") {   // everything, for the Excel backlog
+    const I = (await store.get("itbi:" + u)) || [], out = [];
+    for (const id of I.slice(0, 500)) { const x = await store.get(`itb:${u}:${id}`); if (x) out.push({ no: x.no, at: x.at, status: x.status, req: Object.assign({}, x.req, { source: undefined }) }); }
+    return J(200, { ok: true, items: out });
   }
   if (a === "itb-del") { await store.delete(`itb:${u}:${s(b.id, 40)}`); await store.set("itbi:" + u, ((await store.get("itbi:" + u)) || []).filter((x) => x !== b.id)); return J(200, { ok: true }); }
   if (a === "itb-cfg") { const c = { prefix: s(b.prefix, 12) || "RAV3-", next: Math.max(1, Math.min(99999, +b.next || 1)) }; await store.set("itbcfg:" + u, c); return J(200, { ok: true, cfg: c }); }

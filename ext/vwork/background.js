@@ -137,3 +137,18 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   })();
   return true;
 });
+
+// 🧠 Agile BI (or any other company BI site): click the helper icon on that site → allow it → the AI panel is added there now and every time
+chrome.action.onClicked.addListener(async (tab) => {
+  try {
+    const u = new URL(tab.url || ""); if (!/^https?:$/.test(u.protocol)) return;
+    if (/(^|\.)vivo\.(xyz|com|in|com\.cn)$/i.test(u.hostname)) { await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => { const h = document.getElementById("__biai_host"); if (h && h.shadowRoot) { const b = h.shadowRoot.querySelector(".fab"); if (b) b.click(); } } }); return; }
+    const origin = u.origin + "/*", ok = await chrome.permissions.request({ origins: [origin] });
+    if (!ok) return;
+    const id = "abi-" + u.hostname.replace(/[^a-z0-9]/gi, "_");
+    const have = await chrome.scripting.getRegisteredContentScripts({ ids: [id] }).catch(() => []);
+    if (!have.length) await chrome.scripting.registerContentScripts([{ id, matches: [origin], js: ["abi_flag.js", "vivo_ai.js"], allFrames: true, runAt: "document_idle", persistAcrossSessions: true }]);
+    await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ["abi_flag.js", "vivo_ai.js"] });
+    chrome.action.setBadgeText({ tabId: tab.id, text: "AI" }).catch(() => { });
+  } catch (e) { }
+});

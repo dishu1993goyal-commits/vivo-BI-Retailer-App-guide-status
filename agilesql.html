@@ -396,7 +396,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     return ov;
   }
   var VIEW = $("view"), D = null, TAB = "ask", OUT = null, HIST = [], PICK = {}, LASTQ = "", IDEAS = null;
-  var TABS = [["ask", "✨ Write SQL"], ["vbm", "🧑‍💼 VBM dashboard"], ["ideas", "💡 Ideas & dashboards"], ["tables", "📚 Tables"], ["guide", "🧭 How to use Agile BI"], ["saved", "⭐ Saved"]];
+  var TABS = [["ask", "✨ Write SQL"], ["vbm", "🧑‍💼 VBM dashboard"], ["ideas", "💡 Ideas & dashboards"], ["tables", "📚 Tables"], ["guide", "🧭 How to use Agile BI"], ["desk", "🧠 AI on Agile BI (laptop)"], ["saved", "⭐ Saved"]];
   // ---- 💡 built-in ideas: each one names the tables it needs, so you can see which are ready ----
   var TB = { A: "v_tf_vk_d_sale_active_detail", R: "v_tf_vk_d_sale_report_detail", I: "tf_vk_delivery_inbound", O: "tf_vk_delivery_outbound", AG: "v_td_vk_agency", E: "v_td_vk_employee", PR: "v_td_vk_pricing", PD: "v_td_vk_product", PM: "v_td_vk_product_material", RT: "v_td_vk_retailer", ST: "v_td_vk_store", CR: "v_tf_vk_competitors_report", CS: "v_tf_vk_competitors_setting", V: "ta_vk_vbm_query_detail" };
   var IDEA_LIB = [
@@ -461,7 +461,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
   function draw() {
     $("tabs").innerHTML = TABS.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (TAB === t[0] ? "on" : "") + '">' + t[1] + (t[0] === "tables" ? " " + known().length + "/" + D.tables.length : "") + "</button>"; }).join("");
     [].forEach.call($("tabs").querySelectorAll("[data-t]"), function (b) { b.onclick = function () { TAB = b.dataset.t; draw(); }; });
-    ({ ask: ask, vbm: vbm, ideas: ideas, tables: tables, guide: guide, saved: saved })[TAB]();
+    ({ ask: ask, vbm: vbm, ideas: ideas, tables: tables, guide: guide, saved: saved, desk: desk })[TAB]();
   }
 
   // ---------------- 💡 ideas & dashboards ----------------
@@ -664,6 +664,19 @@ td.n,th.n{text-align:right;white-space:nowrap}
   }
 
   // ---------------- guide ----------------
+  // 🧠 the AI panel inside Agile BI on the laptop (vivo BI helper for Chrome / Edge)
+  function desk() {
+    var Q = [["SQL", ["🧾 Write SQL for what I type", "🔧 Fix the error on screen", "📖 Explain this SQL", "✅ Check tables & columns", "⚡ Make it faster", "🧹 Format & comment", "📅 Date filters (MTD, LMTD, last 7 days)", "🏆 Top / bottom 10", "📈 Month-on-month growth", "🔗 Join tables correctly", "🧮 Rank · running total · % share", "🔄 Months as columns (pivot)", "🧪 Data quality check"]],
+      ["Dashboards", ["📊 Best charts for this data", "🧭 Build the dashboard step by step", "🎯 KPI cards / indicators", "🗂 Dimensions vs measures", "🛠 Why is my chart blank / wrong?", "🧷 Filters · drill-down · linkage", "📝 Summary for management"]],
+      ["Guide", ["🆕 New custom SQL dataset", "🔁 Refresh / extract schedule", "🔐 Share & permissions", "❓ Explain this screen", "🀄 Translate the screen"]]];
+    VIEW.innerHTML = '<div class="card"><b>🧠 Agile BI AI — right inside Agile BI on your laptop</b><p class="muted2">A floating ✨ button on the Agile BI page. It reads the screen — the SQL editor, error messages, dataset fields, charts and Chinese labels — plus the tables & columns you loaded in 📚 Tables, and answers with ready SQL (📋 Copy SQL) and click-by-click steps. It only reads; it never saves, runs or publishes anything.</p>' +
+      '<div class="step"><i>1</i><span><a href="/vivo-bi-helper.zip" download>⬇ Download the vivo BI helper</a> (version 2.4) and unzip it. Chrome / Edge → <b>Extensions</b> → turn on <b>Developer mode</b> → <b>Load unpacked</b> → pick the folder (if you have the old one, press ↻ reload on it).</span></div>' +
+      '<div class="step"><i>2</i><span>Connect it once: BI app / website → ✨ vWork AI → <b>Use in vWork</b> → <b>Connect</b>.</span></div>' +
+      '<div class="step"><i>3</i><span>Open Agile BI and log in yourself. If the ✨ button doesn\'t appear (Agile BI is not on a vivo web address), click the <b>vivo BI helper icon</b> in the browser toolbar → <b>Allow</b>. From then on the panel opens there by itself.</span></div>' +
+      '<div class="step"><i>4</i><span>Tap ✨ → the panel switches to <b>🧠 Agile BI mode</b> on its own (or tap “🧠 Agile BI mode”). Pick a question or type your own.</span></div>' +
+      '<div class="help">💡 Load your tables\' columns in <b>📚 Tables</b> first — then the AI writes SQL with your exact column names and never guesses.</div></div>' +
+      Q.map(function (g) { return '<div class="card"><b>' + esc(g[0]) + " questions in the panel</b>" + '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">' + g[1].map(function (x) { return '<span class="pill" style="background:#EEF2FF;border-radius:99px;padding:5px 10px;font-size:12.5px">' + esc(x) + "</span>"; }).join("") + "</div></div>"; }).join("");
+  }
   function guide() {
     var z = function (zh, en) { return '<span class="zh">' + zh + "</span> " + en; }, st = function (n, h) { return '<div class="step"><i>' + n + "</i><div>" + h + "</div></div>"; };
     VIEW.innerHTML = '<div class="card"><b>The idea in one minute</b><div style="font-size:13px;line-height:1.6;margin-top:4px">Agile BI works like Power BI in three layers:<br><b>1. Table</b> — raw data kept by IT (your 14 tables).<br><b>2. Dataset</b> — a saved question on those tables. The question is written in <b>SQL</b>. This is the only place SQL is needed.<br><b>3. Dashboard</b> — charts and number tiles built on a dataset by choosing fields; no SQL.<br>So the routine is: ask this tool for the SQL → paste it into a dataset → build charts on it.</div></div>' +
