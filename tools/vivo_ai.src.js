@@ -13,6 +13,90 @@
   var DEF_API = "https://vivo-business-innovation-dashboard-22.netlify.app/api/auth";
   var MAXPAGES = 200, MAXROWS = 10000;
 
+  // ================================================================ 📡 exact data: copies of the report data vWork itself loads (see net_hook.src.js)
+  var NETHOOK = /*@@NETHOOK@@*/"";
+  function hookWin(w) { try { if (!w || w.__biaiNet) return; var d = w.document, sc = d.createElement("script"); sc.textContent = NETHOOK; (d.head || d.documentElement).appendChild(sc); sc.remove(); if (!w.__biaiNet) w.eval(NETHOOK); } catch (e) { } }
+  if (!EXT && NETHOOK) hookWin(W);   // BI app: this script already runs inside the vWork page
+  var CAPS = [];
+  W.addEventListener("message", function (e) { var d = e.data; if (!d || !d.biaiNetCap) return; var r = d.biaiNetCap; if (!r || r.origin !== location.origin || !r.rows) return; if (CAPS.some(function (x) { return x.at === r.at && x.url === r.url; })) return; CAPS.unshift(r); CAPS.length = Math.min(CAPS.length, 25); FULL = null; });
+  function domTotal() { var t = 0; try { sameDocs(D, 0).forEach(function (d) { t = t || totalNum(d); }); } catch (e) { } return t; }
+  function bestCap() {
+    var L = CAPS.filter(function (r) { return Date.now() - r.at < 20 * 60e3 && r.n; }); if (!L.length) return null;
+    var tot = domTotal(), m = tot && L.filter(function (r) { return r.total === tot; })[0];
+    return m || L.filter(function (r) { return r.total && r.total >= r.n; }).sort(function (a, b) { return b.at - a.at; })[0] || L.sort(function (a, b) { return b.n - a.n || b.at - a.at; })[0];
+  }
+  function nv(v) { var x = String(v == null ? "" : v).replace(/\s+/g, " ").trim(), n = x.replace(/[,₹%\s]/g, ""); return /^-?\d+(\.\d+)?$/.test(n) ? String(+n) : x.toLowerCase(); }
+  function prim(r0) { return Object.keys(r0 || {}).filter(function (k) { var v = r0[k]; return v == null || typeof v !== "object"; }).slice(0, 80); }
+  function labelsFor(rec) {   // match JSON fields to the column titles on screen, using the first rows
+    var R = rec.rows.slice(0, 8), keys = prim(R[0]), map = {}, order = [];
+    var T = []; try { sameDocs(D, 0).forEach(function (d) { tableEls(d).forEach(function (t) { var o = readOne(t); if (o.rows.length) T.push(o); }); }); } catch (e) { }
+    T.sort(function (a, b) { return b.rows.length - a.rows.length; });
+    var t = T[0];
+    if (t) t.head.forEach(function (h, i) {
+      var best = null, bs = 0;
+      keys.forEach(function (k) { if (map[k]) return; var sc = 0; for (var j = 0; j < Math.min(R.length, t.rows.length); j++) { var a = nv(R[j][k]), b = nv(t.rows[j][i]); if (a !== "" && a === b) sc++; } if (sc > bs) { bs = sc; best = k; } });
+      if (best && h) { map[best] = h; order.push(best); }
+    });
+    keys.forEach(function (k) { if (!map[k]) { map[k] = k; order.push(k); } });
+    return { keys: order, head: order.map(function (k) { return map[k]; }) };
+  }
+  function pathKey(o, rx, depth) { var hit = null; (function walk(x, path, d) { if (hit || !x || typeof x !== "object" || d > 3) return; Object.keys(x).forEach(function (k) { if (hit) return; if (rx.test(k) && (typeof x[k] === "number" || /^\d+$/.test(String(x[k])))) hit = path.concat(k); else if (typeof x[k] === "object") walk(x[k], path.concat(k), d + 1); }); })(o, [], 0); return hit; }
+  function setP(o, p, v) { var x = o; for (var i = 0; i < p.length - 1; i++) x = x[p[i]]; x[p[p.length - 1]] = typeof x[p[p.length - 1]] === "string" ? String(v) : v; }
+  function getP(o, p) { return p.reduce(function (x, k) { return x == null ? x : x[k]; }, o); }
+  var PG = /^(pageNum|pageNo|page|current|currentPage|pageIndex|pageNumber|curPage)$/i, SZ = /^(pageSize|size|limit|rows|pageRows|perPage|page_size|length)$/i;
+  function planOf(rec) {   // where the page number / page size sit: JSON body, form body or the URL
+    var body = null; try { body = rec.body && /^\s*\{/.test(rec.body) ? JSON.parse(rec.body) : null; } catch (e) { }
+    if (body) { var pp = pathKey(body, PG), sp = pathKey(body, SZ); if (pp || sp) return { kind: "json", body: body, pp: pp, sp: sp, p0: pp ? +getP(body, pp) : 1, s0: sp ? +getP(body, sp) : rec.n }; }
+    if (rec.body && /=/.test(rec.body) && !/^\s*[\[{]/.test(rec.body)) { var f = new URLSearchParams(rec.body), fp = null, fs = null; f.forEach(function (v, k) { if (!fp && PG.test(k)) fp = k; if (!fs && SZ.test(k)) fs = k; }); if (fp || fs) return { kind: "form", f: f, pp: fp, sp: fs, p0: fp ? +f.get(fp) : 1, s0: fs ? +f.get(fs) : rec.n }; }
+    var u = new URL(rec.url, location.href), qp = null, qs = null; u.searchParams.forEach(function (v, k) { if (!qp && PG.test(k)) qp = k; if (!qs && SZ.test(k)) qs = k; });
+    if (qp || qs) return { kind: "url", u: u, pp: qp, sp: qs, p0: qp ? +u.searchParams.get(qp) : 1, s0: qs ? +u.searchParams.get(qs) : rec.n };
+    return null;
+  }
+  function reqFor(rec, P, page, size) {
+    var url = rec.url, body = rec.body;
+    if (P.kind === "json") { var b = JSON.parse(JSON.stringify(P.body)); if (P.pp) setP(b, P.pp, page); if (P.sp) setP(b, P.sp, size); body = JSON.stringify(b); }
+    else if (P.kind === "form") { var f = new URLSearchParams(P.f.toString()); if (P.pp) f.set(P.pp, page); if (P.sp) f.set(P.sp, size); body = f.toString(); }
+    else { var u = new URL(P.u.toString()); if (P.pp) u.searchParams.set(P.pp, page); if (P.sp) u.searchParams.set(P.sp, size); url = u.toString(); }
+    return { url: url, body: body };
+  }
+  function ask1(rec, q) {
+    var h = {}; Object.keys(rec.headers || {}).forEach(function (k) { if (!/^(content-length|host|cookie)$/i.test(k)) h[k] = rec.headers[k]; });
+    if (q.body && /^\s*\{/.test(q.body) && !Object.keys(h).some(function (k) { return /^content-type$/i.test(k); })) h["Content-Type"] = "application/json;charset=UTF-8";
+    var init = { method: rec.method, headers: h, credentials: "include" }; if (rec.method !== "GET" && rec.method !== "HEAD") init.body = q.body || ""; init.__biai = 1;
+    return W.fetch(q.url, init).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(function (j) { var L = getP(j, rec.path); return Array.isArray(L) ? L : []; });
+  }
+  // 📡 every row, straight from vWork's own data: ask the same query page by page (exactly what the › button does)
+  function netAll(say, wantAll) {
+    var rec = bestCap(); if (!rec) return Promise.resolve(null);
+    var lab = labelsFor(rec), total = rec.total || domTotal() || 0, rows = [], seen = {}, name = "";
+    try { var m = readMeta(D); name = (m.crumbs || "").split(/\s*[›>\/]\s*/).pop() || D.title; } catch (e) { name = D.title; }
+    var add = function (L) { var n = 0; L.forEach(function (o) { var k = JSON.stringify(o); if (seen[k]) return; seen[k] = 1; rows.push(lab.keys.map(function (c) { var v = o[c]; return v == null ? "" : String(v); })); n++; }); return n; };
+    add(rec.rows);
+    var out = function (how, cut) { return { name: name, head: lab.head, rows: rows.slice(0, MAXROWS), all: true, how: how, total: total, cut: !!cut || rows.length > MAXROWS, exact: 1 }; };
+    if (!wantAll || (total && rows.length >= total)) return Promise.resolve(out("api"));
+    var P = planOf(rec); if (!P) return Promise.resolve(out("api"));
+    var size = P.sp ? Math.max(P.s0 || 0, Math.min(500, total || 500)) : (P.s0 || rec.n), base = P.p0 === 0 ? 0 : 1, page = base, pages = 0;
+    rows = []; seen = {};
+    return new Promise(function (res) {
+      (function next() {
+        if (pages >= MAXPAGES || rows.length >= MAXROWS) return res(out("api", true));
+        ask1(rec, reqFor(rec, P, page, size)).then(function (L) {
+          var got = add(L); pages++; say("📡 Reading vWork data… " + rows.length + (total ? " of " + total : "") + " rows");
+          if (!L.length || !got || (total && rows.length >= total) || (!total && L.length < size && pages > 1) || !P.pp) return res(out("api"));
+          page++; setTimeout(next, 120);
+        }, function () { if (rows.length >= rec.rows.length) return res(out("api")); rows = []; seen = {}; add(rec.rows); res(out("api-page1")); });
+      })();
+    });
+  }
+  // no copy yet (Query was pressed before the AI loaded): press Query once and wait for vWork's answer
+  function ensureCap(say) {
+    if (bestCap()) return Promise.resolve(true);
+    if (!EXT) try { sameDocs(D, 0).forEach(function (d) { hookWin(d.defaultView); }); } catch (e) { }
+    if (!pressQuery()) return Promise.resolve(false);
+    say("Pressing Query to load the data…");
+    return new Promise(function (res) { var t0 = Date.now(); (function w() { if (bestCap()) return res(true); if (Date.now() - t0 > 9000) return res(false); setTimeout(w, 300); })(); });
+  }
+
   // ================================================================ reading the page
   function vis(e) { if (!e || !e.getBoundingClientRect) return false; var r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false; var cs = (e.ownerDocument.defaultView || W).getComputedStyle(e); return cs.visibility !== "hidden" && cs.display !== "none" && +cs.opacity !== 0; }
   function tx(e) { return String(e ? (e.innerText != null ? e.innerText : e.textContent) : "").replace(/\s+/g, " ").trim(); }
@@ -185,6 +269,12 @@
   }
   // the biggest table may be in this page, a same-site window or a window from another vivo site: try them all, keep the biggest
   function readAll(say) {
+    return ensureCap(say).then(function () { return netAll(say, true); }).then(function (t) {
+      if (t && t.rows.length && (!t.total || t.rows.length >= Math.min(t.total, MAXROWS) || t.rows.length > 50)) return t;
+      return readAllDom(say).then(function (d2) { return d2 && (!t || d2.rows.length > t.rows.length) ? d2 : t; });
+    });
+  }
+  function readAllDom(say) {
     var jobs = sameDocs(D, 0).map(function (d) { return readAllDoc(d, say); }), rid = "a" + Date.now();
     var fr = crossFrames();
     if (fr.length) jobs.push(new Promise(function (res) {
@@ -211,7 +301,7 @@
       if (d.biaiSnap) { try { var s2 = snapDoc(D); e.source.postMessage({ biaiSnapR: d.biaiSnap, snap: s2 }, "*"); } catch (x) { } }
       if (d.biaiQuery) { var qb = queryBtn(D); if (qb) tap(qb); }
       if (d.biaiFetch) { var sr = e.source; fetchHere(d.biaiFetch).then(function (f) { sr.postMessage({ biaiFetchR: d.rid, file: f }, "*"); }, function (x) { sr.postMessage({ biaiFetchR: d.rid, err: String(x && x.message || x) }, "*"); }); }
-      if (d.biaiAll) { var src = e.source; readAllDoc(D, function (m) { try { src.postMessage({ biaiAllP: d.biaiAll, msg: m }, "*"); } catch (x) { } }).then(function (t) { src.postMessage({ biaiAllR: d.biaiAll, table: t }, "*"); }, function () { src.postMessage({ biaiAllR: d.biaiAll, table: null }, "*"); }); }
+      if (d.biaiAll) { var src = e.source; (function (say) { return netAll(say, true).then(function (t) { return t && t.rows.length ? t : readAllDoc(D, say); }); })(function (m) { try { src.postMessage({ biaiAllP: d.biaiAll, msg: m }, "*"); } catch (x) { } }).then(function (t) { src.postMessage({ biaiAllR: d.biaiAll, table: t }, "*"); }, function () { src.postMessage({ biaiAllR: d.biaiAll, table: null }, "*"); }); }
     });
     W.__biAiRun = function () { return JSON.stringify({ s: "wait" }); };
     return;
@@ -368,7 +458,7 @@
       if (!ATT || !p.atts || !p.atts.length) return p;
       return readFiles(p.atts, say).then(function (fs) { p.files = fs.filter(function (f) { return f.b64; }); p.attErr = fs.filter(function (f) { return !f.b64; }).map(function (f) { return f.name + " (" + f.err + ")"; }); return p; });
     }).then(function (p) {
-      if (!ALL) return p;
+      if (!ALL) return netAll(say, false).then(function (t) { if (!t || !t.rows.length) return p; p.tables = [{ name: (t.name || "Report") + " — " + t.rows.length + " rows on this page (exact data from vWork" + (t.total ? "; " + t.total + " in total — switch on 📚 All pages to read all" : "") + ")", head: t.head, rows: t.rows }].concat(p.tables.slice(0, 4)); return p; });
       if (FULL && FULL.at > Date.now() - 180000 && FULL.url === location.href) return withFull(p, FULL);
       say("📚 Reading all pages…");
       return readAll(say).then(function (t) {
