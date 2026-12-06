@@ -243,7 +243,7 @@ export async function aix2Action(b, ctx) {
       const call = await emiApiAction({ action: "eapi-call", env, ep: sc.ep, raw: JSON.stringify(body), cred: login, sig: sc.sig || "ok", label: "Auto-UAT · " + P.name + " · " + sc.title }, { store, t: Date.now(), app: "admin", rec, apiFetch: ctx.apiFetch || fetch });
       const cj = await call.json().catch(() => ({ ok: false, error: "No answer" }));
       if (!cj.ok) return J(400, cj);
-      const L = cj.call, succ = (L.code === 200 || L.code === "200") && L.processStatus === true, extra = sc.check6 ? /"specialBusinessList"\s*:\s*\[[^\]]*\b6\b/.test(L.resp || "") : true;
+      const L = cj.call, succ = String(L.code) === "200" && L.processStatus === true, extra = sc.check6 ? /"specialBusinessList"\s*:\s*\[[^\]]*\b6\b/.test(L.resp || "") : true;
       const pass = !L.err && (sc.expect === "success" ? succ && extra : !succ);
       const row = { id: sc.id, pass, got: L.err ? "No reply: " + L.err : succ ? "Success (code 200, processStatus true)" : "Failure — code " + (L.code == null ? L.status : L.code) + (L.processStatus === false ? ", processStatus false" : "") + (L.errorMessage || L.message ? " · " + s(L.errorMessage || L.message, 160) : ""), code: L.code, ps: L.processStatus, ms: L.ms, req: s(L.req, 3000), resp: s(L.resp, 3000), at: Date.now() };
       const rk = "uat:r:" + P.id + ":" + env, R = (b.fresh ? null : await store.get(rk)) || { at: Date.now(), by: rec.fullName || rec.username, items: {} };

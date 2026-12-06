@@ -173,12 +173,16 @@ export async function emiApiAction(b, ctx) {
     const ms = Date.now() - t0;
     let res = null; try { res = JSON.parse(text); } catch (x) { }
     const mask = (s) => pwd ? String(s).split(jsonEsc(pwd)).join("••••••") : String(s);
-    const d = (res && res.data) || {};
+    // vivo replies either {code, data:{processStatus…}} or {code:"200", msg, result:{traceId, code, data:{processStatus…}}} — find the fields wherever they are
+    const deep = (o, k, n) => { if (!o || typeof o !== "object" || (n || 0) > 6) return undefined; if (k in o) return o[k]; for (const v of Object.values(o)) { const r = deep(v, k, (n || 0) + 1); if (r !== undefined) return r; } return undefined; };
+    const d = (res && (res.data || (res.result && (res.result.data || res.result)))) || {};
+    if (d.processStatus === undefined && res) { const ps = deep(res, "processStatus"); if (ps !== undefined) d.processStatus = ps; }
+    if (res && d.errorMessage === undefined) { const em = deep(res, "errorMessage"); if (em) d.errorMessage = em; }
     const log = { id: t.toString(36) + randomBytes(2).toString("hex"), at: t, by, env: e, ep, label: str(b.label, 120), sig, url, status, ms, err,
       req: mask(raw), sigShown: b64(inv) + "@#" + ts + "@#" + hash.slice(0, 12) + "…", fmt: bodyMode + "|" + sig, sigFull: headers.gwSignature || "", ts, inv, bodyBytes: Buffer.byteLength(raw, "utf8"), signedBytes: Buffer.byteLength(signed, "utf8"),
-      signFail: status === 403 || /sign\s+is\s+not\s+pass|check\s+sign|signature/i.test(text) && !(res && res.code === 200), resp: mask(text).slice(0, 12000),
-      code: res && res.code, errorCode: res && res.errorCode || "", message: res && res.message || "", success: res ? !!res.success : null,
-      processStatus: d.processStatus === undefined ? null : d.processStatus, errorMessage: d.errorMessage || "", traceId: res && res.traceId || "" };
+      signFail: status === 403 || /sign\s+is\s+not\s+pass|check\s+sign|signature/i.test(text) && !(res && String(res.code) === "200"), resp: mask(text).slice(0, 12000),
+      code: res && (res.code != null && /^\d+$/.test(String(res.code)) ? +res.code : res.code), errorCode: res && (res.errorCode || (res.result && res.result.errorCode)) || "", message: res && (res.message || res.msg) || "", success: res ? !!res.success : null,
+      processStatus: d.processStatus === undefined ? null : d.processStatus === true || d.processStatus === "true", errorMessage: d.errorMessage || "", traceId: res && (res.traceId || (res.result && res.result.traceId)) || "" };
     await store.set("eapilog:" + log.id, log);
     return json(200, { ok: true, call: log, headers: rh, rawFull: raw, sent: { url, headers: { "Content-Type": "application/json", gwSignature: headers.gwSignature ? log.sigShown : "(not sent)" } } });
   }

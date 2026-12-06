@@ -353,7 +353,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
           if (c.intent === "open" && c.page) return setTimeout(function () { location.href = c.page; }, 600);
           if (c.intent === "meeting") return setTimeout(function () { location.href = "meet.html"; }, 600);
           if (c.intent === "requirement") return setTimeout(function () { location.href = "itbridge.html"; }, 600);
-          if (c.intent === "retailer") return setTimeout(function () { location.href = "r360.html#q=" + encodeURIComponent(c.query); }, 600);
+          if (c.intent === "retailer") return setTimeout(function () { location.href = "retailer-card.html#q=" + encodeURIComponent(c.query); }, 600);
           if (c.intent === "imei") { if (c.imeis.length) { var a = document.createElement("textarea"); a.value = c.imeis.join("\n"); document.body.appendChild(a); a.select(); document.execCommand("copy"); a.remove(); toast(c.imeis.length + " IMEIs copied — paste them in the IMEI tool"); } return setTimeout(function () { location.href = "imeiunblock.html"; }, 900); }
           if (c.intent === "capture") { TAB = "auto"; AP = null; return apLoad().then(function () { draw(); capture(); }); }
           if (c.intent === "run") return apLoad().then(function () { var w = (c.workflow || "").toLowerCase(), f = (AP.flows || []).filter(function (x) { return x.name.toLowerCase().indexOf(w) >= 0 || w.indexOf(x.name.toLowerCase().replace(/[^a-z ]/g, "").trim()) >= 0; })[0] || (AP.flows || [])[0]; if (!f) return toast("No workflow saved yet"); api({ action: "vai-flow-run", id: f.id }).then(function (x) { toast(x.ok ? "▶ " + f.name + " — " + x.msg : x.error); }); });

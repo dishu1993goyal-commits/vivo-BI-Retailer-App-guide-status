@@ -193,10 +193,12 @@ export async function aixAction(b, ctx) {
     await store.set(k, x); return J(200, { ok: true, item: x });
   }
   if (a === "itb-seed") {   // 📥 add the Retailer App 3.0 requirements (RAV3-001…013) and the state backlog (RA-xx) — skips numbers already there
-    const SEED = (await import("./itb-seed-rav3.mjs")).default, ik = "itbi:" + u, I = (await store.get(ik)) || [], have = new Set();
-    for (const id of I) { const x = await store.get(`itb:${u}:${id}`); if (x) have.add(x.no); }
+    // re-import replaces the earlier imported copies (keeps their status); your own requirements are never touched — only skipped if the same title is already yours
+    const SEED = (await import("./itb-seed-rav3.mjs")).default, ik = "itbi:" + u, I = (await store.get(ik)) || [], mine = new Set(), oldSt = {}, keep = [];
+    for (const id of I) { const x = await store.get(`itb:${u}:${id}`); if (!x) continue; if (x.req && x.req.source === "RAV3 backlog") { oldSt[x.no] = x.status; await store.delete(`itb:${u}:${id}`); } else { keep.push(id); mine.add(String(x.req && x.req.title_en || "").toLowerCase().trim()); } }
+    I.length = 0; keep.forEach((id) => I.push(id));
     let n = 0; const add = [];
-    for (const r of SEED) { if (have.has(r.no)) continue; const it = { id: nid("q"), no: r.no, at: Date.now() + n, status: r.status === "Rejected" ? "Rejected" : "Draft", history: [{ at: Date.now(), status: "Draft", note: "Imported from the Retailer App 3.0 backlog" }], images: [],
+    for (const r of SEED) { if (mine.has(String(r.title_en).toLowerCase().trim())) continue; const it = { id: nid("q"), no: r.no, at: Date.now() + n, status: oldSt[r.no] || (r.status === "Rejected" ? "Rejected" : "Draft"), history: [{ at: Date.now(), status: "Draft", note: "Imported from the Retailer App 3.0 backlog" }], images: [],
       req: { title_en: r.title_en, title_zh: r.title_zh, module: r.module, type: r.type, priority: r.priority, phase: r.phase || "", problem_en: r.problem_en || "", problem_zh: r.problem_zh || "", current_en: "", current_zh: "", expected_en: r.expected_en || "", expected_zh: r.expected_zh || "", story_en: "", story_zh: "", details_en: r.details_en || [], details_zh: r.details_zh || [], acceptance_en: r.acceptance_en || [], acceptance_zh: [], questions_en: [], questions_zh: [], fields: [], ui: [], flow: [], link: r.link || "", state: r.state || "", source: "RAV3 backlog" } };
       await store.set(`itb:${u}:${it.id}`, it); add.push(it.id); n++; }
     await store.set(ik, I.concat(add).slice(0, 500)); return J(200, { ok: true, added: n });

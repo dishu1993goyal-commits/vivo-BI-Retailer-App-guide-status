@@ -6827,7 +6827,7 @@ export const LINK_CATALOG = {
 ],
 [
 "sd",
-"📥 Add Retailer App 3.0 backlog"
+"📥 Add / refresh Retailer App 3.0 backlog"
 ],
 [
 "sv",
@@ -6835,7 +6835,7 @@ export const LINK_CATALOG = {
 ]
 ]
 },
-"r360.html": {
+"retailer-card.html": {
 "id": "r360",
 "icon": "🏪",
 "name": "Retailer 360 card",
