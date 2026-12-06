@@ -404,6 +404,181 @@ export const LINK_CATALOG = {
 ]
 ]
 },
+"material.html": {
+"id": "material",
+"icon": "📦",
+"name": "Material Hub (branding & POSM)",
+"ho": false,
+"acts": [
+"mm-act",
+"mm-ai-ask",
+"mm-ai-digest",
+"mm-ai-photo",
+"mm-ai-plan",
+"mm-ai-triage",
+"mm-boot",
+"mm-dash",
+"mm-get",
+"mm-ledger",
+"mm-list",
+"mm-master-save",
+"mm-photo",
+"mm-plan-ship",
+"mm-save",
+"mm-stock",
+"mm-store",
+"mm-stores",
+"mm-stores-save"
+],
+"tabs": [
+[
+"home",
+"🏠 Home"
+],
+[
+"stores",
+"🏪 Stores"
+],
+[
+"audit",
+"📸 Audit"
+],
+[
+"rep",
+"🛠 Repairs"
+],
+[
+"dep",
+"🧱 Deploy"
+],
+[
+"sh",
+"🚚 Shipments"
+],
+[
+"order",
+"🧾 Orders"
+],
+[
+"stock",
+"📦 Stock"
+],
+[
+"ai",
+"🤖 AI"
+],
+[
+"cfg",
+"⚙️ Masters"
+]
+],
+"feats": [
+[
+"q_rep",
+"🛠 Raise repair"
+],
+[
+"q_aud",
+"📸 Audit a store"
+],
+[
+"q_dig",
+"🤖 Today s SPOC update"
+],
+[
+"q_plan",
+"🧠 AI deployment plan"
+],
+[
+"cpd",
+"📋 Copy for vChat"
+],
+[
+"xl",
+"⬇️ Excel — after “📋 Copy for vChat”"
+],
+[
+"o1",
+"🧾 Purchase orders"
+],
+[
+"o2",
+"📝 Requisition plans"
+],
+[
+"f_ai",
+"🤖 AI: classify, priority & material"
+],
+[
+"sup",
+"⬆️ Upload stores"
+],
+[
+"sxl",
+"⬇️ Excel — after “⬆️ Upload stores”"
+],
+[
+"au_new",
+"📸 Start an audit"
+],
+[
+"au_go",
+"🤖 AI: read the photos"
+],
+[
+"kadj",
+"📉 Loss / damage / return"
+],
+[
+"kled",
+"📒 Stock ledger"
+],
+[
+"kxl",
+"⬇️ Excel — after “📒 Stock ledger”"
+],
+[
+"ab",
+"Ask"
+],
+[
+"pl",
+"🧠 Make the plan"
+],
+[
+"pmk",
+"🚚 Make draft shipments for the ticked ro"
+],
+[
+"m1",
+"⬆️ Upload Excel — after “🚚 Make draft shipments for the ticked ro”"
+],
+[
+"m1d",
+"⬇️ Download — after “🚚 Make draft shipments for the ticked ro”"
+],
+[
+"m2",
+"⬆️ Upload Excel — after “🚚 Make draft shipments for the ticked ro” #2"
+],
+[
+"m2d",
+"⬇️ Download — after “🚚 Make draft shipments for the ticked ro” #2"
+],
+[
+"m3",
+"⬆️ Upload Excel — after “🚚 Make draft shipments for the ticked ro” #3"
+],
+[
+"m3d",
+"⬇️ Download — after “🚚 Make draft shipments for the ticked ro” #3"
+],
+[
+"csv",
+"💾 Save settings"
+]
+]
+},
 "brandmat.html": {
 "id": "brandmat",
 "icon": "🏷️",

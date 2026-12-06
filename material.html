@@ -1,0 +1,662 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Material Hub</title>
+<style>
+
+:root{
+  --ink:#141833;--ink2:#4A4F6A;--mut:#7A7F99;--line:#E6E8F0;--bg:#F3F4F9;--card:#fff;
+  --brand:#4D5BF9;--brand2:#9152E0;--navy:#1B1F5E;--ok:#1E9E61;--warn:#E69A00;--bad:#D93B3B;--gold:#C9A227;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font-family:inherit}
+.hero{background:linear-gradient(135deg,var(--navy) 0%,#3A3FB8 55%,var(--brand2) 100%);color:#fff;padding:14px 16px 52px;position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.07)}
+.hero .top{display:flex;align-items:center;gap:10px;position:relative;z-index:1}
+.hero .logo{background:#fff;border-radius:12px;padding:5px 9px;height:40px;display:flex;align-items:center;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.hero .logo img{height:30px;width:auto;display:block}
+.hero .sp{flex:1}
+.hero .hic{width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;font-size:21px}
+.hero h1{margin:14px 0 2px;font-size:22px;position:relative;z-index:1;letter-spacing:.2px}
+.hero p{margin:0;opacity:.86;font-size:13px;position:relative;z-index:1}
+.wrap{max-width:860px;margin:-36px auto 0;padding:0 12px 60px;position:relative;z-index:2}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media(min-width:620px){.tiles{grid-template-columns:repeat(4,1fr)}}
+.tile{background:var(--card);border-radius:14px;padding:12px;box-shadow:0 2px 10px rgba(20,24,51,.06)}
+.tile .ic{width:32px;height:32px;border-radius:10px;display:flex;align-items:center;justify-content:center;margin-bottom:6px;font-size:16px}
+.tile b{display:block;font-size:22px;letter-spacing:-.3px}.tile span{font-size:12px;color:var(--mut)}.tile small{display:block;font-size:11px;color:var(--ink2);margin-top:2px}
+.card{background:var(--card);border-radius:16px;padding:14px;margin-top:12px;box-shadow:0 2px 10px rgba(20,24,51,.05)}
+.card h3{margin:0 0 2px;font-size:15px;display:flex;align-items:center;gap:8px}
+.card .sub{font-size:12px;color:var(--mut);margin-bottom:10px}
+.btn{border:0;border-radius:11px;padding:11px 15px;font:600 14px inherit;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;text-decoration:none}
+.btn.pri{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff;box-shadow:0 4px 12px rgba(77,91,249,.3)}
+.btn.sec{background:var(--card);color:var(--brand);border:1px solid #C9CDF7}
+.btn.ghost{background:#F1F2FA;color:var(--ink2)}
+.btn.ok{background:var(--ok);color:#fff}.btn.danger{background:#fff;color:var(--bad);border:1px solid #F2C4C4}
+.btn.sm{padding:7px 11px;font-size:13px;border-radius:9px}
+.btn.block{width:100%}
+.btn:disabled{opacity:.55;cursor:default}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grow{flex:1}
+.seg{display:flex;gap:6px;background:var(--card);border-radius:14px;padding:5px;box-shadow:0 6px 20px rgba(20,24,51,.08);margin-bottom:4px}
+.seg button{flex:1;border:0;background:none;padding:10px 6px;border-radius:10px;font:600 13.5px inherit;color:var(--ink2);cursor:pointer;white-space:nowrap}
+.seg button.on{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff}
+.seg button .n{display:inline-block;min-width:18px;border-radius:99px;background:rgba(0,0,0,.08);font-size:11px;padding:1px 5px;margin-left:4px}
+.seg button.on .n{background:rgba(255,255,255,.25)}
+.sv{display:flex;background:var(--card);border-radius:14px;margin-top:10px;overflow:hidden;box-shadow:0 2px 10px rgba(20,24,51,.05);cursor:pointer;border:1px solid transparent}
+.sv:hover{border-color:#D6D9F7}
+.sv .strip{width:5px;flex:none}
+.sv .in{padding:12px 14px;flex:1;min-width:0}
+.sv .t{font-size:16px;font-weight:700;margin:6px 0 3px}
+.sv .d{font-size:13px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.sv .meta{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:8px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:4px;border-radius:99px;padding:2px 9px;font-size:11px;font-weight:700;background:#EEF0FF;color:#3D47C8}
+.chip.live{background:#E6F4EA;color:var(--ok)}.chip.draft{background:#EEE;color:#616161}.chip.closed{background:#FDECEC;color:#B3402F}
+.chip.new{background:#E53935;color:#fff}.chip.done{background:#E6F4EA;color:var(--ok)}.chip.warn{background:#FFF4E5;color:#B26A00}
+.prog{height:7px;background:#EEF0F6;border-radius:99px;overflow:hidden;margin-top:8px}
+.prog i{display:block;height:100%;background:linear-gradient(90deg,var(--brand),var(--brand2));border-radius:99px}
+.empty{padding:36px 10px;text-align:center;color:var(--mut)}
+.empty .big{font-size:44px;margin-bottom:6px}
+.err{background:#FDECEC;color:var(--bad);border-radius:12px;padding:12px;margin-top:12px;font-size:14px}
+.loading{padding:40px 10px;text-align:center;color:var(--mut)}
+.spin{width:28px;height:28px;border:3px solid #DADCF5;border-top-color:var(--brand);border-radius:50%;margin:0 auto 10px;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.back{display:inline-flex;align-items:center;gap:6px;border:0;background:var(--card);color:var(--brand);font:600 13px inherit;border-radius:99px;padding:7px 12px;box-shadow:0 2px 10px rgba(20,24,51,.08);cursor:pointer;margin-bottom:6px}
+/* form */
+.q{background:var(--card);border-radius:16px;padding:16px;margin-top:12px;box-shadow:0 2px 10px rgba(20,24,51,.05);border:2px solid transparent;transition:border-color .2s}
+.q.bad{border-color:#F1A9A9}
+.q .qt{font-size:16px;font-weight:700;line-height:1.35}
+.q .qt .no{color:var(--brand);margin-right:4px}
+.q .req{color:var(--bad)}
+.q .qh{font-size:13px;color:var(--mut);margin:4px 0 0}
+.q .qe{color:var(--bad);font-size:13px;margin-top:8px;display:none}.q.bad .qe{display:block}
+.q .ans{margin-top:12px}
+.sec{margin:22px 4px 0;padding-bottom:6px;border-bottom:2px solid #DCDFF5}
+.sec b{font-size:17px}.sec p{margin:3px 0 0;font-size:13px;color:var(--mut)}
+input.tx,textarea.tx,select.tx{width:100%;border:1px solid #D8DAE5;background:#F7F8FC;border-radius:11px;padding:12px;font-size:15px;color:var(--ink)}
+input.tx:focus,textarea.tx:focus,select.tx:focus{outline:2px solid #BFC5FA;background:#fff}
+textarea.tx{min-height:110px;resize:vertical}
+.opt{display:flex;align-items:center;gap:10px;border:1px solid #E1E3EE;background:#FAFBFE;border-radius:11px;padding:11px 12px;margin-top:7px;cursor:pointer;font-size:15px}
+.opt:hover{background:#F3F4FD}
+.opt.on{border:2px solid var(--brand);background:#EEF0FF;padding:10px 11px}
+.opt .bx{width:20px;height:20px;border:2px solid #B5B9D6;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px}
+.opt.multi .bx{border-radius:6px}
+.opt.on .bx{background:var(--brand);border-color:var(--brand)}
+.opt input.other{flex:1;border:0;border-bottom:1px solid #C9CDF7;background:transparent;font-size:14px;padding:3px 2px;min-width:60px}
+.yn{display:flex;gap:10px}.yn .opt{flex:1;justify-content:center;font-weight:700}
+.stars{display:flex;gap:6px}
+.stars button{border:0;background:none;font-size:38px;line-height:1;color:#D5D8E8;cursor:pointer;padding:0}
+.stars button.on{color:#F5A623}
+.scale{display:flex;gap:5px;flex-wrap:wrap}
+.scale button{flex:1;min-width:34px;border:1px solid #D8DAE5;background:#F7F8FC;border-radius:9px;padding:10px 0;font:700 14px inherit;cursor:pointer;color:var(--ink2)}
+.scale button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.scale.nps button.d.on{background:#E05757;border-color:#E05757}.scale.nps button.p.on{background:#E6A100;border-color:#E6A100}.scale.nps button.g.on{background:var(--ok);border-color:var(--ok)}
+.lohi{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:6px}
+.unit{display:flex;align-items:center;gap:8px}.unit span{color:var(--mut);font-size:14px}
+.att{display:flex;align-items:center;gap:8px;background:#F5F6FA;border-radius:9px;padding:9px 11px;margin-top:6px;font-size:13.5px}
+.att span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.att button{border:0;background:none;color:#C62828;font-size:17px;cursor:pointer}
+.attbtn{width:100%;border:1.5px dashed #9AA1F5;background:#F7F8FF;color:var(--brand);border-radius:11px;padding:13px;font:600 14px inherit;cursor:pointer}
+.stick{position:sticky;bottom:0;background:linear-gradient(180deg,rgba(243,244,249,0),var(--bg) 30%);padding:18px 0 10px;margin-top:6px;z-index:5}
+.fillhead{background:var(--card);border-radius:16px;padding:16px;box-shadow:0 6px 20px rgba(20,24,51,.08);border-top:5px solid var(--brand)}
+.fillhead h2{margin:4px 0 4px;font-size:20px}
+.fillhead .d{font-size:14px;color:var(--ink2);white-space:pre-wrap;line-height:1.45}
+.progtxt{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:10px}
+.done{text-align:center;padding:30px 16px}
+.done .ck{width:76px;height:76px;border-radius:50%;background:linear-gradient(135deg,#27C281,#1E9E61);color:#fff;font-size:40px;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;box-shadow:0 10px 24px rgba(30,158,97,.35);animation:pop .4s ease-out}
+@keyframes pop{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
+.ro{background:#F7F8FC;border-radius:10px;padding:10px 12px;font-size:15px;white-space:pre-wrap;word-wrap:break-word}
+.ro.none{color:var(--mut);font-style:italic}
+/* builder */
+.bq{background:var(--card);border-radius:14px;margin-top:10px;box-shadow:0 2px 10px rgba(20,24,51,.05);border-left:4px solid var(--brand);overflow:hidden}
+.bq.secq{border-left-color:var(--gold)}
+.bq .bh{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#FAFBFE;border-bottom:1px solid #F0F1F6}
+.bq .bh .num{font-weight:800;color:var(--brand);font-size:13px}
+.bq .bh select{border:1px solid #D8DAE5;border-radius:8px;padding:6px 8px;font-size:13px;background:#fff;max-width:190px}
+.bq .bh .tools{margin-left:auto;display:flex;gap:2px}
+.bq .bh .tools button{border:0;background:none;width:32px;height:32px;border-radius:8px;cursor:pointer;font-size:15px;color:var(--ink2)}
+.bq .bh .tools button:hover{background:#EEF0FF}
+.bq .bb{padding:12px}
+.bq label.l{display:block;font-size:12px;color:var(--mut);margin:10px 2px 4px;font-weight:600}
+.bq input.tx,.bq textarea.tx,.bq select.tx{font-size:14px;padding:10px 11px}
+.bq textarea.tx{min-height:60px}
+.oprow{display:flex;gap:6px;align-items:center;margin-top:6px}
+.oprow .dot{width:16px;height:16px;border:2px solid #B5B9D6;border-radius:50%;flex:none}
+.oprow .dot.sq{border-radius:4px}
+.oprow input{flex:1}
+.oprow button{border:0;background:none;color:#9A9EB5;font-size:17px;cursor:pointer;width:30px}
+.tg{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;user-select:none}
+.tg input{display:none}
+.tg i{width:38px;height:22px;border-radius:99px;background:#D3D6E4;position:relative;flex:none;transition:.2s}
+.tg i:after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;background:#fff;top:2px;left:2px;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.tg input:checked+i{background:var(--ok)}.tg input:checked+i:after{left:18px}
+.opts2{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}
+.palette{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+@media(min-width:560px){.palette{grid-template-columns:repeat(3,1fr)}}
+.palette button{border:1px solid #E1E3EE;background:#FAFBFE;border-radius:12px;padding:12px 10px;text-align:left;cursor:pointer;font:600 13.5px inherit;color:var(--ink);display:flex;gap:9px;align-items:center}
+.palette button:hover{border-color:var(--brand);background:#EEF0FF}
+.palette button .e{font-size:19px}
+.palette button small{display:block;font-weight:400;color:var(--mut);font-size:11.5px}
+.tpl{display:grid;grid-template-columns:1fr;gap:9px}
+@media(min-width:560px){.tpl{grid-template-columns:1fr 1fr}}
+.tpl button{border:1px solid #E1E3EE;background:var(--card);border-radius:14px;padding:14px;text-align:left;cursor:pointer;font:inherit;display:flex;gap:12px;align-items:flex-start;box-shadow:0 2px 8px rgba(20,24,51,.04)}
+.tpl button:hover{border-color:var(--brand)}
+.tpl .e{font-size:26px;width:44px;height:44px;border-radius:12px;background:#EEF0FF;display:flex;align-items:center;justify-content:center;flex:none}
+.tpl b{display:block;font-size:14.5px}.tpl small{color:var(--mut);font-size:12px;line-height:1.35;display:block;margin-top:2px}
+.colors{display:flex;gap:8px}.colors button{width:28px;height:28px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #D8DAE5;cursor:pointer}
+.colors button.on{box-shadow:0 0 0 2px var(--ink)}
+.stchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.stchips label{border:1px solid #D8DAE5;border-radius:99px;padding:6px 11px;font-size:13px;cursor:pointer;background:#fff;user-select:none}
+.stchips label.on{background:#EEF0FF;border-color:var(--brand);color:#2B33A6;font-weight:700}
+.stchips input{display:none}
+.notice{background:#FFF7E0;border:1px solid #F0DCA0;border-radius:12px;padding:10px 12px;font-size:13px;color:#5C4300;margin-top:10px;line-height:1.45}
+.notice.info{background:#EEF0FF;border-color:#C9CDF7;color:#2B33A6}
+/* results */
+svg.chart{width:100%;height:auto;display:block;overflow:visible}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--ink2);margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.gauge{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.bigstat{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px}
+.bigstat div{background:#F7F8FC;border-radius:12px;padding:10px 14px;min-width:90px}
+.bigstat b{display:block;font-size:22px}.bigstat span{font-size:12px;color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--mut);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;padding:6px;border-bottom:1px solid var(--line)}
+td{padding:8px 6px;border-bottom:1px solid #F0F1F6;vertical-align:top}
+td.n,th.n{text-align:right;white-space:nowrap}
+.tscroll{overflow-x:auto;margin:0 -4px}
+.txtans{border-left:3px solid #C9CDF7;background:#FAFBFE;border-radius:0 10px 10px 0;padding:8px 11px;margin-top:7px;font-size:14px;white-space:pre-wrap;word-wrap:break-word}
+.txtans small{display:block;color:var(--mut);font-size:11.5px;margin-top:3px;white-space:normal}
+.words{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}
+.words span{background:#EEF0FF;color:#2B33A6;border-radius:99px;padding:3px 9px;font-size:12px;font-weight:600}
+.qlabel{font-size:11px;font-weight:800;color:var(--brand);text-transform:uppercase;letter-spacing:.06em}
+.filebtn{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #DADCF5;border-radius:9px;padding:8px 10px;margin-top:6px;color:#2B33A6;font-size:13.5px;cursor:pointer;width:100%;text-align:left}
+.ai{background:linear-gradient(135deg,#F4F1FF,#EEF6FF);border:1px solid #D9D3FA}
+.ai .out{white-space:pre-wrap;font-size:14px;line-height:1.5;margin-top:8px}
+.searchin{width:100%;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:14px;margin:6px 0}
+/* modal */
+.ov{position:fixed;inset:0;background:rgba(15,17,40,.5);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+@media(min-width:620px){.ov{align-items:center}}
+.sheet{background:#fff;width:100%;max-width:520px;max-height:88vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 16px 22px;animation:up .2s ease-out}
+@media(min-width:620px){.sheet{border-radius:20px}}
+@keyframes up{from{transform:translateY(30px);opacity:.5}to{transform:none;opacity:1}}
+.sheet h3{margin:0 0 4px;font-size:18px}
+.sheet .acts{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.sheet .act{display:flex;align-items:center;gap:12px;border:0;background:#F7F8FC;border-radius:12px;padding:13px 14px;font:600 15px inherit;cursor:pointer;text-align:left;color:var(--ink)}
+.sheet .act:hover{background:#EEF0FF}.sheet .act.red{color:var(--bad)}
+.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);background:#141833;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:60;opacity:0;transition:.25s;max-width:90vw;text-align:center}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.muted{color:var(--mut)}
+.foot{font-size:11px;color:var(--mut);text-align:center;margin-top:20px}
+
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}.tabs button{flex:0 0 auto;border:0;background:#fff;border-radius:99px;padding:8px 13px;font:inherit;font-weight:800;font-size:13px;cursor:pointer;box-shadow:0 1px 6px rgba(20,24,51,.06)}.tabs button.on{background:#1F2347;color:#fff}
+.bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0 8px}.bar select,.bar input{font:inherit;font-size:13px;border:1px solid #DDE1EE;border-radius:10px;padding:7px 9px;background:#fff}.bar input{flex:1;min-width:140px}
+.kp{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}.kt{background:var(--card);border-radius:14px;padding:10px 12px;box-shadow:0 2px 10px rgba(20,24,51,.06);cursor:pointer}.kt .l{font-size:11px;color:var(--mut);font-weight:700}.kt .v{font-size:21px;font-weight:900;margin-top:2px}.kt .n{font-size:11px;color:var(--mut)}.kt.r .v{color:#B42318}.kt.o .v{color:#B26A00}.kt.g .v{color:#13693F}
+.tbw{overflow-x:auto;background:var(--card);border-radius:14px;margin-top:8px;box-shadow:0 2px 10px rgba(20,24,51,.06)}.tb{width:100%;border-collapse:collapse;font-size:12.5px}.tb th{background:#F3F4FA;color:var(--mut);font-size:11px;text-align:left;padding:7px 6px;white-space:nowrap;position:sticky;top:0}.tb td{border-top:1px solid #EEF0F6;padding:7px 6px;vertical-align:top}.tb tr.ck{cursor:pointer}.tb tr.ck:hover td{background:#FAFAFE}.tb .r{text-align:right;white-space:nowrap}
+.pill{display:inline-block;font-size:10.5px;font-weight:800;border-radius:99px;padding:2px 8px;background:#EEF0FF;color:#3346C9;white-space:nowrap}.pill.g{background:#E6F4EA;color:#13693F}.pill.r{background:#FDECEC;color:#B42318}.pill.o{background:#FFF4DB;color:#B26A00}.pill.k{background:#F1F2F6;color:#555}
+.dc{background:var(--card);border-radius:14px;padding:11px 12px;margin-top:8px;box-shadow:0 1px 6px rgba(20,24,51,.06);cursor:pointer;display:flex;gap:10px;align-items:flex-start}.dc .m{flex:1;min-width:0}.dc b{font-size:13.5px}.dc .s{font-size:12px;color:var(--mut);margin-top:2px}.dc .pr{width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px;color:#fff;flex:0 0 34px}
+.P1{background:#DC2626}.P2{background:#F59E0B}.P3{background:#64748B}
+.fm label{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:9px 0 4px}.fm input,.fm select,.fm textarea{width:100%;box-sizing:border-box;font:inherit;font-size:14px;border:1px solid #DDE1EE;border-radius:10px;padding:8px 9px;background:#fff}.fm textarea{min-height:70px}.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ln{display:grid;grid-template-columns:1fr 70px 28px;gap:6px;margin-top:6px;align-items:center}.ln button{border:0;background:#FDECEC;color:#B42318;border-radius:8px;height:32px;cursor:pointer}
+.ph{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.ph img{width:74px;height:74px;object-fit:cover;border-radius:10px;border:1px solid #E5E7EB}.ph .add{width:74px;height:74px;border-radius:10px;border:2px dashed #A5B4FC;display:flex;align-items:center;justify-content:center;font-size:24px;cursor:pointer;background:#F5F6FF}
+.tl{border-left:3px solid #C7CCF5;margin:8px 0 0 6px;padding-left:12px;font-size:12.5px}.tl div{margin-bottom:7px}.tl small{color:var(--mut)}
+.ai{background:linear-gradient(135deg,#F4F2FF,#EEF7FF);border:1px solid #D9D6FF;border-radius:14px;padding:11px 12px;margin-top:8px;font-size:13px;line-height:1.55;white-space:pre-wrap}
+.bars div{display:flex;align-items:center;gap:6px;font-size:12px;margin-top:5px}.bars span{width:130px;flex:0 0 130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bars i{height:12px;background:#6366F1;border-radius:6px;display:block}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.chips button{border:1px solid #D9D6FF;background:#fff;border-radius:99px;padding:6px 11px;font:inherit;font-size:12.5px;cursor:pointer}
+.big{font-size:13px;color:var(--mut);margin-top:6px}
+@media(max-width:560px){.g2{grid-template-columns:1fr}}
+</style>
+<script src="theme.js?v=8"></script>
+<script src="lang.js?v=3" defer></script>
+<script src="access.js?v=6"></script>
+<script src="cust.js?v=65"></script>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">📦</span></div>
+<h1>📦 Material Hub</h1><p>Branding & POSM material end to end: order → stock → ship → deploy with photos → store assets → VBM audits → repairs by priority. AI on every step.</p></div>
+<div class="wrap"><div class="bar" id="sbar"></div><div class="tabs" id="tabs"></div><div id="view"><div class="card">⏳ Loading…</div></div></div>
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  var fmtN = function (n) { return (n == null || isNaN(n)) ? "—" : Number(n).toLocaleString("en-IN", { maximumFractionDigits: 1 }); };
+  var pct = function (a, b) { return b ? Math.round(a / b * 1000) / 10 : 0; };
+  var IST = "Asia/Kolkata";
+  var dfmt = function (t, o) { return t ? new Date(t).toLocaleString("en-IN", Object.assign({ timeZone: IST }, o)) : "—"; };
+  var dt = function (t) { return dfmt(t, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); };
+  var dOnly = function (t) { return dfmt(t, { day: "numeric", month: "short", year: "numeric" }); };
+  var istDay = function (t) { return new Date(t + 5.5 * 3600000).toISOString().slice(0, 10); };
+  var dayLabel = function (d) { var x = new Date(d + "T00:00:00Z"); return x.getUTCDate() + " " + x.toLocaleString("en", { month: "short", timeZone: "UTC" }); };
+  function addDays(d, n) { return new Date(Date.parse(d + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10); }
+  function mins(ms) { if (!ms) return "—"; var m = ms / 60000; return m < 1 ? Math.max(1, Math.round(ms / 1000)) + " sec" : m < 90 ? Math.round(m) + " min" : (Math.round(m / 6) / 10) + " h"; }
+  function ls(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || "null"); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } }
+  function toast(m) { var t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t); setTimeout(function () { t.classList.add("on"); }, 10); setTimeout(function () { t.classList.remove("on"); setTimeout(function () { t.remove(); }, 300); }, 3000); }
+  function uid() { return "q" + Math.random().toString(36).slice(2, 9); }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+  // ---------- auth + API (app bridge, or the web dashboard's login) ----------
+  var AUTH = null;
+  try { AUTH = window.BIApp ? JSON.parse(window.BIApp.getAuth()) : null; } catch (e) { AUTH = null; }
+  if (!AUTH || !AUTH.token) { var w = ls("biw-auth"); if (w && w.token) AUTH = { app: w.app, username: w.username, token: w.token }; }
+  var ADMIN = !!(AUTH && AUTH.app === "admin");
+  var VIA = window.BIApp ? "app" : "web";
+  function api(body) {
+    if (!AUTH || !AUTH.token) return Promise.resolve({ ok: false, error: "Please log in to the BI app or dashboard first." });
+    return fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json", "X-BI-App": "1" },
+      body: JSON.stringify(Object.assign({ app: AUTH.app, username: AUTH.username, token: AUTH.token }, body)) })
+      .then(function (r) { return r.json().catch(function () { return { ok: false, error: "Server error " + r.status }; }); })
+      .catch(function () { return { ok: false, error: "No internet connection. Please try again." }; });
+  }
+  function changed() { try { if (window.BIApp && window.BIApp.surveysChanged) window.BIApp.surveysChanged(); } catch (e) { } try { parent !== window && parent.postMessage({ biSurvey: "changed" }, location.origin); } catch (e) { } }
+
+  // ---------- charts (inline SVG) ----------
+  function colBars(labels, series, opts) {
+    // series: [{name, color, values[]}] stacked
+    opts = opts || {};
+    var W = 360, H = opts.h || 170, pl = 30, pb = 26, pt = 10, n = labels.length;
+    var tot = labels.map(function (_, i) { return series.reduce(function (s, x) { return s + (x.values[i] || 0); }, 0); });
+    var max = Math.max(1, Math.max.apply(null, tot)); var step = Math.pow(10, Math.floor(Math.log10(max))); var top = Math.max(4, Math.ceil(max / step) * step);
+    var bw = (W - pl - 6) / n, g = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img">';
+    for (var k = 0; k <= 4; k++) { var y = pt + (H - pt - pb) * k / 4, val = Math.round(top * (1 - k / 4));
+      g += '<line x1="' + pl + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="#EEF0F6"/><text x="' + (pl - 4) + '" y="' + (y + 3) + '" font-size="9" fill="#9A9EB5" text-anchor="end">' + val + "</text>"; }
+    var every = Math.ceil(n / (opts.maxLabels || 10));
+    labels.forEach(function (lab, i) {
+      var x = pl + i * bw + bw * 0.15, w = Math.max(2, bw * 0.7), base = H - pb;
+      series.forEach(function (s) {
+        var v = s.values[i] || 0, h = (H - pt - pb) * v / top;
+        if (v > 0) g += '<rect x="' + x.toFixed(1) + '" y="' + (base - h).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="' + Math.min(3, w / 3) + '" fill="' + s.color + '"><title>' + esc(lab + " · " + s.name + ": " + v) + "</title></rect>";
+        base -= h;
+      });
+      if (i % every === 0) g += '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (H - 9) + '" font-size="9" fill="#7A7F99" text-anchor="middle">' + esc(lab) + "</text>";
+    });
+    g += "</svg>";
+    if (series.length > 1) g += '<div class="legend">' + series.map(function (s) { return '<span><i style="background:' + s.color + '"></i>' + esc(s.name) + "</span>"; }).join("") + "</div>";
+    return g;
+  }
+  function hBars(items, color, opts) {
+    opts = opts || {};
+    if (!items.length) return '<div class="empty">No data for this period</div>';
+    var max = Math.max.apply(null, items.map(function (x) { return x[1]; })) || 1, rowH = 26, W = 360, lw = opts.lw || 120, rw = opts.rw || 44;
+    var H = items.length * rowH + 4, g = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '">';
+    items.forEach(function (it, i) {
+      var y = i * rowH + 4, w = (W - lw - rw) * it[1] / max;
+      g += '<text x="' + (lw - 6) + '" y="' + (y + 14) + '" font-size="11" fill="#4A4F6A" text-anchor="end">' + esc(String(it[0]).length > 22 ? String(it[0]).slice(0, 21) + "…" : it[0]) + "</text>" +
+        '<rect x="' + lw + '" y="' + (y + 3) + '" width="' + Math.max(2, w).toFixed(1) + '" height="16" rx="4" fill="' + (it[2] || color) + '"/>' +
+        '<text x="' + (lw + Math.max(2, w) + 5).toFixed(1) + '" y="' + (y + 15) + '" font-size="11" font-weight="700" fill="#141833">' + esc(opts.fmt ? opts.fmt(it[1], it) : fmtN(it[1])) + "</text>";
+    });
+    return g + "</svg>";
+  }
+  function donut(parts, center, sub) {
+    var tot = parts.reduce(function (s, p) { return s + p[1]; }, 0), R = 52, r = 34, cx = 70, cy = 66, a0 = -Math.PI / 2;
+    var g = '<div class="gauge"><svg viewBox="0 0 140 132" style="width:140px;flex:none">';
+    if (!tot) g += '<circle cx="' + cx + '" cy="' + cy + '" r="' + ((R + r) / 2) + '" fill="none" stroke="#EEF0F6" stroke-width="' + (R - r) + '"/>';
+    parts.forEach(function (p) {
+      if (!p[1]) return;
+      if (p[1] === tot) { g += '<circle cx="' + cx + '" cy="' + cy + '" r="' + ((R + r) / 2) + '" fill="none" stroke="' + p[2] + '" stroke-width="' + (R - r) + '"><title>' + esc(p[0] + ": " + p[1]) + "</title></circle>"; return; }
+      var a1 = a0 + 2 * Math.PI * p[1] / tot, large = a1 - a0 > Math.PI ? 1 : 0;
+      var pts = [cx + R * Math.cos(a0), cy + R * Math.sin(a0), cx + R * Math.cos(a1), cy + R * Math.sin(a1), cx + r * Math.cos(a1), cy + r * Math.sin(a1), cx + r * Math.cos(a0), cy + r * Math.sin(a0)].map(function (v) { return v.toFixed(2); });
+      g += '<path d="M' + pts[0] + " " + pts[1] + " A" + R + " " + R + " 0 " + large + " 1 " + pts[2] + " " + pts[3] + " L" + pts[4] + " " + pts[5] + " A" + r + " " + r + " 0 " + large + " 0 " + pts[6] + " " + pts[7] + 'Z" fill="' + p[2] + '"><title>' + esc(p[0] + ": " + p[1]) + "</title></path>";
+      a0 = a1;
+    });
+    g += '<text x="' + cx + '" y="' + (cy + 2) + '" font-size="20" font-weight="800" text-anchor="middle" fill="#141833">' + esc(center) + '</text><text x="' + cx + '" y="' + (cy + 17) + '" font-size="9" text-anchor="middle" fill="#7A7F99">' + esc(sub || "") + "</text></svg>";
+    g += '<div class="legend" style="flex-direction:column;gap:6px">' + parts.map(function (p) { return '<span><i style="background:' + p[2] + '"></i>' + esc(p[0]) + " · <b>" + fmtN(p[1]) + "</b> (" + pct(p[1], tot) + "%)</span>"; }).join("") + "</div></div>";
+    return g;
+  }
+  function tile(icon, color, bg, value, label, note) {
+    return '<div class="tile"><div class="ic" style="background:' + bg + ';color:' + color + '">' + ic(icon) + "</div><b>" + value + "</b><span>" + esc(label) + "</span>" + (note ? "<small>" + note + "</small>" : "") + "</div>";
+  }
+  function card(icon, title, sub, body) { return '<div class="card"><h3>' + ic(icon) + esc(title) + "</h3>" + (sub ? '<div class="sub">' + esc(sub) + "</div>" : "") + body + "</div>"; }
+  function table(head, rows, numCols) {
+    numCols = numCols || [];
+    if (!rows.length) return '<div class="empty">Nothing to show</div>';
+    return '<div class="tscroll"><table><thead><tr>' + head.map(function (h, i) { return "<th" + (numCols.indexOf(i) >= 0 ? ' class="n"' : "") + ">" + esc(h) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      rows.map(function (r) { return "<tr>" + r.map(function (c, i) { return "<td" + (numCols.indexOf(i) >= 0 ? ' class="n"' : "") + ">" + c + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table></div>";
+  }
+  function count(arr, fn) { var m = {}; arr.forEach(function (x) { var k = fn(x); if (k == null || k === "") return; m[k] = (m[k] || 0) + 1; }); return m; }
+  function topN(m, n) { return Object.keys(m).map(function (k) { return [k, m[k]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, n || 10); }
+
+  // ---------- Excel (.xlsx) writer, no libraries ----------
+  var CRC = (function () { var t = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(b) { var c = 0xFFFFFFFF; for (var i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function zip(files) {
+    var enc = new TextEncoder(), parts = [], central = [], off = 0;
+    files.forEach(function (f) {
+      var name = enc.encode(f.name), data = enc.encode(f.data), crc = crc32(data);
+      var h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(8, 0, true); h.setUint32(14, crc, true);
+      h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+      parts.push(new Uint8Array(h.buffer), name, data);
+      var c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint32(16, crc, true);
+      c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+      central.push(new Uint8Array(c.buffer), name);
+      off += 30 + name.length + data.length;
+    });
+    var csize = central.reduce(function (s, a) { return s + a.length; }, 0);
+    var e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, csize, true); e.setUint32(16, off, true);
+    return new Blob(parts.concat(central, [new Uint8Array(e.buffer)]), { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  }
+  function xesc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, ""); }
+  function colName(i) { var s = ""; i++; while (i) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+  function sheetXml(rows) {
+    var widths = []; rows.forEach(function (r) { r.forEach(function (v, i) { widths[i] = Math.min(60, Math.max(widths[i] || 8, String(v == null ? "" : v).length + 2)); }); });
+    var x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>' +
+      widths.map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join("") + "</cols><sheetData>";
+    rows.forEach(function (r, ri) {
+      x += '<row r="' + (ri + 1) + '">';
+      r.forEach(function (v, ci) {
+        var ref = colName(ci) + (ri + 1), st = ri === 0 ? ' s="1"' : "";
+        if (typeof v === "number" && isFinite(v)) x += '<c r="' + ref + '"' + st + "><v>" + v + "</v></c>";
+        else if (v != null && v !== "") x += '<c r="' + ref + '" t="inlineStr"' + st + "><is><t xml:space=\"preserve\">" + xesc(v) + "</t></is></c>";
+      });
+      x += "</row>";
+    });
+    return x + "</sheetData></worksheet>";
+  }
+  function xlsx(sheets) {
+    var files = [
+      { name: "[Content_Types].xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+        sheets.map(function (_, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join("") + "</Types>" },
+      { name: "_rels/.rels", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+      { name: "xl/workbook.xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
+        sheets.map(function (s, i) { return '<sheet name="' + xesc(s.name.slice(0, 31)) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join("") + "</sheets></workbook>" },
+      { name: "xl/_rels/workbook.xml.rels", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        sheets.map(function (_, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join("") +
+        '<Relationship Id="rId' + (sheets.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+      { name: "xl/styles.xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF4D5BF9"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/></cellXfs></styleSheet>' }
+    ];
+    sheets.forEach(function (s, i) { files.push({ name: "xl/worksheets/sheet" + (i + 1) + ".xml", data: sheetXml(s.rows) }); });
+    return zip(files);
+  }
+
+  function download(blob, name) {
+    if (window.AndroidDL && window.AndroidDL.save) {
+      var fr = new FileReader();
+      fr.onload = function () { window.AndroidDL.save(String(fr.result).split(",")[1], name, blob.type || ""); };
+      fr.readAsDataURL(blob); return;
+    }
+    var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+  }
+  function b64ToBlob(b64, mime) { var bin = atob(b64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: mime || "application/octet-stream" }); }
+  function tileS(e, bg, v, l, note) { return '<div class="tile"><div class="ic" style="background:' + bg + '">' + e + "</div><b>" + v + "</b><span>" + esc(l) + "</span>" + (note ? "<small>" + note + "</small>" : "") + "</div>"; }
+  // ---------- modal sheet ----------
+  function sheet(title, sub, acts, body) {
+    var ov = document.createElement("div"); ov.className = "ov";
+    ov.innerHTML = '<div class="sheet"><h3>' + esc(title) + "</h3>" + (sub ? '<div class="muted" style="font-size:13px">' + esc(sub) + "</div>" : "") + (body || "") +
+      '<div class="acts">' + acts.map(function (a, i) { return '<button class="act ' + (a[3] || "") + '" data-i="' + i + '"><span>' + a[0] + "</span>" + esc(a[1]) + "</button>"; }).join("") +
+      '<button class="act" data-x="1" style="justify-content:center;background:none;color:var(--mut)">Cancel</button></div></div>';
+    document.body.appendChild(ov);
+    var close = function () { ov.remove(); };
+    ov.onclick = function (e) { if (e.target === ov) close(); };
+    [].forEach.call(ov.querySelectorAll(".act"), function (b) { b.onclick = function () { if (b.dataset.x) return close(); var a = acts[+b.dataset.i]; if (a[2](ov) !== false) close(); }; });
+    return ov;
+  }
+  var V = $("view"), B = null, ST = ls("mm-state") || "", TAB = ls("mm-tab") || "home", CACHE = {};
+  var STATES = ["Andhra Pradesh", "Assam", "Bihar", "Chhattisgarh", "Delhi", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jammu & Kashmir", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Mumbai", "North East", "Odisha", "Punjab", "Rajasthan", "Tamil Nadu", "Telangana", "Uttar Pradesh East", "Uttar Pradesh West", "Uttarakhand", "West Bengal"];
+  var STL = { draft: ["Draft", "k"], submitted: ["Submitted", "o"], approved: ["Approved", ""], dispatched: ["Dispatched", ""], partial: ["Part received", "o"], received: ["Received", "g"], shipped: ["In transit", ""], pending: ["To deploy", "o"], deployed: ["Deployed", "g"], verified: ["Verified ✓", "g"], new: ["New", "o"], assigned: ["Assigned", ""], in_progress: ["In progress", ""], done: ["Done", "g"], closed: ["Closed", "g"], rejected: ["Rejected", "r"], cancelled: ["Cancelled", "k"] };
+  var TABS = [["home", "🏠 Home"], ["stores", "🏪 Stores"], ["audit", "📸 Audit"], ["rep", "🛠 Repairs"], ["dep", "🧱 Deploy"], ["sh", "🚚 Shipments"], ["order", "🧾 Orders"], ["stock", "📦 Stock"], ["ai", "🤖 AI"], ["cfg", "⚙️ Masters"]];
+  var img = function (id) { return "/api/auth?img=" + encodeURIComponent(id); };
+  var rs = function (n) { return "₹" + fmtN(Math.round(n || 0)); };
+  var pill = function (s) { var x = STL[s] || [s, "k"]; return '<span class="pill ' + x[1] + '">' + esc(x[0]) + "</span>"; };
+  var sel = function (id, opts, v, ph) { return '<select id="' + id + '">' + (ph != null ? '<option value="">' + esc(ph) + "</option>" : "") + opts.map(function (o) { var k = Array.isArray(o) ? o[0] : o, l = Array.isArray(o) ? o[1] : o; return '<option value="' + esc(k) + '"' + (String(k) === String(v || "") ? " selected" : "") + ">" + esc(l) + "</option>"; }).join("") + "</select>"; };
+  var g = function (id) { var e = document.getElementById(id); return e ? e.value : ""; };
+  var due = function (t) { if (!t) return ""; var d = Math.round((t - Date.now()) / 864e5); return d < 0 ? '<span class="pill r">' + -d + "d overdue</span>" : '<span class="pill ' + (d <= 1 ? "o" : "k") + '">due ' + (d ? "in " + d + "d" : "today") + "</span>"; };
+  function lib(src, test) { return new Promise(function (res, rej) { if (test()) return res(); var s2 = document.createElement("script"); s2.src = src; s2.onload = res; s2.onerror = rej; document.head.appendChild(s2); }); }
+  function readXl(f) { return lib("/vendor/xlsx.full.min.js", function () { return window.XLSX; }).then(function () { return f.arrayBuffer(); }).then(function (buf) { var wb = XLSX.read(buf, { type: "array" }); return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" }); }); }
+  function pickFile(accept, cb) { var i = document.createElement("input"); i.type = "file"; i.accept = accept; i.onchange = function () { if (i.files[0]) cb(i.files[0]); }; i.click(); }
+  function col(row, names) { var ks = Object.keys(row); for (var n = 0; n < names.length; n++) { var re = new RegExp(names[n], "i"); for (var k = 0; k < ks.length; k++) if (re.test(ks[k])) return row[ks[k]]; } return ""; }
+  // 📷 photo: shrink on the phone (1280px JPEG) → server id; GPS + time stamped
+  var GPS = null; try { navigator.geolocation && navigator.geolocation.getCurrentPosition(function (p) { GPS = { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy) }; }, function () { }, { timeout: 8000 }); } catch (e) { }
+  function shrink(f) { return new Promise(function (res) { var r = new FileReader(); r.onload = function () { var im = new Image(); im.onload = function () { var k = Math.min(1, 1280 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = im.width * k; c.height = im.height * k; var x = c.getContext("2d"); x.drawImage(im, 0, 0, c.width, c.height); x.fillStyle = "rgba(0,0,0,.45)"; x.fillRect(0, c.height - 26, c.width, 26); x.fillStyle = "#fff"; x.font = "14px sans-serif"; x.fillText(new Date().toLocaleString("en-IN") + (GPS ? "  ·  " + GPS.lat.toFixed(5) + ", " + GPS.lng.toFixed(5) : ""), 8, c.height - 8); res(c.toDataURL("image/jpeg", 0.72)); }; im.src = r.result; }; r.readAsDataURL(f); }); }
+  function photoBox(box, arr, data) {   // arr: list of ids (kept in sync); data: optional list of dataURLs for AI
+    function draw() { box.innerHTML = arr.map(function (id) { return '<img src="' + img(id) + '">'; }).join("") + '<label class="add">📷<input type="file" accept="image/*" capture="environment" multiple style="display:none"></label>'; box.querySelector("input").onchange = function (e) { [].slice.call(e.target.files, 0, 6).forEach(function (f) { toast("Uploading photo…"); shrink(f).then(function (d) { if (data) data.push(d); return api({ action: "mm-photo", data: d, gps: GPS }); }).then(function (r) { if (!r.ok) return toast(r.error); arr.push(r.id); draw(); }); }); }; }
+    draw();
+  }
+  function lineEditor(box, lines) {
+    function draw() { box.innerHTML = lines.map(function (l, i) { return '<div class="ln"><select data-i="' + i + '" class="lsku">' + '<option value="">— material —</option>' + B.skus.map(function (k) { return '<option value="' + esc(k.code) + '"' + (k.code === l.sku ? " selected" : "") + ">" + esc(k.name + (k.size ? " · " + k.size : "") + " (" + k.code + ")") + "</option>"; }).join("") + '</select><input type="number" min="1" data-i="' + i + '" class="lq" value="' + (l.qty || 1) + '"><button data-i="' + i + '">✕</button></div>'; }).join("") + '<button class="btn ghost" style="margin-top:6px">➕ Add material</button>';
+      [].forEach.call(box.querySelectorAll(".lsku"), function (e) { e.onchange = function () { lines[+e.dataset.i].sku = e.value; }; });
+      [].forEach.call(box.querySelectorAll(".lq"), function (e) { e.oninput = function () { lines[+e.dataset.i].qty = +e.value; }; });
+      [].forEach.call(box.querySelectorAll(".ln button"), function (e) { e.onclick = function () { lines.splice(+e.dataset.i, 1); draw(); }; });
+      box.lastChild.onclick = function () { lines.push({ sku: "", qty: 1 }); draw(); };
+    }
+    if (!lines.length) lines.push({ sku: "", qty: 1 }); draw();
+  }
+  function stores() { var k = "st:" + ST; if (CACHE[k]) return Promise.resolve(CACHE[k]); return api({ action: "mm-stores", state: ST }).then(function (r) { if (r.ok) CACHE[k] = r.rows; return r.ok ? r.rows : []; }); }
+  function storeSel(id, rows, v) { return '<input id="' + id + '_q" placeholder="🔍 store name / code" style="margin-bottom:4px">' + sel(id, rows.map(function (z) { return [z.code, z.name + " · " + z.code + " · " + z.channel]; }), v, "— pick store —"); }
+  function hookStoreSel(id, rows) { var q = $(id + "_q"); if (!q) return; q.oninput = function () { var t = q.value.toLowerCase(), s = $(id), cur = s.value; s.innerHTML = '<option value="">— pick store —</option>' + rows.filter(function (z) { return !t || (z.name + " " + z.code + " " + z.city).toLowerCase().indexOf(t) >= 0; }).slice(0, 300).map(function (z) { return '<option value="' + esc(z.code) + '"' + (z.code === cur ? " selected" : "") + ">" + esc(z.name + " · " + z.code + " · " + z.channel) + "</option>"; }).join(""); }; }
+  function whs(kinds) { return B.whs.filter(function (w) { return !kinds || kinds.indexOf(w.kind) >= 0; }); }
+  function needState() { if (ST) return false; V.innerHTML = '<div class="card">👆 Pick a state first' + (B.ho ? " (HO sees every state)" : "") + ".</div>"; return true; }
+
+  // ---------------------------------------------------------------- shell
+  function boot() { api({ action: "mm-boot" }).then(function (r) { if (!r.ok) { V.innerHTML = '<div class="card">' + esc(r.error) + "</div>"; return; } B = r; if (!B.ho) ST = B.state; bar(); tabs(); go(TAB); }); }
+  function bar() {
+    var all = STATES.slice(); B.whs.forEach(function (w) { if (w.state && all.indexOf(w.state) < 0) all.push(w.state); });
+    $("sbar").innerHTML = (B.ho ? sel("st", all, ST, "🇮🇳 All states (PAN India)") : '<span class="pill">📍 ' + esc(B.state || "No state on your login") + "</span>") + '<span class="pill ' + (B.spoc ? "g" : "k") + '">' + (B.ho ? "HO" : B.spoc ? "Branding SPOC" : "Field") + "</span>";
+    if ($("st")) $("st").onchange = function () { ST = $("st").value; ls("mm-state", ST); go(TAB); };
+  }
+  function tabs() { $("tabs").innerHTML = TABS.filter(function (t) { return t[0] !== "cfg" || B.ho; }).map(function (t) { return '<button data-t="' + t[0] + '" class="' + (t[0] === TAB ? "on" : "") + '">' + t[1] + "</button>"; }).join(""); [].forEach.call($("tabs").children, function (b) { b.onclick = function () { go(b.dataset.t); }; }); }
+  function go(t) { TAB = t; ls("mm-tab", t); tabs(); V.innerHTML = '<div class="card">⏳ Loading…</div>'; ({ home: home, stores: storesTab, audit: auditTab, rep: function () { docs("rep"); }, dep: function () { docs("dep"); }, sh: function () { docs("sh"); }, order: orderTab, stock: stockTab, ai: aiTab, cfg: cfgTab })[t](); }
+
+  // ---------------------------------------------------------------- 🏠 home
+  function home() {
+    api({ action: "mm-dash", state: ST }).then(function (r) {
+      if (!r.ok) { V.innerHTML = '<div class="card">' + esc(r.error) + "</div>"; return; }
+      var P = r.per, sum = function (k) { return P.reduce(function (a, x) { return a + (x[k] || 0); }, 0); }, stores_ = sum("stores");
+      var h = '<div class="kp">' + [["🏪 Stores", fmtN(stores_), fmtN(sum("branded")) + " with material", "", "stores"], ["⚠️ Need deployment", fmtN(sum("gaps")), "below the channel kit", "o", "stores"], ["🧱 To deploy", fmtN(sum("pendDep")), "received, not installed", "o", "dep"], ["🛠 Open repairs", fmtN(r.repOpen), fmtN(sum("overdue")) + " overdue", sum("overdue") ? "r" : "", "rep"], ["📸 Audited 30d", pct(sum("audited30"), stores_) + "%", fmtN(sum("audited30")) + " stores", "", "audit"], ["🔧 Bad condition", fmtN(sum("bad")), "items flagged", sum("bad") ? "r" : "", "stores"], ["📦 Stock", rs(r.stockVal), fmtN(r.stockQty) + " pcs in warehouses", "", "stock"], ["🏷 Store assets", rs(sum("val")), "value at stores", "g", "stores"], ["🧾 Open POs", fmtN(r.poOpen), rs(r.poVal) + " ordered", "", "order"], ["🚚 In transit", fmtN(r.shTransit), "shipments", "", "sh"]].map(function (k) { return '<div class="kt ' + k[3] + '" data-t="' + k[4] + '"><div class="l">' + k[0] + '</div><div class="v">' + k[1] + '</div><div class="n">' + esc(k[2]) + "</div></div>"; }).join("") + "</div>";
+      h += '<div class="chips"><button id="q_rep">🛠 Raise repair</button><button id="q_aud">📸 Audit a store</button><button id="q_dig">🤖 Today\'s SPOC update</button><button id="q_plan">🧠 AI deployment plan</button></div><div id="dig"></div>';
+      if (P.length > 1) h += '<h3 style="margin:14px 0 4px">State-wise</h3><div class="tbw"><table class="tb"><tr><th>State</th><th class="r">Stores</th><th class="r">Branded</th><th class="r">Gaps</th><th class="r">To deploy</th><th class="r">Open rep.</th><th class="r">Overdue</th><th class="r">Audited 30d</th><th class="r">Asset ₹</th></tr>' + P.sort(function (a, b) { return b.overdue - a.overdue || b.gaps - a.gaps; }).map(function (x) { return '<tr class="ck" data-s="' + esc(x.state) + '"><td><b>' + esc(x.state) + '</b></td><td class="r">' + fmtN(x.stores) + '</td><td class="r">' + fmtN(x.branded) + '</td><td class="r">' + fmtN(x.gaps) + '</td><td class="r">' + fmtN(x.pendDep) + '</td><td class="r">' + fmtN(x.openRep) + '</td><td class="r">' + (x.overdue ? '<span class="pill r">' + x.overdue + "</span>" : 0) + '</td><td class="r">' + pct(x.audited30, x.stores) + '%</td><td class="r">' + rs(x.val) + "</td></tr>"; }).join("") + "</table></div>";
+      var cats = Object.keys(r.repByCat || {}), mx = Math.max.apply(null, cats.map(function (c) { return r.repByCat[c]; }).concat([1]));
+      if (cats.length) h += '<h3 style="margin:14px 0 4px">Repairs by type (AI-classified)</h3><div class="card bars">' + cats.sort(function (a, b) { return r.repByCat[b] - r.repByCat[a]; }).map(function (c) { return "<div><span>" + esc(c) + '</span><i style="width:' + Math.round(r.repByCat[c] / mx * 60) + '%"></i>' + r.repByCat[c] + "</div>"; }).join("") + "</div>";
+      if (r.recent.length) h += '<h3 style="margin:14px 0 4px">Latest activity</h3>' + r.recent.map(dcard).join("");
+      if (!stores_ && !r.stockQty) h += '<div class="card" style="margin-top:10px">👋 <b>Getting started</b><br>1. ' + (B.ho ? "⚙️ Masters → upload the material catalogue, warehouses and suppliers (Excel).<br>2. " : "") + "🏪 Stores → upload your state's store list (Excel from vWork: code, name, channel NKA/RKA/Exclusive/GT, VBM…).<br>3. Raise orders, ship, deploy with photos — the store register builds itself.</div>";
+      V.innerHTML = h; bindDocs(V);
+      [].forEach.call(V.querySelectorAll(".kt"), function (e) { e.onclick = function () { go(e.dataset.t); }; });
+      [].forEach.call(V.querySelectorAll("tr[data-s]"), function (e) { e.onclick = function () { ST = e.dataset.s; ls("mm-state", ST); bar(); go("stores"); }; });
+      $("q_rep").onclick = function () { newDoc("rep"); }; $("q_aud").onclick = function () { auditForm(); };
+      $("q_dig").onclick = function () { $("dig").innerHTML = '<div class="ai">⏳ Writing…</div>'; api({ action: "mm-ai-digest", state: ST }).then(function (x) { $("dig").innerHTML = '<div class="ai">' + esc(x.ok ? x.text : x.error) + '</div>' + (x.ok ? '<button class="btn ghost" id="cpd">📋 Copy for vChat</button>' : ""); if (x.ok) $("cpd").onclick = function () { navigator.clipboard && navigator.clipboard.writeText(x.text); toast("Copied"); }; }); };
+      $("q_plan").onclick = function () { go("ai"); setTimeout(function () { $("pl") && $("pl").click(); }, 300); };
+    });
+  }
+  function dcard(d) { var T = B.types[d.type] || { name: d.type }; return '<div class="dc" data-id="' + d.id + '">' + (d.type === "rep" ? '<div class="pr ' + (d.prio || "P3") + '">' + esc(d.prio || "—") + "</div>" : "") + '<div class="m"><b>' + esc(d.title || T.name) + '</b> ' + pill(d.status) + (d.type === "rep" && ["closed", "done", "rejected"].indexOf(d.status) < 0 ? " " + due(d.due) : "") + '<div class="s">' + esc([d.no, T.name, d.store || d.to, d.from && d.type !== "rep" ? "from " + d.from : "", d.qty ? fmtN(d.qty) + " pcs" : "", d.amt ? rs(d.amt) : "", d.ai, d.state, d.by, dt(d.upd)].filter(Boolean).join(" · ")) + (d.photos ? " · 📷" + d.photos : "") + "</div></div></div>"; }
+  function bindDocs(root) { [].forEach.call(root.querySelectorAll(".dc"), function (e) { e.onclick = function () { openDoc(e.dataset.id); }; }); }
+
+  // ---------------------------------------------------------------- document lists
+  function docs(ty, sub) {
+    var T = B.types[ty], q = ls("mm-q-" + ty) || { status: "", q: "" };
+    api({ action: "mm-list", type: ty, state: ST, status: q.status, q: q.q }).then(function (r) {
+      if (!r.ok) { V.innerHTML = '<div class="card">' + esc(r.error) + "</div>"; return; }
+      var L = r.list; if (ty === "rep") L.sort(function (a, b) { var o = function (d) { return ["closed", "rejected", "cancelled"].indexOf(d.status) >= 0 ? 2 : d.status === "done" ? 1 : 0; }; return o(a) - o(b) || String(a.prio).localeCompare(String(b.prio)) || (a.due || 0) - (b.due || 0); });
+      var add = { rep: "🛠 Raise repair / replace", sh: "🚚 New shipment", dep: "🧱 New deployment", req: "📝 New requisition", po: "🧾 New purchase order", adj: "📉 Report loss / damage" }[ty];
+      V.innerHTML = (sub || "") + '<div class="bar">' + (add ? '<button class="btn" id="nw">' + add + "</button>" : "") + sel("fs", T.flow.concat(T.end.filter(function (x) { return T.flow.indexOf(x) < 0; })).concat(["cancelled"]).filter(function (v, i, a) { return a.indexOf(v) === i; }).map(function (s) { return [s, (STL[s] || [s])[0]]; }), q.status, "All status") + '<input id="fq" placeholder="🔍 number, store, material…" value="' + esc(q.q) + '"><button class="btn ghost" id="xl">⬇️ Excel</button></div>' + (ty === "rep" ? '<div class="big">Sorted by priority and SLA: P1 = out-shop / glow sign / safety, P2 = fixture not usable, P3 = cosmetic. ' + fmtN(r.total) + " requests.</div>" : '<div class="big">' + fmtN(r.total) + " " + esc(T.name.toLowerCase()) + "s</div>") + (L.length ? L.map(dcard).join("") : '<div class="card" style="margin-top:8px">Nothing here yet.</div>');
+      bindDocs(V); if ($("nw")) $("nw").onclick = function () { newDoc(ty); };
+      $("fs").onchange = function () { q.status = $("fs").value; ls("mm-q-" + ty, q); docs(ty, sub); }; $("fq").onchange = function () { q.q = $("fq").value; ls("mm-q-" + ty, q); docs(ty, sub); };
+      $("xl").onclick = function () { download(xlsx([{ name: T.name, rows: [["No.", "Status", "Title", "State", "Store", "Store code", "From", "To", "Qty", "Amount ₹", "Priority", "Due", "AI type", "Photos", "By", "Created", "Updated"]].concat(L.map(function (d) { return [d.no, (STL[d.status] || [d.status])[0], d.title, d.state, d.store, d.storeCode, d.from, d.to, d.qty, d.amt, d.prio, d.due ? dOnly(d.due) : "", d.ai, d.photos, d.by, dt(d.at), dt(d.upd)]; })) }]), "material-" + ty + ".xlsx"); };
+      if (sub && window.__subhook) window.__subhook();
+    });
+  }
+  function orderTab() { var sub = '<div class="seg2 tabs" style="padding-top:0"><button id="o1" class="' + (ls("mm-o") !== "req" ? "on" : "") + '">🧾 Purchase orders</button><button id="o2" class="' + (ls("mm-o") === "req" ? "on" : "") + '">📝 Requisition plans</button></div>'; window.__subhook = function () { $("o1").onclick = function () { ls("mm-o", "po"); orderTab(); }; $("o2").onclick = function () { ls("mm-o", "req"); orderTab(); }; }; docs(ls("mm-o") === "req" ? "req" : "po", sub); }
+
+  // ---------------------------------------------------------------- new document forms
+  function newDoc(ty, pre) {
+    pre = pre || {}; if (ty !== "po" && needStateSheet()) return;
+    var lines = (pre.lines || []).slice(), photos = [], data = [], tri = null;
+    stores().then(function (S) {
+      var W = whs(), body = '<div class="fm">', title = { rep: "🛠 Repair / replace request", sh: "🚚 New shipment", dep: "🧱 Deployment", req: "📝 Requisition plan", po: "🧾 Purchase order", adj: "📉 Loss / damage / return" }[ty];
+      if (ty === "rep") body += "<label>Store *</label>" + storeSel("f_store", S, pre.store) + '<label>What is wrong? * (any language — AI understands)</label><textarea id="f_note" placeholder="e.g. glow sign light not working, ACP corner broken, demo table lock missing…"></textarea><label>Photos * (AI reads them)</label><div class="ph" id="f_ph"></div><button class="btn ghost" id="f_ai" style="margin-top:8px">🤖 AI: classify, priority & material</button><div id="f_tri"></div><div class="g2"><div><label>Priority</label>' + sel("f_prio", [["P1", "P1 · urgent"], ["P2", "P2 · normal"], ["P3", "P3 · cosmetic"]], "P2") + '</div><div><label>Action</label>' + sel("f_place", ["repair", "replace", "clean", "reinstall"], "repair") + '</div></div><label>Material to repair / replace</label><div id="f_ln"></div>';
+      if (ty === "sh") body += '<label>From warehouse *</label>' + sel("f_from", W.map(function (w) { return [w.id, w.name + " (" + w.kind + ")"]; }), pre.from, "— pick —") + '<label>Ship to</label>' + sel("f_tok", [["store", "🏪 A store (creates a deployment task on receipt)"], ["wh", "🏬 Another warehouse (state / HO)"]], "store") + '<div id="f_tow">' + storeSel("f_store", S, pre.store) + '</div><div class="g2"><div><label>Carrier</label><input id="f_car"></div><div><label>Tracking / LR no.</label><input id="f_trk"></div></div><label>Material</label><div id="f_ln"></div>';
+      if (ty === "dep") body += "<label>Store *</label>" + storeSel("f_store", S, pre.store) + '<label>Material installed</label><div id="f_ln"></div><label>Note</label><input id="f_note">';
+      if (ty === "req") body += '<label>Plan name *</label><input id="f_title" placeholder="e.g. Q1 exclusive-store facade refresh"><div class="g2"><div><label>Start</label><input type="date" id="f_s"></div><div><label>End</label><input type="date" id="f_e"></div></div><label>Budget ₹</label><input type="number" id="f_bud"><label>Material needed (for all stores)</label><div id="f_ln"></div><label>Stores / remarks</label><textarea id="f_note"></textarea>';
+      if (ty === "po") body += '<label>Supplier / source *</label>' + sel("f_sup", B.sups.map(function (s) { return s.name; }).concat(["vivo factory"]), "", "— pick —") + '<label>Receiving warehouse *</label>' + sel("f_to", W.filter(function (w) { return B.ho || w.kind === "state"; }).map(function (w) { return [w.id, w.name + (w.state ? " · " + w.state : "")]; }), "", "— pick —") + '<label>Title</label><input id="f_title" placeholder="e.g. Glow signs for UP East"><label>Material</label><div id="f_ln"></div><label>Remark</label><input id="f_note">';
+      if (ty === "adj") body += '<label>Where</label>' + sel("f_tok", [["wh", "🏬 Warehouse stock"], ["store", "🏪 Store asset"]], "wh") + '<div id="f_tow">' + sel("f_from", W.map(function (w) { return [w.id, w.name]; }), "", "— warehouse —") + '</div><label>Reason</label>' + sel("f_title", ["Damaged in transit", "Lost / missing", "Expired / obsolete — clearance", "Returned to supplier", "Stock count difference"], "") + '<label>Material</label><div id="f_ln"></div><label>Photos</label><div class="ph" id="f_ph"></div><label>Note</label><input id="f_note">';
+      body += "</div>";
+      var ov = sheet(title, ST ? "📍 " + ST : "", [["💾", ty === "rep" ? "Submit request" : ty === "aud" ? "Submit" : "Save", function () {
+        var z = S.find(function (x) { return x.code === g("f_store"); }), doc = { type: ty, state: ST, lines: lines.filter(function (l) { return l.sku && l.qty > 0; }), photos: photos, note: g("f_note"), gps: GPS };
+        if (ty === "rep") { if (!z) return toast("Pick the store"), false; if (!doc.note && !photos.length) return toast("Describe the problem or add a photo"), false; doc.store = z; doc.prio = g("f_prio"); doc.place = g("f_place"); doc.title = (tri && tri.cat ? tri.cat + " — " : "") + (doc.note || "Repair").slice(0, 90); if (tri) doc.note += "\n\n🤖 AI: " + [tri.issue, tri.action, tri.why, tri.vendor_note].filter(Boolean).join(" · "); }
+        if (ty === "sh") { var w = W.find(function (x) { return x.id === g("f_from"); }); if (!w) return toast("Pick the warehouse"), false; doc.from = { kind: "wh", id: w.id, name: w.name }; if (g("f_tok") === "store") { if (!z) return toast("Pick the store"), false; doc.store = z; doc.to = { kind: "store", id: z.code, name: z.name }; } else { var w2 = W.find(function (x) { return x.id === g("f_to2"); }); if (!w2) return toast("Pick the warehouse"), false; doc.to = { kind: "wh", id: w2.id, name: w2.name }; } doc.carrier = g("f_car"); doc.track = g("f_trk"); doc.title = "→ " + doc.to.name; }
+        if (ty === "dep") { if (!z) return toast("Pick the store"), false; doc.store = z; doc.title = "Install at " + z.name; }
+        if (ty === "req") { doc.title = g("f_title"); if (!doc.title) return toast("Name the plan"), false; doc.start = g("f_s"); doc.end = g("f_e"); doc.budget = g("f_bud"); }
+        if (ty === "po") { var w3 = W.find(function (x) { return x.id === g("f_to"); }); if (!g("f_sup") || !w3) return toast("Pick supplier and warehouse"), false; doc.sup = g("f_sup"); doc.to = { kind: "wh", id: w3.id, name: w3.name }; doc.title = g("f_title") || g("f_sup") + " → " + w3.name; doc.state = B.ho ? (w3.state || "HO") : ST; }
+        if (ty === "adj") { doc.title = g("f_title"); if (g("f_tok") === "wh") { var w4 = W.find(function (x) { return x.id === g("f_from"); }); if (!w4) return toast("Pick the warehouse"), false; doc.from = { kind: "wh", id: w4.id, name: w4.name }; } else { if (!z) return toast("Pick the store"), false; doc.store = z; } }
+        if (ty !== "rep" && !doc.lines.length) return toast("Add at least one material"), false;
+        api({ action: "mm-save", doc: doc }).then(function (r) { if (!r.ok) return toast(r.error); toast("Saved " + r.doc.no); CACHE = {}; openDoc(r.doc.id); if (TAB !== "home") go(TAB); });
+      }]], body);
+      if ($("f_ln")) lineEditor($("f_ln"), lines); if ($("f_ph")) photoBox($("f_ph"), photos, data); hookStoreSel("f_store", S);
+      if ($("f_tok")) $("f_tok").onchange = function () { var k = g("f_tok"); $("f_tow").innerHTML = ty === "sh" ? (k === "store" ? storeSel("f_store", S) : sel("f_to2", W.map(function (w) { return [w.id, w.name]; }), "", "— warehouse —")) : (k === "wh" ? sel("f_from", W.map(function (w) { return [w.id, w.name]; }), "", "— warehouse —") : storeSel("f_store", S)); hookStoreSel("f_store", S); };
+      if ($("f_ai")) $("f_ai").onclick = function () { var z = S.find(function (x) { return x.code === g("f_store"); }); $("f_tri").innerHTML = '<div class="ai">⏳ AI is reading the photos…</div>'; api({ action: "mm-ai-triage", text: g("f_note"), ids: photos, store: z ? z.name : "", channel: z ? z.channel : "", storeCode: z ? z.code : "" }).then(function (r) { if (!r.ok) { $("f_tri").innerHTML = '<div class="ai">' + esc(r.error) + "</div>"; return; } tri = r.tri; $("f_prio").value = tri.prio || "P2"; if (tri.action) $("f_place").value = tri.action; if (tri.sku) { lines.length = 0; lines.push({ sku: tri.sku, qty: tri.qty || 1 }); lineEditor($("f_ln"), lines); } $("f_tri").innerHTML = '<div class="ai">🤖 <b>' + esc(tri.cat || "") + " · " + esc(tri.prio || "") + " · " + esc(tri.action || "") + "</b>\n" + esc(tri.why || "") + (tri.skuName ? "\nMaterial: " + esc(tri.skuName) + (tri.price ? " (" + rs(tri.price) + ")" : "") : "") + (tri.est ? "\nEstimated cost: " + rs(tri.est) : "") + (tri.vendor_note ? "\nVendor: " + esc(tri.vendor_note) : "") + (tri.dupes && tri.dupes.length ? "\n⚠️ Already open for this store: " + esc(tri.dupes.join(" | ")) : "") + "</div>"; }); };
+    });
+  }
+  function needStateSheet() { if (ST) return false; toast(B.ho ? "Pick a state at the top first" : "Your login has no state"); return true; }
+
+  // ---------------------------------------------------------------- one document
+  function openDoc(id) {
+    api({ action: "mm-get", id: id }).then(function (r) {
+      if (!r.ok) return toast(r.error); var d = r.doc, T = B.types[d.type], photos = [];
+      var h = '<div class="big">' + esc(d.no) + " · " + esc(T.name) + " · " + esc(d.state) + " · " + pill(d.status) + (d.prio ? ' <span class="pill ' + (d.prio === "P1" ? "r" : d.prio === "P2" ? "o" : "k") + '">' + d.prio + "</span> " + (d.type === "rep" && ["done", "closed", "rejected"].indexOf(d.status) < 0 ? due(d.due) : "") : "") + "</div>";
+      h += '<div style="font-size:13px;margin-top:6px;line-height:1.6">' + [d.store ? "🏪 <b>" + esc(d.store.name) + "</b> (" + esc(d.store.code) + " · " + esc(d.store.channel || "") + ")" : "", d.from ? "From: " + esc(d.from.name) : "", d.to ? "To: " + esc(d.to.name) : "", d.sup ? "Supplier: " + esc(d.sup) : "", d.assignee ? "Assigned: " + esc(d.assignee) : "", d.carrier || d.track ? "🚚 " + esc([d.carrier, d.track].filter(Boolean).join(" · ")) : "", d.budget ? "Budget " + rs(d.budget) : "", d.start ? "📅 " + esc(d.start + " → " + d.end) : ""].filter(Boolean).join("<br>") + "</div>";
+      if (d.note) h += '<div class="help" style="background:#F7F8FC;border-radius:12px;padding:9px 11px;margin-top:8px;font-size:13px;white-space:pre-wrap">' + esc(d.note) + "</div>";
+      if ((d.lines || []).length) h += '<div class="tbw"><table class="tb"><tr><th>Material</th><th class="r">Qty</th>' + (d.type === "po" ? '<th class="r">Received</th>' : "") + '<th class="r">₹</th></tr>' + d.lines.map(function (l) { return "<tr><td>" + esc(l.name) + '<div class="big" style="margin:0">' + esc(l.sku + (l.size ? " · " + l.size : "")) + '</div></td><td class="r">' + fmtN(l.qty) + "</td>" + (d.type === "po" ? '<td class="r">' + fmtN(l.recv) + "</td>" : "") + '<td class="r">' + rs(l.qty * l.price) + "</td></tr>"; }).join("") + "</table></div>";
+      if ((d.items || []).length) h += '<div class="tbw"><table class="tb"><tr><th>Audited item</th><th>Condition</th><th class="r">Qty</th></tr>' + d.items.map(function (i) { return "<tr><td>" + esc(i.name) + '</td><td><span class="pill ' + (i.cond === "good" ? "g" : "r") + '">' + esc(i.cond) + '</span></td><td class="r">' + fmtN(i.q) + "</td></tr>"; }).join("") + "</table></div>";
+      if ((d.photos || []).length) h += '<div class="ph">' + d.photos.map(function (p) { return '<a href="' + img(p) + '" target="_blank"><img src="' + img(p) + '"></a>'; }).join("") + "</div>";
+      h += '<div class="tl">' + (d.hist || []).slice().reverse().map(function (x) { return "<div><b>" + esc(x.act) + "</b> · " + esc(x.by) + " <small>" + dt(x.at) + "</small>" + (x.note ? "<br>" + esc(x.note) : "") + ((x.photos || []).length ? " 📷" + x.photos.length : "") + "</div>"; }).join("") + "</div>";
+      var A = [], act = function (k, extra, needPh) { return function (ov) { var b = Object.assign({ action: "mm-act", id: d.id, act: k, note: g("a_note"), photos: photos }, extra ? extra() : {}); if (needPh && !photos.length) return toast("Add a photo first"), false; api(b).then(function (x) { if (!x.ok) return toast(x.error); toast("Done ✓"); CACHE = {}; openDoc(d.id); if (TAB !== "home") go(TAB); }); }; };
+      var spoc = B.ho || B.spoc, s = d.status, ty = d.type, form = false, phOn = false;
+      if ((ty === "req" || ty === "adj" || ty === "po") && s === "draft") A.push(["📤", "Submit for approval", act("submit")]);
+      if (ty === "adj" && s === "draft") A[A.length - 1] = ["📤", "Submit for approval", act("submit")];
+      if (spoc && (ty === "req" || ty === "adj") && s === "submitted") A.push(["✅", "Approve", act("approve")]);
+      if (B.ho && ty === "po" && s === "submitted") A.push(["✅", "Approve PO", act("approve")]);
+      if (ty === "po" && (s === "approved" || s === "dispatched")) A.push(["🚚", "Supplier dispatched", act("dispatch", function () { return { track: g("a_trk") }; })]);
+      if (ty === "po" && ["approved", "dispatched", "partial"].indexOf(s) >= 0) A.push(["📥", "Receive into stock (GRN)", act("receive", function () { return { recv: d.lines.map(function (l) { return { sku: l.sku, q: +g("rv_" + l.sku) }; }) }; })]), form = "recv";
+      if (ty === "sh" && s === "draft") A.push(["🚚", "Ship now (stock goes out)", act("ship", function () { return { track: g("a_trk"), carrier: g("a_car") }; })]), form = "ship";
+      if (ty === "sh" && s === "shipped") A.push(["📥", "Received", act("receive")]), phOn = true;
+      if (ty === "dep" && s === "pending") A.push(["🧱", "Installed — add photos", act("deploy", null, true)]), phOn = true;
+      if (ty === "dep" && s === "deployed" && spoc) A.push(["✅", "Verify installation", act("verify")]);
+      if (ty === "dep" && (d.photos || []).length) A.push(["🤖", "AI photo check", function () { aiPhoto(d.photos, d.store, d.lines.map(function (l) { return l.name; }).join(", ")); return false; }]);
+      if (ty === "rep") {
+        if (spoc && s === "new") A.push(["✅", "Approve (set priority)", act("approve", function () { return { prio: g("a_prio") }; })]), form = "prio";
+        if (spoc && ["approved", "assigned"].indexOf(s) >= 0) A.push(["👷", "Assign vendor / person", act("assign", function () { return { assignee: g("a_asg"), sup: g("a_asg") }; })]), form = "asg";
+        if (["approved", "assigned"].indexOf(s) >= 0) A.push(["▶️", "Work started", act("start")]);
+        if (["approved", "assigned", "in_progress"].indexOf(s) >= 0) A.push(["✔️", "Done — after photo", act("done", function () { return { useStock: !!g("a_wh"), wh: g("a_wh") }; }, true)]), phOn = true, form = form || "done";
+        if (s === "done" && spoc) A.push(["🔒", "Close", act("close")]);
+        if (["done", "closed"].indexOf(s) >= 0) A.push(["↩️", "Reopen", act("reopen")]);
+        A.push(["💬", "Add comment / photo", act("comment")]); phOn = true;
+        if ((d.photos || []).length) A.push(["🤖", "AI photo check", function () { aiPhoto(d.photos, d.store, d.title); return false; }]);
+      }
+      if (spoc && ["draft", "submitted", "new", "pending"].indexOf(s) >= 0) A.push(["⛔", "Reject", act("reject"), "danger"]);
+      if (["draft", "new"].indexOf(s) >= 0) A.push(["🗑", "Cancel", act("cancel")]);
+      if (d.store) A.push(["🏪", "Open store card", function () { storeCard(d.store.code); }]);
+      var fx = "";
+      if (form === "recv") fx += '<label>Quantity received now</label>' + d.lines.map(function (l) { return '<div class="ln" style="grid-template-columns:1fr 90px"><span style="font-size:12.5px">' + esc(l.name) + '</span><input type="number" id="rv_' + esc(l.sku) + '" value="' + Math.max(0, l.qty - l.recv) + '"></div>'; }).join("") + '<label>Tracking</label><input id="a_trk" value="' + esc(d.track || "") + '">';
+      if (form === "ship") fx += '<div class="g2"><div><label>Carrier</label><input id="a_car" value="' + esc(d.carrier || "") + '"></div><div><label>Tracking / LR</label><input id="a_trk" value="' + esc(d.track || "") + '"></div></div>';
+      if (form === "prio") fx += "<label>Priority</label>" + sel("a_prio", [["P1", "P1 · " + B.cfg.sla.P1 + " days"], ["P2", "P2 · " + B.cfg.sla.P2 + " days"], ["P3", "P3 · " + B.cfg.sla.P3 + " days"]], d.prio);
+      if (form === "asg") fx += '<label>Vendor / person</label><input id="a_asg" list="a_sups" value="' + esc(d.assignee || "") + '"><datalist id="a_sups">' + B.sups.map(function (x) { return '<option value="' + esc(x.name) + '">'; }).join("") + "</datalist>";
+      if (form === "done" && d.lines.length) fx += "<label>Replacement material from stock?</label>" + sel("a_wh", whs().map(function (w) { return [w.id, w.name]; }), "", "No — repaired, no stock used");
+      if (A.length && (fx || phOn)) h += '<div class="fm">' + fx + '<label>Note</label><input id="a_note">' + (phOn ? '<label>Photos</label><div class="ph" id="a_ph"></div>' : "") + "</div>";
+      h += '<div id="a_ai"></div>';
+      sheet((d.title || T.name), "", A, h); if ($("a_ph")) photoBox($("a_ph"), photos);
+    });
+  }
+  function aiPhoto(ids, st, expect) { var box = $("a_ai") || $("au_ai"); if (box) box.innerHTML = '<div class="ai">⏳ AI is looking at the photos…</div>'; return api({ action: "mm-ai-photo", ids: ids, store: st ? st.name : "", channel: st ? st.channel : "", expect: expect || "" }).then(function (r) { var c = r.check, t = !r.ok ? r.error : "🤖 Score " + (c.score != null ? c.score : "—") + "/100 · " + (c.vivo_visible ? "vivo branding visible ✓" : "⚠️ vivo branding NOT visible") + (c.store_photo === false ? " · ⚠️ may not be a store photo" : "") + "\n" + (c.summary || "") + "\n" + (c.items || []).map(function (i) { return "• " + i.what + " (" + i.place + ") — " + i.condition + (i.note ? ": " + i.note : ""); }).join("\n") + ((c.issues || []).length ? "\nIssues: " + c.issues.join("; ") : "") + (c.competitor_branding ? "\nCompetitor branding: " + c.competitor_branding : ""); if (box) box.innerHTML = '<div class="ai">' + esc(t) + "</div>"; return r; }); }
+
+  // ---------------------------------------------------------------- 🏪 stores
+  function storesTab() {
+    if (needState()) return;
+    var f = ls("mm-sf") || { ch: "", gap: "", q: "" };
+    api({ action: "mm-stores", state: ST }).then(function (r) {
+      if (!r.ok) { V.innerHTML = '<div class="card">' + esc(r.error) + "</div>"; return; } CACHE["st:" + ST] = r.rows;
+      var R = r.rows.filter(function (z) { return (!f.ch || z.channel === f.ch) && (!f.gap || (f.gap === "gap" ? z.need.length : f.gap === "none" ? !z.q : f.gap === "bad" ? z.bad : f.gap === "noaud" ? (!z.audit || Date.now() - z.audit > 30 * 864e5) : true)) && (!f.q || (z.name + " " + z.code + " " + z.city + " " + z.vbm + " " + z.retailer).toLowerCase().indexOf(f.q.toLowerCase()) >= 0); });
+      R.sort(function (a, b) { return (b.need.length ? 1 : 0) - (a.need.length ? 1 : 0) || (b.sales || 0) - (a.sales || 0); });
+      var c = function (fn) { return r.rows.filter(fn).length; };
+      V.innerHTML = '<div class="kp">' + [["All stores", r.rows.length, ""], ["Need deployment", c(function (z) { return z.need.length; }), "gap"], ["No material at all", c(function (z) { return !z.q; }), "none"], ["Bad condition", c(function (z) { return z.bad; }), "bad"], ["Not audited 30d", c(function (z) { return !z.audit || Date.now() - z.audit > 30 * 864e5; }), "noaud"]].map(function (k) { return '<div class="kt ' + (k[2] && k[2] !== "noaud" ? "o" : "") + '" data-g="' + k[2] + '"><div class="l">' + k[0] + '</div><div class="v">' + fmtN(k[1]) + "</div></div>"; }).join("") + '</div><div class="bar" style="margin-top:8px">' + sel("sch", B.channels, f.ch, "All channels") + '<input id="sq" placeholder="🔍 store, code, city, VBM…" value="' + esc(f.q) + '"><button class="btn ghost" id="sup">⬆️ Upload stores</button><button class="btn ghost" id="sxl">⬇️ Excel</button></div><div class="big">Showing ' + fmtN(R.length) + ' · stores below their channel kit first, highest sales first. Tap a store for its asset card.</div><div class="tbw"><table class="tb"><tr><th>Store</th><th>Channel</th><th>VBM</th><th class="r">Items</th><th class="r">Value</th><th>Needs</th><th>Last audit</th></tr>' + R.slice(0, 400).map(function (z) { return '<tr class="ck" data-c="' + esc(z.code) + '"><td><b>' + esc(z.name) + '</b><div class="big" style="margin:0">' + esc(z.code + (z.city ? " · " + z.city : "")) + "</div></td><td>" + esc(z.channel) + "</td><td>" + esc(z.vbm || "") + '</td><td class="r">' + fmtN(z.q) + (z.bad ? ' <span class="pill r">' + z.bad + "⚠</span>" : "") + '</td><td class="r">' + rs(z.val) + "</td><td>" + (z.need.length ? '<span class="pill o">' + esc(z.need.join(", ")) + "</span>" : '<span class="pill g">OK</span>') + "</td><td>" + (z.audit ? dOnly(z.audit) : '<span class="pill k">never</span>') + "</td></tr>"; }).join("") + "</table></div>" + (R.length > 400 ? '<div class="big">First 400 shown — search to narrow, or ⬇️ Excel for all.</div>' : "");
+      [].forEach.call(V.querySelectorAll(".kt"), function (e) { e.onclick = function () { f.gap = e.dataset.g; ls("mm-sf", f); storesTab(); }; });
+      $("sch").onchange = function () { f.ch = $("sch").value; ls("mm-sf", f); storesTab(); }; $("sq").onchange = function () { f.q = $("sq").value; ls("mm-sf", f); storesTab(); };
+      [].forEach.call(V.querySelectorAll("tr[data-c]"), function (e) { e.onclick = function () { storeCard(e.dataset.c); }; });
+      $("sxl").onclick = function () { download(xlsx([{ name: "Stores", rows: [["Store code", "Store name", "Channel", "Region", "Retailer", "City", "Address", "VBM", "Phone", "Sales", "Items at store", "Asset value ₹", "Bad condition", "Needs", "Last audit"]].concat(R.map(function (z) { return [z.code, z.name, z.channel, z.region, z.retailer, z.city, z.address, z.vbm, z.phone, z.sales, z.q, z.val, z.bad, z.need.join(", "), z.audit ? dOnly(z.audit) : ""]; })) }]), "stores-" + ST + ".xlsx"); };
+      $("sup").onclick = function () { sheet("⬆️ Upload store list", "Excel with columns like: Store code, Store name, Channel (NKA / RKA / Exclusive / GT), Region, Retailer, City, Address, VBM, Phone, Sales (monthly). The export from vWork / vChat works — the columns are found by name.", [["📂", "Add / update (keep others)", function () { up(false); }], ["♻️", "Replace the whole list", function () { up(true); }], ["⬇️", "Download template", function () { download(xlsx([{ name: "Stores", rows: [["Store code", "Store name", "Channel", "Region", "Retailer", "City", "Address", "VBM", "Phone", "Sales"], ["UPE0001", "Sharma Mobiles", "GT", "Lucknow", "Sharma Mobiles", "Lucknow", "Hazratganj", "Ravi Kumar", "98xxxxxx01", 120]] }]), "store-template.xlsx"); return false; }]]); };
+      function up(rep) { pickFile(".xlsx,.xls,.csv", function (fl) { toast("Reading…"); readXl(fl).then(function (rows) { var out = rows.map(function (x) { return { code: col(x, ["store.?code", "^code", "shop.?code", "outlet.?code"]), name: col(x, ["store.?name", "shop.?name", "outlet.?name", "^name"]), channel: col(x, ["channel", "store.?type", "type"]), region: col(x, ["region", "area", "district"]), retailer: col(x, ["retailer", "dealer", "customer"]), city: col(x, ["city", "town"]), address: col(x, ["address"]), vbm: col(x, ["vbm", "supervisor", "team.?lead"]), phone: col(x, ["phone", "mobile", "contact"]), sales: col(x, ["sales", "sell.?out", "volume"]), lat: col(x, ["lat"]), lng: col(x, ["lng", "long"]) }; }).filter(function (x) { return x.code; }); if (!out.length) return toast("No store code column found"); api({ action: "mm-stores-save", state: ST, rows: out, replace: rep }).then(function (r) { toast(r.ok ? "✓ " + r.n + " stores" : r.error); CACHE = {}; storesTab(); }); }).catch(function () { toast("Could not read the file"); }); }); }
+    });
+  }
+  function storeCard(code) {
+    api({ action: "mm-store", state: ST, code: code }).then(function (r) {
+      if (!r.ok) return toast(r.error); var z = r.store, A = r.assets, ks = Object.keys(A).filter(function (k) { return k !== "__audit"; });
+      var h = '<div style="font-size:13px;line-height:1.6">' + esc([z.code, z.channel, z.region, z.city].filter(Boolean).join(" · ")) + "<br>" + esc(z.address || "") + (z.vbm ? "<br>👤 VBM: " + esc(z.vbm) : "") + (z.retailer ? " · 🧑‍💼 " + esc(z.retailer) : "") + (A.__audit ? "<br>📸 Last audit " + dOnly(A.__audit.at) + " by " + esc(A.__audit.by) : "") + "</div>";
+      h += '<h4 style="margin:10px 0 2px">🏷 Material at this store</h4>' + (ks.length ? '<div class="tbw"><table class="tb"><tr><th>Material</th><th class="r">Qty</th><th>Condition</th><th>Since</th></tr>' + ks.map(function (k) { var x = A[k], m = B.skus.find(function (s) { return s.code === k; }) || { name: k }; return "<tr><td>" + (x.img ? '<a href="' + img(x.img) + '" target="_blank">📷</a> ' : "") + esc(m.name) + '</td><td class="r">' + fmtN(x.q) + '</td><td><span class="pill ' + (!x.cond || x.cond === "good" ? "g" : "r") + '">' + esc(x.cond || "good") + "</span></td><td>" + dOnly(x.at) + "</td></tr>"; }).join("") + "</table></div>" : '<div class="big">No material recorded — this store needs deployment.</div>');
+      h += '<h4 style="margin:10px 0 2px">🗂 History</h4>' + (r.docs.length ? r.docs.map(dcard).join("") : '<div class="big">No history yet.</div>');
+      var ov = sheet("🏪 " + z.name, "", [["📸", "Audit this store", function () { auditForm(z.code); }], ["🛠", "Raise repair / replace", function () { newDoc("rep", { store: z.code }); }], ["🚚", "Ship material here", function () { newDoc("sh", { store: z.code }); }], ["🧱", "Record installation", function () { newDoc("dep", { store: z.code }); }]], h); bindDocs(ov);
+    });
+  }
+
+  // ---------------------------------------------------------------- 📸 VBM audit
+  function auditTab() {
+    if (needState()) return;
+    docs("aud", '<div class="card" style="margin-bottom:8px">📸 <b>Store visit audit</b> — VBM / promoter takes photos of the in-shop and out-shop material; AI reads them, marks each item good / damaged / missing, updates the store register and turns problems into repair requests in one tap.<div class="row" style="margin-top:8px"><button class="btn" id="au_new">📸 Start an audit</button></div></div>');
+    window.__subhook = function () { $("au_new").onclick = function () { auditForm(); }; };
+  }
+  function auditForm(code) {
+    if (needStateSheet()) return; var photos = [], items = [], aiRes = null;
+    stores().then(function (S) {
+      var body = '<div class="fm"><label>Store *</label>' + storeSel("au_st", S, code) + '<label>Photos — out-shop (front, glow sign) and in-shop (counters, walls, demo tables)</label><div class="ph" id="au_ph"></div><button class="btn ghost" id="au_go" style="margin-top:8px">🤖 AI: read the photos</button><div id="au_ai"></div><label>Items on the register (set condition)</label><div id="au_it"><div class="big">Pick the store to load its register.</div></div><label>Note</label><input id="au_note"></div>';
+      var ov = sheet("📸 Store audit", "📍 " + ST + (GPS ? " · GPS ✓" : " · GPS off"), [["💾", "Submit audit", function () { var z = S.find(function (x) { return x.code === g("au_st"); }); if (!z) return toast("Pick the store"), false; if (!photos.length) return toast("Add at least one photo"), false;
+        items.forEach(function (i) { var e = $("ai_" + i.sku); if (e) i.cond = e.value; });
+        var bad = items.filter(function (i) { return i.cond !== "good"; });
+        api({ action: "mm-save", doc: { type: "aud", state: ST, store: z, photos: photos, items: items, title: "Audit · " + z.name + (bad.length ? " · " + bad.length + " issue(s)" : " · all good"), note: g("au_note") + (aiRes ? "\n🤖 " + (aiRes.summary || "") + " (score " + aiRes.score + ")" : ""), gps: GPS } }).then(function (r) { if (!r.ok) return toast(r.error); toast("Audit saved ✓"); CACHE = {};
+          if (bad.length) sheet("Raise repair requests?", bad.length + " item(s) are not good. One request per item, with the audit photos.", [["🛠", "Yes, raise " + bad.length, function () { bad.forEach(function (i) { api({ action: "mm-save", doc: { type: "rep", state: ST, store: z, title: i.name + " — " + i.cond, note: "From store audit " + r.doc.no + (aiRes ? "\n🤖 " + aiRes.summary : ""), photos: photos.slice(0, 4), lines: [{ sku: i.sku, qty: 1 }], prio: /out|glow|acp|facade|sign/i.test(i.name) ? "P1" : i.cond === "missing" || i.cond === "not working" ? "P2" : "P3" } }); }); toast("Requests raised"); setTimeout(function () { go("rep"); }, 900); }]]);
+          else go("audit"); }); }]], body);
+      photoBox($("au_ph"), photos); hookStoreSel("au_st", S);
+      function loadReg() { var c = g("au_st"); if (!c) return; api({ action: "mm-store", state: ST, code: c }).then(function (r) { if (!r.ok) return; var A = r.assets; items.length = 0; Object.keys(A).forEach(function (k) { if (k === "__audit") return; var m = B.skus.find(function (s) { return s.code === k; }) || { name: k }; items.push({ sku: k, name: m.name, q: A[k].q, cond: A[k].cond || "good" }); }); drawIt(); }); }
+      function drawIt() { $("au_it").innerHTML = items.length ? items.map(function (i) { return '<div class="ln" style="grid-template-columns:1fr 130px"><span style="font-size:12.5px">' + esc(i.name) + " ×" + fmtN(i.q) + "</span>" + sel("ai_" + i.sku, ["good", "dirty", "damaged", "not working", "missing"], i.cond) + "</div>"; }).join("") : '<div class="big">Nothing on the register yet — the photos still record the store; HO sees it as a deployment gap.</div>'; }
+      $("au_st").onchange = loadReg; if (code) loadReg();
+      $("au_go").onclick = function () { if (!photos.length) return toast("Add photos first"); var z = S.find(function (x) { return x.code === g("au_st"); }); aiPhoto(photos, z, items.map(function (i) { return i.name; }).join(", ")).then(function (r) { if (!r.ok) return; aiRes = r.check; (aiRes.items || []).forEach(function (a) { var w = String(a.what || "").toLowerCase(); items.forEach(function (i) { if (i.name.toLowerCase().split(/\W+/).some(function (t) { return t.length > 3 && w.indexOf(t) >= 0; }) && a.condition && a.condition !== "good") { i.cond = /light/.test(a.condition) ? "not working" : /miss/.test(a.condition) ? "missing" : /dirt|fade/.test(a.condition) ? "dirty" : "damaged"; } }); }); drawIt(); }); };
+    });
+  }
+
+  // ---------------------------------------------------------------- 📦 stock
+  function stockTab() {
+    api({ action: "mm-stock" }).then(function (r) {
+      if (!r.ok) { V.innerHTML = '<div class="card">' + esc(r.error) + "</div>"; return; }
+      var R = r.rows.filter(function (x) { return !ST || !x.state || x.state === ST || !B.ho; }), byW = {};
+      R.forEach(function (x) { (byW[x.whName] = byW[x.whName] || []).push(x); });
+      V.innerHTML = '<div class="bar"><button class="btn" id="kadj">📉 Loss / damage / return</button><button class="btn ghost" id="kled">📒 Stock ledger</button><button class="btn ghost" id="kxl">⬇️ Excel</button></div>' + (Object.keys(byW).length ? Object.keys(byW).map(function (w) { var L = byW[w]; return '<h4 style="margin:12px 0 2px">🏬 ' + esc(w) + ' <span class="pill">' + rs(L.reduce(function (a, x) { return a + x.val; }, 0)) + '</span></h4><div class="tbw"><table class="tb"><tr><th>Material</th><th>Category</th><th class="r">Qty</th><th class="r">Value</th></tr>' + L.map(function (x) { return "<tr><td>" + esc(x.name) + '<div class="big" style="margin:0">' + esc(x.sku) + "</div></td><td>" + esc(x.cat) + '</td><td class="r">' + fmtN(x.qty) + '</td><td class="r">' + rs(x.val) + "</td></tr>"; }).join("") + "</table></div>"; }).join("") : '<div class="card">No stock yet. Stock comes in when a purchase order is received (🧾 Orders → PO → 📥 Receive) or a shipment arrives at a warehouse.</div>') + '<div id="adjl"></div>';
+      $("kadj").onclick = function () { newDoc("adj"); }; $("kxl").onclick = function () { download(xlsx([{ name: "Stock", rows: [["Warehouse", "State", "SKU", "Material", "Category", "Qty", "Value ₹"]].concat(R.map(function (x) { return [x.whName, x.state, x.sku, x.name, x.cat, x.qty, x.val]; })) }]), "material-stock.xlsx"); };
+      $("kled").onclick = function () { api({ action: "mm-ledger" }).then(function (x) { sheet("📒 Stock movements this month", "", [["⬇️", "Excel", function () { download(xlsx([{ name: "Ledger", rows: [["When", "Document", "SKU", "Qty", "From", "To", "Kind"]].concat((x.rows || []).map(function (l) { return [dt(l.at), l.doc, l.sku, l.q, l.from, l.to, l.kind]; })) }]), "material-ledger.xlsx"); return false; }]], '<div class="tbw"><table class="tb"><tr><th>When</th><th>Doc</th><th>SKU</th><th class="r">Qty</th><th>From → To</th></tr>' + (x.rows || []).slice(0, 300).map(function (l) { return "<tr><td>" + dt(l.at) + "</td><td>" + esc(l.doc) + "</td><td>" + esc(l.sku) + '</td><td class="r">' + fmtN(l.q) + "</td><td>" + esc(l.from + " → " + l.to) + "</td></tr>"; }).join("") + "</table></div>"); }); };
+      api({ action: "mm-list", type: "adj", state: ST }).then(function (x) { if (x.ok && x.list.length) { $("adjl").innerHTML = '<h4 style="margin:12px 0 2px">📉 Loss / damage / return</h4>' + x.list.slice(0, 30).map(dcard).join(""); bindDocs($("adjl")); } });
+    });
+  }
+
+  // ---------------------------------------------------------------- 🤖 AI
+  function aiTab() {
+    var H = [];
+    V.innerHTML = '<div class="card">🤖 <b>Ask about material</b> — stock, gaps, repairs, orders' + (ST ? " in " + esc(ST) : " PAN India") + '.<div class="chips">' + ["Which top-selling stores have no branding?", "Which repairs are overdue and who should act?", "What should we reorder this month?", "Which stores were not audited in 30 days?", "Glow sign issues by city"].map(function (q) { return "<button>" + esc(q) + "</button>"; }).join("") + '</div><div class="row" style="margin-top:8px"><input id="aq" style="flex:1;font:inherit;border:1px solid #DDE1EE;border-radius:10px;padding:8px" placeholder="Ask anything…"><button class="btn" id="ab">Ask</button></div><div id="ao"></div></div><div class="card" style="margin-top:10px">🧠 <b>AI deployment plan</b> — matches warehouse stock to stores below their channel kit, highest sales first, and makes draft shipments in one tap.<div class="row" style="margin-top:8px"><button class="btn" id="pl">🧠 Make the plan</button></div><div id="po"></div></div>';
+    function ask(q) { $("ao").innerHTML = '<div class="ai">⏳ Thinking…</div>'; api({ action: "mm-ai-ask", q: q, state: ST, history: H }).then(function (r) { $("ao").innerHTML = '<div class="ai">' + esc(r.ok ? r.text : r.error) + "</div>"; if (r.ok) H.push({ q: q, a: r.text }); }); }
+    [].forEach.call(V.querySelectorAll(".chips button"), function (b) { b.onclick = function () { ask(b.textContent); }; });
+    $("ab").onclick = function () { if (g("aq")) ask(g("aq")); };
+    $("pl").onclick = function () { if (needStateSheet()) return; $("po").innerHTML = '<div class="ai">⏳ Planning…</div>'; api({ action: "mm-ai-plan", state: ST }).then(function (r) { if (!r.ok) { $("po").innerHTML = '<div class="ai">' + esc(r.error) + "</div>"; return; } var P = r.plan; $("po").innerHTML = (r.note ? '<div class="ai">' + esc(r.note) + "</div>" : "") + (P.length ? '<div class="tbw"><table class="tb"><tr><th></th><th>Store</th><th>Material</th><th class="r">Qty</th><th>From</th><th>Why</th></tr>' + P.map(function (p, i) { var m = B.skus.find(function (s) { return s.code === p.sku; }) || { name: p.sku }, w = B.whs.find(function (x) { return x.id === p.wh; }) || { name: p.wh }; return '<tr><td><input type="checkbox" data-i="' + i + '" checked></td><td>' + esc(p.store) + "</td><td>" + esc(m.name) + '</td><td class="r">' + fmtN(p.qty) + "</td><td>" + esc(w.name) + "</td><td>" + esc(p.why || "") + "</td></tr>"; }).join("") + '</table></div><button class="btn" id="pmk" style="margin-top:8px">🚚 Make draft shipments for the ticked rows</button>' : '<div class="big">Nothing to plan — no stock or no gaps.</div>'); if ($("pmk")) $("pmk").onclick = function () { var pick = [].filter.call($("po").querySelectorAll("input[type=checkbox]"), function (c) { return c.checked; }).map(function (c) { return P[+c.dataset.i]; }); api({ action: "mm-plan-ship", state: ST, plan: pick }).then(function (x) { toast(x.ok ? "✓ " + x.made.length + " draft shipments" : x.error); if (x.ok) go("sh"); }); }; }); };
+  }
+
+  // ---------------------------------------------------------------- ⚙️ masters (HO)
+  function cfgTab() {
+    var C = B.cfg, sk = B.skus;
+    V.innerHTML = '<div class="card"><b>🏷 Material catalogue</b> · ' + sk.length + ' items<div class="big">Columns: Code, Name, Category, Place (in-shop / out-shop), Size, Unit, Price ₹, Supplier, Life (months)</div><div class="row" style="margin-top:6px;flex-wrap:wrap"><button class="btn" id="m1">⬆️ Upload Excel</button><button class="btn ghost" id="m1d">⬇️ Download</button></div></div>' +
+      '<div class="card" style="margin-top:8px"><b>🏬 Warehouses</b> · ' + B.whs.length + '<div class="big">Columns: ID, Name, Kind (factory / ho / state / vendor), State, Address, Contact</div><div class="row" style="margin-top:6px"><button class="btn" id="m2">⬆️ Upload Excel</button><button class="btn ghost" id="m2d">⬇️ Download</button></div></div>' +
+      '<div class="card" style="margin-top:8px"><b>🤝 Suppliers / vendors</b> · ' + B.sups.length + '<div class="big">Columns: ID, Name, Contact, Phone, Categories, States</div><div class="row" style="margin-top:6px"><button class="btn" id="m3">⬆️ Upload Excel</button><button class="btn ghost" id="m3d">⬇️ Download</button></div></div>' +
+      '<div class="card fm" style="margin-top:8px"><b>⏱ Repair SLA (days)</b><div class="g2" style="grid-template-columns:1fr 1fr 1fr"><div><label>P1</label><input id="c1" type="number" value="' + C.sla.P1 + '"></div><div><label>P2</label><input id="c2" type="number" value="' + C.sla.P2 + '"></div><div><label>P3</label><input id="c3" type="number" value="' + C.sla.P3 + '"></div></div>' +
+      '<b style="display:block;margin-top:12px">👤 State branding SPOC (usernames, comma)</b><div class="big">They approve, assign and close repairs and approve requisitions / write-offs for their state.</div>' + STATES.map(function (s2) { var k = s2.replace(/[^A-Za-z0-9]/g, "_").toLowerCase(); return '<div class="ln" style="grid-template-columns:150px 1fr"><span style="font-size:12.5px">' + esc(s2) + '</span><input data-sp="' + esc(s2) + '" value="' + esc(((C.spoc || {})[k] || []).join(", ")) + '"></div>'; }).join("") +
+      '<b style="display:block;margin-top:12px">🧩 Standard kit per channel</b><div class="big">A store below its kit shows as “needs deployment”. One line per item: Category × qty</div>' + B.channels.map(function (ch) { return '<label>' + esc(ch) + '</label><textarea data-kit="' + esc(ch) + '" style="min-height:54px">' + esc(((C.kit || {})[ch] || []).map(function (x) { return x.cat + " × " + x.qty; }).join("\n")) + "</textarea>"; }).join("") + '<div class="big">Categories: ' + esc(B.cats.join(" · ")) + '</div><button class="btn" id="csv" style="margin-top:10px">💾 Save settings</button></div>';
+    function upl(kind, map) { pickFile(".xlsx,.xls,.csv", function (fl) { readXl(fl).then(function (rows) { var L = rows.map(map); api({ action: "mm-master-save", kind: kind, list: L }).then(function (r) { toast(r.ok ? "✓ " + r.n + " saved" : r.error); boot(); }); }); }); }
+    $("m1").onclick = function () { upl("sku", function (x) { return { code: col(x, ["code", "sku"]), name: col(x, ["name", "material", "product"]), cat: col(x, ["categ", "class", "type"]), place: col(x, ["place", "in.?shop|out.?shop", "position"]), size: col(x, ["size", "dimension"]), unit: col(x, ["unit"]), price: col(x, ["price", "rate", "cost"]), sup: col(x, ["supplier", "vendor"]), life: col(x, ["life", "month"]) }; }); };
+    $("m2").onclick = function () { upl("wh", function (x) { return { id: col(x, ["^id", "code"]), name: col(x, ["name", "warehouse"]), kind: String(col(x, ["kind", "type"])).toLowerCase(), state: col(x, ["state"]), address: col(x, ["address"]), contact: col(x, ["contact", "phone"]) }; }); };
+    $("m3").onclick = function () { upl("sup", function (x) { return { id: col(x, ["^id", "code"]), name: col(x, ["name", "supplier", "vendor"]), contact: col(x, ["contact", "person"]), phone: col(x, ["phone", "mobile"]), cats: col(x, ["categ"]), states: col(x, ["state"]) }; }); };
+    $("m1d").onclick = function () { download(xlsx([{ name: "Catalogue", rows: [["Code", "Name", "Category", "Place", "Size", "Unit", "Price", "Supplier", "Life (months)"]].concat((sk.length ? sk : [{ code: "GS-001", name: "Glow sign board 8x3 ft", cat: "Glow sign / signage", place: "out-shop", size: "8x3 ft", unit: "pcs", price: 14500, sup: "ABC Signs", life: 36 }]).map(function (k) { return [k.code, k.name, k.cat, k.place, k.size, k.unit, k.price, k.sup, k.life]; })) }]), "material-catalogue.xlsx"); };
+    $("m2d").onclick = function () { download(xlsx([{ name: "Warehouses", rows: [["ID", "Name", "Kind", "State", "Address", "Contact"]].concat((B.whs.length ? B.whs : [{ id: "UPE-WH", name: "UP East state warehouse", kind: "state", state: "Uttar Pradesh East", address: "", contact: "" }]).map(function (w) { return [w.id, w.name, w.kind, w.state, w.address, w.contact]; })) }]), "material-warehouses.xlsx"); };
+    $("m3d").onclick = function () { download(xlsx([{ name: "Suppliers", rows: [["ID", "Name", "Contact", "Phone", "Categories", "States"]].concat(B.sups.map(function (s2) { return [s2.id, s2.name, s2.contact, s2.phone, s2.cats, s2.states]; })) }]), "material-suppliers.xlsx"); };
+    $("csv").onclick = function () { var c = { sla: { P1: +g("c1"), P2: +g("c2"), P3: +g("c3") }, spoc: {}, kit: {} }; [].forEach.call(V.querySelectorAll("[data-sp]"), function (e) { if (e.value.trim()) c.spoc[e.dataset.sp] = e.value; }); [].forEach.call(V.querySelectorAll("[data-kit]"), function (e) { c.kit[e.dataset.kit] = e.value.split("\n").map(function (l) { var m = l.split(/[×x*]\s*(?=\d+\s*$)/); return { cat: (m[0] || "").trim(), qty: +(m[1] || 1) }; }).filter(function (x) { return x.cat; }); }); api({ action: "mm-master-save", kind: "cfg", cfg: c }).then(function (r) { toast(r.ok ? "Saved ✓" : r.error); if (r.ok) B.cfg = r.cfg; }); };
+  }
+  boot();
+})();
+</script>
+</body>
+</html>
