@@ -3471,6 +3471,41 @@ public class MainActivity extends FragmentActivity {
     }
     // the vWork helper pressed Download in vWork's own Process center: keep the file for the BI tool (read-only reports; max 60 MB)
     private volatile boolean pGrab;
+    /** ✨ vWork AI: vWork's export (e.g. from Process center → Download) is fetched here with the vWork login and handed to the AI panel
+     *  on the page — the person stays in vWork; the panel offers "⬇ Save to phone". Nothing is sent anywhere else by this step. */
+    private void aiGrab(String url, String name, String mime) {
+        Uri x; try { x = Uri.parse(url); } catch (Throwable t) { return; }
+        String h = String.valueOf(x.getHost()).toLowerCase();
+        if (!"https".equals(x.getScheme()) || !(botHostOk(url) || h.endsWith(".amazonaws.com") || h.endsWith(".aliyuncs.com") || h.endsWith(".vivo.xyz") || h.endsWith(".vivo.com"))) { Toast.makeText(this, "This download can't be read here", Toast.LENGTH_SHORT).show(); return; }
+        final String ck = CookieManager.getInstance().getCookie(url), ua = vivoWeb != null ? vivoWeb.getSettings().getUserAgentString() : null;
+        Toast.makeText(this, "📥 vWork AI is reading " + (name == null ? "the file" : name) + "…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String err = null, b64 = null, fname = name, mt = mime;
+            try {
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                c.setConnectTimeout(15000); c.setReadTimeout(60000); c.setInstanceFollowRedirects(true);
+                if (ck != null) c.setRequestProperty("Cookie", ck);
+                if (ua != null) c.setRequestProperty("User-Agent", ua);
+                if (c.getResponseCode() != 200) throw new Exception("vWork answered " + c.getResponseCode());
+                String cd = c.getHeaderField("Content-Disposition");
+                if (cd != null) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("filename\\*?=(?:UTF-8'')?\"?([^\";]+)").matcher(cd); if (m.find()) fname = java.net.URLDecoder.decode(m.group(1), "UTF-8"); }
+                if (c.getContentType() != null) mt = c.getContentType();
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream(); byte[] b = new byte[65536]; int n;
+                try (java.io.InputStream in = c.getInputStream()) { while ((n = in.read(b)) > 0) { bo.write(b, 0, n); if (bo.size() > 12 * 1048576) throw new Exception("The file is bigger than 12 MB"); } }
+                c.disconnect();
+                b64 = Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
+            } catch (Throwable t) { err = String.valueOf(t.getMessage()); }
+            final String e2 = err, d2 = b64, n2 = fname == null ? "vWork_export.xlsx" : fname, m2 = mt == null ? "" : mt;
+            ui.post(() -> {
+                if (vivoWeb == null) return;
+                if (e2 != null) { Toast.makeText(this, "Couldn't read the file: " + e2, Toast.LENGTH_LONG).show(); return; }
+                try {
+                    JSONObject f = new JSONObject().put("name", n2).put("mime", m2).put("b64", d2).put("at", System.currentTimeMillis());
+                    vivoWeb.evaluateJavascript("window.postMessage({biaiNetFile:" + f.toString() + "},'*')", null);
+                } catch (Throwable ignored) { }
+            });
+        }).start();
+    }
     private void botGrab(String url, String name) {
         if (pGrab || pDone || !inPerm || !"bot".equals(pKind) || pJob == null || !extMode(pJob.optString("mode"))) return;
         Uri x; try { x = Uri.parse(url); } catch (Throwable t) { return; }
@@ -3597,7 +3632,11 @@ public class MainActivity extends FragmentActivity {
             @Override public void onPageFinished(WebView view, String url) { super.onPageFinished(view, url); CookieManager.getInstance().flush(); }
         });
         pGrab = false;
-        vivoWeb.setDownloadListener((dUrl, dUa, dCd, dMime, dLen) -> botGrab(dUrl, android.webkit.URLUtil.guessFileName(dUrl, dCd, dMime)));
+        vivoWeb.setDownloadListener((dUrl, dUa, dCd, dMime, dLen) -> {
+            String nm = android.webkit.URLUtil.guessFileName(dUrl, dCd, dMime);
+            if ("bot".equals(pKind) && pJob != null && "ai".equals(pJob.optString("mode"))) { aiGrab(dUrl, nm, dMime); return; }   // ✨ vWork AI: keep the export here and read it
+            botGrab(dUrl, nm);
+        });
         // vWork shows some reports inside windows from other vivo sites (itbi-in, vform-in…): put the read-only helper in every vivo window
         // of this portal view, so the page can pass the job on to the window that holds the report
         try {

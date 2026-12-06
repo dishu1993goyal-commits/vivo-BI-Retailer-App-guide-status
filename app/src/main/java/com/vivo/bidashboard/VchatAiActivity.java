@@ -47,6 +47,10 @@ public class VchatAiActivity extends Activity {
             } catch (Throwable ignored) { }
             for (android.net.Uri u : us) addFile(u);
             source = files.length() > 0 ? "shared file" + (files.length() > 1 ? "s" : "") : "shared text";
+        } else if (Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null) {   // "Open with → BI AI" for an Excel / CSV / PDF file
+            text = ""; from = "share";
+            try { addFile(i.getData()); } catch (Throwable ignored) { }
+            source = "opened file";
         } else {
             text = VchatAiService.lastText == null ? "" : VchatAiService.lastText;
             source = VchatAiService.lastApp == null || VchatAiService.lastApp.isEmpty() ? "vChat" : VchatAiService.lastApp;
