@@ -18,12 +18,16 @@
   function hookWin(w) { try { if (!w || w.__biaiNet) return; var d = w.document, sc = d.createElement("script"); sc.textContent = NETHOOK; (d.head || d.documentElement).appendChild(sc); sc.remove(); if (!w.__biaiNet) w.eval(NETHOOK); } catch (e) { } }
   if (!EXT && NETHOOK) hookWin(W);   // BI app: this script already runs inside the vWork page
   var CAPS = [];
-  W.addEventListener("message", function (e) { var d = e.data; if (!d || !d.biaiNetCap) return; var r = d.biaiNetCap; if (!r || r.origin !== location.origin || !r.rows) return; if (CAPS.some(function (x) { return x.at === r.at && x.url === r.url; })) return; CAPS.unshift(r); CAPS.length = Math.min(CAPS.length, 25); FULL = null; });
+  W.addEventListener("message", function (e) { var d = e.data; if (!d || !d.biaiNetCap) return; var r = d.biaiNetCap; if (!r || r.origin !== location.origin || !r.rows || /\/api\/(auth|mcp)|netlify\.app/.test(r.url)) return; if (CAPS.some(function (x) { return x.at === r.at && x.url === r.url; })) return; CAPS.unshift(r); CAPS.length = Math.min(CAPS.length, 25); FULL = null; });
   function domTotal() { var t = 0; try { sameDocs(D, 0).forEach(function (d) { t = t || totalNum(d); }); } catch (e) { } return t; }
+  var NETLOG = [];
+  W.addEventListener("message", function (e) { var d = e.data; if (d && d.biaiNetLog) { NETLOG.push(String(d.biaiNetLog).slice(0, 160)); if (NETLOG.length > 25) NETLOG.shift(); } });
   function bestCap() {
     var L = CAPS.filter(function (r) { return Date.now() - r.at < 20 * 60e3 && r.n; }); if (!L.length) return null;
-    var tot = domTotal(), m = tot && L.filter(function (r) { return r.total === tot; })[0];
-    return m || L.filter(function (r) { return r.total && r.total >= r.n; }).sort(function (a, b) { return b.at - a.at; })[0] || L.sort(function (a, b) { return b.n - a.n || b.at - a.at; })[0];
+    var tot = domTotal(), m = tot && L.filter(function (r) { return r.total === tot || (r.nums || []).indexOf(tot) >= 0; }).sort(function (a, b) { return b.at - a.at; })[0];
+    if (m) { m.total = tot; return m; }
+    if (tot && L.every(function (r) { return r.n < tot && (r.total || 0) < tot; })) return null;   // vWork says N items but no copy of that report yet
+    return L.filter(function (r) { return r.total && r.total >= r.n; }).sort(function (a, b) { return b.at - a.at; })[0] || L.sort(function (a, b) { return b.n - a.n || b.at - a.at; })[0];
   }
   function nv(v) { var x = String(v == null ? "" : v).replace(/\s+/g, " ").trim(), n = x.replace(/[,₹%\s]/g, ""); return /^-?\d+(\.\d+)?$/.test(n) ? String(+n) : x.toLowerCase(); }
   function prim(r0) { return Object.keys(r0 || {}).filter(function (k) { var v = r0[k]; return v == null || typeof v !== "object"; }).slice(0, 80); }
@@ -85,7 +89,7 @@
   // 📡 every row, straight from vWork's own data: the same query, page by page (what the › button does), 4 at a time
   function netAll(say, wantAll) {
     var rec = bestCap(); if (!rec) { NETWHY = "no vWork data seen yet"; return Promise.resolve(null); }
-    var lab = labelsFor(rec), total = rec.total || domTotal() || 0, rows = [], seen = {}, name = "";
+    var lab = labelsFor(rec), total = Math.max(rec.total || 0, domTotal() || 0), rows = [], seen = {}, name = "";
     try { var m = readMeta(D); name = (m.crumbs || "").split(/\s*[›>\/]\s*/).pop() || D.title; } catch (e) { name = D.title; }
     var add = function (L) { var n = 0; L.forEach(function (o) { var k = JSON.stringify(o); if (seen[k]) return; seen[k] = 1; rows.push(lab.keys.map(function (c) { var v = o[c]; return v == null ? "" : String(v); })); n++; }); return n; };
     var out = function (how, cut) { return { name: name, head: lab.head, rows: rows.slice(0, MAXROWS), all: true, how: how, total: total, cut: !!cut || rows.length > MAXROWS, exact: 1 }; };
@@ -139,6 +143,8 @@
     var how = pressQuery() ? "Query" : "";
     if (!how) sameDocs(D, 0).some(function (d) { var r = [].filter.call(d.querySelectorAll("button, i, span, svg, [role=button], .el-icon-refresh, [class*=refresh]"), function (b) { return vis(b) && !b.closest("#__biai_host") && /refresh|reload|刷新/i.test((b.getAttribute("class") || "") + " " + (b.getAttribute("title") || "") + " " + (b.getAttribute("aria-label") || "")); })[0]; if (r) { tap(r.closest("button,[role=button]") || r); how = "refresh"; return true; } return false; });
     if (!how) sameDocs(D, 0).some(function (d) { var nb = nextBtn(d); if (nb && !disabled(nb)) { tap(nb); how = "next page"; return true; } return false; });
+    if (!how) sameDocs(D, 0).some(function (d) { var inp = [].filter.call(d.querySelectorAll("input[type=text], input:not([type]), input[type=search]"), function (x) { return vis(x) && !x.closest("#__biai_host") && /search|name|id|搜索|查询|keyword|visitor|employee/i.test((x.placeholder || "") + " " + (x.getAttribute("aria-label") || "")); })[0];
+      if (inp) { ["keydown", "keypress", "keyup"].forEach(function (t) { inp.dispatchEvent(new KeyboardEvent(t, { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true })); }); var sb = inp.parentElement && inp.parentElement.parentElement && inp.parentElement.parentElement.querySelector(".el-input__suffix, .el-icon-search, [class*=search]"); if (sb) tap(sb); how = "search"; return true; } return false; });
     if (!how) return Promise.resolve(false);
     say("Pressing " + how + " to load the data…");
     return new Promise(function (res) { var t0 = Date.now(); (function w() { if (bestCap()) return res(true); if (Date.now() - t0 > 9000) return res(false); setTimeout(w, 300); })(); });
@@ -443,6 +449,14 @@
     q('[data-k="close"]').onclick = function () { toggle(false); };
     q('[data-k="new"]').onclick = function () { HIST = []; FULL = null; q(".ms").innerHTML = ""; hello(); readInfo(); };
     q(".att").onchange = function () { ATT = this.checked; };
+    q(".rd").style.cursor = "pointer"; q(".rd").title = "Tap for a data check"; q(".rd").onclick = function () {   // 🔎 what the AI sees of vWork's data — send a screenshot of this if reading goes wrong
+      var fr = 0, hooked = 0; try { sameDocs(D, 0).forEach(function (d) { fr++; if (d.defaultView && d.defaultView.__biaiNet) hooked++; }); } catch (e) { }
+      var L = ["🔎 Data check", "vWork total on screen: " + (domTotal() || "—") + " · windows " + fr + " (watched " + (EXT ? "by helper" : hooked) + ") · other-site windows " + crossFrames().length, "Last reading: " + (NETWHY || "—") + (FULL ? " · " + FULL.rows.length + " rows (" + FULL.how + ")" : "")];
+      CAPS.slice(0, 6).forEach(function (r, i) { L.push((i + 1) + ". " + r.method + " …" + String(r.url).split("?")[0].slice(-45) + " · " + r.n + " rows · total " + (r.total == null ? "?" : r.total) + " · fields " + (r.keys || []).slice(0, 5).join(",") + " · page fields " + (function () { try { var P = planOf(r); return P ? P.kind + ":" + ["pg", "sz", "of"].map(function (k) { return P.k[k] ? (P.k[k].k || k) + "=" + P.k[k].v : ""; }).filter(Boolean).join(",") : "none"; } catch (e) { return "?"; } })()); });
+      if (!CAPS.length) L.push("No vWork data copy yet — press Query / refresh, then tap here again.");
+      L.push("Exports: " + (EXPORTS.length ? EXPORTS.map(function (f) { return f.name; }).join(", ") : "none caught")); NETLOG.slice(-8).forEach(function (x) { L.push("· " + x); });
+      msg("n", L.map(esc).join("<br>"), true);
+    };
     q(".all").checked = ALL; q(".all").onchange = function () { ALL = this.checked; FULL = null; try { localStorage.setItem("__biai_all", ALL ? "1" : "0"); } catch (e) { } readInfo(); };
     [].forEach.call(R.querySelectorAll(".tb button"), function (b) { b.onclick = function () { if (b.dataset.v === "save") return saveRep(); if (b.dataset.v === "keep") return keepData(b); if (b.dataset.v === "file") return q(".pickf").click(); view(b.dataset.v); }; });
     q(".pickf").onchange = function () { var fs = [].slice.call(this.files, 0, 4); this.value = ""; fs.forEach(function (f) { if (f.size > 8e6) return msg("e", f.name + " is too big (max 8 MB)"); var r = new FileReader(); r.onload = function () { addExport({ name: f.name, mime: f.type, b64: String(r.result).split(",")[1], at: Date.now(), how: "picked" }); }; r.readAsDataURL(f); }); };

@@ -26,17 +26,22 @@
   function keep(url, method, headers, body, text) {
     if (!text || text.length < 20 || text.length > 30e6 || !/^[\s\[{]/.test(text)) return;
     var j; try { j = JSON.parse(text); } catch (e) { return; }
+    try { var fu = text.match(/"(https?:[^"]+?\.(?:xlsx|xls|csv)(?:\?[^"]*)?)"/i); if (fu) { log("export link in answer: " + fu[1].slice(0, 80)); post({ biaiNetFileUrl: fu[1].replace(/\\\//g, "/"), name: nameOf("", fu[1]) }); } } catch (e) { }
     var L = findList(j); if (!L) return;
     var rows = L.path.reduce(function (o, k) { return o && o[k]; }, j) || [];
-    var rec = { at: Date.now(), url: String(url), method: String(method || "GET").toUpperCase(), headers: headers || {}, body: typeof body === "string" ? body : body == null ? "" : null, path: L.path, n: L.n, total: L.total, rows: rows.slice(0, 5000), origin: location.origin, href: location.href };
+    var nums = []; (function wn(o, d) { if (!o || typeof o !== "object" || d > 4 || nums.length > 60) return; if (Array.isArray(o)) return; Object.keys(o).forEach(function (k) { var v = o[k]; if (typeof v === "number" || /^\d{1,9}$/.test(String(v))) nums.push(+v); else if (v && typeof v === "object") wn(v, d + 1); }); })(j, 0);
+    var rec = { at: Date.now(), url: String(url), method: String(method || "GET").toUpperCase(), headers: headers || {}, body: typeof body === "string" ? body : body == null ? "" : null, path: L.path, n: L.n, total: L.total, nums: nums, keys: Object.keys(rows[0] || {}).slice(0, 12), rows: rows.slice(0, 5000), origin: location.origin, href: location.href };
     if (rec.body === null) return;   // FormData / files — not a report query
+    log("data " + rec.method + " " + String(url).split("?")[0].split("/").slice(-2).join("/") + " · " + rec.n + " rows" + (rec.total != null ? " · total " + rec.total : ""));
     try { window.postMessage({ biaiNetCap: rec }, "*"); } catch (e) { }
     try { if (window.top !== window) window.top.postMessage({ biaiNetCap: rec }, "*"); } catch (e) { }
   }
+  function log(m) { try { var x = { biaiNetLog: new Date().toTimeString().slice(0, 8) + " " + m }; window.postMessage(x, "*"); if (window.top !== window) window.top.postMessage(x, "*"); } catch (e) { } }
   // 📥 vWork's Export: keep a copy of the downloaded Excel / CSV so the AI can read it without opening it
   var FILE_RX = /\.(xlsx|xlsm|xls|csv)(\?|$)/i, MIME_RX = /spreadsheetml|ms-excel|text\/csv|octet-stream|application\/zip/i;
   function b64(buf) { var u8 = new Uint8Array(buf), s2 = "", CH = 0x8000; for (var i = 0; i < u8.length; i += CH) s2 += String.fromCharCode.apply(null, u8.subarray(i, i + CH)); return btoa(s2); }
   function sendFile(name, mime, buf) {
+    log("file " + name + " · " + (buf ? buf.byteLength : 0) + " bytes · " + mime);
     if (!buf || buf.byteLength < 100 || buf.byteLength > 12e6) return;
     var u8 = new Uint8Array(buf, 0, 4), zip = u8[0] === 0x50 && u8[1] === 0x4b, ole = u8[0] === 0xd0 && u8[1] === 0xcf;
     if (!zip && !ole && !/csv/i.test(mime + name)) return;
@@ -52,7 +57,7 @@
   function post(m) { try { window.postMessage(m, "*"); } catch (e) { } try { if (window.top !== window) window.top.postMessage(m, "*"); } catch (e) { } }
   function fromAnchor(a) {   // → true when the download was kept here
     try {
-      var href = a.href || "", dl = a.getAttribute("download"), hold = panelOn();
+      var href = a.href || "", dl = a.getAttribute("download"), hold = panelOn(); if (dl != null || /^blob:/.test(href)) log("download link " + href.slice(0, 60) + (BLOBS[href] ? " (file kept)" : ""));
       if (BLOBS[href]) { var bl = BLOBS[href]; bl.arrayBuffer().then(function (buf) { sendFile(dl || "vWork_export", bl.type, buf); }); return hold; }
       if (/^https?:/.test(href) && (dl != null || FILE_RX.test(href) || /export|download/i.test(href))) { post({ biaiNetFileUrl: href, name: dl || nameOf("", href), held: hold }); return hold; }
     } catch (e) { }
@@ -60,7 +65,7 @@
   }
   try { var AC = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (fromAnchor(this)) return; return AC.apply(this, arguments); }; } catch (e) { }
   document.addEventListener("click", function (e) { var a = e.target && e.target.closest && e.target.closest("a[href]"); if (a && fromAnchor(a)) { e.preventDefault(); e.stopPropagation(); } }, true);
-  try { var WO = window.open; window.open = function (u) { try { if (u && (FILE_RX.test(u) || /export|download/i.test(u))) { var hold = panelOn(); post({ biaiNetFileUrl: new URL(u, location.href).href, name: nameOf("", u), held: hold }); if (hold) return null; } } catch (e) { } return WO.apply(this, arguments); }; } catch (e) { }
+  try { var WO = window.open; window.open = function (u) { try { log("window.open " + String(u).slice(0, 80)); if (u && (FILE_RX.test(u) || /export|download/i.test(u))) { var hold = panelOn(); post({ biaiNetFileUrl: new URL(u, location.href).href, name: nameOf("", u), held: hold }); if (hold) return null; } } catch (e) { } return WO.apply(this, arguments); }; } catch (e) { }
   var XO = XMLHttpRequest.prototype.open, XS = XMLHttpRequest.prototype.send, XH = XMLHttpRequest.prototype.setRequestHeader;
   XMLHttpRequest.prototype.open = function (m, u) { this.__bi = { m: m, u: u, h: {} }; return XO.apply(this, arguments); };
   XMLHttpRequest.prototype.setRequestHeader = function (k, v) { try { if (this.__bi) this.__bi.h[k] = v; } catch (e) { } return XH.apply(this, arguments); };
