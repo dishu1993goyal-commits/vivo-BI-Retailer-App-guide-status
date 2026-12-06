@@ -11,7 +11,7 @@
   if (W.__biAiLoaded) return; W.__biAiLoaded = 1;
   var TOP = W.top === W, EXT = typeof chrome !== "undefined" && !!(chrome.storage && chrome.storage.local);
   var DEF_API = "https://vivo-business-innovation-dashboard-22.netlify.app/api/auth";
-  var MAXPAGES = 300, MAXROWS = 25000;
+  var MAXPAGES = 300, MAXROWS = 100000;
 
   // ================================================================ 📡 exact data: copies of the report data vWork itself loads (see net_hook.src.js)
   var NETHOOK = /*@@NETHOOK@@*/"";
@@ -136,8 +136,11 @@
   function ensureCap(say) {
     if (bestCap()) return Promise.resolve(true);
     if (!EXT) try { sameDocs(D, 0).forEach(function (d) { hookWin(d.defaultView); }); } catch (e) { }
-    if (!pressQuery()) return Promise.resolve(false);
-    say("Pressing Query to load the data…");
+    var how = pressQuery() ? "Query" : "";
+    if (!how) sameDocs(D, 0).some(function (d) { var r = [].filter.call(d.querySelectorAll("button, i, span, svg, [role=button], .el-icon-refresh, [class*=refresh]"), function (b) { return vis(b) && !b.closest("#__biai_host") && /refresh|reload|刷新/i.test((b.getAttribute("class") || "") + " " + (b.getAttribute("title") || "") + " " + (b.getAttribute("aria-label") || "")); })[0]; if (r) { tap(r.closest("button,[role=button]") || r); how = "refresh"; return true; } return false; });
+    if (!how) sameDocs(D, 0).some(function (d) { var nb = nextBtn(d); if (nb && !disabled(nb)) { tap(nb); how = "next page"; return true; } return false; });
+    if (!how) return Promise.resolve(false);
+    say("Pressing " + how + " to load the data…");
     return new Promise(function (res) { var t0 = Date.now(); (function w() { if (bestCap()) return res(true); if (Date.now() - t0 > 9000) return res(false); setTimeout(w, 300); })(); });
   }
 
@@ -487,7 +490,7 @@
     else msg("n", "Hi" + (CFG.name ? " " + esc(CFG.name.split(" ")[0]) : "") + " 👋 Open any vWork report and press <b>Query</b>. With <b>📚 All pages</b> on I turn every page (or scroll the list) and read all rows first. Tap a question, ask your own, or use <b>🧮 Formulas</b> for exact counts, totals, ageing and %. Nothing in vWork is saved or changed.", true);
   }
   function msg(k, html, raw) { var d = D.createElement("div"); d.className = "m " + k; d.innerHTML = raw ? html : esc(html); q(".ms").appendChild(d); q(".ms").scrollTop = 1e9; return d; }
-  function toggle(v) { build(); open = v == null ? !open : v; q(".pan").classList.toggle("on", open); if (open) { readInfo(); setTimeout(function () { try { q("textarea").focus(); } catch (e) { } }, 50); } }
+  function toggle(v) { build(); open = v == null ? !open : v; W.__biaiPanelOn = open; try { if (open) D.documentElement.setAttribute("data-biai-panel", "1"); else D.documentElement.removeAttribute("data-biai-panel"); } catch (e) { } q(".pan").classList.toggle("on", open); if (open) { readInfo(); setTimeout(function () { try { q("textarea").focus(); } catch (e) { } }, 50); if (ALL && !isAbi()) setTimeout(function () { if (!(FULL && FULL.url === location.href)) readAllCached(null); }, 400); } }
   function readInfo() {
     snapAll().then(function (p) {
       var n = p.tables.reduce(function (a, t) { return a + t.rows.length; }, 0);
@@ -495,7 +498,7 @@
       var full = FULL && FULL.rows.length ? " · 📚 " + FULL.rows.length + (FULL.total ? " of " + FULL.total : "") + " rows read" + (NETWHY ? " (" + NETWHY + ")" : "") : "";
       var at = (p.atts || []).length;
       q(".atl").style.display = at ? "" : "none"; q(".atl span").textContent = "📎 " + at + " attachment" + (at > 1 ? "s" : "");
-      q(".rd").textContent = (n ? "📊 On screen: " + p.tables.length + " table" + (p.tables.length > 1 ? "s" : "") + " · " + n + " rows" + (p.total ? " · " + p.total : "") : "📄 No table on screen — I'll read the page text.") + (full || (ALL && n ? " · 📚 all pages are read when you ask" : ""));
+      if (!READING) q(".rd").textContent = (n ? "📊 On screen: " + p.tables.length + " table" + (p.tables.length > 1 ? "s" : "") + " · " + n + " rows" + (p.total ? " · " + p.total : "") : "📄 No table on screen — I'll read the page text.") + (full || (ALL && n ? " · 📚 all pages are read when you ask" : ""));
     });
   }
   // the page as the AI gets it: screen + (all pages of the biggest table)
@@ -507,19 +510,43 @@
       return readFiles(p.atts, say).then(function (fs) { p.files = (p.files || []).concat(fs.filter(function (f) { return f.b64; })); p.attErr = fs.filter(function (f) { return !f.b64; }).map(function (f) { return f.name + " (" + f.err + ")"; }); return p; });
     }).then(function (p) {
       if (!ALL) return netAll(say, false).then(function (t) { if (!t || !t.rows.length) return p; p.tables = [{ name: (t.name || "Report") + " — " + t.rows.length + " rows on this page (exact data from vWork" + (t.total ? "; " + t.total + " in total — switch on 📚 All pages to read all" : "") + ")", head: t.head, rows: t.rows }].concat(p.tables.slice(0, 4)); return p; });
-      if (FULL && FULL.at > Date.now() - 180000 && FULL.url === location.href) return withFull(p, FULL);
-      say("📚 Reading all pages…");
-      return readAll(say).then(function (t) {
-        if (!t || !t.rows.length) return p;
-        FULL = { name: t.name, head: t.head, rows: t.rows, all: true, total: t.total, cut: t.cut, at: Date.now(), url: location.href, how: t.how };
-        readInfo(); return withFull(p, FULL);
-      });
+      return readAllCached(say).then(function () { return FULL && FULL.rows.length ? withFull(p, FULL) : p; });
     });
+  }
+  // 📚 read every row once (starts by itself when the panel opens) — questions asked meanwhile wait for the same reading
+  var READING = null, RSAY = null;
+  function readAllCached(say) {
+    if (FULL && FULL.at > Date.now() - 600000 && FULL.url === location.href) return Promise.resolve(FULL);
+    RSAY = say || RSAY;
+    if (READING) return READING;
+    var tell = function (m) { try { if (R) q(".rd").textContent = m; } catch (e) { } if (RSAY) RSAY(m); };
+    tell("📚 Reading all pages…");
+    READING = readAll(tell).then(function (t) {
+      READING = null; RSAY = null;
+      if (t && t.rows.length) FULL = { name: t.name, head: t.head, rows: t.rows, all: true, total: t.total, cut: t.cut, at: Date.now(), url: location.href, how: t.how };
+      readInfo(); return FULL;
+    }, function () { READING = null; RSAY = null; readInfo(); return null; });
+    return READING;
   }
   function withFull(p, F) {
     var same = function (t) { return t.head.join("|") === F.head.join("|"); };
     p.tables = [{ name: (F.name || "Report") + " — all " + F.rows.length + " rows" + (F.cut ? " (stopped at the limit)" : ""), head: F.head, rows: F.rows, all: true, total: F.total ? "total shown by vWork: " + F.total : "" }].concat(p.tables.filter(function (t) { return !same(t); }).slice(0, 4));
     return p;
+  }
+  // very big reads (e.g. 60,000 rows): send the rows in parts of ~3 MB first, the question then names them
+  function upBig(p, waitEl) {
+    var T = p.tables && p.tables[0]; if (!T || T.rows.length < 3000 || T.dataId) return Promise.resolve(p);
+    var js = JSON.stringify(T.rows).length; if (js < 3.5e6) return Promise.resolve(p);
+    var did = "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), per = Math.max(500, Math.floor(T.rows.length * 3e6 / js)), parts = [];
+    for (var i = 0; i < T.rows.length; i += per) parts.push(T.rows.slice(i, i + per));
+    var k = 0; T.n0 = T.rows.length;
+    return new Promise(function (res, rej) {
+      (function next() {
+        if (k >= parts.length) { T.dataId = did; T.n = T.rows.length; T.rows = T.rows.slice(0, 300); return res(p); }
+        if (waitEl) waitEl.innerHTML = '<span class="dots"><i></i><i></i><i></i></span> Sending ' + T.n0 + ' rows… ' + Math.round(k / parts.length * 100) + "%";
+        call({ action: "vai-p-dput", did: did, i: k, n: parts.length, head: T.head, rows: parts[k] }).then(function (r) { if (!r.ok) return rej(new Error(r.error || "upload failed")); k++; next(); }, rej);
+      })();
+    });
   }
   // keep what goes to the server under ~4.5 MB: drop empty / constant columns, then the least useful (unmatched) columns, then rows
   function fitPage(p) {
@@ -537,13 +564,16 @@
   var EXPORTS = [];
   W.addEventListener("message", function (e) { var d = e.data; if (!d) return;
     if (d.biaiNetFile && d.biaiNetFile.b64) addExport(Object.assign({ how: "export" }, d.biaiNetFile));
-    if (d.biaiNetFileUrl && TOP) fetchHere(d.biaiNetFileUrl).then(function (f) { if (f && f.b64) addExport({ name: d.name || f.name || "export.xlsx", mime: f.mime, b64: f.b64, at: Date.now(), how: "export" }); }, function () { });
+    if (d.biaiNetFileUrl && TOP) fetchHere(d.biaiNetFileUrl).then(function (f) { if (f && f.b64) addExport({ name: d.name || f.name || "export.xlsx", mime: f.mime, b64: f.b64, at: Date.now(), how: "export" }); else if (d.held) location.href = d.biaiNetFileUrl; }, function () { if (d.held) location.href = d.biaiNetFileUrl; });
   });
   function addExport(f) {
     if (!TOP) { try { W.top.postMessage({ biaiNetFile: f }, "*"); } catch (e) { } return; }
     if (EXPORTS.some(function (x) { return x.name === f.name && x.b64.length === f.b64.length; })) return;
     EXPORTS.unshift(f); EXPORTS.length = Math.min(EXPORTS.length, 3);
-    try { build(); msg("n", (f.how === "picked" ? "📂 Added " : "📥 vWork's export captured: ") + "<b>" + esc(f.name) + "</b> (" + Math.round(f.b64.length * 0.75 / 1024) + " KB). I'll read it with your next question — no need to open it.", true); } catch (e) { }
+    try { build(); if (!open) toggle(true);
+      var d2 = msg("n", (f.how === "picked" ? "📂 Added " : "📥 vWork's export is here: ") + "<b>" + esc(f.name) + "</b> (" + Math.round(f.b64.length * 0.75 / 1024) + " KB). Ask your question — I read every row of it, no need to open the file. ", true);
+      var sb = D.createElement("button"); sb.className = "fx"; sb.textContent = "⬇ Save to phone"; sb.onclick = function () { save(f.b64, f.name, f.mime || "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", sb); }; d2.appendChild(sb);
+      FULL = null; } catch (e) { }
   }
   function keepData(b) {
     if (BUSY) return; busyOn(true); var w = msg("n", "", true); w.innerHTML = '<span class="dots"><i></i><i></i><i></i></span> Reading all rows…';
@@ -551,8 +581,8 @@
     getPage(w).then(function (p) {
       ALL = prev; var T = p.tables && p.tables[0];
       if (!T || !T.rows.length) { busyOn(false); w.remove(); return msg("e", "Nothing to save yet — press Query first."); }
-      fitPage(p);
-      return call({ action: "vai-p-keep", page: { title: p.title, url: p.url, crumbs: p.crumbs, total: p.total, tables: [p.tables[0]], text: "" }, name: p.crumbs || p.title }).then(function (r) {
+      var T0 = p.tables[0]; p.tables = [T0];
+      return upBig(p, w).then(function () { return call({ action: "vai-p-keep", page: { title: p.title, url: p.url, crumbs: p.crumbs, total: p.total, tables: [p.tables[0]], text: "" }, name: p.crumbs || p.title }); }).then(function (r) {
         busyOn(false); w.remove();
         if (!r.ok) return msg("e", r.error || "Couldn't save");
         var d = msg("n", "💾 Saved <b>" + r.rows + " rows</b> — in BI app → ✨ vWork AI → History (ask anything about it later). ", true);
@@ -619,8 +649,8 @@
     getPage(wait).then(function (p) {
       LASTP = p;
       wait.innerHTML = '<span class="dots"><i></i><i></i><i></i></span> Thinking' + (p.tables[0] && p.tables[0].all ? " over " + p.tables[0].rows.length + " rows" : "") + "…";
-      var A = isAbi(); if (A) abiExtra(p); fitPage(p);
-      return call({ action: "vai-p-ask", mode: A ? "ask" : mode, q: text, page: p, history: HIST.slice(-6), abi: A ? 1 : 0 });
+      var A = isAbi(); if (A) abiExtra(p);
+      return upBig(p, wait).then(function () { return call({ action: "vai-p-ask", mode: A ? "ask" : mode, q: text, page: p, history: HIST.slice(-6), abi: A ? 1 : 0 }); });
     }).then(function (r) {
       busyOn(false); wait.remove();
       if (!r.ok) { msg("e", r.error || "Something went wrong."); if (r.needTok) CFG.tok = ""; return; }

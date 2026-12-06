@@ -70,12 +70,28 @@ function cleanPage(p) {
   const tables = (Array.isArray(p.tables) ? p.tables : []).slice(0, 10).map((t) => ({
     name: s(t && t.name, 120),
     head: (Array.isArray(t && t.head) ? t.head : []).slice(0, 50).map((h) => s(h, 60)),
-    rows: (Array.isArray(t && t.rows) ? t.rows : []).slice(0, 25000).map((r) => (Array.isArray(r) ? r : []).slice(0, 50).map((c) => s(c, 120))),
+    rows: (Array.isArray(t && t.rows) ? t.rows : []).slice(0, 100000).map((r) => (Array.isArray(r) ? r : []).slice(0, 50).map((c) => s(c, 120))),
     all: !!(t && t.all),
     total: s(t && t.total, 80),
   })).filter((t) => t.rows.length || t.head.length);
   const images = (Array.isArray(p.images) ? p.images : []).filter((u) => typeof u === "string" && /^data:(image\/(jpeg|png|webp)|application\/pdf);base64,/.test(u) && u.length < 6e6).slice(-20);
   return { images, title: s(p.title, 160), url: s(p.url, 400), crumbs: s(p.crumbs, 300), tab: s(p.tab, 120), filters: s(p.filters, 1500), total: s(p.total, 200), text: String(p.text || "").slice(0, 60000), tables };
+}
+// ---- very big reads arrive in parts first (vai-p-dput), then the question names the data id
+async function loadBig(store, who, b) {
+  const T = b && b.page && Array.isArray(b.page.tables) && b.page.tables[0];
+  if (!T || !T.dataId) return;
+  const did = String(T.dataId).replace(/[^a-z0-9]/gi, "").slice(0, 30), base = `vai:d:${who.app}:${who.key}:${did}:`, meta = await store.get(base + "m");
+  if (!meta) return;
+  const parts = await Promise.all(Array.from({ length: Math.min(60, meta.n) }, (_, i) => store.get(base + i)));
+  T.rows = [].concat(...parts.map((x) => (x && x.rows) || [])).slice(0, 100000); T.head = meta.head || T.head;
+}
+async function dput(ctx, who, b) {
+  const { store, t } = ctx, did = String(b.did || "").replace(/[^a-z0-9]/gi, "").slice(0, 30), i = Math.max(0, Math.min(59, +b.i || 0)), base = `vai:d:${who.app}:${who.key}:${did}:`;
+  if (!did || !Array.isArray(b.rows)) return J(400, { ok: false, error: "Bad data" });
+  await store.set(base + i, { rows: b.rows.slice(0, 40000).map((r) => (Array.isArray(r) ? r : []).slice(0, 50).map((c) => s(c, 120))) });
+  if (i === 0) await store.set(base + "m", { n: Math.max(1, Math.min(60, +b.n || 1)), head: (Array.isArray(b.head) ? b.head : []).slice(0, 50).map((h) => s(h, 60)), at: t });
+  return J(200, { ok: true });
 }
 // ---- big tables (all pages read): exact numbers are worked out here, the AI gets the profile + a sample
 const nv = (v) => { const t = String(v == null ? "" : v).replace(/[,₹\s]/g, "").replace(/%$/, ""); return /^-?\d+(\.\d+)?$/.test(t) && t.length < 16 ? +t : null; };
@@ -216,6 +232,8 @@ export async function vaiPublic(b, ctx) {
   if (!rec || rec.disabled) return J(401, { ok: false, needTok: true, error: "Your BI account is not active." });
   const who = { app: T.app, key: T.key };
   if (b.action === "vai-p-ping") return J(200, { ok: true, name: rec.fullName || rec.username || "", prompts: await prompts(store, who), modes: MODE_LIST, logic: LOGIC });
+  if (b.action === "vai-p-dput") return dput(ctx, who, b);
+  if (b.action === "vai-p-ask" || b.action === "vai-p-keep") await loadBig(store, who, b);
   if (b.action === "vai-p-ask") return ask(ctx, who, b);
   if (b.action === "vai-p-logic") return logic(ctx, who, b);
   if (b.action === "vai-p-file") return file(ctx, who, b);
@@ -225,7 +243,7 @@ export async function vaiPublic(b, ctx) {
     const nm = s(b.name || T.name || page.title, 120);
     H.unshift({ id, at: t, title: nm, url: page.url, crumbs: page.crumbs, mode: "data", q: "💾 Saved data", a: "💾 Saved **" + T.rows.length + " rows** × " + T.head.length + " columns from “" + nm + "”" + (page.total ? " (" + page.total + ")" : "") + ".\nColumns: " + T.head.join(", ").slice(0, 1500) + "\n\nAsk anything about it in BI app → ✨ vWork AI → 📋 Ask about report, or download it as Excel.", rows: T.rows.length, src: "keep" });
     const gone = H.splice(KEEP); await store.set(hk, H);
-    await store.set("vai:s:" + id, { tables: [{ name: T.name, head: T.head, rows: T.rows.slice(0, 25000) }], text: "" });
+    await store.set("vai:s:" + id, { tables: [{ name: T.name, head: T.head, rows: T.rows.slice(0, 100000) }], text: "" });
     for (const g of gone) { try { await store.delete("vai:s:" + g.id); } catch (e) { } }
     return J(200, { ok: true, id, rows: T.rows.length });
   }
