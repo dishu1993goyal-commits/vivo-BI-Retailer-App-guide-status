@@ -1,6 +1,6 @@
 {
-  "versionCode": 69,
-  "versionName": "9.7",
+  "versionCode": 70,
+  "versionName": "9.8",
   "notes": [
     "New in 9.7: 🌅 Morning Autopilot, ⚙️ Workflows and 💬 Ask BI (Tools → ✨ vWork AI). Save vWork reports with ✨ → ⭐; every morning the app reminds you, reads them all in one tap and sends you the brief, dashboard and a message per state. Ask BI answers from all your saved reports and earlier answers.",
     "New in 9.6.6: the ✨ vChat bubble reads list items row by row (chat name, last message, time, unread count), so 🧮 counts and totals are exact — e.g. how many chats, how many are groups or individual, how many unread.",
