@@ -26,7 +26,7 @@ function xlsx(z, name) {
   return sheets.map((k, si) => {
     const rows = [];
     for (const r of z[k].toString("utf8").matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)) {
-      if (rows.length > 3000) break;
+      if (rows.length > 30000) break;
       const row = [];
       for (const c of r[1].matchAll(/<c ([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
         const at = c[1], i = colIdx((/r="([A-Z]+\d+)"/.exec(at) || [])[1]), t = (/t="(\w+)"/.exec(at) || [])[1], body = c[2] || "";

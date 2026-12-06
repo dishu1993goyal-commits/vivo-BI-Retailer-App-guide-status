@@ -47,7 +47,7 @@ export async function saveSnap(store, u, b, t) {
   const T = cleanTables([b.table])[0];
   if (!T) return J(400, { ok: false, error: "No table was read on that report." });
   const day = istDay(t), ik = `vai:snapi:${u}:${r.rid}`, idx = (await store.get(ik)) || [];
-  await store.set(`vai:snap:${u}:${r.rid}:${day}`, { at: t, name: r.name, head: T.head, rows: T.rows.slice(0, 10000), total: s(b.total, 80), crumbs: s(b.crumbs, 200), filters: s(b.filters, 600) });
+  await store.set(`vai:snap:${u}:${r.rid}:${day}`, { at: t, name: r.name, head: T.head, rows: T.rows.slice(0, 25000), total: s(b.total, 80), crumbs: s(b.crumbs, 200), filters: s(b.filters, 600) });
   const n = [day].concat(idx.filter((d) => d !== day)), gone = n.splice(45);
   await store.set(ik, n);
   for (const d of gone) { try { await store.delete(`vai:snap:${u}:${r.rid}:${d}`); } catch (e) { } }

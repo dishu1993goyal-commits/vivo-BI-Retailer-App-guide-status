@@ -33,12 +33,41 @@
     try { window.postMessage({ biaiNetCap: rec }, "*"); } catch (e) { }
     try { if (window.top !== window) window.top.postMessage({ biaiNetCap: rec }, "*"); } catch (e) { }
   }
+  // 📥 vWork's Export: keep a copy of the downloaded Excel / CSV so the AI can read it without opening it
+  var FILE_RX = /\.(xlsx|xlsm|xls|csv)(\?|$)/i, MIME_RX = /spreadsheetml|ms-excel|text\/csv|octet-stream|application\/zip/i;
+  function b64(buf) { var u8 = new Uint8Array(buf), s2 = "", CH = 0x8000; for (var i = 0; i < u8.length; i += CH) s2 += String.fromCharCode.apply(null, u8.subarray(i, i + CH)); return btoa(s2); }
+  function sendFile(name, mime, buf) {
+    if (!buf || buf.byteLength < 100 || buf.byteLength > 12e6) return;
+    var u8 = new Uint8Array(buf, 0, 4), zip = u8[0] === 0x50 && u8[1] === 0x4b, ole = u8[0] === 0xd0 && u8[1] === 0xcf;
+    if (!zip && !ole && !/csv/i.test(mime + name)) return;
+    if (!/\.(xlsx|xls|csv)$/i.test(name)) name = (name || "vWork_export").replace(/\.[a-z0-9]+$/i, "") + (zip ? ".xlsx" : ole ? ".xls" : ".csv");
+    var f = { name: name, mime: mime || "", b64: b64(buf), at: Date.now() };
+    try { window.postMessage({ biaiNetFile: f }, "*"); } catch (e) { } try { if (window.top !== window) window.top.postMessage({ biaiNetFile: f }, "*"); } catch (e) { }
+  }
+  function nameOf(cd, url) { var m = String(cd || "").match(/filename\*?=(?:UTF-8'')?"?([^";]+)/i); if (m) { try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; } } var u = String(url || "").split("?")[0].split("/").pop(); return u || "vWork_export"; }
+  var BLOBS = {};
+  try { var CO = URL.createObjectURL; URL.createObjectURL = function (o) { var u = CO.apply(this, arguments); try { if (o && o.size && o.size < 12e6 && (MIME_RX.test(o.type || "") || !o.type)) BLOBS[u] = o; } catch (e) { } return u; }; } catch (e) { }
+  function fromAnchor(a) {
+    try {
+      var href = a.href || "", dl = a.getAttribute("download");
+      if (BLOBS[href]) { var bl = BLOBS[href]; bl.arrayBuffer().then(function (buf) { sendFile(dl || "vWork_export", bl.type, buf); }); return; }
+      if (/^https?:/.test(href) && (dl != null || FILE_RX.test(href) || /export|download/i.test(href))) { var m = { biaiNetFileUrl: href, name: dl || nameOf("", href) }; window.postMessage(m, "*"); if (window.top !== window) window.top.postMessage(m, "*"); }
+    } catch (e) { }
+  }
+  try { var AC = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { fromAnchor(this); return AC.apply(this, arguments); }; } catch (e) { }
+  document.addEventListener("click", function (e) { var a = e.target && e.target.closest && e.target.closest("a[href]"); if (a) fromAnchor(a); }, true);
+  try { var WO = window.open; window.open = function (u) { try { if (u && (FILE_RX.test(u) || /export|download/i.test(u))) { var m = { biaiNetFileUrl: new URL(u, location.href).href, name: nameOf("", u) }; window.postMessage(m, "*"); if (window.top !== window) window.top.postMessage(m, "*"); } } catch (e) { } return WO.apply(this, arguments); }; } catch (e) { }
   var XO = XMLHttpRequest.prototype.open, XS = XMLHttpRequest.prototype.send, XH = XMLHttpRequest.prototype.setRequestHeader;
   XMLHttpRequest.prototype.open = function (m, u) { this.__bi = { m: m, u: u, h: {} }; return XO.apply(this, arguments); };
   XMLHttpRequest.prototype.setRequestHeader = function (k, v) { try { if (this.__bi) this.__bi.h[k] = v; } catch (e) { } return XH.apply(this, arguments); };
   XMLHttpRequest.prototype.send = function (b) {
     var x = this, i = x.__bi;
-    if (i && !i.mine) x.addEventListener("load", function () { try { if (x.status === 200 && (!x.responseType || x.responseType === "text" || x.responseType === "json")) keep(x.responseURL || i.u, i.m, i.h, b, x.responseType === "json" ? JSON.stringify(x.response) : x.responseText); } catch (e) { } });
+    if (i && !i.mine) x.addEventListener("load", function () { try {
+      if (x.status !== 200) return;
+      var ct = x.getResponseHeader("content-type") || "", cd = x.getResponseHeader("content-disposition") || "";
+      if (x.responseType === "blob" || x.responseType === "arraybuffer") { if (MIME_RX.test(ct) || /attachment|\.xls|\.csv/i.test(cd)) { var nm = nameOf(cd, x.responseURL || i.u); if (x.responseType === "blob") x.response.arrayBuffer().then(function (buf) { sendFile(nm, ct, buf); }); else sendFile(nm, ct, x.response); } return; }
+      if (!x.responseType || x.responseType === "text" || x.responseType === "json") keep(x.responseURL || i.u, i.m, i.h, b, x.responseType === "json" ? JSON.stringify(x.response) : x.responseText);
+    } catch (e) { } });
     return XS.apply(this, arguments);
   };
   if (window.fetch) {
@@ -50,7 +79,9 @@
         var url = typeof input === "string" ? input : input && input.url, m = (init && init.method) || (input && input.method) || "GET", h = {};
         var hh = init && init.headers; if (hh) { if (hh.forEach) hh.forEach(function (v, k) { h[k] = v; }); else Object.keys(hh).forEach(function (k) { h[k] = hh[k]; }); }
         var body = init && init.body;
-        p.then(function (r) { if (r && r.ok) r.clone().text().then(function (t) { keep(r.url || url, m, h, body, t); }).catch(function () { }); }).catch(function () { });
+        p.then(function (r) { if (!r || !r.ok) return; var ct = r.headers.get("content-type") || "", cd = r.headers.get("content-disposition") || "";
+          if (/spreadsheetml|ms-excel|octet-stream|application\/zip/i.test(ct) || /attachment/i.test(cd)) return r.clone().arrayBuffer().then(function (buf) { sendFile(nameOf(cd, r.url || url), ct, buf); }).catch(function () { });
+          r.clone().text().then(function (t) { keep(r.url || url, m, h, body, t); }).catch(function () { }); }).catch(function () { });
       } catch (e) { }
       return p;
     };

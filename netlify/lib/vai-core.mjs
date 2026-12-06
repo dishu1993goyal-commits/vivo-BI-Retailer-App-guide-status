@@ -70,7 +70,7 @@ function cleanPage(p) {
   const tables = (Array.isArray(p.tables) ? p.tables : []).slice(0, 10).map((t) => ({
     name: s(t && t.name, 120),
     head: (Array.isArray(t && t.head) ? t.head : []).slice(0, 50).map((h) => s(h, 60)),
-    rows: (Array.isArray(t && t.rows) ? t.rows : []).slice(0, 10000).map((r) => (Array.isArray(r) ? r : []).slice(0, 50).map((c) => s(c, 120))),
+    rows: (Array.isArray(t && t.rows) ? t.rows : []).slice(0, 25000).map((r) => (Array.isArray(r) ? r : []).slice(0, 50).map((c) => s(c, 120))),
     all: !!(t && t.all),
     total: s(t && t.total, 80),
   })).filter((t) => t.rows.length || t.head.length);
@@ -151,7 +151,8 @@ async function ask(ctx, who, b) {
   if (b.page && Array.isArray(b.page.files) && b.page.files.length) {   // 📎 attachments read with the page
     let tot = 0; const files = b.page.files.filter((f) => { tot += String(f && f.b64 || "").length; return tot < 5.8e6; });
     const A = readFiles(files); attNotes = A.notes;
-    page.tables = page.tables.concat(cleanPage({ tables: A.tables }).tables).slice(0, 12);
+    const FT = cleanPage({ tables: A.tables }).tables, big = Math.max(0, ...page.tables.map((x) => x.rows.length));
+    page.tables = (FT.length && FT[0].rows.length > big ? FT.concat(page.tables) : page.tables.concat(FT)).slice(0, 12);   // an exported Excel with more rows than the screen goes first
     if (A.text) page.text = (page.text + "\n\nATTACHMENTS:" + A.text).slice(0, 60000);
     page.images = page.images.concat(A.media).slice(-22);
     if (attNotes.length) page.text += "\n(Attachments: " + attNotes.join("; ") + ")";
@@ -218,6 +219,16 @@ export async function vaiPublic(b, ctx) {
   if (b.action === "vai-p-ask") return ask(ctx, who, b);
   if (b.action === "vai-p-logic") return logic(ctx, who, b);
   if (b.action === "vai-p-file") return file(ctx, who, b);
+  if (b.action === "vai-p-keep") {   // 💾 save what was read (all rows / an exported Excel) into BI history — then it downloads as Excel
+    const page = cleanPage(b.page), T = page.tables[0]; if (!T || !T.rows.length) return J(400, { ok: false, error: "Nothing read yet — press Query, then try again." });
+    const id = "va" + t.toString(36) + randomBytes(3).toString("hex"), hk = `vai:h:${who.app}:${who.key}`, H = (await store.get(hk)) || [];
+    const nm = s(b.name || T.name || page.title, 120);
+    H.unshift({ id, at: t, title: nm, url: page.url, crumbs: page.crumbs, mode: "data", q: "💾 Saved data", a: "💾 Saved **" + T.rows.length + " rows** × " + T.head.length + " columns from “" + nm + "”" + (page.total ? " (" + page.total + ")" : "") + ".\nColumns: " + T.head.join(", ").slice(0, 1500) + "\n\nAsk anything about it in BI app → ✨ vWork AI → 📋 Ask about report, or download it as Excel.", rows: T.rows.length, src: "keep" });
+    const gone = H.splice(KEEP); await store.set(hk, H);
+    await store.set("vai:s:" + id, { tables: [{ name: T.name, head: T.head, rows: T.rows.slice(0, 25000) }], text: "" });
+    for (const g of gone) { try { await store.delete("vai:s:" + g.id); } catch (e) { } }
+    return J(200, { ok: true, id, rows: T.rows.length });
+  }
   if (/^vai-p-(rep-save|reps|snap|cap-done)$/.test(b.action)) { const { vaiFlowPublic } = await import("./vai-flow.mjs"); return vaiFlowPublic(b, ctx, who); }
   return J(400, { ok: false, error: "Unknown action" });
 }
