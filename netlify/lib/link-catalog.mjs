@@ -416,6 +416,7 @@ export const LINK_CATALOG = {
 "mm-ai-photo",
 "mm-ai-plan",
 "mm-ai-triage",
+"mm-assets-sum",
 "mm-boot",
 "mm-dash",
 "mm-get",
@@ -425,6 +426,8 @@ export const LINK_CATALOG = {
 "mm-photo",
 "mm-plan-ship",
 "mm-save",
+"mm-seed",
+"mm-seed-clear",
 "mm-stock",
 "mm-store",
 "mm-stores",
@@ -453,11 +456,15 @@ export const LINK_CATALOG = {
 ],
 [
 "sh",
-"🚚 Shipments"
+"🚚 Ship / transfer"
 ],
 [
 "order",
 "🧾 Orders"
+],
+[
+"dec",
+"🏗 Decoration"
 ],
 [
 "stock",
@@ -473,6 +480,10 @@ export const LINK_CATALOG = {
 ]
 ],
 "feats": [
+[
+"q_how",
+"📘 How it works"
+],
 [
 "q_rep",
 "🛠 Raise repair"
@@ -510,6 +521,10 @@ export const LINK_CATALOG = {
 "🤖 AI: classify, priority & material"
 ],
 [
+"sas",
+"🏷 Asset summary"
+],
+[
 "sup",
 "⬆️ Upload stores"
 ],
@@ -527,7 +542,7 @@ export const LINK_CATALOG = {
 ],
 [
 "kadj",
-"📉 Loss / damage / return"
+"📉 Loss / gain / expired / return"
 ],
 [
 "kled",
@@ -550,28 +565,36 @@ export const LINK_CATALOG = {
 "🚚 Make draft shipments for the ticked ro"
 ],
 [
+"sd1",
+"🎓 Load sample data"
+],
+[
+"sd0",
+"🗑 Remove all material data"
+],
+[
 "m1",
-"⬆️ Upload Excel — after “🚚 Make draft shipments for the ticked ro”"
+"⬆️ Upload Excel — after “🗑 Remove all material data”"
 ],
 [
 "m1d",
-"⬇️ Download — after “🚚 Make draft shipments for the ticked ro”"
+"⬇️ Download — after “🗑 Remove all material data”"
 ],
 [
 "m2",
-"⬆️ Upload Excel — after “🚚 Make draft shipments for the ticked ro” #2"
+"⬆️ Upload Excel — after “🗑 Remove all material data” #2"
 ],
 [
 "m2d",
-"⬇️ Download — after “🚚 Make draft shipments for the ticked ro” #2"
+"⬇️ Download — after “🗑 Remove all material data” #2"
 ],
 [
 "m3",
-"⬆️ Upload Excel — after “🚚 Make draft shipments for the ticked ro” #3"
+"⬆️ Upload Excel — after “🗑 Remove all material data” #3"
 ],
 [
 "m3d",
-"⬇️ Download — after “🚚 Make draft shipments for the ticked ro” #3"
+"⬇️ Download — after “🗑 Remove all material data” #3"
 ],
 [
 "csv",
