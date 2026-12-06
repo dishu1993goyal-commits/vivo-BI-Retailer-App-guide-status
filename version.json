@@ -2,6 +2,7 @@
   "versionCode": 70,
   "versionName": "9.8",
   "notes": [
+    "New in 9.8: ✨ vWork AI reads vWork's export — with the ✨ panel open, Process center → Download keeps you in vWork and the panel reads every row of the Excel (⬇ Save to phone to keep it). Any Excel / CSV / PDF on the phone can also be opened with “BI AI” (Open with → BI AI).",
     "New in 9.7: 🌅 Morning Autopilot, ⚙️ Workflows and 💬 Ask BI (Tools → ✨ vWork AI). Save vWork reports with ✨ → ⭐; every morning the app reminds you, reads them all in one tap and sends you the brief, dashboard and a message per state. Ask BI answers from all your saved reports and earlier answers.",
     "New in 9.6.6: the ✨ vChat bubble reads list items row by row (chat name, last message, time, unread count), so 🧮 counts and totals are exact — e.g. how many chats, how many are groups or individual, how many unread.",
     "New in 9.6.5: 📊 Visual dashboard — every vWork / vChat AI answer can be turned into a dashboard with KPI cards, charts and tables (🕘 History → 📊, or the 📊 button under an answer); save it as an image, PDF or web page to Downloads.",
