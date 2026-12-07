@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>vWork Release Radar</title>
+<style>
+/*@@CSS@@*/
+.kp{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}.kt{background:var(--card);border-radius:14px;padding:10px 12px;box-shadow:0 2px 10px rgba(20,24,51,.06)}.kt .l{font-size:11px;color:var(--mut);font-weight:700}.kt .v{font-size:21px;font-weight:900}
+.ch{background:var(--card);border-radius:14px;padding:11px 12px;margin-top:8px;box-shadow:0 1px 6px rgba(20,24,51,.06);font-size:13px}.ch h4{margin:0;font-size:14px}
+.pill{display:inline-block;font-size:11px;font-weight:700;border-radius:99px;padding:2px 8px;margin:2px;background:#EEF0FF;color:#3346C9}.pill.g{background:#E6F4EA;color:#13693F}.pill.r{background:#FDECEC;color:#B42318}.pill.o{background:#FFF4DB;color:#8a5a00}.pill.k{background:#F1F2F6;color:#555}
+.ai{background:linear-gradient(135deg,#F4F2FF,#EEF7FF);border:1px solid #D9D6FF;border-radius:14px;padding:11px 12px;margin-top:8px;font-size:13px;line-height:1.55;white-space:pre-wrap}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px}.tabs button{flex:0 0 auto;border:0;background:#fff;border-radius:99px;padding:8px 13px;font:inherit;font-weight:800;font-size:13px;cursor:pointer;box-shadow:0 1px 6px rgba(20,24,51,.06)}.tabs button.on{background:#1F2347;color:#fff}
+.mut{color:var(--mut);font-size:12px}textarea{width:100%;box-sizing:border-box;font:inherit;font-size:13px;border:1px solid #DDE1EE;border-radius:10px;padding:8px;min-height:110px}
+</style>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">📡</span></div>
+<h1>📡 vWork Release Radar</h1><p>Spots when vWork changes after an IT release — columns added, removed or renamed, filters changed, data suddenly missing — shows which saved reports, workflows, automations and KPIs it breaks, and writes the “what changed” note for state teams.</p></div>
+<div class="wrap"><div class="tabs" id="tabs"></div><div id="view"><div class="card">⏳ Loading…</div></div></div>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var V = $("view"), TAB = "chg", R = null, PICK = {};
+  function tabs() { $("tabs").innerHTML = [["chg", "📡 Changes"], ["pages", "🗂 Pages watched"], ["note", "📝 What-changed note"]].map(function (t) { return '<button data-t="' + t[0] + '" class="' + (TAB === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join(""); [].forEach.call($("tabs").children, function (b) { b.onclick = function () { TAB = b.dataset.t; draw(); }; }); }
+  function load(scan) { V.innerHTML = '<div class="card">⏳ ' + (scan ? "Comparing every vWork page read by the ✨ panel and every daily snapshot…" : "Loading…") + "</div>"; (scan ? api({ action: "rad-scan" }) : Promise.resolve({ ok: true })).then(function (s) { if (scan && s.ok) toast(s.added ? "✓ " + s.added + " new page versions" : "✓ Up to date"); return api({ action: "rad-get" }); }).then(function (r) { if (!r.ok) { V.innerHTML = '<div class="card">' + esc(r.error) + "</div>"; return; } R = r; if (!r.at && !scan) return load(true); draw(); }); }
+  function draw() { tabs(); ({ chg: dChg, pages: dPages, note: dNote })[TAB](); }
+  function dChg() {
+    var C = R.changes, wk = C.filter(function (c) { return Date.now() - c.at < 7 * 864e5; }).length, imp = C.filter(function (c) { return (c.impact || []).length; }).length;
+    V.innerHTML = '<div class="kp">' + [["Pages watched", R.pages.length], ["Changes found", C.length], ["Last 7 days", wk], ["Break something", imp]].map(function (k, i) { return '<div class="kt"><div class="l">' + k[0] + '</div><div class="v" style="color:' + (i === 3 && k[1] ? "#B42318" : "#1F2347") + '">' + k[1] + "</div></div>"; }).join("") + '</div><div class="row" style="margin-top:8px;flex-wrap:wrap"><button class="btn" id="sc">🔄 Scan now</button><span class="mut" style="align-self:center">Last scan ' + (R.at ? new Date(R.at).toLocaleString("en-IN") : "—") + ". Sources: reports saved for 🌅 Autopilot (read every morning) and pages read in the ✨ vWork AI panel. Tick changes to put them in a note.</span></div>" +
+      (C.length ? C.map(function (c, i) { return '<div class="ch"><label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" data-p="' + i + '"' + (PICK[c.id] ? " checked" : "") + '><span style="flex:1"><h4>' + esc(c.page || "(page)") + ' <span class="mut">' + esc(c.from) + " → " + esc(c.to) + " · " + (c.src === "snapshot" ? "daily snapshot" : "panel read") + "</span></h4>" +
+        (c.removed.length ? "<div>➖ Removed: " + c.removed.map(function (x) { return '<span class="pill r">' + esc(x) + "</span>"; }).join("") + "</div>" : "") + (c.added.length ? "<div>➕ New: " + c.added.map(function (x) { return '<span class="pill g">' + esc(x) + "</span>"; }).join("") + "</div>" : "") + (c.renamed.length ? "<div>✏️ Renamed: " + c.renamed.map(function (x) { return '<span class="pill o">' + esc(x[0]) + " → " + esc(x[1]) + "</span>"; }).join("") + "</div>" : "") + (c.moved ? '<div>🔀 Same columns, new order</div>' : "") + (c.filters ? '<div>🎛 Filters changed: <span class="mut">' + esc(c.filters[0] || "—") + " → " + esc(c.filters[1] || "—") + "</span></div>" : "") + (c.rows ? '<div>📉 Rows dropped ' + fmtN(c.rows[0]) + " → " + fmtN(c.rows[1]) + ' <span class="mut">(data missing or a default filter changed)</span></div>' : "") +
+        ((c.impact || []).length ? '<div style="margin-top:6px;background:#FDECEC;border-radius:10px;padding:6px 8px">💥 <b>Affected:</b> ' + c.impact.map(function (x) { return '<span class="pill r">' + esc(x.kind) + ": " + esc(x.name) + (x.via ? " (" + esc(x.via) + ")" : "") + "</span>"; }).join("") + "</div>" : "") + '</span></label><div style="margin-top:4px;text-align:right"><a href="#" data-ig="' + i + '" class="mut">Not a real change — hide</a></div></div>'; }).join("") : '<div class="card" style="margin-top:8px">No changes yet. The radar compares each page with its earlier versions — save a few vWork reports for 🌅 Autopilot in the ✨ panel, and every release that touches them will show up here.</div>');
+    $("sc").onclick = function () { load(true); };
+    [].forEach.call(V.querySelectorAll("[data-p]"), function (c) { c.onchange = function () { var x = R.changes[+c.dataset.p]; if (c.checked) PICK[x.id] = x; else delete PICK[x.id]; }; });
+    [].forEach.call(V.querySelectorAll("[data-ig]"), function (a) { a.onclick = function (e) { e.preventDefault(); api({ action: "rad-ign", id: R.changes[+a.dataset.ig].id }).then(function () { load(false); }); }; });
+  }
+  function dPages() { V.innerHTML = '<div class="card"><b>🗂 vWork pages the radar knows</b>' + R.pages.map(function (p) { return '<div style="margin-top:7px;font-size:13px"><b>' + esc(p.title || "(page)") + '</b> <span class="mut">' + p.vers + " version" + (p.vers === 1 ? "" : "s") + " · " + p.cols + " columns · last seen " + esc(p.last) + "</span></div>"; }).join("") + "</div>"; }
+  function dNote() {
+    var P = Object.keys(PICK).map(function (k) { return PICK[k]; }), txt = (P.length ? P : R.changes.slice(0, 15)).map(function (c) { return c.page + " (" + c.from + "→" + c.to + "): " + [c.removed.length ? "removed " + c.removed.join(", ") : "", c.added.length ? "added " + c.added.join(", ") : "", c.renamed.length ? "renamed " + c.renamed.map(function (r) { return r[0] + "→" + r[1]; }).join(", ") : "", c.filters ? "filters changed" : "", c.rows ? "rows " + c.rows[0] + "→" + c.rows[1] : ""].filter(Boolean).join("; ") + ((c.impact || []).length ? " | affects " + c.impact.map(function (x) { return x.kind + " " + x.name; }).join(", ") : ""); }).join("\n");
+    V.innerHTML = '<div class="card"><b>📝 What changed in vWork — note for state teams</b><div class="mut">' + (P.length ? P.length + " ticked change(s)" : "The latest changes") + ' + (optional) the release note from China IT — Chinese or English.</div><textarea id="rel" placeholder="Paste the release note / mail from IT (optional)"></textarea><div class="row" style="margin-top:8px"><button class="btn" id="go">✨ Write the note</button></div><div id="out"></div><details style="margin-top:8px"><summary class="mut">Facts sent to the AI</summary><div class="ai">' + esc(txt || "—") + "</div></details></div>";
+    $("go").onclick = function () { $("out").innerHTML = '<div class="ai">⏳ Writing…</div>'; api({ action: "rad-note", changes: txt, release: $("rel").value }).then(function (r) { $("out").innerHTML = r.ok ? '<div class="ai">' + esc(r.text) + '</div><button class="btn ghost sm" id="cp">📋 Copy for vChat / mail</button>' : '<div class="ai">' + esc(r.error) + "</div>"; if ($("cp")) $("cp").onclick = function () { navigator.clipboard && navigator.clipboard.writeText(r.text); toast("Copied"); }; }); };
+  }
+  load(false);
+})();
+</script>
+</body>
+</html>

@@ -6288,6 +6288,143 @@ export const LINK_CATALOG = {
 ]
 ]
 },
+"lineage.html": {
+"id": "lineage",
+"icon": "🗺",
+"name": "KPI Lineage Map",
+"ho": true,
+"acts": [
+"lin-ai",
+"lin-get",
+"lin-parse",
+"lin-save"
+],
+"tabs": [],
+"feats": [
+[
+"ig",
+"Check"
+],
+[
+"inote",
+"✨ Write the change notice"
+],
+[
+"dp",
+"👁 Read the SQL"
+],
+[
+"ds",
+"💾 Save dataset"
+],
+[
+"dx",
+"⬆️ .sql / .txt files"
+],
+[
+"kv",
+"💾 Save KPI"
+],
+[
+"ke",
+"✨ Explain all KPIs (glossary)"
+]
+]
+},
+"approvals.html": {
+"id": "approvals",
+"icon": "⏳",
+"name": "Approval Bottleneck Analyzer",
+"ho": true,
+"acts": [
+"apb-ai",
+"apb-del",
+"apb-get",
+"apb-list",
+"apb-save"
+],
+"tabs": [],
+"feats": [
+[
+"up",
+"📂 Choose Excel / CSV"
+],
+[
+"demo",
+"🎓 Try with sample data"
+],
+[
+"go",
+"📊 Analyse"
+],
+[
+"bk",
+"← Back"
+],
+[
+"xl",
+"⬇️ Excel"
+]
+]
+},
+"radar.html": {
+"id": "radar",
+"icon": "📡",
+"name": "vWork Release Radar",
+"ho": true,
+"acts": [
+"rad-get",
+"rad-ign",
+"rad-note",
+"rad-scan"
+],
+"tabs": [],
+"feats": [
+[
+"sc",
+"🔄 Scan now"
+],
+[
+"go",
+"✨ Write the note"
+],
+[
+"cp",
+"📋 Copy for vChat / mail"
+]
+]
+},
+"automation.html": {
+"id": "automation",
+"icon": "⚙️",
+"name": "BI Automation Studio",
+"ho": true,
+"acts": [
+"au-get",
+"au-run",
+"au-save",
+"au-test"
+],
+"tabs": [],
+"feats": [
+[
+"tst",
+"🧪 Test on the latest data"
+],
+[
+"sv",
+"💾 Save"
+],
+[
+"cx",
+"Cancel"
+],
+[
+"del",
+"🗑 Delete"
+]
+]
+},
 "agilesql.html": {
 "id": "agilesql",
 "icon": "🧮",

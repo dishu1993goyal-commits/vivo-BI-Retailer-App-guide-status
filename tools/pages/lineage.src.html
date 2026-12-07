@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>KPI Lineage Map</title>
+<style>
+/*@@CSS@@*/
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px}.tabs button{flex:0 0 auto;border:0;background:#fff;border-radius:99px;padding:8px 13px;font:inherit;font-weight:800;font-size:13px;cursor:pointer;box-shadow:0 1px 6px rgba(20,24,51,.06)}.tabs button.on{background:#1F2347;color:#fff}
+.fm label{display:block;font-size:12px;font-weight:700;margin:9px 0 4px}.fm input,.fm textarea,.fm select{width:100%;box-sizing:border-box;font:inherit;font-size:14px;border:1px solid #DDE1EE;border-radius:10px;padding:8px 9px;background:#fff}
+textarea.sql{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;min-height:170px}
+.pill{display:inline-block;font-size:11px;font-weight:700;border-radius:99px;padding:2px 8px;background:#EEF0FF;color:#3346C9;margin:2px}.pill.g{background:#E6F4EA;color:#13693F}.pill.r{background:#FDECEC;color:#B42318}.pill.o{background:#FFF4DB;color:#8a5a00}
+.lst>div{background:var(--card);border-radius:14px;padding:10px 12px;margin-top:8px;box-shadow:0 1px 6px rgba(20,24,51,.06)}.lst b{font-size:14px}.mut{color:var(--mut);font-size:12px}
+.map{background:#fff;border-radius:16px;margin-top:10px;overflow:auto;box-shadow:0 2px 10px rgba(20,24,51,.06)}.map svg text{font:11px system-ui,sans-serif}
+.node{cursor:pointer}.dim{opacity:.18}
+.kp{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}.kt{background:var(--card);border-radius:14px;padding:9px 11px;box-shadow:0 2px 10px rgba(20,24,51,.06)}.kt .l{font-size:11px;color:var(--mut);font-weight:700}.kt .v{font-size:20px;font-weight:900}
+.ai{background:linear-gradient(135deg,#F4F2FF,#EEF7FF);border:1px solid #D9D6FF;border-radius:14px;padding:11px 12px;margin-top:8px;font-size:13px;line-height:1.55;white-space:pre-wrap}
+code{font-size:11.5px;background:#F3F4FA;border-radius:6px;padding:1px 5px}
+</style>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🗺</span></div>
+<h1>🗺 KPI Lineage Map</h1><p>Every KPI → the Agile BI SQL dataset → the tables and columns it reads, plus the vWork reports. Type a table or column and see exactly what breaks if it changes.</p></div>
+<div class="wrap"><div class="tabs" id="tabs"></div><div id="view"><div class="card">⏳ Loading…</div></div></div>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var V = $("view"), TAB = "map", D = { ds: [], kpi: [] }, REPS = [], SEL = null;
+  var g = function (id) { var e = $(id); return e ? e.value : ""; };
+  function load(cb) { api({ action: "lin-get" }).then(function (r) { if (!r.ok) { V.innerHTML = '<div class="card">' + esc(r.error) + "</div>"; return; } D = r.data; REPS = r.reps || []; cb && cb(); }); }
+  function tabs() { $("tabs").innerHTML = [["map", "🗺 Map"], ["impact", "💥 What breaks if…"], ["ds", "🧾 Datasets (SQL)"], ["kpi", "🎯 KPIs"], ["health", "🩺 Health"]].map(function (t) { return '<button data-t="' + t[0] + '" class="' + (TAB === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join(""); [].forEach.call($("tabs").children, function (b) { b.onclick = function () { TAB = b.dataset.t; draw(); }; }); }
+  function draw() { tabs(); ({ map: dMap, impact: dImpact, ds: dDs, kpi: dKpi, health: dHealth })[TAB](); }
+  // graph: tables → datasets → KPIs → dashboards (+ vWork reports as sources of datasets named after them)
+  function graph() {
+    var N = {}, E = [], add = function (id, col, label, sub) { N[id] = N[id] || { id: id, col: col, label: label, sub: sub || "" }; return id; };
+    D.ds.forEach(function (d) { var di = add("d:" + d.id, 1, d.name, (d.src || "") + " · " + d.outs.length + " outputs"); (d.tables || []).forEach(function (t) { E.push([add("t:" + t.name, 0, t.name, t.cols.length + " columns"), di]); }); });
+    REPS.forEach(function (r) { if (D.ds.some(function (d) { return d.src === "vWork report" && d.name === r.name; }) || D.kpi.some(function (k) { return k.ds === r.id; })) add("v:" + r.id, 0, "vWork · " + r.name, r.head.length + " columns"); });
+    D.kpi.forEach(function (k) { var ki = add("k:" + k.id, 2, k.name, k.formula); var src = k.ds && N["d:" + k.ds] ? "d:" + k.ds : k.ds && N["v:" + k.ds] ? "v:" + k.ds : null; if (src) E.push([src, ki]); String(k.dash || "").split(/[,;]+/).map(function (x) { return x.trim(); }).filter(Boolean).forEach(function (x) { E.push([ki, add("b:" + x.toLowerCase(), 3, x, "dashboard / report")]); }); });
+    return { N: N, E: E };
+  }
+  function dMap() {
+    var G = graph(), cols = [[], [], [], []]; Object.keys(G.N).forEach(function (k) { cols[G.N[k].col].push(G.N[k]); });
+    if (!D.ds.length && !D.kpi.length) { V.innerHTML = '<div class="card">👋 Start in <b>🧾 Datasets</b>: paste the SQL of an Agile BI dataset (or several). Tables, columns, filters and output measures are read from the SQL, and each measure can become a KPI. Then add which dashboards / reports show each KPI.</div>'; return; }
+    var W = 1100, rowH = 34, H = Math.max.apply(null, cols.map(function (c) { return c.length; }).concat([3])) * rowH + 60, X = [20, 300, 580, 860], pos = {};
+    cols.forEach(function (c, ci) { c.sort(function (a, b) { return a.label.localeCompare(b.label); }).forEach(function (n, i) { pos[n.id] = { x: X[ci], y: 44 + i * rowH }; }); });
+    var linked = null; if (SEL) { linked = {}; linked[SEL] = 1; var grow = function (dir) { var ch = true; while (ch) { ch = false; G.E.forEach(function (e) { var a = dir ? e[0] : e[1], b = dir ? e[1] : e[0]; if (linked[a] && !linked[b]) { linked[b] = 1; ch = true; } }); } }; var base = Object.assign({}, linked); grow(true); var down = linked; linked = Object.assign({}, base); grow(false); Object.keys(down).forEach(function (k) { linked[k] = 1; }); }
+    var col = ["#0EA5E9", "#6366F1", "#16A34A", "#F59E0B"], svg = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + " " + H + '">' + ["Tables / vWork reports", "Datasets (SQL)", "KPIs", "Dashboards / reports"].map(function (t, i) { return '<text x="' + X[i] + '" y="22" font-weight="800" fill="#1F2347" style="font-size:12px">' + t + " (" + cols[i].length + ")</text>"; }).join("");
+    G.E.forEach(function (e) { var a = pos[e[0]], b = pos[e[1]]; if (!a || !b) return; var on = !linked || (linked[e[0]] && linked[e[1]]); svg += '<path d="M' + (a.x + 220) + " " + (a.y + 12) + " C " + (a.x + 250) + " " + (a.y + 12) + ", " + (b.x - 30) + " " + (b.y + 12) + ", " + b.x + " " + (b.y + 12) + '" fill="none" stroke="' + (on ? "#94A3B8" : "#E5E7EB") + '" stroke-width="' + (on && linked ? 2 : 1.2) + '"/>'; });
+    Object.keys(pos).forEach(function (id) { var n = G.N[id], p = pos[id], on = !linked || linked[id]; svg += '<g class="node' + (on ? "" : " dim") + '" data-n="' + esc(id) + '"><rect x="' + p.x + '" y="' + p.y + '" width="220" height="25" rx="8" fill="' + (SEL === id ? col[n.col] : "#fff") + '" stroke="' + col[n.col] + '" stroke-width="1.5"/><text x="' + (p.x + 8) + '" y="' + (p.y + 16) + '" fill="' + (SEL === id ? "#fff" : "#1F2347") + '">' + esc(n.label.length > 32 ? n.label.slice(0, 31) + "…" : n.label) + "</text><title>" + esc(n.label + " — " + n.sub) + "</title></g>"; });
+    svg += "</svg>";
+    V.innerHTML = '<div class="kp">' + [["Tables", cols[0].length], ["Datasets", D.ds.length], ["KPIs", D.kpi.length], ["Dashboards", cols[3].length]].map(function (k) { return '<div class="kt"><div class="l">' + k[0] + '</div><div class="v">' + k[1] + "</div></div>"; }).join("") + '</div><div class="mut" style="margin-top:8px">Tap any box to light up everything it feeds and everything feeding it.' + (SEL ? ' <a href="#" id="clr">Clear</a>' : "") + '</div><div class="map">' + svg + "</div>";
+    [].forEach.call(V.querySelectorAll("[data-n]"), function (n) { n.onclick = function () { SEL = SEL === n.dataset.n ? null : n.dataset.n; dMap(); }; });
+    if ($("clr")) $("clr").onclick = function (e) { e.preventDefault(); SEL = null; dMap(); };
+  }
+  function impactOf(q) {   // everything that uses a table / column / report name
+    q = q.toLowerCase().trim(); if (!q) return null; var col = q.indexOf(".") > 0 ? q.split(".").pop() : q, tbl = q.indexOf(".") > 0 ? q.slice(0, q.lastIndexOf(".")) : q;
+    var ds = D.ds.filter(function (d) { return (d.tables || []).some(function (t) { var tn = t.name.toLowerCase(); return tn === q || tn.split(".").pop() === q || ((tn === tbl || tn.split(".").pop() === tbl) && t.cols.map(function (c) { return c.toLowerCase(); }).indexOf(col) >= 0) || t.cols.map(function (c) { return c.toLowerCase(); }).indexOf(q) >= 0; }) || d.name.toLowerCase() === q || (d.sql || "").toLowerCase().indexOf(q) >= 0; });
+    var reps = REPS.filter(function (r) { return r.name.toLowerCase().indexOf(q) >= 0 || r.head.some(function (h) { return h.toLowerCase() === q; }); });
+    var ids = ds.map(function (d) { return d.id; }).concat(reps.map(function (r) { return r.id; }));
+    var kpi = D.kpi.filter(function (k) { return ids.indexOf(k.ds) >= 0 && (q === col ? true : true) && (!ds.length || ds.some(function (d) { return d.id === k.ds && ((d.outs || []).some(function (o) { return o.name === k.out && o.expr.toLowerCase().indexOf(col) >= 0; }) || (d.filters || "").toLowerCase().indexOf(col) >= 0 || (d.group || "").toLowerCase().indexOf(col) >= 0 || q === tbl || (d.tables || []).some(function (t) { return t.name.toLowerCase() === q || t.name.toLowerCase().split(".").pop() === q; })); }) || reps.some(function (r) { return r.id === k.ds; })) || (k.formula || "").toLowerCase().indexOf(q) >= 0; });
+    var dash = {}; kpi.forEach(function (k) { String(k.dash || "").split(/[,;]+/).map(function (x) { return x.trim(); }).filter(Boolean).forEach(function (x) { (dash[x] = dash[x] || []).push(k.name); }); });
+    var owners = {}; kpi.concat(ds).forEach(function (x) { if (x.owner) owners[x.owner] = 1; });
+    return { ds: ds, reps: reps, kpi: kpi, dash: dash, owners: Object.keys(owners) };
+  }
+  function dImpact() {
+    V.innerHTML = '<div class="card fm"><b>💥 What breaks if this changes?</b><div class="mut">Type a table (<code>dw.sales</code>), a column (<code>dw.sales.qty</code> or just <code>qty</code>) or a vWork report / column name.</div><div class="row" style="margin-top:8px"><input id="iq" placeholder="table, table.column or column" style="flex:1"><button class="btn" id="ig">Check</button></div><div class="chips" id="isug" style="margin-top:8px"></div></div><div id="io"></div>';
+    var tl = {}; D.ds.forEach(function (d) { (d.tables || []).forEach(function (t) { tl[t.name] = (tl[t.name] || 0) + 1; }); });
+    $("isug").innerHTML = Object.keys(tl).sort(function (a, b) { return tl[b] - tl[a]; }).slice(0, 10).map(function (t) { return '<button class="btn ghost sm">' + esc(t) + "</button>"; }).join(" ");
+    [].forEach.call($("isug").children, function (b) { b.onclick = function () { $("iq").value = b.textContent; $("ig").click(); }; });
+    $("ig").onclick = function () {
+      var q = g("iq"), r = impactOf(q); if (!r) return;
+      var dk = Object.keys(r.dash), sev = r.kpi.length > 5 || dk.length > 3 ? ["r", "High"] : r.kpi.length ? ["o", "Medium"] : ["g", "Low"];
+      $("io").innerHTML = '<div class="card" style="margin-top:10px"><b>Impact: <span class="pill ' + sev[0] + '">' + sev[1] + "</span></b> " + r.ds.length + " dataset(s) · " + r.kpi.length + " KPI(s) · " + dk.length + " dashboard(s)" + (r.reps.length ? " · " + r.reps.length + " vWork report(s)" : "") +
+        (r.ds.length ? '<h4 style="margin:10px 0 4px">🧾 Datasets that read it</h4>' + r.ds.map(function (d) { return '<div style="font-size:13px;margin:4px 0"><b>' + esc(d.name) + "</b> " + (d.owner ? '<span class="mut">👤 ' + esc(d.owner) + "</span>" : "") + "</div>"; }).join("") : "") +
+        (r.kpi.length ? '<h4 style="margin:10px 0 4px">🎯 KPIs that change</h4>' + r.kpi.map(function (k) { return '<div style="font-size:13px;margin:4px 0"><b>' + esc(k.name) + '</b> <code>' + esc(k.formula) + "</code></div>"; }).join("") : "") +
+        (dk.length ? '<h4 style="margin:10px 0 4px">📊 Dashboards / reports to re-check</h4>' + dk.map(function (x) { return '<span class="pill o">' + esc(x) + " (" + r.dash[x].length + ")</span>"; }).join(" ") : "") +
+        (r.owners.length ? '<div class="mut" style="margin-top:8px">Tell: ' + esc(r.owners.join(", ")) + "</div>" : "") +
+        '<div class="row" style="margin-top:10px"><button class="btn ghost" id="inote">✨ Write the change notice</button></div><div id="inout"></div></div>';
+      $("inote").onclick = function () { $("inout").innerHTML = '<div class="ai">⏳ Writing…</div>'; api({ action: "lin-ai", q: "Write a short change notice (e-mail / vChat) for the owners: '" + q + "' is changing in the data warehouse. List the KPIs and dashboards that must be re-checked, what could go wrong, and a 3-step checklist.", ctx: "DATASETS: " + r.ds.map(function (d) { return d.name; }).join(", ") + "\nKPIS: " + r.kpi.map(function (k) { return k.name + " = " + k.formula + " → " + k.dash; }).join("\n") }).then(function (x) { $("inout").innerHTML = '<div class="ai">' + esc(x.ok ? x.text : x.error) + "</div>"; }); };
+    };
+  }
+  function dDs() {
+    V.innerHTML = '<div class="card fm"><b>➕ Add a dataset</b><div class="mut">Paste the SQL behind an Agile BI dataset (or any query). It is read on the spot — nothing is run.</div><label>Name</label><input id="dn" placeholder="e.g. State daily sell-out"><div class="g2" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div><label>Used in dashboards / reports (comma)</label><input id="dd" placeholder="KPI Dashboard, Monthly one-pager"></div><div><label>Owner</label><input id="do" placeholder="name"></div></div><label>SQL</label><textarea class="sql" id="dq" spellcheck="false" placeholder="SELECT s.state_name AS State, SUM(s.qty) AS SellOut … FROM dw.sales s JOIN …"></textarea><label style="display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox" id="dk" checked style="width:auto"> Make each measure (SUM / COUNT / ratio) a KPI</label><div class="row" style="margin-top:8px"><button class="btn ghost" id="dp">👁 Read the SQL</button><button class="btn" id="ds">💾 Save dataset</button><button class="btn ghost" id="dx">⬆️ .sql / .txt files</button></div><div id="dpo"></div></div><div class="lst" id="dl"></div>';
+    var show = function (p) { $("dpo").innerHTML = '<div class="ai" style="white-space:normal"><b>Tables:</b> ' + p.tables.map(function (t) { return '<span class="pill">' + esc(t.name) + " · " + t.cols.length + "</span>"; }).join("") + "<br><b>Outputs:</b> " + p.outs.map(function (o) { return '<span class="pill ' + (o.kpi ? "g" : "") + '">' + esc(o.name) + "</span>"; }).join("") + (p.filters ? "<br><b>Filter:</b> <code>" + esc(p.filters) + "</code>" : "") + (p.group ? "<br><b>Grouped by:</b> <code>" + esc(p.group) + "</code>" : "") + "</div>"; };
+    $("dp").onclick = function () { api({ action: "lin-parse", sql: g("dq") }).then(function (r) { if (r.ok) show(r.p); }); };
+    $("ds").onclick = function () { if (!g("dq").trim()) return toast("Paste the SQL"); api({ action: "lin-save", ds: { name: g("dn"), sql: g("dq"), dash: g("dd"), owner: g("do") }, autoKpi: $("dk").checked }).then(function (r) { if (!r.ok) return toast(r.error); D = r.data; toast("Saved ✓"); dDs(); }); };
+    $("dx").onclick = function () { var i = document.createElement("input"); i.type = "file"; i.multiple = true; i.accept = ".sql,.txt"; i.onchange = function () { var fs = [].slice.call(i.files), n = 0; (function next() { var f = fs.shift(); if (!f) { toast("✓ " + n + " datasets"); load(dDs); return; } f.text().then(function (t) { return api({ action: "lin-save", ds: { name: f.name.replace(/\.\w+$/, ""), sql: t }, autoKpi: true }); }).then(function () { n++; next(); }); })(); }; i.click(); };
+    $("dl").innerHTML = D.ds.map(function (d) { return '<div><b>' + esc(d.name) + '</b> <span class="mut">' + esc(d.src || "") + (d.owner ? " · 👤 " + esc(d.owner) : "") + "</span><div style=\"margin-top:4px\">" + (d.tables || []).map(function (t) { return '<span class="pill">' + esc(t.name) + "</span>"; }).join("") + '</div><div class="mut" style="margin-top:3px">Outputs: ' + esc(d.outs.map(function (o) { return o.name; }).join(", ")) + (d.dash ? " · Used in: " + esc(d.dash) : "") + '</div><div style="margin-top:4px"><a href="#" data-e="' + d.id + '">edit</a> · <a href="#" data-x="' + d.id + '" style="color:#B42318">delete</a></div></div>'; }).join("") || "";
+    [].forEach.call(V.querySelectorAll("[data-e]"), function (a) { a.onclick = function (e) { e.preventDefault(); var d = D.ds.find(function (x) { return x.id === a.dataset.e; }); $("dn").value = d.name; $("dq").value = d.sql; $("dd").value = d.dash || ""; $("do").value = d.owner || ""; $("ds").onclick = function () { api({ action: "lin-save", ds: { id: d.id, name: g("dn"), sql: g("dq"), dash: g("dd"), owner: g("do") }, autoKpi: $("dk").checked }).then(function (r) { if (r.ok) { D = r.data; toast("Saved ✓"); dDs(); } }); }; window.scrollTo(0, 0); }; });
+    [].forEach.call(V.querySelectorAll("[data-x]"), function (a) { a.onclick = function (e) { e.preventDefault(); api({ action: "lin-save", delDs: a.dataset.x }).then(function (r) { if (r.ok) { D = r.data; dDs(); } }); }; });
+  }
+  function dKpi() {
+    var srcs = D.ds.map(function (d) { return [d.id, "🧾 " + d.name]; }).concat(REPS.map(function (r) { return [r.id, "📄 vWork · " + r.name]; }));
+    V.innerHTML = '<div class="card fm"><b>➕ Add / edit a KPI</b><input type="hidden" id="ki"><label>KPI name</label><input id="kn" placeholder="e.g. Sell-out achievement %"><label>Comes from</label><select id="ks"><option value="">—</option>' + srcs.map(function (x) { return '<option value="' + esc(x[0]) + '">' + esc(x[1]) + "</option>"; }).join("") + '</select><label>Formula / definition</label><input id="kf" placeholder="SUM(qty) / SUM(target) * 100"><label>Shown in dashboards / reports (comma)</label><input id="kd"><label>Owner</label><input id="ko"><div class="row" style="margin-top:8px"><button class="btn" id="kv">💾 Save KPI</button><button class="btn ghost" id="ke">✨ Explain all KPIs (glossary)</button></div><div id="keo"></div></div><div class="lst" id="kl"></div>';
+    $("kv").onclick = function () { api({ action: "lin-save", kpi: { id: g("ki"), name: g("kn"), ds: g("ks"), formula: g("kf"), dash: g("kd"), owner: g("ko") } }).then(function (r) { if (!r.ok) return toast(r.error); D = r.data; toast("Saved ✓"); dKpi(); }); };
+    $("ke").onclick = function () { $("keo").innerHTML = '<div class="ai">⏳ Writing…</div>'; api({ action: "lin-ai", q: "Write a plain-English KPI glossary for state BI teams: for each KPI one line on what it means, how it is calculated (from the formula) and where it is shown. Flag KPIs that look like duplicates or whose formulas could disagree." }).then(function (x) { $("keo").innerHTML = '<div class="ai">' + esc(x.ok ? x.text : x.error) + "</div>"; }); };
+    $("kl").innerHTML = D.kpi.map(function (k) { var d = D.ds.find(function (x) { return x.id === k.ds; }) || REPS.find(function (x) { return x.id === k.ds; }); return '<div><b>🎯 ' + esc(k.name) + '</b> <code>' + esc(k.formula) + '</code><div class="mut" style="margin-top:3px">' + (d ? "from " + esc(d.name) : '<span class="pill r">no source</span>') + (k.dash ? " · shown in " + esc(k.dash) : ' · <span class="pill o">not on any dashboard</span>') + (k.owner ? " · 👤 " + esc(k.owner) : "") + '</div><div style="margin-top:4px"><a href="#" data-e="' + k.id + '">edit</a> · <a href="#" data-x="' + k.id + '" style="color:#B42318">delete</a></div></div>'; }).join("");
+    [].forEach.call(V.querySelectorAll("[data-e]"), function (a) { a.onclick = function (e) { e.preventDefault(); var k = D.kpi.find(function (x) { return x.id === a.dataset.e; }); $("ki").value = k.id; $("kn").value = k.name; $("ks").value = k.ds; $("kf").value = k.formula; $("kd").value = k.dash || ""; $("ko").value = k.owner || ""; window.scrollTo(0, 0); }; });
+    [].forEach.call(V.querySelectorAll("[data-x]"), function (a) { a.onclick = function (e) { e.preventDefault(); api({ action: "lin-save", delKpi: a.dataset.x }).then(function (r) { if (r.ok) { D = r.data; dKpi(); } }); }; });
+  }
+  function dHealth() {
+    var noSrc = D.kpi.filter(function (k) { return !D.ds.some(function (d) { return d.id === k.ds; }) && !REPS.some(function (r) { return r.id === k.ds; }); }), noDash = D.kpi.filter(function (k) { return !String(k.dash || "").trim(); }), unused = D.ds.filter(function (d) { return !D.kpi.some(function (k) { return k.ds === d.id; }); });
+    var tl = {}; D.ds.forEach(function (d) { (d.tables || []).forEach(function (t) { (tl[t.name] = tl[t.name] || []).push(d.name); }); });
+    var hot = Object.keys(tl).sort(function (a, b) { return tl[b].length - tl[a].length; }).slice(0, 8), byName = {}; D.kpi.forEach(function (k) { var n = k.name.toLowerCase().replace(/[^a-z0-9]/g, ""); (byName[n] = byName[n] || []).push(k); });
+    var dup = Object.keys(byName).filter(function (n) { return byName[n].length > 1 && new Set(byName[n].map(function (k) { return k.formula; })).size > 1; });
+    V.innerHTML = '<div class="kp">' + [["KPIs without a source", noSrc.length], ["KPIs on no dashboard", noDash.length], ["Unused datasets", unused.length], ["Same name, different formula", dup.length]].map(function (k) { return '<div class="kt"><div class="l">' + k[0] + '</div><div class="v" style="color:' + (k[1] ? "#B42318" : "#13693F") + '">' + k[1] + "</div></div>"; }).join("") + "</div>" +
+      (dup.length ? '<div class="card" style="margin-top:10px"><b>⚠️ One KPI name, different formulas</b> — numbers will disagree between dashboards.' + dup.map(function (n) { return '<div style="margin-top:6px">' + byName[n].map(function (k) { return "<b>" + esc(k.name) + "</b> <code>" + esc(k.formula) + "</code> <span class=mut>(" + esc(k.dash || "—") + ")</span>"; }).join("<br>") + "</div>"; }).join("") + "</div>" : "") +
+      '<div class="card" style="margin-top:10px"><b>🔥 Most-used tables</b> — a change here hits the most:' + hot.map(function (t) { return '<div style="margin-top:5px"><span class="pill r">' + tl[t].length + "</span> <b>" + esc(t) + '</b> <span class="mut">' + esc(tl[t].join(", ")) + "</span></div>"; }).join("") + "</div>" +
+      (noSrc.length ? '<div class="card" style="margin-top:10px"><b>KPIs without a source</b><br>' + noSrc.map(function (k) { return esc(k.name); }).join(", ") + "</div>" : "") + (unused.length ? '<div class="card" style="margin-top:10px"><b>Datasets no KPI uses</b><br>' + unused.map(function (d) { return esc(d.name); }).join(", ") + "</div>" : "");
+  }
+  load(draw);
+})();
+</script>
+</body>
+</html>
