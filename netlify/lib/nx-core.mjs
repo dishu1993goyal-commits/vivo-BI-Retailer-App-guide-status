@@ -9,6 +9,7 @@
 //   rad:cat { pages: { <key>: { title, crumbs, url, vers:[{at,day,head,filters,src}] } }, at }   rad:ign [keys]
 //   au:list [ recipe ]   au:runs [ run ]   au:pend [ {rid, due, recipe, hits} ]   aujob:<id>
 import { randomBytes } from "node:crypto";
+import { SQ_TABLES } from "./sq-core.mjs";
 
 const J = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const s = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, n || 200);
@@ -138,7 +139,19 @@ export async function nxAction(b, ctx) {
   if (app !== "admin") return J(403, { ok: false, error: "For HO only" });
 
   // ---------------------------------------------------------------- 🗺 KPI Lineage
-  if (a === "lin-get") { const D = (await store.get("lin:data")) || { ds: [], kpi: [] }; const reps = []; for (const k of ((await store.list("vai:rep:")) || []).slice(0, 60)) { const L = (await store.get(k)) || []; const uu = k.slice(8); for (const r of L.slice(0, 40)) { const sn = await snapOf(store, uu, r.rid, 0); reps.push({ id: "vw:" + r.rid, name: r.name, head: sn ? sn.head || [] : [], day: sn ? sn.day : "", u: uu }); } } return J(200, { ok: true, data: D, reps }); }
+  if (a === "lin-get") {
+    const D = (await store.get("lin:data")) || { ds: [], kpi: [] }, skip = (await store.get("lin:skip")) || [];
+    // 📚 the vWork warehouse tables + columns already loaded in the Agile BI SQL tool
+    const EXTRA = ((await store.get("sq:tables:extra")) || []).filter((x) => x && x.name), ALLT = SQ_TABLES.map((x) => ({ name: x[0], en: x[1], zh: x[2], about: x[3] })).concat(EXTRA.filter((x) => !SQ_TABLES.some((y) => y[0] === x.name)).map((x) => ({ name: x.name, en: x.en || x.name, zh: x.zh || "", about: x.about || "", added: 1 })));
+    const cat = await Promise.all(ALLT.map(async (x) => { const c = await store.get("sq:cols:" + x.name); return Object.assign(x, { cols: c && c.cols ? c.cols : [], at: c ? c.at : 0 }); }));
+    // 🔄 every query saved in the Agile BI SQL tool becomes a dataset here (kept in step; edits there update it)
+    let changed = 0;
+    for (const k of ((await store.list("sq:q:" + u + ":")) || []).slice(0, 150)) { const q = await store.get(k); if (!q || !q.sql || skip.includes("sq:" + q.id)) continue; const id = "sq" + q.id, cur = D.ds.find((d) => d.id === id); if (cur && cur.sqlAt === q.at) continue;
+      const p = parseSql(q.sql), it = Object.assign(cur || { dash: "", owner: by }, { id, name: s(q.title, 120) || "Saved query", sql: q.sql.slice(0, 30000), tables: p.tables, outs: p.outs, refs: p.refs, filters: p.filters, group: p.group, src: "Agile BI SQL tool", sqlAt: q.at, upd: t, by });
+      if (!cur) { D.ds.push(it); p.outs.filter((o) => o.kpi).forEach((o) => { if (!D.kpi.some((kk) => kk.ds === id && kk.out === o.name)) D.kpi.push({ id: nid("k"), name: o.name, ds: id, out: o.name, formula: o.expr, dash: "", owner: by, note: "from the Agile BI SQL tool" }); }); }
+      changed++; }
+    if (changed) await store.set("lin:data", D);
+ const reps = []; for (const k of ((await store.list("vai:rep:")) || []).slice(0, 60)) { const L = (await store.get(k)) || []; const uu = k.slice(8); for (const r of L.slice(0, 40)) { const sn = await snapOf(store, uu, r.rid, 0); reps.push({ id: "vw:" + r.rid, name: r.name, head: sn ? sn.head || [] : [], day: sn ? sn.day : "", u: uu }); } } return J(200, { ok: true, data: D, reps, cat, synced: changed }); }
   if (a === "lin-parse") return J(200, { ok: true, p: parseSql(b.sql) });
   if (a === "lin-save") {
     const D = (await store.get("lin:data")) || { ds: [], kpi: [] };
@@ -147,6 +160,7 @@ export async function nxAction(b, ctx) {
       const i = D.ds.findIndex((d) => d.id === it.id); if (i >= 0) D.ds[i] = it; else D.ds.push(it);
       if (b.autoKpi) it.outs.filter((o) => o.kpi).forEach((o) => { if (!D.kpi.some((k) => k.ds === it.id && k.out === o.name)) D.kpi.push({ id: nid("k"), name: o.name, ds: it.id, out: o.name, formula: o.expr, dash: s(x.dash, 300), owner: s(x.owner, 80), note: "" }); }); }
     if (b.kpi) { const x = b.kpi, it = { id: s(x.id, 30) || nid("k"), name: s(x.name, 120), ds: s(x.ds, 40), out: s(x.out, 80), formula: s(x.formula, 400), dash: s(x.dash, 300), owner: s(x.owner, 80), note: s(x.note, 400) }; if (!it.name) return J(400, { ok: false, error: "Name the KPI" }); const i = D.kpi.findIndex((k) => k.id === it.id); if (i >= 0) D.kpi[i] = it; else D.kpi.push(it); }
+    if (b.delDs && /^sq/.test(b.delDs)) { const sk = (await store.get("lin:skip")) || []; sk.push("sq:" + String(b.delDs).slice(2)); await store.set("lin:skip", sk.slice(-300)); }
     if (b.delDs) { D.ds = D.ds.filter((d) => d.id !== b.delDs); D.kpi = D.kpi.filter((k) => k.ds !== b.delDs || !/^d/.test(k.ds)); }
     if (b.delKpi) D.kpi = D.kpi.filter((k) => k.id !== b.delKpi);
     D.ds = D.ds.slice(0, 400); D.kpi = D.kpi.slice(0, 2000); await store.set("lin:data", D); return J(200, { ok: true, data: D });
