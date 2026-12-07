@@ -679,23 +679,54 @@
     }).then(function (r) {
       busyOn(false); wait.remove();
       if (!r.ok) { msg("e", r.error || "Something went wrong."); if (r.needTok) CFG.tok = ""; return; }
-      HIST.push({ q: label || text, a: r.answer });
+      HIST.push({ q: label || text, a: r.answer }); ADATA[r.id] = { p: LASTP, a: r.answer, q: label || text };
       answer(r.answer, r.id, (r.att && r.att.length) || (LASTP && LASTP.attErr && LASTP.attErr.length) ? "<p style=\"font-size:11.5px;color:#6a6f8f\">📎 " + esc((r.att || []).concat((LASTP.attErr || []).map(function (x) { return x + " — couldn't download"; })).join(" · ")) + "</p>" : "");
     }, function (e) { busyOn(false); wait.remove(); msg("e", "Couldn't read the page: " + (e && e.message || e)); });
   }
   function answer(text, id, extraHtml) {
-    var d = msg("a", md(text) + (extraHtml || "") + '<div class="ac"><button data-c>📋 Copy</button><button data-f="xlsx">📊 Excel</button><button data-f="docx">📝 Word</button><button data-f="pdf">📄 PDF</button>' + (XS ? '<button data-w>💬 WhatsApp</button>' : "") + "</div>", true);
+    var d = msg("a", md(text) + (extraHtml || "") + '<div class="ac"><button data-c>📋 Copy</button><button data-f="xlsx">📊 Excel</button><button data-f="docx">📝 Word</button><button data-f="pdf">📄 PDF</button>' + (XS ? '<button data-w>💬 WhatsApp</button><button data-dash style="background:linear-gradient(135deg,#4f46e5,#9333ea);color:#fff;border:0">📈 Dashboard</button>' : "") + "</div>", true);
+    if (d.querySelector("[data-dash]")) d.querySelector("[data-dash]").onclick = function () { var site = String(CFG.api || DEF_API).replace(/\/api\/auth.*$/, ""); W.open(site + "/portalbot-ai.html#dash=" + encodeURIComponent(id), "_blank"); this.textContent = "📈 Opened in a new tab"; };
     d.querySelector("[data-c]").onclick = function () { copy(text, this); };
     [].forEach.call(d.querySelectorAll(".cps"), function (b) { b.onclick = function () { var pre = b.previousElementSibling; copy(pre ? pre.textContent : "", b); }; });
     [].forEach.call(d.querySelectorAll("[data-f]"), function (b) { b.onclick = function () { getFile(id, b.dataset.f, b); }; });
     if (d.querySelector("[data-w]")) d.querySelector("[data-w]").onclick = function () { W.open("https://wa.me/?text=" + encodeURIComponent(plain(text)), "_blank"); };
     return d;
   }
+  var ADATA = {};
+  // 📊 Excel made right here from what the panel read — when the server file is too big or the server is busy
+  function xlsxLocal(sheets) {
+    var CT = [], crc = function (u) { var c, t = crc.t || (crc.t = (function () { var a = []; for (var n = 0; n < 256; n++) { c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; a[n] = c >>> 0; } return a; })()), x = 0xFFFFFFFF; for (var i = 0; i < u.length; i++) x = t[(x ^ u[i]) & 255] ^ (x >>> 8); return (x ^ 0xFFFFFFFF) >>> 0; };
+    var enc = new TextEncoder(), xe = function (v) { return String(v == null ? "" : v).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ""); };
+    var colN = function (i) { var s2 = ""; i++; while (i) { var m = (i - 1) % 26; s2 = String.fromCharCode(65 + m) + s2; i = Math.floor((i - 1) / 26); } return s2; };
+    var files = [["[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' + sheets.map(function (_, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join("") + "</Types>"],
+      ["_rels/.rels", '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+      ["xl/workbook.xml", '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + sheets.map(function (sh, i) { return '<sheet name="' + xe(String(sh.name).replace(/[\\\/?*\[\]:]/g, " ").slice(0, 31)) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join("") + "</sheets></workbook>"],
+      ["xl/_rels/workbook.xml.rels", '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map(function (_, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join("") + "</Relationships>"]];
+    sheets.forEach(function (sh, i) { var x = ['<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'];
+      sh.rows.forEach(function (r, ri) { x.push('<row r="' + (ri + 1) + '">' + r.map(function (v, ci) { var ref = colN(ci) + (ri + 1), t = String(v == null ? "" : v).trim(), n = t.replace(/,/g, ""); return ri > 0 && /^-?\d+(\.\d+)?$/.test(n) && n.length < 15 && !/^0\d/.test(n) ? '<c r="' + ref + '"><v>' + n + "</v></c>" : '<c r="' + ref + '" t="inlineStr"><is><t xml:space="preserve">' + xe(t) + "</t></is></c>"; }).join("") + "</row>"); });
+      x.push("</sheetData></worksheet>"); files.push(["xl/worksheets/sheet" + (i + 1) + ".xml", x.join("")]); });
+    var parts = [], cd = [], off = 0;
+    files.forEach(function (f) { var nm = enc.encode(f[0]), dt = enc.encode(f[1]), c = crc(dt), h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint32(14, c, true); h.setUint32(18, dt.length, true); h.setUint32(22, dt.length, true); h.setUint16(26, nm.length, true);
+      var e = new DataView(new ArrayBuffer(46)); e.setUint32(0, 0x02014b50, true); e.setUint16(4, 20, true); e.setUint16(6, 20, true); e.setUint16(8, 0x0800, true); e.setUint32(16, c, true); e.setUint32(20, dt.length, true); e.setUint32(24, dt.length, true); e.setUint16(28, nm.length, true); e.setUint32(42, off, true);
+      parts.push(new Uint8Array(h.buffer), nm, dt); cd.push(new Uint8Array(e.buffer), nm); off += 30 + nm.length + dt.length; });
+    var cdl = cd.reduce(function (a, b) { return a + b.length; }, 0), z = new DataView(new ArrayBuffer(22)); z.setUint32(0, 0x06054b50, true); z.setUint16(8, files.length, true); z.setUint16(10, files.length, true); z.setUint32(12, cdl, true); z.setUint32(16, off, true);
+    return new Blob(parts.concat(cd).concat([new Uint8Array(z.buffer)]), { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  }
+  function excelLocal(id, b) {
+    var A = ADATA[id]; if (!A || !A.p) return false;
+    var sh = [{ name: "AI answer", rows: [["vWork AI"], [A.q || ""], [""]].concat(String(A.a).replace(/\*\*/g, "").split("\n").map(function (l) { return [l]; })) }];
+    (A.p.tables || []).slice(0, 5).forEach(function (t, i) { if (t.rows && t.rows.length) sh.push({ name: (i ? "Data " + (i + 1) : "Data"), rows: [t.head || []].concat(t.rows) }); });
+    var bl = xlsxLocal(sh), url = URL.createObjectURL(bl), a = D.createElement("a"); a.href = url; a.download = ("vWork_AI_" + String(A.p.title || "answer").replace(/[^A-Za-z0-9]+/g, "_").slice(0, 50)) + ".xlsx"; a.setAttribute("data-biai-own", "1");
+    a.dispatchEvent(new MouseEvent("click", { bubbles: false, cancelable: true, view: W })); setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    b.textContent = "✅ Downloaded"; return true;
+  }
   function getFile(id, fmt, b) {
+    if (fmt === "xlsx" && !W.__biAiAppMode && ADATA[id] && ADATA[id].p && (ADATA[id].p.tables || []).reduce(function (n, t) { return n + (t.rows ? t.rows.length : 0); }, 0) > 15000 && excelLocal(id, b)) return;   // very big: made here, no server size limit
     var t0 = b.textContent; b.textContent = "⏳ " + t0.replace(/^\S+\s/, ""); b.disabled = true;
     call({ action: "vai-p-file", id: id, fmt: fmt }).then(function (r) {
       b.disabled = false; b.textContent = t0;
-      if (!r.ok) return msg("e", r.error || "Couldn't make the file");
+      if (!r.ok) { if (fmt === "xlsx" && !W.__biAiAppMode && excelLocal(id, b)) return; return msg("e", r.error || "Couldn't make the file"); }
       if (r.hindi) msg("n", "The PDF can't show Hindi letters — use 📝 Word for Hindi text.");
       save(r.b64, r.name, r.mime, b);
     });
@@ -705,7 +736,9 @@
     if (!EXT && W.__biAiAppMode) { msg("n", "Update the vivo BI Admin app to 9.6 to save files from here — or open BI app → ✨ vWork AI → 🕘 History → ⬇."); return; }
     try {
       var bin = atob(b64), u8 = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-      var url = URL.createObjectURL(new Blob([u8], { type: mime })), a = D.createElement("a"); a.href = url; a.download = name; a.style.display = "none"; (D.body || D.documentElement).appendChild(a); a.click(); setTimeout(function () { a.remove(); URL.revokeObjectURL(url); }, 4000);
+      var url = URL.createObjectURL(new Blob([u8], { type: mime })), a = D.createElement("a"); a.href = url; a.download = name; a.setAttribute("data-biai-own", "1");
+      // not added to the page and not a.click(): the export catcher (keeps vWork's own exports for the AI) must not hold the panel's own file
+      a.dispatchEvent(new MouseEvent("click", { bubbles: false, cancelable: true, view: W })); setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
       b.textContent = "✅ Downloaded";
     } catch (e) { msg("e", "Couldn't save the file: " + e.message); }
   }

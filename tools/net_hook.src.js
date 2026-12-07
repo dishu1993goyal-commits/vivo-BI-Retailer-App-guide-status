@@ -56,6 +56,7 @@
   function panelOn() { try { if (document.documentElement.getAttribute("data-biai-panel")) return true; } catch (e) { } try { return !!window.top.document.documentElement.getAttribute("data-biai-panel"); } catch (e) { return false; } }
   function post(m) { try { window.postMessage(m, "*"); } catch (e) { } try { if (window.top !== window) window.top.postMessage(m, "*"); } catch (e) { } }
   function fromAnchor(a) {   // → true when the download was kept here
+    if (a && a.hasAttribute && a.hasAttribute("data-biai-own")) return false;   // the AI panel's own Excel / Word / PDF
     try {
       var href = a.href || "", dl = a.getAttribute("download"), hold = panelOn(); if (dl != null || /^blob:/.test(href)) log("download link " + href.slice(0, 60) + (BLOBS[href] ? " (file kept)" : ""));
       if (BLOBS[href]) { var bl = BLOBS[href]; bl.arrayBuffer().then(function (buf) { sendFile(dl || "vWork_export", bl.type, buf); }); return hold; }

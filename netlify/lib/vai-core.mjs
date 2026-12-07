@@ -438,23 +438,24 @@ async function file(ctx, who, b) {
 const DASH_SYS = `You turn a business answer and its data into a VISUAL DASHBOARD SPEC as JSON for vivo India managers. They must understand it at a glance without reading paragraphs.
 Return ONLY JSON:
 {"title": "short title", "subtitle": "scope / period / source", "headline": "one sentence verdict",
+ "summary": ["core summary: 4-6 short bullet lines, each with a number — what happened, best, weakest, trend, what it means"],
  "kpis": [{"label": "...", "value": "1,23,456 or 36.1%", "sub": "vs last month / target", "trend": "up|down|flat", "status": "good|bad|warn|neutral"}],
  "charts": [{"type": "bar|hbar|line|donut|stacked", "title": "...", "unit": "units / ₹ / %", "labels": ["..."], "series": [{"name": "...", "values": [number,...]}], "note": "one-line takeaway"}],
  "tables": [{"title": "...", "head": ["..."], "rows": [["..."]], "heat": index of the number column to colour or -1, "status": index of a column holding good/bad/warn words or -1}],
  "insights": [{"icon": "one emoji", "text": "short insight with the number", "status": "good|bad|warn|neutral"}],
- "actions": [{"text": "what to do", "owner": "who", "when": "by when"}]}
-Rules: use ONLY numbers that are in the data / answer / screenshots — never invent. 4–8 KPIs. 2–5 charts, each with real numbers, chosen to fit the data: ranking → hbar, share of a whole → donut (≤8 slices), over time → line, comparisons of 2–3 measures → bar with 2–3 series or stacked. 1–3 compact tables (≤15 rows) for comparisons, top/bottom, status. 3–6 insights, 2–5 actions. Numbers in "values" are plain numbers (no commas or %). Keep labels short (≤18 characters).`;
+ "actions": [{"text": "what to do", "owner": "who", "when": "by when", "priority": "High|Medium|Low", "impact": "expected result, short"}]}
+Rules: use ONLY numbers that are in the data / answer / screenshots — never invent. 6–8 KPIs. 3–6 charts, each with real numbers, chosen to fit the data: ranking → hbar, share of a whole → donut (≤8 slices), over time → line, comparisons of 2–3 measures → bar with 2–3 series or stacked. 1–3 compact tables (≤15 rows) for comparisons, top/bottom, status. 4–7 insights, 3–6 actions (an action plan, highest priority first). Numbers in "values" are plain numbers (no commas or %). Keep labels short (≤18 characters).`;
 function jsonOf(t) { t = String(t || "").replace(/```(json)?/g, ""); const a = t.indexOf("{"), z = t.lastIndexOf("}"); if (a < 0 || z <= a) return null; try { return JSON.parse(t.slice(a, z + 1)); } catch (e) { return null; } }
 const st5 = (x) => (["good", "bad", "warn", "neutral"].includes(x) ? x : "neutral");
 function cleanDash(d) {
   if (!d || typeof d !== "object") return null;
   const num = (v) => { const n = typeof v === "number" ? v : nv(v); return n == null || !isFinite(n) ? 0 : n; };
-  const out = { title: s(d.title, 90) || "Dashboard", subtitle: s(d.subtitle, 160), headline: s(d.headline, 240),
+  const out = { title: s(d.title, 90) || "Dashboard", subtitle: s(d.subtitle, 160), headline: s(d.headline, 240), summary: (Array.isArray(d.summary) ? d.summary : []).slice(0, 8).map((x) => s(x, 220)).filter(Boolean),
     kpis: (Array.isArray(d.kpis) ? d.kpis : []).slice(0, 8).map((k) => ({ label: s(k.label, 40), value: s(k.value, 24), sub: s(k.sub, 60), trend: ["up", "down", "flat"].includes(k.trend) ? k.trend : "", status: st5(k.status) })).filter((k) => k.label && k.value),
     charts: (Array.isArray(d.charts) ? d.charts : []).slice(0, 6).map((c) => { const labels = (Array.isArray(c.labels) ? c.labels : []).slice(0, 24).map((l) => s(l, 24)); return { type: ["bar", "hbar", "line", "donut", "stacked"].includes(c.type) ? c.type : "bar", title: s(c.title, 80), unit: s(c.unit, 20), note: s(c.note, 140), labels, series: (Array.isArray(c.series) ? c.series : []).slice(0, 4).map((x) => ({ name: s(x && x.name, 30), values: labels.map((_, i) => num(x && Array.isArray(x.values) ? x.values[i] : 0)) })) }; }).filter((c) => c.labels.length && c.series.length && c.series.some((x) => x.values.some((v) => v))),
     tables: (Array.isArray(d.tables) ? d.tables : []).slice(0, 4).map((t) => ({ title: s(t.title, 80), head: (Array.isArray(t.head) ? t.head : []).slice(0, 8).map((h) => s(h, 30)), rows: (Array.isArray(t.rows) ? t.rows : []).slice(0, 20).map((r) => (Array.isArray(r) ? r : []).slice(0, 8).map((c) => s(c, 40))), heat: Number.isInteger(t.heat) ? t.heat : -1, status: Number.isInteger(t.status) ? t.status : -1 })).filter((t) => t.rows.length),
     insights: (Array.isArray(d.insights) ? d.insights : []).slice(0, 8).map((i) => ({ icon: s(i.icon, 4) || "💡", text: s(i.text, 200), status: st5(i.status) })).filter((i) => i.text),
-    actions: (Array.isArray(d.actions) ? d.actions : []).slice(0, 6).map((a) => ({ text: s(a.text, 160), owner: s(a.owner, 40), when: s(a.when, 30) })).filter((a) => a.text) };
+    actions: (Array.isArray(d.actions) ? d.actions : []).slice(0, 6).map((a) => ({ text: s(a.text, 160), owner: s(a.owner, 40), when: s(a.when, 30), priority: ["High", "Medium", "Low"].includes(a.priority) ? a.priority : "", impact: s(a.impact, 120) })).filter((a) => a.text) };
   return out.kpis.length || out.charts.length ? out : null;
 }
 // without the AI: a plain dashboard worked out from the biggest table
@@ -481,7 +482,10 @@ async function dash(ctx, who, b) {
     if (!r) r = await askAI(env, "Build the dashboard JSON.", ctxText, [], aiFetch, { system: DASH_SYS, label: "DATA", ctxMax: 30000, maxTokens: 3500, json: true, raw: true, task: "think", budgetMs: 25000, callMs: 22000 });
     if (r && r.ok) { spec = cleanDash(jsonOf(r.text)); model = r.model; if (spec) await store.set(nk, { n: used + 1 }); }
   }
-  if (!spec) { const T = cleanPage(page).tables.sort((x, y) => y.rows.length - x.rows.length)[0]; if (T && T.rows.length) spec = autoDash(T, it.title); }
+  const BIG = cleanPage(page).tables.sort((x, y) => y.rows.length - x.rows.length)[0];
+  if (!spec) { if (BIG && BIG.rows.length) spec = autoDash(BIG, it.title); }
+  else if (BIG && BIG.rows.length > 1 && spec.charts.length < 3) { const a = autoDash(BIG, it.title); spec.charts = spec.charts.concat(a.charts).slice(0, 6); }   // more charts, worked out from ALL the rows
+  if (spec && !(spec.summary || []).length) spec.summary = String(it.a || "").split("\n").map((l) => l.replace(/^[#>*\-\s•]+/, "").replace(/\*\*/g, "").trim()).filter((l) => l.length > 20 && /\d/.test(l)).slice(0, 5);
   if (!spec) return J(502, { ok: false, error: "Couldn't build a dashboard for this answer right now — try again in a minute." });
   spec.at = t; spec.model = model || "worked out from the table"; spec.src = (it.crumbs || it.title || "") + " · " + new Date(it.at + 19800000).toISOString().slice(0, 16).replace("T", " ") + " IST";
   await store.set(ck, spec);
