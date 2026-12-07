@@ -43,6 +43,30 @@ PLAN: ${JSON.stringify(Object.assign(ctxt, { items }))}`;
     try { await ctx.logEvent(store, t, app, rec, "pln-ai", { device: str(ctxt.targetPayout, 20), ver: "" }); } catch (e) { }
     return json(200, { ok: true, plan: out });
   }
+  if (b.action === "pln-dash") {   // 📊 AI insights for the dashboard: key insights, feasibility, risks, quick wins and a focus line for each day
+    const keys = await aiKeys(store, env); if (!keys.groq) return json(200, { ok: false, error: "AI key not set (Affordability → Data → Groq key)." });
+    const p = b.plan || {}, days = (Array.isArray(b.days) ? b.days : []).slice(0, 31).map((d) => ({ day: num(d && d.day), date: str(d && d.date, 20), weekday: str(d && d.wd, 10), units: num(d && d.units), models: str(d && d.models, 160) }));
+    const items = (Array.isArray(p.items) ? p.items : []).slice(0, 60).map((x) => ({ item: str(x && x.label, 80), scheme: str(x && x.scheme, 80), units: num(x && x.units), saleValue: num(x && x.value), payout: num(x && x.payout) })).filter((x) => x.units > 0);
+    if (!items.length) return json(400, { ok: false, error: "Work out the plan first (no units planned)." });
+    const schemes = (Array.isArray(b.schemes) ? b.schemes : []).slice(0, 8).map((s) => ({ title: str(s && s.title, 100), terms: arr(s && s.terms, 8, 160) }));
+    const ctxt = { targetPayout: num(p.target), plannedPayout: num(p.payout), totalUnits: num(p.units), totalSaleValue: num(p.value), daysLeft: num(p.daysLeft), retailer: str(p.retailer, 120), month: str(p.month, 20), monthlyTargetUnits: num(p.mt), achievementAssumed: num(p.ach) };
+    const prompt = `You are a vivo India sales analyst building a one-page dashboard for a retailer's payout target plan. Use ONLY the numbers given. Simple English, short lines.
+Return JSON only:
+{"score":0-100 how achievable the plan is,"scoreWhy":"one line",
+"insights":[{"icon":"one emoji","title":"2-5 words","text":"one line with a number"}] (5-7 items: payout per phone, biggest contributor, daily run-rate, buffer vs target, value per day, where the risk is),
+"risks":["3-4 short lines"],"quickWins":["3-4 short lines"],
+"dayFocus":[{"day":1,"focus":"models to push","action":"one short action"}] one per day in DAYS (same day numbers; weekends = demos / footfall, last days = closing & uploads)}
+SCHEMES: ${JSON.stringify(schemes)}
+PLAN: ${JSON.stringify(Object.assign(ctxt, { items }))}
+DAYS: ${JSON.stringify(days)}`;
+    const r = await groqJSON(keys.groq, prompt, f, { validate: (d) => d && (Array.isArray(d.insights) || Array.isArray(d.dayFocus)) });
+    if (!r.ok) return json(200, { ok: false, error: r.error });
+    const d = r.data;
+    return json(200, { ok: true, dash: { score: Math.max(0, Math.min(100, Math.round(num(d.score)))), scoreWhy: str(d.scoreWhy, 200),
+      insights: (Array.isArray(d.insights) ? d.insights : []).slice(0, 8).map((x) => ({ icon: str(x && x.icon, 4) || "💡", title: str(x && x.title, 50), text: str(x && x.text, 200) })).filter((x) => x.text),
+      risks: arr(d.risks, 5, 180), quickWins: arr(d.quickWins, 5, 180),
+      dayFocus: (Array.isArray(d.dayFocus) ? d.dayFocus : []).slice(0, 31).map((x) => ({ day: num(x && x.day), focus: str(x && x.focus, 100), action: str(x && x.action, 160) })), at: t } });
+  }
   if (b.action === "pln-list") { const d = (await store.get(uk)) || { plans: [] }; return json(200, { ok: true, items: d.plans.map((x) => ({ id: x.id, title: x.title, at: x.at, updatedAt: x.updatedAt, target: x.data && x.data.target, schemes: ((x.data && x.data.schemes) || []).map((s) => s.title) })) }); }
   if (b.action === "pln-get") { const d = (await store.get(uk)) || { plans: [] }, x = d.plans.find((y) => y.id === str(b.id, 30)); return x ? json(200, { ok: true, item: x }) : json(404, { ok: false, error: "Not found." }); }
   if (b.action === "pln-save") {

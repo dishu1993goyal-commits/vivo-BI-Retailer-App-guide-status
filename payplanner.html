@@ -209,6 +209,20 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:8
 .wk{border-left:4px solid var(--brand);background:#F7F8FC;border-radius:10px;padding:9px 11px;margin-top:8px}
 .li{background:var(--card);border-radius:14px;padding:11px 13px;margin-top:8px;box-shadow:0 2px 8px rgba(20,24,51,.05);cursor:pointer;display:flex;gap:10px;align-items:center}
 .pv{font-size:10.5px;color:var(--mut)}
+.snapping .tbw{overflow:visible}.snapping .dt td.w{white-space:normal}
+.dov{position:fixed;inset:0;z-index:60;background:#F3F4FA;overflow:auto;-webkit-overflow-scrolling:touch}
+.dtop{position:sticky;top:0;z-index:2;display:flex;gap:6px;align-items:center;padding:10px 12px;background:#fff;box-shadow:0 2px 10px rgba(20,24,51,.08)}
+.dbody{max-width:860px;margin:0 auto;padding:10px 12px 8px;background:#F3F4FA}.dfoot{position:sticky;bottom:0;padding:10px 12px;background:linear-gradient(transparent,#F3F4FA 40%)}.dfoot .btn{width:100%;max-width:860px;display:block;margin:0 auto}
+.dhead{background:linear-gradient(135deg,#1F2347,#415FFF);color:#fff;border-radius:16px;padding:14px}.sc2{margin-top:8px;background:rgba(255,255,255,.16);border-radius:10px;padding:6px 9px;font-size:12px}.sc2 b{font-size:16px}
+.dk{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}.dk div{background:#fff;border-radius:14px;padding:9px 10px;box-shadow:0 1px 8px rgba(20,24,51,.06)}.dk span{display:block;font-size:11px;color:var(--mut);font-weight:700}.dk b{display:block;font-size:18px;font-weight:800;margin-top:2px;color:#1F2347}.dk small{display:block;font-size:10.5px;color:var(--mut)}
+.dc{background:#fff;border-radius:16px;padding:11px 12px;margin-top:10px;box-shadow:0 1px 8px rgba(20,24,51,.06);min-width:0}.dc h4{margin:0 0 6px;font-size:14px}
+.dg2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dg2 .dc{margin-top:10px}
+.dn{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.dn .lg{flex:1;min-width:130px;font-size:12px}.dn .lg div{display:flex;gap:6px;align-items:center;margin:3px 0}.dn .lg i{width:10px;height:10px;border-radius:3px;flex:0 0 10px}.dn .lg span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hb div{display:flex;align-items:center;gap:6px;font-size:12px;margin:5px 0}.hb span{width:34%;flex:0 0 34%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hb em{flex:1;background:#F1F2F8;border-radius:6px;height:14px;overflow:hidden}.hb em i{display:block;height:100%;border-radius:6px}.hb b{min-width:78px;text-align:right;font-size:11.5px}.hb small{display:block;font-weight:400;color:var(--mut);font-size:10px}
+.ins{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ins div{background:#F7F8FC;border-radius:12px;padding:8px 10px;display:grid;grid-template-columns:26px 1fr;column-gap:4px}.ins i{font-style:normal;font-size:18px;grid-row:span 2}.ins b{font-size:12.5px}.ins span{font-size:12px;color:var(--ink2)}
+.ul{margin:2px 0;padding-left:18px;font-size:12.5px}.ul li{margin:3px 0}
+@media(max-width:620px){.dk{grid-template-columns:1fr 1fr}.dg2,.ins{grid-template-columns:1fr}}
+
 </style>
 <script src="theme.js?v=8"></script>
 <script src="lang.js?v=3" defer></script>
@@ -398,7 +412,7 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:8
     [].forEach.call(ov.querySelectorAll(".act"), function (b) { b.onclick = function () { if (b.dataset.x) return close(); var a = acts[+b.dataset.i]; if (a[2](ov) !== false) close(); }; });
     return ov;
   }
-  var VIEW = $("view"), TAB = "plan", SCHEMES = [], CAT = null, U = {}, PR = {}, INCL = {}, COND = {}, AI = null, PID = "", SOLVED = false;
+  var VIEW = $("view"), TAB = "plan", SCHEMES = [], CAT = null, U = {}, PR = {}, INCL = {}, COND = {}, AI = null, DASH = null, PID = "", SOLVED = false;
   var F = { target: 20000, ach: 100, days: 0, mt: "", retailer: "", attach: 30 };
   var rs = function (v) { var n = Math.round(Number(v) || 0); return (n < 0 ? "−₹" : "₹") + Math.abs(n).toLocaleString("en-IN"); };
   var fx = function (n) { return (Math.round(n * 100) / 100).toString(); };
@@ -567,12 +581,12 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:8
       (models.length ? '<div class="card"><b>📱 Model-wise target</b><div class="tbw"><table class="dt"><tr><th>Model / item</th><th class="n">Units</th><th class="n">Sale value</th><th class="n">Per day</th></tr>' + models.map(function (x) { return "<tr><td>" + esc(x[0]) + '</td><td class="n">' + x[1].units + '</td><td class="n">' + (x[1].phone ? rs(x[1].value) : "–") + '</td><td class="n">' + fx(Math.round(x[1].units / days * 10) / 10) + "</td></tr>"; }).join("") + "</table></div></div>" : "") +
       '<div class="card"><b>🛣️ Single-item routes</b><div class="muted" style="font-size:12px">If you sold only one item, how many you would need for ' + rs(F.target) + ":</div>" + IT.filter(function (it) { return INCL[it.k]; }).map(function (it) { var a = alone(it); return '<div class="row" style="justify-content:space-between;font-size:12.5px;padding:5px 0;border-bottom:1px dashed #E6E8F2"><span>' + esc(it.label) + ' <span class="pv">' + esc(it.scheme) + "</span></span><b>" + (a ? a + " units" + (it.phone && PR[it.k] ? " · " + rs(a * PR[it.k]) : "") : "not possible") + "</b></div>"; }).join("") + "</div>" +
       '<div class="card"><b>🧩 Payout by scheme</b>' + Object.keys(T.bySch).map(function (si) { return '<div class="row" style="justify-content:space-between;font-size:13px;padding:4px 0"><span>' + esc(SCHEMES[si].title) + (factor(+si) < 1 ? ' <span class="pv">(× ' + Math.round(factor(+si) * 100) + "%)</span>" : "") + "</span><b>" + rs(T.bySch[si]) + "</b></div>"; }).join("") + "</div>" +
-      '<div class="card"><b>✨ AI action plan</b><div class="muted" style="font-size:12.5px">AI turns these numbers and the scheme conditions into a week-by-week plan with model pitches, store tactics and watch-outs.</div><button class="btn pri block" id="aigo" style="margin-top:8px">' + (AI ? "↻ Make it again" : "✨ Make the action plan") + '</button><div id="aiout">' + (AI ? aiHtml(AI) : "") + "</div></div>" +
-      '<div class="row" style="gap:6px;margin-top:12px;flex-wrap:wrap"><button class="btn sec" id="xl">⬇ Excel</button><button class="btn sec" id="pdf">⬇ PDF</button><button class="btn sec" id="sv">💾 Save plan</button><button class="btn ghost" id="wa">💬 Share</button></div>';
+      '<div class="card"><b>✨ AI action plan</b><div class="muted" style="font-size:12.5px">AI turns these numbers and the scheme conditions into a week-by-week plan with model pitches, store tactics and watch-outs.</div><button class="btn block" id="dsb" style="margin-top:8px;background:linear-gradient(135deg,#1F2347,#415FFF);color:#fff;font-weight:800">📊 Create dashboard of this plan</button><div class="muted" style="font-size:11.5px;margin-top:3px">Key numbers, charts by model / scheme / item, day-wise & week-wise plan, AI insights — download as image or PDF.</div><button class="btn pri block" id="aigo" style="margin-top:10px">' + (AI ? "↻ Make it again" : "✨ Make the action plan") + '</button><div id="aiout">' + (AI ? aiHtml(AI) : "") + "</div></div>" +
+      '<div class="row" style="gap:6px;margin-top:12px;flex-wrap:wrap"><button class="btn sec" id="dsb2">📊 Dashboard</button><button class="btn sec" id="xl">⬇ Excel</button><button class="btn sec" id="pdf">⬇ PDF</button><button class="btn sec" id="sv">💾 Save plan</button><button class="btn ghost" id="wa">💬 Share</button></div>';
     [].forEach.call(box.querySelectorAll("[data-u]"), function (el) { el.onchange = function () { U[el.dataset.u] = Math.max(0, Math.round(+el.value || 0)); renderPlan(); }; });
     [].forEach.call(box.querySelectorAll("[data-pr]"), function (el) { el.onchange = function () { PR[el.dataset.pr] = +el.value || 0; renderPlan(); }; });
     [].forEach.call(box.querySelectorAll("[data-in]"), function (el) { el.onchange = function () { INCL[el.dataset.in] = el.checked; renderPlan(); }; });
-    $("replan").onclick = solve; $("aigo").onclick = makeAI; $("xl").onclick = exportXlsx; $("pdf").onclick = exportPdf; $("sv").onclick = savePlan; $("wa").onclick = share;
+    $("dsb").onclick = $("dsb2").onclick = function () { openDash(true); }; $("replan").onclick = solve; $("aigo").onclick = makeAI; $("xl").onclick = exportXlsx; $("pdf").onclick = exportPdf; $("sv").onclick = savePlan; $("wa").onclick = share;
   }
   function tile(ic, bg, v, l, sm) { return '<div class="tile"><div class="ic" style="background:' + bg + '">' + ic + "</div><b>" + v + "</b><span>" + l + "</span>" + (sm ? "<small>" + sm + "</small>" : "") + "</div>"; }
   function planData() { var IT = items(), T = totals(IT); return { target: F.target, payout: Math.round(T.payout), ach: F.ach, units: T.units, value: Math.round(T.value), daysLeft: F.days, month: MONTH, retailer: F.retailer, items: T.lines.map(function (l) { return { label: l.it.label, scheme: l.it.scheme, units: l.u, price: Number(PR[l.it.k]) || 0, value: Math.round(l.val), payout: Math.round(l.pay) }; }) }; }
@@ -594,6 +608,100 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:8
       (a.watchouts.length ? '<div style="font-weight:700;font-size:13px;margin-top:10px">⚠️ Don’t lose the payout</div>' + ul(a.watchouts) : "") +
       (a.checklist.length ? '<div style="font-weight:700;font-size:13px;margin-top:10px">✅ Daily checklist</div>' + ul(a.checklist) : "") + "</div>";
   }
+  // ================= 📊 Dashboard =================
+  var PAL = ["#415FFF", "#13A065", "#F59E0B", "#E0457B", "#8B5CF6", "#06B6D4", "#EF4444", "#84CC16", "#64748B", "#F97316"];
+  function dayPlan() {
+    var IT = items(), T = totals(IT), D = Math.max(1, Math.min(62, F.days || 1)), N = T.units, start = new Date();
+    var M = Object.keys(T.byModel).map(function (k) { var m = T.byModel[k]; return { name: k, units: m.units, avg: m.units ? m.value / m.units : 0, phone: m.phone }; }).filter(function (m) { return m.units > 0; }).sort(function (a, b) { return b.units - a.units; });
+    var W = [], days = [];
+    for (var i = 0; i < D; i++) { var dt = new Date(start.getTime() + i * 864e5), wd = dt.getDay(); W.push((wd === 0 || wd === 6 ? 1.35 : 1) * (1 + 0.15 * (1 - i / D))); days.push({ day: i + 1, d: dt, date: dt.toLocaleDateString("en-IN", { day: "numeric", month: "short" }), wd: dt.toLocaleDateString("en-IN", { weekday: "short" }), mix: {}, units: 0, value: 0 }); }
+    var Wt = W.reduce(function (a, b) { return a + b; }, 0), cw = 0, prev = 0;
+    days.forEach(function (d, i) { cw += W[i]; var c = Math.round(N * cw / Wt); d.units = c - prev; prev = c; });
+    var got = {}, k = 0; M.forEach(function (m) { got[m.name] = 0; });
+    days.forEach(function (d) { for (var j = 0; j < d.units; j++) { k++; var best = null, bd = -1e9; M.forEach(function (m) { var def = m.units * k / N - got[m.name]; if (got[m.name] < m.units && def > bd) { bd = def; best = m; } }); if (!best) break; got[best.name]++; d.mix[best.name] = (d.mix[best.name] || 0) + 1; d.value += best.avg; } });
+    var cu = 0, cv = 0; days.forEach(function (d, i) { cu += d.units; cv += d.value; d.cumU = cu; d.cumV = cv; d.req = Math.round(N * (i + 1) / D); d.cumPay = N ? T.payout * cu / N : 0; d.models = Object.keys(d.mix).map(function (k) { return k + " ×" + d.mix[k]; }).join(", "); });
+    return { T: T, IT: IT, M: M, days: days, D: D };
+  }
+  function svgDonut(parts, center, sub) {
+    var tot = parts.reduce(function (a, p) { return a + p.v; }, 0) || 1, a0 = -Math.PI / 2, r = 54, R = 80, cx = 90, cy = 90, out = "";
+    if (parts.length === 1) out = '<circle cx="90" cy="90" r="67" fill="none" stroke-width="26" stroke="' + (parts[0].c || PAL[0]) + '"/>';
+    else parts.forEach(function (p, i) { var a1 = a0 + p.v / tot * Math.PI * 2 - 0.0001, big = a1 - a0 > Math.PI ? 1 : 0, P = function (rr, a) { return (cx + rr * Math.cos(a)).toFixed(1) + " " + (cy + rr * Math.sin(a)).toFixed(1); };
+      out += '<path d="M' + P(R, a0) + " A" + R + " " + R + " 0 " + big + " 1 " + P(R, a1) + " L" + P(r, a1) + " A" + r + " " + r + " 0 " + big + " 0 " + P(r, a0) + 'Z" fill="' + (p.c || PAL[i % PAL.length]) + '"/>'; a0 = a1; });
+    return '<div class="dn"><svg viewBox="0 0 180 180" width="150" height="150">' + out + '<text x="90" y="88" text-anchor="middle" font-size="17" font-weight="800" fill="#1F2347">' + esc(center) + '</text><text x="90" y="106" text-anchor="middle" font-size="10" fill="#6B7194">' + esc(sub || "") + '</text></svg><div class="lg">' + parts.map(function (p, i) { return '<div><i style="background:' + (p.c || PAL[i % PAL.length]) + '"></i><span>' + esc(p.l) + "</span><b>" + esc(p.t || Math.round(p.v / tot * 100) + "%") + "</b></div>"; }).join("") + "</div></div>";
+  }
+  function hbars(rows, fmt, color) { var mx = Math.max.apply(null, rows.map(function (r) { return r.v; }).concat([1])); return '<div class="hb">' + rows.map(function (r, i) { return '<div><span title="' + esc(r.l) + '">' + esc(r.l) + '</span><em><i style="width:' + Math.max(2, r.v / mx * 100) + "%;background:" + (color || PAL[i % PAL.length]) + '"></i></em><b>' + esc(fmt(r.v)) + (r.s ? '<small>' + esc(r.s) + "</small>" : "") + "</b></div>"; }).join("") + "</div>"; }
+  function svgDays(P) {   // daily units (bars) + cumulative vs required (lines)
+    var D = P.days, w = 640, h = 230, l = 34, rgt = 34, top = 14, bot = 34, iw = w - l - rgt, ih = h - top - bot, n = D.length, bw = iw / n;
+    var mxD = Math.max.apply(null, D.map(function (d) { return d.units; }).concat([1])), mxC = Math.max(P.T.units, 1), y1 = function (v) { return top + ih - v / mxD * ih * 0.9; }, y2 = function (v) { return top + ih - v / mxC * ih; };
+    var s = '<svg viewBox="0 0 ' + w + " " + h + '" width="100%" preserveAspectRatio="xMidYMid meet">';
+    [0, 0.25, 0.5, 0.75, 1].forEach(function (f) { var y = top + ih - f * ih; s += '<line x1="' + l + '" x2="' + (w - rgt) + '" y1="' + y + '" y2="' + y + '" stroke="#EEF0F6"/><text x="' + (w - rgt + 4) + '" y="' + (y + 3) + '" font-size="9" fill="#6B7194">' + Math.round(mxC * f) + "</text>"; });
+    for (var q = 0; q <= mxD; q += Math.max(1, Math.ceil(mxD / 4))) s += '<text x="' + (l - 4) + '" y="' + (y1(q) + 3).toFixed(1) + '" text-anchor="end" font-size="9" fill="#A5B4FC">' + q + "</text>";
+    D.forEach(function (d, i) { var x = l + i * bw, we = d.d.getDay() === 0 || d.d.getDay() === 6; s += '<rect x="' + (x + bw * 0.18).toFixed(1) + '" y="' + y1(d.units).toFixed(1) + '" width="' + (bw * 0.64).toFixed(1) + '" height="' + (top + ih - y1(d.units)).toFixed(1) + '" rx="2" fill="' + (we ? "#F59E0B" : "#A5B4FC") + '"/>'; if (n <= 16 || i % Math.ceil(n / 12) === 0) s += '<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (h - 18) + '" text-anchor="middle" font-size="9" fill="#6B7194">' + esc(d.date) + '</text>'; if (n <= 20 && d.units) s += '<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (y1(d.units) - 3).toFixed(1) + '" text-anchor="middle" font-size="9" font-weight="700" fill="#3346C9">' + d.units + "</text>"; });
+    var line = function (k, c, dash) { return '<polyline fill="none" stroke="' + c + '" stroke-width="2.5"' + (dash ? ' stroke-dasharray="5 4"' : "") + ' points="' + D.map(function (d, i) { return (l + i * bw + bw / 2).toFixed(1) + "," + y2(d[k]).toFixed(1); }).join(" ") + '"/>'; };
+    s += line("req", "#94A3B8", 1) + line("cumU", "#13A065") + '<text x="' + l + '" y="' + (h - 3) + '" font-size="9.5" fill="#6B7194">▮ units per day (orange = weekend)   ━ cumulative units (green)   ┅ needed pace (grey)   left axis = per day, right = cumulative</text></svg>';
+    return s;
+  }
+  function gauge(pct) { var p = Math.max(0, Math.min(1.2, pct)), a = Math.PI * (1 - Math.min(p, 1)), x = 100 + 80 * Math.cos(a), y = 100 - 80 * Math.sin(a); return '<svg viewBox="0 0 200 118" width="190"><path d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="#EEF0F6" stroke-width="18" stroke-linecap="round"/><path d="M20 100 A80 80 0 0 1 ' + x.toFixed(1) + " " + y.toFixed(1) + '" fill="none" stroke="' + (pct >= 1 ? "#13A065" : pct >= 0.8 ? "#F59E0B" : "#EF4444") + '" stroke-width="18" stroke-linecap="round"/><text x="100" y="92" text-anchor="middle" font-size="26" font-weight="800" fill="#1F2347">' + Math.round(pct * 100) + '%</text><text x="100" y="112" text-anchor="middle" font-size="10" fill="#6B7194">of target payout</text></svg>'; }
+  function openDash(fresh) {
+    var P = dayPlan(); if (!P.T.units) return toast("Work out the plan first");
+    var ov = document.createElement("div"); ov.className = "dov"; ov.id = "dov"; document.body.appendChild(ov); document.body.style.overflow = "hidden";
+    var close = function () { ov.remove(); document.body.style.overflow = ""; };
+    var render = function () {
+      var T = P.T, D = P.D, tgt = Number(F.target) || 0, pct = tgt ? T.payout / tgt : 0, perDay = T.units / D, A = DASH;
+      var models = P.M.map(function (m) { return { l: m.name, v: m.units, val: m.units * m.avg }; });
+      var bySch = Object.keys(T.bySch).map(function (si) { return { l: SCHEMES[si].title, v: T.bySch[si], t: rs(T.bySch[si]) }; }).filter(function (x) { return x.v > 0; });
+      var lines = T.lines.filter(function (l) { return l.pay > 0; }).sort(function (a, b) { return b.pay - a.pay; });
+      var top = models[0], topShare = top ? Math.round(top.v / T.units * 100) : 0, ppp = T.units ? T.payout / T.units : 0, roi = T.value ? T.payout / T.value * 100 : 0;
+      var weeks = {}; P.days.forEach(function (d) { var m = new Date(d.d); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); var k = m.toLocaleDateString("en-IN", { day: "numeric", month: "short" }); (weeks[k] = weeks[k] || { u: 0, v: 0, n: 0 }); weeks[k].u += d.units; weeks[k].v += d.value; weeks[k].n++; });
+      var routes = T.lines.length ? items().filter(function (it) { return INCL[it.k]; }).map(function (it) { return { l: it.label, v: alone(it) || 0 }; }) : [];
+      var local = [["📱", "Payout per phone", rs(ppp) + " on average for every phone sold"], ["🏆", "Biggest driver", top ? top.l + " — " + topShare + "% of all units" : "–"], ["⏱", "Daily run-rate", fx(Math.round(perDay * 10) / 10) + " phones / day · " + rs(T.value / D) + " a day"], ["💹", "Payout vs sale value", fx(Math.round(roi * 10) / 10) + "% of the sale value comes back as payout"], [pct >= 1 ? "✅" : "⚠️", pct >= 1 ? "Buffer" : "Gap", pct >= 1 ? rs(T.payout - tgt) + " above the target" : rs(tgt - T.payout) + " short of the target"]];
+      if (F.mt && F.ach) local.push(["🎯", "Achievement check", T.units + " planned vs " + Math.ceil(+F.mt * F.ach / 100) + " needed for " + F.ach + "%"]);
+      var focus = {}; (A && A.dayFocus || []).forEach(function (x) { focus[x.day] = x; });
+      var h = '<div class="dtop"><button class="btn ghost sm" id="dx">✕ Close</button><b style="flex:1">📊 Plan dashboard</b><button class="btn sec sm" id="dimg">🖼 Image</button><button class="btn sec sm" id="dpdf">⬇ PDF</button><button class="btn sec sm" id="dsh">💬</button></div><div id="dbody" class="dbody">' +
+        '<div class="dhead"><div style="font-size:12px;opacity:.85">' + esc(new Date().toLocaleDateString("en-IN", { month: "long", year: "numeric" })) + " · " + esc(SCHEMES.map(function (s) { return s.title; }).join(" + ")) + '</div><div style="font-size:20px;font-weight:800;margin-top:2px">' + esc(F.retailer || "Payout plan") + '</div><div style="font-size:13px;margin-top:4px">Sell <b>' + T.units + " phones</b> (" + rs(T.value) + ") in <b>" + D + " days</b> → earn <b>" + rs(T.payout) + "</b></div>" + (A && A.score != null ? '<div class="sc2"><b>' + A.score + '</b>/100 achievable · ' + esc(A.scoreWhy || "") + "</div>" : "") + "</div>" +
+        '<div class="dk">' + [["🎯", "Target payout", rs(tgt), ""], ["💰", "Planned payout", rs(T.payout), Math.round(pct * 100) + "% of target"], ["📦", "Phones to sell", T.units, Math.ceil(perDay) + " / day"], ["💵", "Sale value", rs(T.value), rs(T.value / D) + " / day"], ["📅", "Days left", D, P.days[0].date + " → " + P.days[D - 1].date], ["📱", "Payout / phone", rs(ppp), fx(Math.round(roi * 10) / 10) + "% of value"], ["🛡️", "Add-ons", T.addon, "V-Shield etc."], ["🧩", "Models", models.length, top ? "top: " + top.l : ""]].map(function (k) { return '<div><span>' + k[0] + " " + esc(k[1]) + "</span><b>" + esc(String(k[2])) + "</b><small>" + esc(k[3]) + "</small></div>"; }).join("") + "</div>" +
+        '<div class="dg2"><div class="dc"><h4>🎯 Target vs plan</h4><div style="text-align:center">' + gauge(pct) + '</div><div class="muted" style="font-size:12px;text-align:center">' + rs(T.payout) + " planned · " + rs(tgt) + " target</div></div>" +
+        '<div class="dc"><h4>🧩 Payout by scheme</h4>' + (bySch.length ? svgDonut(bySch, rs(T.payout), "payout") : '<div class="muted">–</div>') + "</div></div>" +
+        '<div class="dc"><h4>✨ Key insights' + (A ? "" : ' <span class="muted" style="font-weight:400;font-size:11px">— tap ✨ AI insights for more</span>') + '</h4><div class="ins">' + (A && A.insights.length ? A.insights.map(function (x) { return [x.icon, x.title, x.text]; }) : local).map(function (x) { return "<div><i>" + esc(x[0]) + "</i><b>" + esc(x[1]) + "</b><span>" + esc(x[2]) + "</span></div>"; }).join("") + "</div></div>" +
+        '<div class="dg2"><div class="dc"><h4>📱 Units by model</h4>' + svgDonut(models.map(function (m) { return { l: m.l, v: m.v, t: m.v + " · " + Math.round(m.v / T.units * 100) + "%" }; }), T.units, "phones") + '</div><div class="dc"><h4>💵 Sale value by model</h4>' + hbars(models.filter(function (m) { return m.val; }).map(function (m) { return { l: m.l, v: m.val }; }).sort(function (a, b) { return b.v - a.v; }), rs) + "</div></div>" +
+        '<div class="dc"><h4>💰 Payout by item</h4>' + hbars(lines.map(function (l) { return { l: l.it.label, v: l.pay, s: l.u + " units" }; }), rs, "#13A065") + "</div>" +
+        '<div class="dc"><h4>📈 Day-wise pace</h4>' + svgDays(P) + "</div>" +
+        '<div class="dc"><h4>🗓 Week-wise target</h4>' + hbars(Object.keys(weeks).map(function (k) { return { l: "Week of " + k + " (" + weeks[k].n + "d)", v: weeks[k].u, s: rs(weeks[k].v) }; }), function (v) { return v + " units"; }, "#8B5CF6") + "</div>" +
+        '<div class="dc"><h4>📅 Day-wise plan</h4><div class="tbw"><table class="dt"><tr><th>Day</th><th class="n">Units</th><th>Models' + (A ? ' & focus' : '') + '</th><th class="n">Total so far</th><th class="n">Payout so far*</th></tr>' + P.days.map(function (d) { var f = focus[d.day], we = d.d.getDay() === 0 || d.d.getDay() === 6; return "<tr" + (we ? ' style="background:#FFF8E6"' : "") + "><td><b>" + esc(d.wd + " " + d.date) + '</b></td><td class="n"><b>' + d.units + '</b></td><td class="w" style="font-size:11.5px;min-width:150px">' + esc(d.models || "–") + (f ? '<div style="color:#3346C9;margin-top:2px">🎯 <b>' + esc(f.focus) + "</b> — " + esc(f.action) + "</div>" : "") + '</td><td class="n">' + d.cumU + " / " + T.units + '</td><td class="n">' + rs(d.cumPay) + "</td></tr>"; }).join("") + '</table></div><div class="muted" style="font-size:11px;margin-top:4px">* Payout is earned when the scheme levels are reached at month end — this column shows how much of the plan is done. Weekends (shaded) carry ~35% more sales.</div></div>' +
+        (routes.length ? '<div class="dc"><h4>🛣️ If you sold only one item</h4>' + hbars(routes.filter(function (r) { return r.v; }).sort(function (a, b) { return a.v - b.v; }), function (v) { return v + " units"; }, "#06B6D4") + (routes.some(function (r) { return !r.v; }) ? '<div class="muted" style="font-size:11.5px;margin-top:4px">Not possible alone: ' + esc(routes.filter(function (r) { return !r.v; }).map(function (r) { return r.l; }).join(", ")) + "</div>" : "") + "</div>" : "") +
+        (A ? '<div class="dg2"><div class="dc"><h4>⚡ Quick wins</h4><ul class="ul">' + A.quickWins.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + '</ul></div><div class="dc"><h4>⚠️ Risks</h4><ul class="ul">' + A.risks.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></div></div>" : "") +
+        (AI && (AI.modelPlan || []).length ? '<div class="dc"><h4>🗣 How to sell each model</h4>' + AI.modelPlan.map(function (m) { return '<div style="font-size:12.5px;margin-top:6px"><b>' + esc(m.model) + "</b>" + (m.units ? " × " + fx(m.units) : "") + " — " + esc(m.pitch) + "</div>"; }).join("") + "</div>" : "") +
+        (AI && AI.checklist.length ? '<div class="dc"><h4>✅ Daily checklist</h4><ul class="ul">' + AI.checklist.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></div>" : "") +
+        '<div class="muted" style="font-size:10.5px;text-align:center;margin:10px 0 4px">vivo Business Innovation · Payout target planner · ' + new Date().toLocaleString("en-IN") + "</div></div>" +
+        '<div class="dfoot"><button class="btn pri" id="dai">' + (A ? "↻ Refresh AI insights" : "✨ AI insights & day-wise focus") + '</button></div>';
+      ov.innerHTML = h;
+      $("dx").onclick = close; $("dai").onclick = getAI; $("dimg").onclick = function () { snap("png"); }; $("dpdf").onclick = function () { snap("pdf"); };
+      $("dsh").onclick = function () { var t = "*📊 Payout plan dashboard" + (F.retailer ? " — " + F.retailer : "") + "*\nTarget " + rs(tgt) + " · planned " + rs(T.payout) + " (" + Math.round(pct * 100) + "%)\nSell " + T.units + " phones (" + rs(T.value) + ") in " + D + " days — " + Math.ceil(perDay) + "/day\n\n" + models.map(function (m) { return "• " + m.l + ": " + m.v; }).join("\n") + "\n\nNext 7 days:\n" + P.days.slice(0, 7).map(function (d) { return d.wd + " " + d.date + ": " + d.units + " (" + d.models + ")"; }).join("\n"); if (navigator.share) navigator.share({ text: t }).catch(function () { }); else window.open("https://wa.me/?text=" + encodeURIComponent(t), "_blank"); };
+    };
+    var getAI = function () {
+      var b = $("dai"); b.disabled = true; b.textContent = "⏳ AI is reading the plan…";
+      var d = planData(); d.mt = F.mt;
+      api({ action: "pln-dash", plan: d, days: P.days.map(function (x) { return { day: x.day, date: x.date, wd: x.wd, units: x.units, models: x.models }; }), schemes: SCHEMES.map(function (s) { return { title: s.title, terms: s.terms }; }) }).then(function (r) {
+        if (!r.ok) { b.disabled = false; b.textContent = "✨ Try AI again"; return toast(r.error); }
+        DASH = r.dash; render(); toast("AI insights added ✓ — 💾 Save plan keeps them");
+      });
+    };
+    render(); if (fresh && !DASH) getAI();
+  }
+  function snap(kind) {
+    var root = $("dbody"); toast("Preparing…"); root.classList.add("snapping"); var done = function () { root.classList.remove("snapping"); };
+    lib2("/vendor/html-to-image.js", function () { return window.htmlToImage; }).then(function () {
+      var H = window.htmlToImage, opt = { backgroundColor: "#F3F4FA", pixelRatio: 2, cacheBust: true, style: { overflow: "visible", maxHeight: "none", height: "auto" }, height: root.scrollHeight, width: root.scrollWidth };
+      var name = "Payout_dashboard_" + (F.retailer || "plan").replace(/[^A-Za-z0-9]+/g, "_");
+      if (kind === "png") return H.toPng(root, opt).then(function (u) { return fetch(u).then(function (r) { return r.blob(); }); }).then(function (b) { download(b, name + ".png"); });
+      return lib2("/vendor/jspdf/jspdf.umd.min.js", function () { return window.jspdf; }).then(function () { return H.toJpeg(root, Object.assign({}, opt, { quality: 0.92, pixelRatio: 1.6 })); }).then(function (u) {
+        var w = root.scrollWidth, h = root.scrollHeight, pw = 595, ph = 842, s = pw / w, pageH = ph / s, pdf = new window.jspdf.jsPDF({ unit: "pt", format: "a4" }), n = Math.ceil(h / pageH);
+        for (var i = 0; i < n; i++) { if (i) pdf.addPage(); pdf.addImage(u, "JPEG", 0, -i * ph, pw, h * s); }
+        download(pdf.output("blob"), name + ".pdf");
+      });
+    }).then(done, function (e) { done(); toast("Could not export: " + (e && e.message || e)); });
+  }
+  function lib2(src, test) { return new Promise(function (res, rej) { if (test()) return res(); var s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
   // ---------- exports ----------
   function exportXlsx() {
     var d = planData(), IT = items(), T = totals(IT), a = AI, sheets = [];
@@ -649,7 +757,7 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:8
   }
   function savePlan() {
     var title = (F.retailer ? F.retailer + " · " : "") + rs(F.target) + " · " + SCHEMES.map(function (s) { return s.title; }).join(" + ").slice(0, 80);
-    api({ action: "pln-save", id: PID, title: title, data: { schemes: SCHEMES, F: F, U: U, PR: PR, INCL: INCL, COND: COND, AI: AI, target: F.target } }).then(function (r) { if (!r.ok) return toast(r.error); PID = r.id; toast("Saved — open it from 📁 My plans on any device"); });
+    api({ action: "pln-save", id: PID, title: title, data: { schemes: SCHEMES, F: F, U: U, PR: PR, INCL: INCL, COND: COND, AI: AI, DASH: DASH, target: F.target } }).then(function (r) { if (!r.ok) return toast(r.error); PID = r.id; toast("Saved — open it from 📁 My plans on any device"); });
   }
   // ================= Saved plans =================
   function pSaved() {
@@ -657,8 +765,8 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:8
     api({ action: "pln-list" }).then(function (r) {
       if (!r.ok) { $("pane").innerHTML = '<div class="err">' + esc(r.error) + "</div>"; return; }
       $("pane").innerHTML = '<button class="btn pri block" id="newp">➕ New plan</button>' + (r.items.length ? r.items.map(function (x) { return '<div class="li" data-o="' + x.id + '"><div style="flex:1;min-width:0"><b>' + esc(x.title) + '</b><div class="muted" style="font-size:12px">' + new Date(x.updatedAt).toLocaleString("en-IN") + "</div></div><button class=\"btn ghost sm\" data-d=\"" + x.id + '" style="color:var(--bad)">✕</button></div>'; }).join("") : '<div class="card empty"><div class="big">📁</div>No saved plans yet. Make one in 🎯 Plan and tap 💾 Save plan.</div>');
-      $("newp").onclick = function () { SCHEMES = []; U = {}; PR = {}; INCL = {}; COND = {}; AI = null; PID = ""; SOLVED = false; F = { target: 20000, ach: 100, days: daysLeft(), mt: "", retailer: "" }; TAB = "plan"; draw(); };
-      [].forEach.call($("pane").querySelectorAll("[data-o]"), function (el) { el.onclick = function (e) { if (e.target.dataset.d) return; api({ action: "pln-get", id: el.dataset.o }).then(function (g) { if (!g.ok) return toast(g.error); var d = g.item.data || {}; SCHEMES = d.schemes || []; F = Object.assign({ target: 20000, ach: 100, days: daysLeft(), mt: "", retailer: "" }, d.F || {}); U = d.U || {}; PR = d.PR || {}; INCL = d.INCL || {}; COND = d.COND || {}; AI = d.AI || null; PID = g.item.id; SOLVED = true; TAB = "plan"; draw(); }); }; });
+      $("newp").onclick = function () { SCHEMES = []; U = {}; PR = {}; INCL = {}; COND = {}; AI = null; DASH = null; PID = ""; SOLVED = false; F = { target: 20000, ach: 100, days: daysLeft(), mt: "", retailer: "" }; TAB = "plan"; draw(); };
+      [].forEach.call($("pane").querySelectorAll("[data-o]"), function (el) { el.onclick = function (e) { if (e.target.dataset.d) return; api({ action: "pln-get", id: el.dataset.o }).then(function (g) { if (!g.ok) return toast(g.error); var d = g.item.data || {}; SCHEMES = d.schemes || []; F = Object.assign({ target: 20000, ach: 100, days: daysLeft(), mt: "", retailer: "" }, d.F || {}); U = d.U || {}; PR = d.PR || {}; INCL = d.INCL || {}; COND = d.COND || {}; AI = d.AI || null; DASH = d.DASH || null; PID = g.item.id; SOLVED = true; TAB = "plan"; draw(); }); }; });
       [].forEach.call($("pane").querySelectorAll("[data-d]"), function (b) { b.onclick = function (e) { e.stopPropagation(); api({ action: "pln-delete", id: b.dataset.d }).then(pSaved); }; });
     });
   }

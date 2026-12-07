@@ -3929,6 +3929,7 @@ export const LINK_CATALOG = {
 "acts": [
 "phub-list",
 "pln-ai",
+"pln-dash",
 "pln-delete",
 "pln-get",
 "pln-list",
@@ -3961,12 +3962,20 @@ export const LINK_CATALOG = {
 "↻ Re-plan to the target"
 ],
 [
+"dsb",
+"📊 Create dashboard of this plan"
+],
+[
+"dsb2",
+"📊 Dashboard"
+],
+[
 "xl",
 "⬇ Excel"
 ],
 [
 "pdf",
-"⬇ PDF"
+"⬇ PDF — after “⬇ Excel”"
 ],
 [
 "sv",
@@ -3975,6 +3984,18 @@ export const LINK_CATALOG = {
 [
 "wa",
 "💬 Share"
+],
+[
+"dx",
+"✕ Close"
+],
+[
+"dimg",
+"🖼 Image"
+],
+[
+"dpdf",
+"⬇ PDF — after “🖼 Image”"
 ],
 [
 "newp",
