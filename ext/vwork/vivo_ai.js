@@ -10,6 +10,16 @@
   var W = window, D = document;
   if (W.__biAiLoaded) return; W.__biAiLoaded = 1;
   var TOP = W.top === W, EXT = typeof chrome !== "undefined" && !!(chrome.storage && chrome.storage.local);
+  var RELAY = !EXT && W.__biaiRelay && typeof W.__biaiRelay === "object" ? W.__biaiRelay : null;   // helper 2.6+: this is the newest panel, loaded live from the BI site into the page
+  var PV = "2026.12.07", XS = EXT || !!RELAY;
+  var XN = 0, XCB = {};
+  function xmsg(m, cb) {   // a message to the helper (download a file, autopilot): straight in the extension, via the helper's page bridge when live
+    if (EXT) { try { chrome.runtime.sendMessage(m, function (r) { cb && cb(r); }); } catch (e) { cb && cb(null); } return; }
+    if (!RELAY) return cb && cb(null);
+    var id = "x" + (++XN) + Date.now(); XCB[id] = cb || function () { }; W.postMessage({ biaiX: id, m: m }, "*");
+    setTimeout(function () { if (XCB[id]) { var f = XCB[id]; delete XCB[id]; f(null); } }, 90000);
+  }
+  if (RELAY) W.addEventListener("message", function (e) { var d = e.data; if (e.source !== W || !d) return; if (d.biaiXr && XCB[d.biaiXr]) { var f = XCB[d.biaiXr]; delete XCB[d.biaiXr]; f(d.r); } if (d.biaiRelayCfg) { var c = d.biaiRelayCfg; RELAY.off = !!c.off; if (c.tok !== RELAY.tok) { RELAY.tok = c.tok || ""; CFG.tok = RELAY.tok; HIST = []; if (R) q(".ms").innerHTML = ""; ping(); } } });
   var DEF_API = "https://vivo-business-innovation-dashboard-22.netlify.app/api/auth";
   var MAXPAGES = 300, MAXROWS = 100000;
 
@@ -364,7 +374,7 @@
 
   // 📎 get an attachment's bytes: helper (computer) → background; app → this page, else the report window it came from
   function fetchFile(a) {
-    if (EXT) return new Promise(function (res, rej) { chrome.runtime.sendMessage({ t: "aifetch", url: a.url }, function (r) { if (r && r.ok) res(r); else rej(new Error(r && r.error || "couldn't download")); }); });
+    if (XS) return new Promise(function (res, rej) { xmsg({ t: "aifetch", url: a.url }, function (r) { if (r && r.ok) res(r); else rej(new Error(r && r.error || "couldn't download")); }); });
     return fetchHere(a.url).catch(function (err) {
       var fr = crossFrames().filter(function (f) { try { return new URL(f.src).origin === a.origin; } catch (x) { return false; } })[0];
       if (!fr) throw err;
@@ -384,7 +394,8 @@
   var LASTP = null, CFG = { tok: "", api: DEF_API, name: "", prompts: [], modes: null, logic: [] }, HIST = [], BUSY = false, FULL = null, ALL = true;
   try { ALL = localStorage.getItem("__biai_all") !== "0"; } catch (e) { }
   function call(body) {
-    body = Object.assign({ app: "admin", tok: CFG.tok }, body);
+    body = Object.assign({ app: "admin", tok: CFG.tok, pv: PV + (EXT ? "-ext" : RELAY ? "-live" : "-app") }, body);
+    if (RELAY) return new Promise(function (res) { xmsg({ t: "aicall", api: CFG.api, body: body }, function (r) { res(r || { ok: false, error: "The helper didn't answer — reload this page." }); }); });
     if (EXT) return new Promise(function (res) { try { chrome.runtime.sendMessage({ t: "aicall", api: CFG.api, body: body }, function (r) { res(r || { ok: false, error: (chrome.runtime.lastError && chrome.runtime.lastError.message) || "The helper didn't answer — reload this page." }); }); } catch (e) { res({ ok: false, error: "The helper was updated — reload this page." }); } });
     return fetch(CFG.api, { method: "POST", headers: { "content-type": "application/json", "x-bi-app": "1" }, body: JSON.stringify(body) })
       .then(function (r) { return r.json().catch(function () { return { ok: false, error: "Server error " + r.status }; }); })
@@ -451,7 +462,7 @@
     q(".att").onchange = function () { ATT = this.checked; };
     q(".rd").style.cursor = "pointer"; q(".rd").title = "Tap for a data check"; q(".rd").onclick = function () {   // 🔎 what the AI sees of vWork's data — send a screenshot of this if reading goes wrong
       var fr = 0, hooked = 0; try { sameDocs(D, 0).forEach(function (d) { fr++; if (d.defaultView && d.defaultView.__biaiNet) hooked++; }); } catch (e) { }
-      var L = ["🔎 Data check", "vWork total on screen: " + (domTotal() || "—") + " · windows " + fr + " (watched " + (EXT ? "by helper" : hooked) + ") · other-site windows " + crossFrames().length, "Last reading: " + (NETWHY || "—") + (FULL ? " · " + FULL.rows.length + " rows (" + FULL.how + ")" : "")];
+      var L = ["🔎 Data check", "vWork total on screen: " + (domTotal() || "—") + " · windows " + fr + " (watched " + (EXT ? "by helper" : RELAY ? "live panel " + PV + " · helper " + (RELAY.v || "?") : hooked) + ") · other-site windows " + crossFrames().length, "Last reading: " + (NETWHY || "—") + (FULL ? " · " + FULL.rows.length + " rows (" + FULL.how + ")" : "")];
       CAPS.slice(0, 6).forEach(function (r, i) { L.push((i + 1) + ". " + r.method + " …" + String(r.url).split("?")[0].slice(-45) + " · " + r.n + " rows · total " + (r.total == null ? "?" : r.total) + " · fields " + (r.keys || []).slice(0, 5).join(",") + " · page fields " + (function () { try { var P = planOf(r); return P ? P.kind + ":" + ["pg", "sz", "of"].map(function (k) { return P.k[k] ? (P.k[k].k || k) + "=" + P.k[k].v : ""; }).filter(Boolean).join(",") : "none"; } catch (e) { return "?"; } })()); });
       if (!CAPS.length) L.push("No vWork data copy yet — press Query / refresh, then tap here again.");
       L.push("Exports: " + (EXPORTS.length ? EXPORTS.map(function (f) { return f.name; }).join(", ") : "none caught")); NETLOG.slice(-8).forEach(function (x) { L.push("· " + x); });
@@ -673,7 +684,7 @@
     }, function (e) { busyOn(false); wait.remove(); msg("e", "Couldn't read the page: " + (e && e.message || e)); });
   }
   function answer(text, id, extraHtml) {
-    var d = msg("a", md(text) + (extraHtml || "") + '<div class="ac"><button data-c>📋 Copy</button><button data-f="xlsx">📊 Excel</button><button data-f="docx">📝 Word</button><button data-f="pdf">📄 PDF</button>' + (EXT ? '<button data-w>💬 WhatsApp</button>' : "") + "</div>", true);
+    var d = msg("a", md(text) + (extraHtml || "") + '<div class="ac"><button data-c>📋 Copy</button><button data-f="xlsx">📊 Excel</button><button data-f="docx">📝 Word</button><button data-f="pdf">📄 PDF</button>' + (XS ? '<button data-w>💬 WhatsApp</button>' : "") + "</div>", true);
     d.querySelector("[data-c]").onclick = function () { copy(text, this); };
     [].forEach.call(d.querySelectorAll(".cps"), function (b) { b.onclick = function () { var pre = b.previousElementSibling; copy(pre ? pre.textContent : "", b); }; });
     [].forEach.call(d.querySelectorAll("[data-f]"), function (b) { b.onclick = function () { getFile(id, b.dataset.f, b); }; });
@@ -763,20 +774,21 @@
   // ================================================================ start
   function shell() { return !!D.querySelector(".el-menu, .ant-menu, .el-table, .vxe-table, .ant-table, table, [class*=sidebar], [class*=navbar]"); }   // inside vWork (not its login page)
   function onLogin() { return !shell() && [].some.call(D.querySelectorAll("input[type=password]"), vis); }
-  if (EXT) {
-    if (!/(^|\.)vivo\.(xyz|com|in|com\.cn)$/i.test(location.hostname) && !W.__biaiAbiSite) return;   // other sites only after "Add AI panel to this site" (helper icon)
-    var startExt = function () { chrome.storage.local.get(["biaiTok", "biaiApi", "biaiOff"], function (v) { if (v.biaiOff) return; CFG.tok = v.biaiTok || ""; CFG.api = v.biaiApi || DEF_API; if (!onLogin()) build(); ping(); }); };
+  if (XS) {
+    if (EXT && !/(^|\.)vivo\.(xyz|com|in|com\.cn)$/i.test(location.hostname) && !W.__biaiAbiSite) return;   // other sites only after "Add AI panel to this site" (helper icon)
+    var getCfg = function (cb) { if (EXT) chrome.storage.local.get(["biaiTok", "biaiApi", "biaiOff"], cb); else cb({ biaiTok: RELAY.tok, biaiApi: RELAY.api, biaiOff: RELAY.off }); };
+    var startExt = function () { getCfg(function (v) { if (v.biaiOff) return; CFG.tok = v.biaiTok || ""; CFG.api = v.biaiApi || DEF_API; if (!onLogin()) build(); ping(); }); };
     if (D.readyState === "loading") D.addEventListener("DOMContentLoaded", startExt); else startExt();
     // 📥 Autopilot capture on a computer: the helper opened this tab for a saved report
-    try { chrome.runtime.sendMessage({ t: "autoMine" }, function (r) {
+    try { xmsg({ t: "autoMine" }, function (r) {
       if (!r || !r.item) return;
-      var it = r.item; chrome.storage.local.get(["biaiTok", "biaiApi"], function (v) { CFG.tok = v.biaiTok || ""; CFG.api = v.biaiApi || DEF_API;
+      var it = r.item; getCfg(function (v) { CFG.tok = v.biaiTok || ""; CFG.api = v.biaiApi || DEF_API;
         setTimeout(function () { pressQuery(); var t0 = Date.now(); (function wait() { var has = sameDocs(D, 0).some(function (d) { return mainEl(d) && !busy(d); }) || crossFrames().length > 0 && Date.now() - t0 > 6000; if (!has && Date.now() - t0 < 25000) return setTimeout(wait, 800);
-          capOne(it, function (ok, n) { chrome.runtime.sendMessage({ t: "autoNext", ok: ok, name: it.name }); }); })(); }, 4500);
+          capOne(it, function (ok, n) { xmsg({ t: "autoNext", ok: ok, name: it.name }); }); })(); }, 4500);
       });
     }); } catch (e) { }
     setInterval(function () { if (!host && !onLogin() && D.body) build(); }, 3000);
-    try { chrome.storage.onChanged.addListener(function (c) { if (c.biaiTok) { CFG.tok = c.biaiTok.newValue || ""; HIST = []; if (R) { q(".ms").innerHTML = ""; } ping(); } }); } catch (e) { }
+    if (EXT) try { chrome.storage.onChanged.addListener(function (c) { if (c.biaiTok) { CFG.tok = c.biaiTok.newValue || ""; HIST = []; if (R) { q(".ms").innerHTML = ""; } ping(); } }); } catch (e) { }
     return;
   }
   // ---------------- 📥 Autopilot capture: open each saved report, press Query, read all pages, send the table (app runner)

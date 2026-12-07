@@ -187,7 +187,8 @@ async function ask(ctx, who, b) {
     H.unshift({ id, at: t, title: "Agile BI · " + (page.title || ""), url: page.url, crumbs: page.crumbs, mode: "abi", q: s(q, 300), a: String(r0.text).slice(0, 12000), rows: 0, src: "abi" }); const gone = H.splice(KEEP); await store.set(hk, H);
     await store.set("vai:s:" + id, { tables: page.tables.slice(0, 3), text: String(page.text || "").slice(0, 20000) });
     for (const g of gone) { try { await store.delete("vai:s:" + g.id); } catch (e) { } }
-    return J(200, { ok: true, id, answer: r0.text, model: r0.model, left: DAILY - used - 1 });
+    const old = !b.pv ? "> ⚠️ **Your vivo BI helper (Chrome / Edge) is out of date** — this old panel can read only the rows shown on screen, not all pages. Update it once: BI → ✨ vWork AI → **Use in vWork** → ⬇ Download helper 2.6, unzip over the old folder, then chrome://extensions → ⟳ Reload. From 2.6 the panel updates itself.\n\n" : "";
+    return J(200, { ok: true, id, answer: old + r0.text, model: r0.model, left: DAILY - used - 1 });
   }
   const wantCalc = ["calc", "kpi", "status"].includes(mode) || (mode === "ask" && CALC_RX.test(q)) || (["top", "owner", "pend", "cmp"].includes(mode) && (page.images.length > 0 || !page.tables.length));
   if (wantCalc) {   // 🧮 exact maths: screens → tables → calculation steps worked out in code

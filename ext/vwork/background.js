@@ -107,6 +107,29 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   }).catch((e) => reply({ ok: false, error: String(e.message || e) }));
   return true;
 });
+// ✨ vWork AI panel, always the newest: fetch vivo_ai.js from the BI site (cached 10 min) and run it inside the vWork page.
+// Page rules that block it → the copy inside this helper runs instead (same panel, maybe older).
+const BI_SITE = "https://vivo-business-innovation-dashboard-22.netlify.app";
+let AICODE = { t: 0, code: "" };
+async function aiCode() {
+  if (AICODE.code && Date.now() - AICODE.t < 10 * 60e3) return AICODE.code;
+  try { const r = await fetch(BI_SITE + "/vivo_ai.js?v=" + Math.floor(Date.now() / 6e5), { cache: "no-store" }); if (r.ok) { const t = await r.text(); if (t.includes("__biAiLoaded") && t.includes("__biaiRelay")) AICODE = { t: Date.now(), code: t }; } } catch (e) { }
+  return AICODE.code;
+}
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (!m || m.t !== "aiLive" || !sender.tab) return false;
+  (async () => {
+    const target = { tabId: sender.tab.id, frameIds: [sender.frameId || 0] }, code = await aiCode();
+    let live = false;
+    if (code) {
+      const r = await chrome.scripting.executeScript({ target, world: "MAIN", func: (c, cfg) => { if (window.__biAiLoaded) return !!window.__biaiRelay; window.__biaiRelay = cfg; try { const s = document.createElement("script"); s.textContent = c; (document.head || document.documentElement).appendChild(s); s.remove(); } catch (e) { } return !!window.__biAiLoaded; }, args: [code, m.cfg || {}] }).catch(() => []);
+      live = !!(r[0] && r[0].result);
+    }
+    if (!live) await chrome.scripting.executeScript({ target, files: ["vivo_ai.js"] }).catch(() => { });
+    reply({ ok: true, live });
+  })();
+  return true;
+});
 // ✨ vWork AI panel: its questions go to the BI server from here (no CORS / page rules in the way). Only the BI site's /api/auth, only vai-p-* actions.
 const AI_API = /^https:\/\/vivo-business-innovation-dashboard-22\.netlify\.app\/api\/auth$/;
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
@@ -119,7 +142,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   return true;
 });
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
-  if (m && (m.t === "xrun" || m.t === "xstop" || m.t === "xstate" || m.t === "aicall" || m.t === "aifetch" || m.t === "autoMine" || m.t === "autoNext" || m.t === "autoRun" || m.t === "autoSched")) return false;
+  if (m && (m.t === "xrun" || m.t === "xstop" || m.t === "xstate" || m.t === "aicall" || m.t === "aiLive" || m.t === "aifetch" || m.t === "autoMine" || m.t === "autoNext" || m.t === "autoRun" || m.t === "autoSched")) return false;
   (async () => {
     if (m.t === "xrun" || m.t === "xstop" || m.t === "xstate") return;   // handled in runner.js
     if (m.t === "stop") { if (RUN) send({ s: "stopped", mode: "vw", id: RUN.job.id, rep: RUN.job.rep, msg: "Stopped" }, true); return reply({ ok: true }); }
