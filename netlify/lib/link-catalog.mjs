@@ -5288,6 +5288,9 @@ export const LINK_CATALOG = {
 "eapi-doc-list",
 "eapi-doc-save",
 "eapi-doc-up",
+"eapi-fix",
+"eapi-fix-del",
+"eapi-fix-list",
 "eapi-fmt",
 "eapi-imei-del",
 "eapi-imei-list",
@@ -5304,6 +5307,10 @@ export const LINK_CATALOG = {
 "eapi-sigcalc"
 ],
 "tabs": [
+[
+"fix",
+"🩺 Fix an error"
+],
 [
 "test",
 "🧪 Send a request"
@@ -5353,6 +5360,46 @@ export const LINK_CATALOG = {
 [
 "dup",
 "⬆ Save document"
+],
+[
+"fxgo",
+"🩺 Find the root cause"
+],
+[
+"fxcl",
+"Clear — after “🩺 Find the root cause”"
+],
+[
+"fxcb",
+"📋 Copy — after “🩺 Find the root cause”"
+],
+[
+"fxcc",
+"📋 Copy cURL"
+],
+[
+"fxrun",
+"▶ Test it on vivo"
+],
+[
+"fxre",
+"↻ Re-sign now"
+],
+[
+"fxccode",
+"📋 Copy this code — after “↻ Re-sign now”"
+],
+[
+"fxcr",
+"📋 Copy reply"
+],
+[
+"fxai",
+"✨ Simpler wording (AI)"
+],
+[
+"fxit",
+"📋 Details for vivo IT"
 ],
 [
 "bimp",
@@ -5444,7 +5491,7 @@ export const LINK_CATALOG = {
 ],
 [
 "cpcode",
-"📋 Copy this code"
+"📋 Copy this code — after “📋 Copy without password”"
 ],
 [
 "useF",
@@ -5464,7 +5511,7 @@ export const LINK_CATALOG = {
 ],
 [
 "snone",
-"Clear"
+"Clear — after “Select all checks”"
 ],
 [
 "xl",
@@ -7147,6 +7194,7 @@ export const LINK_CATALOG = {
 "name": "UAT certifier & log detective",
 "ho": true,
 "acts": [
+"eapi-fix",
 "gl-trk-get",
 "uat-cert",
 "uat-cfg",

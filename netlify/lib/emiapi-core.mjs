@@ -219,6 +219,7 @@ export async function emiApiAction(b, ctx) {
     return json(200, { ok: true });
   }
   if (/^eapi-doc/.test(b.action)) return docAction(b, ctx, by);
+  if (/^eapi-fix/.test(b.action)) { const { fixAction } = await import("./apifix-core.mjs"); return fixAction(b, Object.assign({}, ctx, { cfg, keys })); }
   return json(400, { ok: false, error: "Unknown action" });
 }
 

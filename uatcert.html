@@ -401,6 +401,13 @@ textarea.tx2{width:100%;min-height:110px;font:12.5px ui-monospace,Menlo,Consolas
       box.innerHTML = (r.ep ? '<div class="muted2" style="margin-top:6px">API: <b>' + esc(r.epName || r.ep) + "</b></div>" : "") + r.findings.map(function (f) { return '<div class="fd ' + f.lvl + '">' + ({ bad: "❌ ", warn: "⚠️ ", good: "✅ ", info: "ℹ️ " }[f.lvl] || "") + esc(f.msg) + "</div>"; }).join("") +
         (ai ? '<div class="help"><b>' + (ai.verdict === "pass" ? "✅ Looks right" : ai.verdict === "fail" ? "❌ What went wrong" : "🤔 Not sure") + "</b>\n" + esc(ai.explain) + "</div>" + (ai.fix ? '<div class="help"><b>🔧 Fix for the partner\'s developer</b>\n' + esc(ai.fix) + "</div>" : "") + (ai.reply ? '<div class="help"><b>✉️ Reply to the partner</b>\n' + esc(ai.reply) + '</div><div class="row" style="margin-top:6px"><button class="btn sm" data-rp>📋 Copy reply</button></div>' : "") : "");
       var rp = box.querySelector("[data-rp]"); if (rp) rp.onclick = function () { copy(ai.reply); };
+      // 🩺 the exact engine: decode + recompute the gwSignature with the real secret, name the root cause
+      var fxb = document.createElement("div"); box.insertBefore(fxb, box.firstChild); fxb.innerHTML = '<div class="help">🩺 Recomputing the signature…</div>';
+      api({ action: "eapi-fix", req: req, res: res || err || "", dry: 1 }).then(function (x) {
+        if (!x.ok) { fxb.innerHTML = ""; return; }
+        fxb.innerHTML = '<div class="help" style="border-left:4px solid ' + (x.verdict === "fail" ? "#DC2626" : "#16A34A") + '"><b>🩺 ' + (x.root ? "Root cause" + (x.root.sure ? " (confirmed by recomputing the signature)" : "") + ": " + esc(x.root.title) : "No error found in the request") + "</b>" + (x.root && x.root.fix ? "\n→ " + esc(x.root.fix) : "") + '<div style="margin-top:6px"><button class="btn sm" data-fxopen>Open the full fix — corrected body, working cURL, code &amp; reply →</button></div></div>';
+        fxb.querySelector("[data-fxopen]").onclick = function () { try { localStorage.setItem("eapi-fix-pre", JSON.stringify({ req: req, res: res || err || "" })); } catch (e) { } location.href = "emiapi.html#fix"; };
+      });
       if (cb) cb(r);
     });
   }
