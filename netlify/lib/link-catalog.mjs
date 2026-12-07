@@ -5291,6 +5291,7 @@ export const LINK_CATALOG = {
 "eapi-fix",
 "eapi-fix-del",
 "eapi-fix-list",
+"eapi-fix-ocr",
 "eapi-fmt",
 "eapi-imei-del",
 "eapi-imei-list",
@@ -5362,6 +5363,10 @@ export const LINK_CATALOG = {
 "⬆ Save document"
 ],
 [
+"fxread",
+"🔎 Read the images find the root cause"
+],
+[
 "fxgo",
 "🩺 Find the root cause"
 ],
@@ -5386,8 +5391,20 @@ export const LINK_CATALOG = {
 "↻ Re-sign now"
 ],
 [
+"fxpm",
+"⬇ Postman collection (this API)"
+],
+[
+"fxpma",
+"⬇ All"
+],
+[
+"fxpme",
+"⬇ Postman environment"
+],
+[
 "fxccode",
-"📋 Copy this code — after “↻ Re-sign now”"
+"📋 Copy this code — after “⬇ Postman environment”"
 ],
 [
 "fxcr",

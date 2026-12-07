@@ -6,6 +6,11 @@
 // Storage: eapifix:<id> { id, at, by, env, ep, partner, cause, causes:[ids], verdict }   (no secrets, password masked)
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { EAPI_ENDPOINTS, VIVO_ORDER } from "./emiapi-core.mjs";
+import { routerChat } from "./router-core.mjs";
+const OCR_SYS = `You transcribe screenshots of API calls (Postman, terminal, logs, e-mails, chat) for vivo's EMI Business API support desk.
+Copy the text EXACTLY, character by character — URLs, header names and values, the gwSignature (Base64 + "@#" + digits + "@#" + 64 hex characters), JSON keys, values, quotes, spaces and line breaks as shown. Never fix, shorten, guess or add anything; if a character is unreadable put ⍰ in its place.
+If several screenshots are given, combine them (request in one, response in another).
+Return ONLY JSON: {"url":"…","method":"POST","headers":[["name","value"]],"body":"the request body exactly as shown (keep its line breaks / indentation)","response":"the response body / error text exactly as shown","status":"HTTP status if shown, else empty","tool":"Postman|curl|log|other","unclear":"which parts were hard to read, if any"}`;
 
 const J = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const sha = (s) => createHash("sha256").update(s, "utf8").digest("hex");
@@ -94,6 +99,19 @@ export async function fixAction(b, ctx) {
     const ks = (await store.list("eapifix:")).sort().reverse().slice(0, 300), rows = (await Promise.all(ks.map((k) => store.get(k)))).filter(Boolean).sort((x, y) => y.at - x.at);
     const byCause = {}; rows.forEach((r) => { (r.causes || []).forEach((c) => { const z = byCause[c.id] = byCause[c.id] || { id: c.id, title: c.title, n: 0, partners: {} }; z.n++; if (r.partner) z.partners[r.partner] = 1; }); });
     return J(200, { ok: true, rows: rows.slice(0, 200), causes: Object.values(byCause).map((x) => Object.assign(x, { partners: Object.keys(x.partners) })).sort((x, y) => y.n - x.n) });
+  }
+  if (b.action === "eapi-fix-ocr") {   // 📸 screenshots → the exact text of the request + response (then the normal check runs on it)
+    const imgs = (Array.isArray(b.images) ? b.images : []).filter((u) => /^data:image\/(png|jpe?g|webp);base64,/.test(u) && u.length < 6e6).slice(0, 6);
+    if (!imgs.length) return J(400, { ok: false, error: "Add a screenshot" });
+    if (!envV || !envV.__AIR) return J(400, { ok: false, error: "Reading pictures needs an AI provider that reads images (🔀 AI Router)." });
+    const x = await routerChat(envV.__AIR, { task: "vision", system: OCR_SYS, messages: [{ role: "user", content: "Transcribe the API request and response in these " + imgs.length + " screenshot(s)." }], images: imgs, json: true, maxTokens: 4000, temperature: 0 }, aiFetch, { budgetMs: 26000, callMs: 24000, log: envV.__AIRLOG });
+    const j = x && x.ok ? (() => { const t2 = String(x.text || "").replace(/```(json)?/gi, ""); const a = t2.indexOf("{"), z = t2.lastIndexOf("}"); try { return JSON.parse(t2.slice(a, z + 1)); } catch (e) { return null; } })() : null;
+    if (!j || !(String(j.url || "").trim() || String(j.body || "").trim() || String(j.response || "").trim() || (Array.isArray(j.headers) && j.headers.length))) return J(502, { ok: false, error: (x && !x.ok && x.error) || "No API request could be read from the screenshot — try a sharper / bigger image, or paste the text." });
+    const H = (Array.isArray(j.headers) ? j.headers : []).filter((h) => Array.isArray(h) && h[0]).slice(0, 30);
+    const q1 = (v) => "'" + String(v).replace(/'/g, "'\\''") + "'";
+    const req = String(j.url || "").trim() ? "curl -X " + (String(j.method || "POST").toUpperCase()) + " " + q1(String(j.url).trim()) + H.map((h) => " \\\n  -H " + q1(String(h[0]).trim() + ": " + String(h[1] == null ? "" : h[1]).trim())).join("") + (j.body ? " \\\n  --data-raw " + q1(String(j.body)) : "") : (H.map((h) => h[0] + ": " + h[1]).join("\n") + (j.body ? "\n\n" + j.body : ""));
+    const res = (j.status ? "HTTP/1.1 " + String(j.status).replace(/\D/g, "").slice(0, 3) + "\n" : "") + String(j.response || "");
+    return J(200, { ok: true, req: req.slice(0, 60000), res: res.slice(0, 30000), unclear: str(j.unclear, 300), tool: str(j.tool, 20), model: x.model || "" });
   }
   if (b.action === "eapi-fix-del") { await store.delete("eapifix:" + String(b.id || "").replace(/[^\w]/g, "")); return J(200, { ok: true }); }
   if (b.action !== "eapi-fix") return J(400, { ok: false, error: "Unknown action" });
@@ -268,7 +286,8 @@ export async function fixAction(b, ctx) {
             sigOut.match = "variant"; sigOut.hit = hit;
             add("hash-found", "bad", "Found exactly how the partner's code signs: " + wrong.join("; "), "Recomputed " + tries.toLocaleString("en-IN") + " ways — this one gives the partner's hash byte for byte, so this is the confirmed root cause.", "Sign = SHA256Hex(secret + timestamp + body) with the " + ENVN[e] + " secret, the same timestamp as in the header, and the exact body string that is sent" + (canon != null ? " (compact, vivo order: " + canonP() + ")" : ""), true);
             if (/(prod|uat|Production|UAT) secret/.test(hit.s) && hit.s !== "the " + ENVN[e] + " secret") add("secret-env", "bad", "The partner used the " + hit.s.replace(/^the /, "") + " on " + ENVN[e], "", "Use the " + ENVN[e] + " secret.", true);
-          } else add("hash-wrong", "bad", "The hash does not match — checked " + tries.toLocaleString("en-IN") + " known ways and none gives it", "So the partner is signing with a secret that is not the " + ENVN[e] + " secret vivo issued" + (pwMasked && !realPw ? ", or the real password (hidden in the paste) changes the body" : "") + ", or their HTTP library changes the body after signing (re-encodes the JSON, adds charset / spaces).", "Ask them to (1) confirm the " + ENVN[e] + " secret character by character (no spaces / new lines), (2) log the exact string they hash and the exact body their library sends — they must be identical, (3) use the sample code below.", false);
+          } else if (b.ocr && /⍰/.test(SIGV + sentBody)) add("hash-unreadable", "warn", "Some characters of the signature / body could not be read from the screenshot (⍰)", "The hash can only be checked on the exact characters.", "Ask the partner for the text (copy-paste) of the request, or a sharper screenshot — everything else below is still checked.", false);
+          else add("hash-wrong", "bad", "The hash does not match — checked " + tries.toLocaleString("en-IN") + " known ways and none gives it", "So the partner is signing with a secret that is not the " + ENVN[e] + " secret vivo issued" + (pwMasked && !realPw ? ", or the real password (hidden in the paste) changes the body" : "") + ", or their HTTP library changes the body after signing (re-encodes the JSON, adds charset / spaces).", (b.ocr ? "If this came from a screenshot, check the hash and body read below against the picture first (one misread character changes everything). Then ask them to " : "Ask them to ") + "(1) confirm the " + ENVN[e] + " secret character by character (no spaces / new lines), (2) log the exact string they hash and the exact body their library sends — they must be identical, (3) use the sample code below.", false);
         }
       }
     }
@@ -324,7 +343,7 @@ export async function fixAction(b, ctx) {
   // 11) a reply for the partner (built from the findings; AI only rewrites it more simply when asked)
   const fixes = bads.filter((x) => x.fix).map((x, i) => (i + 1) + ". " + x.title + "\n   → " + x.fix);
   let reply = "Hi " + (partner || "team") + ",\n\nWe checked the " + ENVN[e] + " request you shared for " + ep + ".\n\n" + (root ? "Root cause: " + root.title + (root.detail ? "\n" + root.detail : "") + "\n\nPlease correct:\n" + (fixes.join("\n") || "—") : "We found no error in the request itself; the signature and fields are correct.") +
-    (fixed ? "\n\nCorrect request (" + ENVN[e] + "):\nPOST " + fixed.url + "\nHeaders:\n  Content-Type: application/json\n  gwSignature: Base64(\"" + fixed.invoker + "\") + \"@#\" + timestamp + \"@#\" + SHA256Hex(secret + timestamp + body)\n  Base64(\"" + fixed.invoker + "\") = " + fixed.invB64 + "\n  timestamp = current time in " + (sigMode === "secs" ? "seconds" : "milliseconds (13 digits)") + ", new for every call\nBody (send exactly this one line, this field order — and sign the very same string):\n" + fixed.body + "\n\nShell script that signs and sends it:\n" + fixed.script : "") + "\n\nRegards,\nvivo Business Innovation";
+    (fixed ? "\n\nCorrect request (" + ENVN[e] + "):\nPOST " + fixed.url + "\nHeaders:\n  Content-Type: application/json\n  gwSignature: Base64(\"" + fixed.invoker + "\") + \"@#\" + timestamp + \"@#\" + SHA256Hex(secret + timestamp + body)\n  Base64(\"" + fixed.invoker + "\") = " + fixed.invB64 + "\n  timestamp = current time in " + (sigMode === "secs" ? "seconds" : "milliseconds (13 digits)") + ", new for every call\nBody (send exactly this one line, this field order — and sign the very same string):\n" + fixed.body + "\n\nEasiest: import the attached Postman collection, fill the variables secret and password (Collection → Variables) and press Send — it signs every request by itself.\n\nShell script that signs and sends it:\n" + fixed.script : "") + "\n\nRegards,\nvivo Business Innovation";
   if (b.ai && askAI) {
     const r = await askAI(envV, "Rewrite this as a short, polite, very clear e-mail to the partner's developer. Keep every technical value (URL, body, header format, script) exactly as written. No new facts.", maskPw(reply, realPw), [], aiFetch, { maxTokens: 1800, label: "DRAFT", budgetMs: 20000, callMs: 18000 });
     if (r && r.ok && r.text && r.text.includes(fixed ? fixed.body : "")) reply = r.text;
