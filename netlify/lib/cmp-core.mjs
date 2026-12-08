@@ -191,3 +191,46 @@ export async function runCompareJob(store, env, key, { fetchImpl = fetch, now = 
   } catch (e) { x.status = "error"; x.error = String(e.message || e).slice(0, 200); }
   await store.set(`cmpcmp:${key}`, x);
 }
+
+// 📊 AI dashboard (aidash-core): the full saved data behind each Competition-analysis tab, as text + tables
+export async function cmpDashSections(store, parts, pool) {
+  const out = [], J2 = (o, n) => JSON.stringify(o || null).slice(0, n), shareRow = (sh, keys) => keys.map((k) => (sh && sh[k] != null ? String(sh[k]) : ""));
+  const mk = ((await store.get("cmpmkt")) || {}), M = mk.data || null;
+  if (parts.includes("mkt") && M) {
+    const qs = (M.quarters || []).slice(-6), bk = [...new Set(qs.flatMap((q) => Object.keys(q.shares || {})))].slice(0, 10), tables = [];
+    if (qs.length) tables.push({ name: "Quarterly India market share % (research)", head: ["Quarter", "Source"].concat(bk), rows: qs.map((q) => [q.period, q.source].concat(shareRow(q.shares, bk))) });
+    const pb = M.priceBands || []; if (pb.length) { const k2 = [...new Set(pb.flatMap((x) => Object.keys(x.shares || {})))].slice(0, 8); tables.push({ name: "Price band share % and leader", head: ["Band", "Leader"].concat(k2), rows: pb.map((x) => [x.band, x.leader].concat(shareRow(x.shares, k2))) }); }
+    const stt = ((await store.get("cmpstates")) || {}).rows || M.states || []; if (stt.length) { const k3 = [...new Set(stt.flatMap((x) => Object.keys(x.shares || {})))].slice(0, 8); tables.push({ name: "State-wise share % and leader", head: ["State", "Leader"].concat(k3), rows: stt.slice(0, 40).map((x) => [x.state, x.leader].concat(shareRow(x.shares, k3))) }); }
+    out.push({ name: "Market summary", text: ["SUMMARY: " + (M.summary || ""), "VIVO POSITION: " + (M.vivoPosition || ""), "TRENDS: " + (M.trends || []).join(" | "), "Researched: " + (mk.at ? new Date(mk.at).toISOString().slice(0, 10) : "")].join("\n"), tables });
+  }
+  if (parts.includes("brands")) {
+    const B = await brands(store), rows = [], txt = [];
+    for (const x of B) { const d = await store.get(`cmpb:${x.slug}`); if (!d || !d.data) continue; const D = d.data, pb = D.priceBands || {};
+      rows.push([x.name, D.shareEst || ""].concat(BANDS.map((b) => (pb[b] && pb[b].position) || "")));
+      txt.push(`${x.name}: ${String(D.overview || "").slice(0, 400)} | strategy: ${(D.strategy || []).slice(0, 4).join("; ")} | strengths: ${(D.strengths || []).slice(0, 3).join("; ")} | weaknesses: ${(D.weaknesses || []).slice(0, 3).join("; ")} | recent launches: ${J2((D.launchesRecent || []).slice(0, 4), 500)} | upcoming: ${J2((D.launchesUpcoming || []).slice(0, 3), 300)} | offers/EMI: ${J2((D.affordability || []).slice(0, 4), 400)} | retailer schemes: ${J2((D.schemes || D.retailerSchemes || []).slice(0, 3), 300)}`); }
+    if (rows.length) out.push({ name: "Brands", text: txt.join("\n").slice(0, 14000), tables: [{ name: "Brand share estimate & price-band position", head: ["Brand", "Share est."].concat(BANDS), rows }] });
+  }
+  if (parts.includes("cmp")) {
+    const L = (await pool(await store.list("cmpcmp:"), 30, (k) => store.get(k))).filter((x) => x && x.status === "done").sort((a, c) => c.at - a.at).slice(0, 4);
+    const tables = L.map((x) => { const MS = (x.data && x.data.models) || []; const keys = ["price", "processor", "display", "camera", "battery", "charging", "storage"]; return { name: "Compared: " + x.models.map((m) => m.model).join(" vs "), head: ["Spec"].concat(MS.map((m) => m.name || m.model || "")), rows: keys.map((k) => [k].concat(MS.map((m) => String((m[k] != null ? m[k] : (m.specs || {})[k]) || "").slice(0, 50)))) }; });
+    if (L.length) out.push({ name: "Model comparisons", text: L.map((x) => "VERDICT " + x.models.map((m) => m.model).join(" vs ") + ": " + J2((x.data || {}).verdict || (x.data || {}).summary, 700)).join("\n"), tables });
+  }
+  if (parts.includes("trend")) {
+    const cs = (await store.get("cmpcs")) || { rows: [] }, tables = [];
+    if (cs.rows.length) {
+      const months = [...new Set(cs.rows.map((r) => r.m))].sort().slice(-6), brandsL = [...new Set(cs.rows.map((r) => r.br))], tot = {};
+      cs.rows.filter((r) => months.includes(r.m)).forEach((r) => { tot[r.m + "|" + r.br] = (tot[r.m + "|" + r.br] || 0) + (r.u || 0); });
+      const share = (m, b) => { const all = brandsL.reduce((a, x) => a + (tot[m + "|" + x] || 0), 0) || 1; return Math.round((tot[m + "|" + b] || 0) / all * 1000) / 10; };
+      tables.push({ name: "Counter share % by month (vivo field uploads)", head: ["Month"].concat(brandsL.slice(0, 9)), rows: months.map((m) => [m].concat(brandsL.slice(0, 9).map((b) => String(share(m, b))))) });
+      const last = months[months.length - 1], st = {}; cs.rows.filter((r) => r.m === last).forEach((r) => { (st[r.st] = st[r.st] || {})[r.br] = (st[r.st][r.br] || 0) + (r.u || 0); });
+      tables.push({ name: "Counter units by state (" + last + ")", head: ["State"].concat(brandsL.slice(0, 8)), rows: Object.keys(st).slice(0, 30).map((s2) => [s2].concat(brandsL.slice(0, 8).map((b) => String(st[s2][b] || 0)))) });
+    }
+    const mon = (M && M.monthly) || []; if (mon.length) { const bk = [...new Set(mon.flatMap((q) => Object.keys(q.shares || {})))].slice(0, 8); tables.push({ name: "Monthly market share % (research)", head: ["Month"].concat(bk), rows: mon.slice(-12).map((q) => [q.month].concat(shareRow(q.shares, bk))) }); }
+    if (tables.length) out.push({ name: "Trends & share", text: "", tables });
+  }
+  if (parts.includes("intel")) {
+    const I = (await pool(await store.list("cmpi:"), 30, (k) => store.get(k))).filter(Boolean).sort((a, c) => c.at - a.at).slice(0, 120);
+    if (I.length) out.push({ name: "Field intel", text: "", tables: [{ name: "Field intel from vivo staff (latest " + I.length + ")", head: ["Date", "Brand", "Kind", "State", "Area", "Model", "Details", "Value", "Verified"], rows: I.map((i) => [new Date(i.at).toISOString().slice(0, 10), i.brand, i.kind, i.state || "", i.area || "", i.model || "", str(i.details, 120), str(i.value, 30), i.verified ? "verified" : "unverified"]) }] });
+  }
+  return out;
+}

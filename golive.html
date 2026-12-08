@@ -218,6 +218,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 <div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🚦</span></div>
 <h1>🚦 Go-Live Control Tower</h1><p>Every EMI / affordability partner against the deadline: who is on track, who is behind, one-tap chase mails and the daily management update</p></div>
 <div class="wrap"><div class="seg2" id="gtabs"></div><div id="view"></div></div>
+<script src="/aidash.js?v=1"></script>
 <script>
 (function () {
   "use strict";
@@ -397,6 +398,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     [].forEach.call(ov.querySelectorAll(".act"), function (b) { b.onclick = function () { if (b.dataset.x) return close(); var a = acts[+b.dataset.i]; if (a[2](ov) !== false) close(); }; });
     return ov;
   }
+  if (window.AIDASH) AIDASH.mount({ tool: "golive", title: "Go-Live Control Tower", attr: "data-m", tabs: [["trk", "📋 Migration tracker"], ["ph", "🚦 Partner hub view"]], focus: [["all", "🧭 Overall status"], ["risk", "⚠️ Delays & risks"], ["act", "✅ Next steps to go-live"]], api: api, toast: toast, download: download });
   var V = $("view"), D = null, F = "all";
   function load() { api({ action: "gl-get" }).then(function (r) { if (!r.ok) { V.innerHTML = '<div class="card">' + esc(r.error) + "</div>"; return; } D = r; draw(); }); }
   function copy(t) { var a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); toast("Copied"); } catch (e) { } a.remove(); }

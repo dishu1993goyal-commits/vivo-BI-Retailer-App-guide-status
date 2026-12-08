@@ -953,7 +953,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
     "kb-list", "kb-read", "kb-get", "kb-att", "kb-save", "kb-delete",
     "aff-catalog", "aff-model", "aff-many", "aff-states", "aff-report-add", "aff-report-delete", "aff-report-verify", "aff-photo", "aff-refresh", "aff-hide", "aff-status", "aff-refresh-stale", "aff-keys", "aff-keys-test", "aff-model-edit", "aff-images", "aff-tpl-get", "aff-tpl-set", "aff-report-bulk", "aff-report-ai", "aff-amounts",
     "admin-security", "admin-set-auth", "admin-pwreq-decide", "admin-email-test", "admin-email-config", "admin-admin-emails", "vchat-link", "vdir-get", "vdir-import", "vdir-upsert", "vdir-delete", "vdir-unlink"];
-  const NEW_PREFIX = /^(rh|vx|bp|ph|ap|cr|dx|cs|vg|rpl|bot|eapi|hr|pc|ms|xm|oa|st|pp|sq|sf|tlk|ux|mod|faq|help|esc|flow|scheme|disp|hyg|quiz|poll|wall|recog|people|engage|autorep|inv|cust|ct|cxx|master|tl|sc|ml|theme|bnr|map|face|ins|board|cal|fest|launch|mkt|tr|my|acc|ds|pm|pt|rw|nl|ag|geo|store|phub|advis|scha|rp|pln|spol|roledir|rtp|iub|so|roi|fc|cmp|man|bm|sal|kh|lh|ls|lt|mp|cv|du|ar|vbm|vmis|vai|meet|itb|r360|vcmd|gl|uat|xmap|mm|lin|apb|rad|au)-/;
+  const NEW_PREFIX = /^(rh|vx|bp|ph|ap|cr|dx|cs|vg|rpl|bot|eapi|hr|pc|ms|xm|oa|st|pp|sq|sf|tlk|ux|mod|faq|help|esc|flow|scheme|disp|hyg|quiz|poll|wall|recog|people|engage|autorep|inv|cust|ct|cxx|master|tl|sc|ml|theme|bnr|map|face|ins|board|cal|fest|launch|mkt|tr|my|acc|ds|pm|pt|rw|nl|ag|geo|store|phub|advis|scha|rp|pln|spol|roledir|rtp|iub|so|roi|fc|cmp|aid|man|bm|sal|kh|lh|ls|lt|mp|cv|du|ar|vbm|vmis|vai|meet|itb|r360|vcmd|gl|uat|xmap|mm|lin|apb|rad|au)-/;
   if (SESSION_ACTIONS.includes(b.action) || NEW_PREFIX.test(b.action) || b.action === "hub" || b.action === "hub-seen" || b.action === "hub-seen-get") {
     const key = userKey(b.username), lnk = /^lnk_/i.test(String(b.username || "")), recKey = key ? (lnk ? "lnkuser:" + key : uKeyOf(key)) : "";
     const rec = key ? await store.get(recKey) : null;
@@ -1143,6 +1143,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
     if (/^roi-/.test(b.action)) return roiAction(b, surveyCtx());
     if (/^(lh|ls|lt|mp|cv)-/.test(b.action)) return bixAction(b, surveyCtx());
     if (/^fc-/.test(b.action)) return fcAction(b, surveyCtx());
+    if (/^aid-/.test(b.action)) { const { aidAction } = await import("./aidash-core.mjs"); return aidAction(b, surveyCtx()); }
     if (/^cmp-/.test(b.action)) return cmpAction(b, Object.assign(surveyCtx(), { jobFetch }));
     if (/^man-/.test(b.action)) return manAction(b, surveyCtx());
     if (/^bm-/.test(b.action)) return bmAction(b, surveyCtx());

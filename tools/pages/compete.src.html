@@ -32,10 +32,12 @@
   <h1>Competition analysis</h1><p>Brands, price bands, states, offers, schemes and launches — AI web research + vivo field intel</p></div>
 <div class="wrap" id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
 <script src="/bichart.js?v=1"></script>
+<script src="/aidash.js?v=1"></script>
 <script>
 (function () {
   "use strict";
   /*@@CORE@@*/
+  if (window.AIDASH) AIDASH.mount({ tool: "compete", title: "Competition analysis", tabs: [["mkt", "🧭 Market summary"], ["brands", "🏷️ Brands"], ["cmp", "⚖️ Model comparisons"], ["trend", "📈 Trends & share"], ["intel", "🕵️ Field intel"], ["ask", "🤖 Ask AI results"]], server: ["mkt", "brands", "cmp", "trend", "intel"], get: { ask: function () { var L = (typeof CHAT !== "undefined" ? CHAT : []).filter(function (m) { return m && m.text; }); return L.length ? { text: L.map(function (m) { return (m.role === "user" ? "Q: " : "AI: ") + m.text; }).join("\n").slice(0, 9000) } : null; } }, focus: [["all", "🧭 Overall market picture"], ["vivo", "🎯 vivo vs competition"], ["pb", "💰 Price bands"], ["st", "🗺️ States"], ["opp", "🚀 Opportunities & threats"], ["act", "✅ Action plan"]], api: api, toast: toast, download: download });
   var VIEW = $("view"), TAB = "mkt", D = null, BR = null, CHAT = [], CS = null, POLL = null, IF = { brand: "", kind: "" };
   var dd = function (t) { return t ? new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : ""; };
   var arr = function (x) { return Array.isArray(x) ? x : []; };

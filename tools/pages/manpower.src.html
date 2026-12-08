@@ -24,10 +24,12 @@
   <h1>Promoter productivity & manpower planner</h1><p>Sales per promoter, counters with nobody, attrition — and where one more promoter pays back.</p></div>
 <div class="wrap" id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
 <script src="/bichart.js?v=1"></script>
+<script src="/aidash.js?v=1"></script>
 <script>
 (function () {
   "use strict";
   /*@@CORE@@*/
+  if (window.AIDASH) AIDASH.mount({ tool: "manpower", title: "Promoter productivity & manpower", tabs: [["view", "📊 Analysis"]], api: api, toast: toast, download: download });
   var VIEW = $("view"), TAB = "view", MONTHS = [], MONTH = "", HO = false, A = ls("mp-assume") || { cost: 18000, margin: 600, minUnits: 25 }, STF = "", DATA = null;
   var inr = function (n) { n = Number(n) || 0; var a = Math.abs(n); return (n < 0 ? "−" : "") + "₹" + (a >= 1e5 ? (a / 1e5).toFixed(2) + " L" : Math.round(a).toLocaleString("en-IN")); };
   function libXL() { return window.XLSX ? Promise.resolve() : new Promise(function (res, rej) { var s = document.createElement("script"); s.src = "/vendor/xlsx.full.min.js"; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }

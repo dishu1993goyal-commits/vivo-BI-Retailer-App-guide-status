@@ -609,7 +609,7 @@
     c.querySelector("#f-back").onclick = function () { showLogin(); };
   }
 
-  function logoutLocal() { AUTH = null; PROFILE = {}; store("biw-auth", null); store("biw-profile", null); store("biw-photo", null); store("biw-lt", null); if (window.CUST && window.CUST.reauth) window.CUST.reauth(); }
+  function logoutLocal() { openMem(null); AUTH = null; PROFILE = {}; store("biw-auth", null); store("biw-profile", null); store("biw-photo", null); store("biw-lt", null); if (window.CUST && window.CUST.reauth) window.CUST.reauth(); }
   // Master-admin customizations (labels / hidden items) also apply on the dashboard itself.
   function custLoad() {
     if (window.CUST && window.CUST.reauth) { window.CUST.reauth(); return; }
@@ -629,6 +629,7 @@
         applyStateLock(PROFILE.state);
       }
       unlock(); buildBar(); refreshBadge(); syncPhoto(); custLoad();
+      if (!fresh) restoreOpen(); else openMem(null);
     };
     if (fresh) { go(); return; }
     // Check the saved session (also records the visit in the access log).
@@ -783,21 +784,33 @@
     if (svFrame) svFrame.remove();
     var fromHub = !!(svFrame && svFrame.dataset.tool === "hub" && name !== "hub");
     var tl = TOOLS[name] || [name, name, name], f = el("div", "biw-frame"); svFrame = f; f.dataset.tool = name;
+    openMem({ n: name, h: hash || "", t: title || "", hub: fromHub });
     f.innerHTML = '<div class="bar"><button class="biw-back" aria-label="Back">←</button><b style="flex:1">' + esc(title || (isAdmin() ? tl[2] : tl[1])) + '</b></div><iframe allow="geolocation; camera; microphone; clipboard-write; autoplay" title="' + tl[1] + '" src="' + tl[0] + "?v=" + Date.now() + (hash || "#list") + '"></iframe>';
     ROOT.appendChild(f);
     var ifr = f.querySelector("iframe");
     f.querySelector(".biw-back").onclick = function () {
       var w = ifr.contentWindow, handled = false;
       try { var fn = w && (w.__pageBack || w.__surveyBack); handled = fn && fn(); } catch (e) { }
-      if (!handled) { f.remove(); svFrame = null; refreshBadge(); if (fromHub) openTool("hub"); }
+      if (!handled) { f.remove(); svFrame = null; openMem(null); refreshBadge(); if (fromHub) openTool("hub"); }
     };
+  }
+  // 🔄 a page refresh comes back to the same screen (All tools / the open tool), not the dashboard home
+  function openMem(v) { try { if (v === undefined) return JSON.parse(sessionStorage.getItem("biw-open") || "null"); if (v === null) sessionStorage.removeItem("biw-open"); else sessionStorage.setItem("biw-open", JSON.stringify(v)); } catch (e) { return null; } }
+  window.addEventListener("pagehide", function () {
+    if (!svFrame) return; var m = openMem(); if (!m) return;
+    try { var w = svFrame.querySelector("iframe").contentWindow, h = w.location.hash; if (h && h.length < 300) { m.h = h; openMem(m); } } catch (e) { }
+  });
+  function restoreOpen() {
+    var m = openMem(); if (!m || !m.n || !TOOLS[m.n] || svFrame) return;
+    if (m.hub && m.n !== "hub") openTool("hub");
+    openTool(m.n, m.h && /^#[^<>"']*$/.test(m.h) ? m.h : "", m.t ? String(m.t).slice(0, 60) : "");
   }
   window.addEventListener("message", function (e) {
     if (e.origin !== location.origin || !e.data) return;
     if (e.data.biSurvey) refreshBadge();
     if (e.data.biOpen) { var o = e.data.biOpen, k = toolByFile(String(o.file || "")); if (k) openTool(k, String(o.hash || "#list"), k === "tool" && o.title ? String(o.title).slice(0, 60) : ""); }
     if (e.data.biNative) {   // hub tiles for screens that live in the dashboard itself
-      var n = e.data.biNative; if (svFrame) { svFrame.remove(); svFrame = null; }
+      var n = e.data.biNative; if (svFrame) { svFrame.remove(); svFrame = null; openMem(null); }
       if (/^dash:[A-Za-z0-9_=~-]+$/.test(n)) { location.hash = n.slice(5); window.scrollTo(0, 0); return; }
       if (n === "support") openSupport(); else if (n === "users") showUsers("state"); else if (n === "logs") openInsights("logs"); else if (n === "supportReport") openInsights("support");
       else if (n === "calculator") assistant("openCalculator");

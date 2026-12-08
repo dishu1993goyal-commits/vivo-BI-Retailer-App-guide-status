@@ -112,6 +112,7 @@ for _m in re.finditer(r'\["([a-z0-9]+)", "([^"]+)", "([^"]+)", (?:null|"[^"]*"),
     if _pg in _skip or _pg in _lc: continue
     try: _src = open('/home/claude/site-branch/' + _pg).read()
     except FileNotFoundError: continue
+    if '/aidash.js' in _src: _src += open('/home/claude/site-branch/aidash.js').read()
     _acts = sorted(set(re.findall(r'action\s*:\s*["\']([a-z0-9][a-z0-9-]{1,40})["\']', _src)))
     _tabs = []
     for _tm in re.finditer(r'(?:TABS|tabs|TAB_LIST)\s*=\s*([^;]{0,2500});', _src):

@@ -21,10 +21,12 @@
 <div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">⏳</span></div>
 <h1>⏳ Approval Bottleneck Analyzer</h1><p>vWork Process Center approval history → where requests get stuck, which approver is slowest, SLA breaches, what is stuck right now, state by state — with AI fixes and chase messages.</p></div>
 <div class="wrap" id="view"><div class="card">⏳ Loading…</div></div>
+<script src="/aidash.js?v=1"></script>
 <script>
 (function () {
   "use strict";
   /*@@CORE@@*/
+  if (window.AIDASH) AIDASH.mount({ tool: "approvals", title: "Approval Bottleneck Analyzer", attr: "data-by", tabs: [["approver", "👤 By approver"], ["node", "🪜 By step"], ["proc", "📄 By process"], ["state", "🏢 By state"]], api: api, toast: toast, download: download });
   var V = $("view"), SET = null, AI = null, FIL = { state: "", proc: "" }, BY = "approver";
   var F = [["doc", "Request / document no.", /doc|document|request\s*no|order\s*no|application\s*no|单号|流水|编号|ticket|^no\.?$/i], ["proc", "Process / form", /process\s*name|form|flow|流程|template|business\s*type|process$/i], ["state", "State / company", /state|company|org|公司|region|分公司|法人/i], ["node", "Step / node", /node|step|stage|节点|环节|activity|task\s*name/i], ["approver", "Approver", /approver|handler|assignee|processor|处理人|审批人|operator|user|person/i], ["recv", "Received at", /arriv|receiv|start|create|到达|开始|assign.*time|begin/i], ["act", "Acted at", /approv.*time|process.*time|handle.*time|finish|end|complete|处理时间|完成|结束|action\s*time|done/i], ["status", "Status / result", /status|result|state\s*of|状态|结果|action$|opinion/i]];
   var g = function (id) { var e = $(id); return e ? e.value : ""; };

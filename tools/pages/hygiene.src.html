@@ -24,10 +24,12 @@
   <h1 id="h1">Market hygiene</h1><p id="h2">Suspicious pre-activated IMEIs — check, act, track</p>
 </div>
 <div class="wrap" id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
+<script src="/aidash.js?v=1"></script>
 <script>
 (function () {
   "use strict";
   /*@@CORE@@*/
+  if (window.AIDASH) AIDASH.mount({ tool: "hygiene", title: "Market hygiene", tabs: [["scores", "🏅 Hygiene scores"], ["list", "📋 IMEIs"]], api: api, toast: toast, download: download });
   var VIEW = $("view"), TAB = "list", D = null, SELR = {}, FS = "Pending", Q = "", STF = "";
   function hero(t, s) { $("h1").textContent = t; $("h2").textContent = s; }
   var SC = function (s) { return "s" + Math.max(0, D.statuses.indexOf(s)); };

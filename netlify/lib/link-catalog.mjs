@@ -410,6 +410,10 @@ export const LINK_CATALOG = {
 "name": "Material Hub (branding & POSM)",
 "ho": false,
 "acts": [
+"aid-build",
+"aid-del",
+"aid-get",
+"aid-list",
 "mm-act",
 "mm-ai-ask",
 "mm-ai-digest",
@@ -477,6 +481,22 @@ export const LINK_CATALOG = {
 [
 "cfg",
 "⚙️ Masters"
+],
+[
+"all",
+"🧭 Overall picture"
+],
+[
+"risk",
+"⚠️ Risks & gaps"
+],
+[
+"opp",
+"🚀 Opportunities"
+],
+[
+"act",
+"✅ Action plan"
 ]
 ],
 "feats": [
@@ -599,6 +619,14 @@ export const LINK_CATALOG = {
 [
 "csv",
 "💾 Save settings"
+],
+[
+"aidgo",
+"✨ Build AI dashboard"
+],
+[
+"aidback",
+"← Back to options"
 ]
 ]
 },
@@ -936,11 +964,32 @@ export const LINK_CATALOG = {
 "name": "Affordability Penetration",
 "ho": false,
 "acts": [
+"aid-build",
+"aid-del",
+"aid-get",
+"aid-list",
 "ap-ai",
 "ap-get",
 "ap-save"
 ],
-"tabs": [],
+"tabs": [
+[
+"all",
+"🧭 Overall picture"
+],
+[
+"risk",
+"⚠️ Risks & gaps"
+],
+[
+"opp",
+"🚀 Opportunities"
+],
+[
+"act",
+"✅ Action plan"
+]
+],
 "feats": [
 [
 "ai",
@@ -953,6 +1002,14 @@ export const LINK_CATALOG = {
 [
 "tp",
 "⬇ Template"
+],
+[
+"aidgo",
+"✨ Build AI dashboard"
+],
+[
+"aidback",
+"← Back to options"
 ]
 ]
 },
@@ -988,6 +1045,10 @@ export const LINK_CATALOG = {
 "name": "Market hygiene",
 "ho": false,
 "acts": [
+"aid-build",
+"aid-del",
+"aid-get",
+"aid-list",
 "hyg-act",
 "hyg-delete",
 "hyg-list",
@@ -1004,6 +1065,22 @@ export const LINK_CATALOG = {
 [
 "scores",
 "🏅 Hygiene scores"
+],
+[
+"all",
+"🧭 Overall picture"
+],
+[
+"risk",
+"⚠️ Risks & gaps"
+],
+[
+"opp",
+"🚀 Opportunities"
+],
+[
+"act",
+"✅ Action plan"
 ]
 ],
 "feats": [
@@ -1030,6 +1107,14 @@ export const LINK_CATALOG = {
 [
 "ugo",
 "Send to state teams"
+],
+[
+"aidgo",
+"✨ Build AI dashboard"
+],
+[
+"aidback",
+"← Back to options"
 ]
 ]
 },
@@ -2231,12 +2316,33 @@ export const LINK_CATALOG = {
 "name": "Promoter productivity & manpower",
 "ho": false,
 "acts": [
+"aid-build",
+"aid-del",
+"aid-get",
+"aid-list",
 "mp-delete",
 "mp-months",
 "mp-upload",
 "mp-view"
 ],
-"tabs": [],
+"tabs": [
+[
+"all",
+"🧭 Overall picture"
+],
+[
+"risk",
+"⚠️ Risks & gaps"
+],
+[
+"opp",
+"🚀 Opportunities"
+],
+[
+"act",
+"✅ Action plan"
+]
+],
 "feats": [
 [
 "ar",
@@ -2257,6 +2363,14 @@ export const LINK_CATALOG = {
 [
 "ugo",
 "Save"
+],
+[
+"aidgo",
+"✨ Build AI dashboard"
+],
+[
+"aidback",
+"← Back to options"
 ]
 ]
 },
@@ -2332,13 +2446,34 @@ export const LINK_CATALOG = {
 "name": "New-launch tracker",
 "ho": false,
 "acts": [
+"aid-build",
+"aid-del",
+"aid-get",
+"aid-list",
 "lt-delete",
 "lt-get",
 "lt-list",
 "lt-save",
 "lt-update"
 ],
-"tabs": [],
+"tabs": [
+[
+"all",
+"🧭 Overall picture"
+],
+[
+"risk",
+"⚠️ Risks & gaps"
+],
+[
+"opp",
+"🚀 Opportunities"
+],
+[
+"act",
+"✅ Action plan"
+]
+],
 "feats": [
 [
 "nw",
@@ -2371,6 +2506,14 @@ export const LINK_CATALOG = {
 [
 "cn",
 "Cancel"
+],
+[
+"aidgo",
+"✨ Build AI dashboard"
+],
+[
+"aidback",
+"← Back to options"
 ]
 ]
 },
@@ -2380,6 +2523,10 @@ export const LINK_CATALOG = {
 "name": "Lost-sale tracker",
 "ho": false,
 "acts": [
+"aid-build",
+"aid-del",
+"aid-get",
+"aid-list",
 "ls-add",
 "ls-ai",
 "ls-delete",
@@ -2387,7 +2534,24 @@ export const LINK_CATALOG = {
 "ls-meta",
 "ls-summary"
 ],
-"tabs": [],
+"tabs": [
+[
+"all",
+"🧭 Overall picture"
+],
+[
+"risk",
+"⚠️ Risks & gaps"
+],
+[
+"opp",
+"🚀 Opportunities"
+],
+[
+"act",
+"✅ Action plan"
+]
+],
 "feats": [
 [
 "lsv",
@@ -2400,6 +2564,14 @@ export const LINK_CATALOG = {
 [
 "xl",
 "⬇ Download Excel"
+],
+[
+"aidgo",
+"✨ Build AI dashboard"
+],
+[
+"aidback",
+"← Back to options"
 ]
 ]
 },
@@ -4614,6 +4786,10 @@ export const LINK_CATALOG = {
 "name": "Scheme ROI analyzer",
 "ho": false,
 "acts": [
+"aid-build",
+"aid-del",
+"aid-get",
+"aid-list",
 "roi-ai",
 "roi-get",
 "roi-list",
@@ -4642,6 +4818,22 @@ export const LINK_CATALOG = {
 [
 "data",
 "📥 Sell-out data"
+],
+[
+"all",
+"🧭 Overall picture"
+],
+[
+"risk",
+"⚠️ Risks & gaps"
+],
+[
+"opp",
+"🚀 Opportunities"
+],
+[
+"act",
+"✅ Action plan"
 ]
 ],
 "feats": [
@@ -4696,6 +4888,14 @@ export const LINK_CATALOG = {
 [
 "xl",
 "⬇ Excel — after “← Analyses”"
+],
+[
+"aidgo",
+"✨ Build AI dashboard"
+],
+[
+"aidback",
+"← Back to options"
 ]
 ]
 },
@@ -4705,6 +4905,10 @@ export const LINK_CATALOG = {
 "name": "Demand forecast & allocation",
 "ho": false,
 "acts": [
+"aid-build",
+"aid-del",
+"aid-get",
+"aid-list",
 "fc-ai",
 "fc-cal-reset",
 "fc-cal-save",
@@ -4739,6 +4943,22 @@ export const LINK_CATALOG = {
 [
 "plans",
 "💾 Plans"
+],
+[
+"all",
+"🧭 Overall picture"
+],
+[
+"risk",
+"⚠️ Risks & gaps"
+],
+[
+"opp",
+"🚀 Opportunities"
+],
+[
+"act",
+"✅ Action plan"
 ]
 ],
 "feats": [
@@ -4789,6 +5009,14 @@ export const LINK_CATALOG = {
 [
 "msv",
 "💾 Save — after “Reset to default” #2"
+],
+[
+"aidgo",
+"✨ Build AI dashboard"
+],
+[
+"aidback",
+"← Back to options"
 ]
 ]
 },
@@ -4798,6 +5026,10 @@ export const LINK_CATALOG = {
 "name": "Competition analysis",
 "ho": false,
 "acts": [
+"aid-build",
+"aid-del",
+"aid-get",
+"aid-list",
 "cmp-ask",
 "cmp-brand-add",
 "cmp-compare",
@@ -4839,6 +5071,22 @@ export const LINK_CATALOG = {
 [
 "cs",
 "📥 Counter share"
+],
+[
+"all",
+"🧭 Overall picture"
+],
+[
+"risk",
+"⚠️ Risks & gaps"
+],
+[
+"opp",
+"🚀 Opportunities"
+],
+[
+"act",
+"✅ Action plan"
 ]
 ],
 "feats": [
@@ -4905,6 +5153,14 @@ export const LINK_CATALOG = {
 [
 "csm",
 "🧪 Sample data"
+],
+[
+"aidgo",
+"✨ Build AI dashboard"
+],
+[
+"aidback",
+"← Back to options"
 ]
 ]
 },
@@ -6354,13 +6610,34 @@ export const LINK_CATALOG = {
 "name": "Approval Bottleneck Analyzer",
 "ho": true,
 "acts": [
+"aid-build",
+"aid-del",
+"aid-get",
+"aid-list",
 "apb-ai",
 "apb-del",
 "apb-get",
 "apb-list",
 "apb-save"
 ],
-"tabs": [],
+"tabs": [
+[
+"all",
+"🧭 Overall picture"
+],
+[
+"risk",
+"⚠️ Risks & gaps"
+],
+[
+"opp",
+"🚀 Opportunities"
+],
+[
+"act",
+"✅ Action plan"
+]
+],
 "feats": [
 [
 "up",
@@ -6381,6 +6658,14 @@ export const LINK_CATALOG = {
 [
 "xl",
 "⬇️ Excel"
+],
+[
+"aidgo",
+"✨ Build AI dashboard"
+],
+[
+"aidback",
+"← Back to options"
 ]
 ]
 },
@@ -7286,6 +7571,10 @@ export const LINK_CATALOG = {
 "name": "Go-Live Control Tower",
 "ho": true,
 "acts": [
+"aid-build",
+"aid-del",
+"aid-get",
+"aid-list",
 "gl-brief",
 "gl-cfg",
 "gl-chase",
@@ -7294,7 +7583,24 @@ export const LINK_CATALOG = {
 "gl-trk-get",
 "gl-trk-save"
 ],
-"tabs": [],
+"tabs": [
+[
+"all",
+"🧭 Overall picture"
+],
+[
+"risk",
+"⚠️ Risks & gaps"
+],
+[
+"opp",
+"🚀 Opportunities"
+],
+[
+"act",
+"✅ Action plan"
+]
+],
 "feats": [
 [
 "ch",
@@ -7339,6 +7645,14 @@ export const LINK_CATALOG = {
 [
 "tpd",
 "📄 PDF"
+],
+[
+"aidgo",
+"✨ Build AI dashboard"
+],
+[
+"aidback",
+"← Back to options"
 ]
 ]
 },

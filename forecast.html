@@ -217,6 +217,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 <div class="wrap" id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
 <script src="/bichart.js?v=1"></script>
 <script src="/sodata.js?v=1"></script>
+<script src="/aidash.js?v=1"></script>
 <script>
 (function () {
   "use strict";
@@ -396,6 +397,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     [].forEach.call(ov.querySelectorAll(".act"), function (b) { b.onclick = function () { if (b.dataset.x) return close(); var a = acts[+b.dataset.i]; if (a[2](ov) !== false) close(); }; });
     return ov;
   }
+  if (window.AIDASH) AIDASH.mount({ tool: "forecast", title: "Demand forecast", tabs: [["fc", "🔮 Forecast"], ["al", "📦 Allocation"], ["cal", "🎉 Festive calendar"], ["mdl", "📱 Model life-cycle"]], api: api, toast: toast, download: download });
   var VIEW = $("view"), TAB = "fc", DATA = null, FC = null, P = { h: 3, st: "", mo: "" }, ALLOC = { month: 1, cover: 30, safety: 10, supply: {} };
   var MN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var ml = function (m) { return MN[+m.slice(5) - 1] + " " + m.slice(2, 4); }, nf = function (n) { return Math.round(n || 0).toLocaleString("en-IN"); };
@@ -411,7 +413,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     if (TAB === "data") return SODATA.render($("tp"), { api: api, toast: toast, download: download, xlsx: xlsx, esc: esc, onChange: function () { DATA = null; } });
     if (TAB === "plans") return tPlans();
     if (!DATA) { $("tp").innerHTML = '<div class="loading"><div class="spin"></div>Loading sell-out…</div>'; return load().then(draw).catch(function (e) { $("tp").innerHTML = '<div class="err">' + esc(e.message) + "</div>"; }); }
-    if (!DATA.rows.length && (TAB === "fc" || TAB === "al")) { $("tp").innerHTML = '<div class="card empty"><div class="big">🔮</div>No sell-out data yet.<br>Upload month-wise (or daily) sell-out by state and model in 📥 Data — or try the sample data there.<br><br><button class="btn pri" id="gd">📥 Data</button></div>'; $("gd").onclick = function () { TAB = "data"; draw(); }; return; }
+    if (!DATA.rows.length && (TAB === "fc" || TAB === "al" || TAB === "mdl")) { $("tp").innerHTML = '<div class="card empty"><div class="big">🔮</div>No sell-out data yet.<br>Upload month-wise (or daily) sell-out by state and model in 📥 Data — or try the sample data there.<br><br><button class="btn pri" id="gd">📥 Data</button></div>'; $("gd").onclick = function () { TAB = "data"; draw(); }; return; }
     ({ fc: tFc, al: tAl, cal: tCal, mdl: tMdl })[TAB]();
   }
 
@@ -525,7 +527,9 @@ td.n,th.n{text-align:right;white-space:nowrap}
   }
   // ================= model life-cycle =================
   function tMdl() {
-    if (!FC) run(); var LS = lists(), M = JSON.parse(JSON.stringify((DATA.cfg && DATA.cfg.models) || {}));
+    if (!FC) run();
+    if (!FC || !FC.series) { $("tp").innerHTML = '<div class="help">Upload sales data first (📥 Data) — the model life-cycle list is made from it.</div>'; return; }
+    var LS = lists(), M = JSON.parse(JSON.stringify((DATA.cfg && DATA.cfg.models) || {}));
     $("tp").innerHTML = '<div class="help">Mark models that are <b>new</b> (ramping up, +6% a month on top of trend) or <b>phasing out</b> (−22% a month). Everything else follows its own trend.</div><div class="tbw"><table class="tb"><tr><th>Model</th><th>Last 3 months</th><th>Status</th></tr>' + LS.mo.map(function (mo) { var s = (M[nk(mo)] || {}).status || "", a3 = FC.series.filter(function (x) { return x.mo === mo; }).reduce(function (a, x) { return a + x.y.slice(-4, -1).reduce(function (p, q) { return p + q; }, 0); }, 0); return "<tr><td><b>" + esc(mo) + "</b></td><td>" + nf(a3) + "</td><td>" + (DATA.isHO ? '<select class="tx" data-m="' + esc(mo) + '" style="padding:5px">' + [["", "Regular"], ["new", "New / ramping"], ["eol", "Phasing out"]].map(function (o) { return '<option value="' + o[0] + '"' + (s === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>" : esc(s || "regular")) + "</td></tr>"; }).join("") + "</table></div>" + (DATA.isHO ? '<button class="btn pri block" id="msv" style="margin-top:10px">💾 Save</button>' : "");
     if ($("msv")) $("msv").onclick = function () { [].forEach.call($("tp").querySelectorAll("[data-m]"), function (s) { M[nk(s.dataset.m)] = { status: s.value }; }); api({ action: "fc-cfg-save", cfg: { models: M } }).then(function (r) { if (!r.ok) return toast(r.error); DATA.cfg = r.cfg; FC = null; toast("Saved — forecast updated"); }); };
   }

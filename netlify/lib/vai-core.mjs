@@ -435,7 +435,7 @@ async function file(ctx, who, b) {
 }
 
 // ---------------------------------------------------------------- 📊 visual dashboard of an answer (KPI cards, charts, tables, indicators)
-const DASH_SYS = `You turn a business answer and its data into a VISUAL DASHBOARD SPEC as JSON for vivo India managers. They must understand it at a glance without reading paragraphs.
+export const DASH_SYS = `You turn a business answer and its data into a VISUAL DASHBOARD SPEC as JSON for vivo India managers. They must understand it at a glance without reading paragraphs.
 Return ONLY JSON:
 {"title": "short title", "subtitle": "scope / period / source", "headline": "one sentence verdict",
  "summary": ["core summary: 4-6 short bullet lines, each with a number — what happened, best, weakest, trend, what it means"],
@@ -447,7 +447,7 @@ Return ONLY JSON:
 Rules: use ONLY numbers that are in the data / answer / screenshots — never invent. 6–8 KPIs. 3–6 charts, each with real numbers, chosen to fit the data: ranking → hbar, share of a whole → donut (≤8 slices), over time → line, comparisons of 2–3 measures → bar with 2–3 series or stacked. 1–3 compact tables (≤15 rows) for comparisons, top/bottom, status. 4–7 insights, 3–6 actions (an action plan, highest priority first). Numbers in "values" are plain numbers (no commas or %). Keep labels short (≤18 characters).`;
 function jsonOf(t) { t = String(t || "").replace(/```(json)?/g, ""); const a = t.indexOf("{"), z = t.lastIndexOf("}"); if (a < 0 || z <= a) return null; try { return JSON.parse(t.slice(a, z + 1)); } catch (e) { return null; } }
 const st5 = (x) => (["good", "bad", "warn", "neutral"].includes(x) ? x : "neutral");
-function cleanDash(d) {
+export function cleanDash(d) {
   if (!d || typeof d !== "object") return null;
   const num = (v) => { const n = typeof v === "number" ? v : nv(v); return n == null || !isFinite(n) ? 0 : n; };
   const out = { title: s(d.title, 90) || "Dashboard", subtitle: s(d.subtitle, 160), headline: s(d.headline, 240), summary: (Array.isArray(d.summary) ? d.summary : []).slice(0, 8).map((x) => s(x, 220)).filter(Boolean),
@@ -459,7 +459,7 @@ function cleanDash(d) {
   return out.kpis.length || out.charts.length ? out : null;
 }
 // without the AI: a plain dashboard worked out from the biggest table
-function autoDash(T, title) {
+export function autoDash(T, title) {
   const C = colTypes(T), N = T.rows.length, d = { title: title || "Dashboard", subtitle: N + " rows", headline: "", kpis: [{ label: "Rows", value: N.toLocaleString("en-IN"), sub: T.name || "", trend: "", status: "neutral" }], charts: [], tables: [], insights: [], actions: [] };
   C.filter((c) => c.type === "num").slice(0, 3).forEach((c) => { const a = T.rows.map((r) => nv(r[c.i])).filter((x) => x != null); d.kpis.push({ label: "Total " + c.h, value: Math.round(a.reduce((x, y) => x + y, 0)).toLocaleString("en-IN"), sub: "avg " + fmt(a.reduce((x, y) => x + y, 0) / (a.length || 1)), trend: "", status: "neutral" }); });
   C.filter((c) => c.type === "text" && c.distinct >= 2 && c.distinct <= 30).slice(0, 3).forEach((c, k) => { const m = {}; T.rows.forEach((r) => { const x = String(r[c.i] || "(blank)"); m[x] = (m[x] || 0) + 1; }); const e = Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 12); d.charts.push({ type: k === 0 && e.length <= 8 ? "donut" : "hbar", title: "Rows by " + c.h, unit: "rows", note: e[0][0] + " is the biggest (" + e[0][1] + ")", labels: e.map((x) => x[0].slice(0, 24)), series: [{ name: "Rows", values: e.map((x) => x[1]) }] }); });

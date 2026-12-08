@@ -31,10 +31,12 @@
 <div class="wrap" id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
 <script src="/bichart.js?v=1"></script>
 <script src="/sodata.js?v=1"></script>
+<script src="/aidash.js?v=1"></script>
 <script>
 (function () {
   "use strict";
   /*@@CORE@@*/
+  if (window.AIDASH) AIDASH.mount({ tool: "schemeroi", title: "Scheme ROI analyzer", tabs: [["list", "📊 Results"], ["sim", "🔮 Simulate"]], api: api, toast: toast, download: download });
   var VIEW = $("view"), TAB = "sim", CUR = null, SCH = [], ME = {}, SUM = null;
   var inr = function (n) { n = Number(n) || 0; var a = Math.abs(n); return (n < 0 ? "−" : "") + "₹" + (a >= 1e7 ? (a / 1e7).toFixed(2) + " Cr" : a >= 1e5 ? (a / 1e5).toFixed(2) + " L" : Math.round(a).toLocaleString("en-IN")); };
   var nf = function (n) { return n == null ? "—" : Math.round(n).toLocaleString("en-IN"); }, pc = function (n) { return n == null ? "—" : (n > 0 ? "+" : "") + n + "%"; };

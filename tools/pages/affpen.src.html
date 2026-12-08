@@ -24,10 +24,12 @@
   <h1>Affordability Penetration</h1><p>How much of sell-out goes on EMI — by state, partner, model and store</p></div>
 <div class="wrap" id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
 <script src="/bichart.js"></script>
+<script src="/aidash.js?v=1"></script>
 <script>
 (function () {
   "use strict";
   /*@@CORE@@*/
+  if (window.AIDASH) AIDASH.mount({ tool: "affpen", title: "Affordability penetration board", tabs: [], api: api, toast: toast, download: download });
   var VIEW = $("view"), HO = AUTH && AUTH.app === "admin", D = null, F = { m: "", st: "", p: "" }, AI = null;
   var nf = function (n) { return Math.round(n).toLocaleString("en-IN"); }, pc = function (a, b) { return b ? a / b * 100 : 0; }, p1 = function (x) { return (Math.round(x * 10) / 10).toFixed(1) + "%"; };
   function load() { api({ action: "ap-get" }).then(function (r) { if (!r.ok) { VIEW.innerHTML = '<div class="card empty"><b>' + esc(r.error) + "</b></div>"; return; } D = r.data; if (D) { F.m = D.months[D.months.length - 1]; if (D.mine) F.st = D.mine; } draw(); }); }

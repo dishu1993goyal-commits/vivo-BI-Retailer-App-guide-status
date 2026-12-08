@@ -216,6 +216,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
   <h1>Lost-sale tracker</h1><p>Every walk-in who left without buying — and why. So product, pricing, finance and supply teams can fix the real reasons.</p></div>
 <div class="wrap" id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
 <script src="/bichart.js?v=1"></script>
+<script src="/aidash.js?v=1"></script>
 <script>
 (function () {
   "use strict";
@@ -395,6 +396,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     [].forEach.call(ov.querySelectorAll(".act"), function (b) { b.onclick = function () { if (b.dataset.x) return close(); var a = acts[+b.dataset.i]; if (a[2](ov) !== false) close(); }; });
     return ov;
   }
+  if (window.AIDASH) AIDASH.mount({ tool: "lostsale", title: "Lost-sale tracker", tabs: [["dash", "📊 Dashboard"], ["list", "📋 Entries"]], api: api, toast: toast, download: download });
   var VIEW = $("view"), TAB = "log", META = null, FROM = addDays(istDay(Date.now()), -29), TO = istDay(Date.now()), STF = "";
   window.__pageBack = function () { if (TAB === "log") return false; TAB = "log"; draw(); return true; };
   function draw() {
