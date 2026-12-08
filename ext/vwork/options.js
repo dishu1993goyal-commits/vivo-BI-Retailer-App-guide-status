@@ -29,8 +29,9 @@
       [].forEach.call(document.querySelectorAll("[data-open]"), function (b) { b.onclick = function () { chrome.tabs.create({ url: b.dataset.open }); }; });
     });
   }
-  function done(r) { if (!r.ok) return msg(r.error || "Couldn't save"); SITES = r.sites || SITES; draw(); }
-  function load() { chrome.storage.local.get(["biaiSites"], function (v) { SITES = v.biaiSites || []; draw(); }); send({ t: "sitesSync" }).then(function () { chrome.storage.local.get(["biaiSites"], function (v) { SITES = v.biaiSites || []; draw(); }); }); }
+  function web(L) { return (L || []).filter(function (x) { return x.kind !== "app" && x.host; }); }
+  function done(r) { if (!r.ok) return msg(r.error || "Couldn't save"); SITES = web(r.sites) || SITES; draw(); }
+  function load() { chrome.storage.local.get(["biaiSites"], function (v) { SITES = web(v.biaiSites); draw(); }); send({ t: "sitesSync" }).then(function () { chrome.storage.local.get(["biaiSites"], function (v) { SITES = web(v.biaiSites); draw(); }); }); }
   $("allow").onclick = function () {   // one Chrome prompt for every site that still needs it (must start from this click)
     var o = []; SITES.forEach(function (x) { if (x.on) o = o.concat(origins(x)); });
     chrome.permissions.request({ origins: o }, function (ok) { void chrome.runtime.lastError; send({ t: "sitesApply" }).then(function () { msg(ok ? "✅ Allowed — reload those sites to see ✨" : "Not allowed"); draw(); }); });

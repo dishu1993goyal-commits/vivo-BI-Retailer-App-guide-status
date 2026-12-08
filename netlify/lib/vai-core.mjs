@@ -166,21 +166,37 @@ function siteHost(u) {   // "https://crm.abc.com/x" · "crm.abc.com" · "*.abc.c
   return x;
 }
 function cleanSite(x, t) {
+  if (x && x.kind === "app") {   // 📱 phone app: the ✨ bubble shows on it (Android package name, e.g. com.whatsapp)
+    const pkg = String(x.pkg || "").trim(); if (!/^[a-zA-Z][\w]*(\.[a-zA-Z_][\w]*)+$/.test(pkg) || pkg.length > 120) return null;
+    return { id: s(x.id, 20) || ("ap" + t.toString(36) + randomBytes(2).toString("hex")), kind: "app", name: s(x.name, 50) || pkg, pkg, url: "", host: "", type: SITE_TYPES.includes(x.type) ? x.type : "Other", notes: s(x.notes, 600), on: x.on !== false, at: +x.at || t };
+  }
   const host = siteHost(x && (x.host || x.url)); if (!host) return null;
-  return { id: s(x.id, 20) || ("st" + t.toString(36) + randomBytes(2).toString("hex")), name: s(x.name, 50) || host, url: s(x.url, 300) || "https://" + host.replace(/^\*\./, "") + "/", host, type: SITE_TYPES.includes(x.type) ? x.type : "Other", notes: s(x.notes, 600), on: x.on !== false, at: +x.at || t };
+  return { id: s(x.id, 20) || ("st" + t.toString(36) + randomBytes(2).toString("hex")), kind: "web", name: s(x.name, 50) || host, url: s(x.url, 300) || "https://" + host.replace(/^\*\./, "") + "/", host, type: SITE_TYPES.includes(x.type) ? x.type : "Other", notes: s(x.notes, 600), on: x.on !== false, at: +x.at || t };
 }
+// 📱 sample phone apps every user starts with (switch off or delete any; add more by package name)
+export const SAMPLE_APPS = [
+  { name: "WhatsApp", pkg: "com.whatsapp", type: "Email / office", notes: "Chats and groups with retailers, distributors and the team. Summarise chats, list orders / issues / promises, draft replies." },
+  { name: "Amazon", pkg: "in.amazon.mShop.android.shopping", type: "E-commerce / marketplace", notes: "Online prices, offers, bank / EMI deals and reviews of phones — compare with vivo and competitor offline prices." },
+  { name: "Blinkit", pkg: "com.grofers.customerapp", type: "E-commerce / marketplace", notes: "Quick-commerce: phones and accessories delivered in minutes — check listed models, prices, offers and delivery time." },
+  { name: "Zomato", pkg: "com.application.zomato", type: "E-commerce / marketplace", notes: "Food delivery app — orders, bills and offers (e.g. team meals, event spends)." }
+];
 const hostMatch = (pat, h) => (pat.startsWith("*.") ? h === pat.slice(2) || h.endsWith(pat.slice(1)) : h === pat);
-async function userSites(store, who) { const d = (await store.get(`vai:sites:${who.app}:${who.key}`)) || { sites: [] }; return d.sites || []; }
-async function siteFor(store, who, url) {
+async function userSites(store, who) {
+  const k = `vai:sites:${who.app}:${who.key}`, d = (await store.get(k)) || { sites: [] };
+  if (!d.seeded) { const t = Date.now(); d.sites = (d.sites || []).concat(SAMPLE_APPS.filter((a) => !(d.sites || []).some((x) => x.pkg === a.pkg)).map((a, i) => cleanSite(Object.assign({ kind: "app", id: "ap" + (t + i).toString(36) }, a), t))); d.seeded = 1; await store.set(k, d); }
+  return (d.sites || []).map((x) => Object.assign({ kind: x.pkg ? "app" : "web" }, x));
+}
+async function siteFor(store, who, url, app) {
+  if (app && (app.pkg || app.name)) { const L = await userSites(store, who), n = String(app.name || "").toLowerCase(); const a = L.find((x) => x.on && x.kind === "app" && ((app.pkg && x.pkg === app.pkg) || (n && x.name.toLowerCase() === n))); if (a) return Object.assign({}, a, { host: a.pkg }); }
   let h = ""; try { h = new URL(String(url || "")).hostname.toLowerCase(); } catch (e) { return null; }
   if (!h || /(^|\.)vivo\.(xyz|com|in|com\.cn)$/.test(h)) return null;
-  return (await userSites(store, who)).find((x) => x.on && hostMatch(x.host, h)) || null;
+  return (await userSites(store, who)).find((x) => x.on && x.kind !== "app" && hostMatch(x.host, h)) || null;
 }
 async function sitesOp(store, who, b, t) {
     const k = `vai:sites:${who.app}:${who.key}`; let L = await userSites(store, who);
-  if (b.op === "save") { const x = cleanSite(b.site || {}, t); if (!x) return J(400, { ok: false, error: "Enter a website link like https://crm.company.com or a domain like *.company.com" }); if (/(^|\.)vivo\.(xyz|com|in|com\.cn)$/.test(x.host.replace(/^\*\./, ""))) return J(400, { ok: false, error: "vivo sites (vWork, vChat, IMEI Query) already have the ✨ panel." }); const i = L.findIndex((y) => y.id === x.id || y.host === x.host); if (i >= 0) L[i] = Object.assign({}, L[i], x, { id: L[i].id, at: L[i].at }); else { if (L.length >= 40) return J(400, { ok: false, error: "Up to 40 apps & websites." }); L.unshift(x); } await store.set(k, { sites: L, at: t }); }
-  if (b.op === "del") { L = L.filter((y) => y.id !== s(b.id, 20)); await store.set(k, { sites: L, at: t }); }
-  if (b.op === "on") { L.forEach((y) => { if (y.id === s(b.id, 20)) y.on = !!b.on; }); await store.set(k, { sites: L, at: t }); }
+  if (b.op === "save") { const x = cleanSite(b.site || {}, t); if (!x) return J(400, { ok: false, error: b.site && b.site.kind === "app" ? "Enter the app's package name, e.g. com.whatsapp (Play Store link → after id=)" : "Enter a website link like https://crm.company.com or a domain like *.company.com" }); if (x.kind === "web" && /(^|\.)vivo\.(xyz|com|in|com\.cn)$/.test(x.host.replace(/^\*\./, ""))) return J(400, { ok: false, error: "vivo sites (vWork, vChat, IMEI Query) already have the ✨ panel." }); const i = L.findIndex((y) => y.id === x.id || (x.kind === "app" ? y.pkg === x.pkg : y.kind !== "app" && y.host === x.host)); if (i >= 0) L[i] = Object.assign({}, L[i], x, { id: L[i].id, at: L[i].at }); else { if (L.length >= 60) return J(400, { ok: false, error: "Up to 60 apps & websites." }); L.unshift(x); } await store.set(k, { sites: L, at: t, seeded: 1 }); }
+  if (b.op === "del") { L = L.filter((y) => y.id !== s(b.id, 20)); await store.set(k, { sites: L, at: t, seeded: 1 }); }
+  if (b.op === "on") { L.forEach((y) => { if (y.id === s(b.id, 20)) y.on = !!b.on; }); await store.set(k, { sites: L, at: t, seeded: 1 }); }
   return J(200, { ok: true, sites: L, types: SITE_TYPES });
 
 }
@@ -190,8 +206,8 @@ async function ask(ctx, who, b) {
   const q = mode === "ask" ? s(b.q, 1500) : (MODES[mode] + (b.q ? "\nAlso: " + s(b.q, 600) : ""));
   if (!q) return J(400, { ok: false, error: "Type a question." });
   const page = cleanPage(b.page);
-  const SITE = await siteFor(store, who, page.url);
-  if (SITE) page.text = ("THIS SCREEN IS FROM: " + SITE.name + " (" + SITE.type + ", " + SITE.host + ") — NOT vWork; use this app's own terms." + (SITE.notes ? "\nWHAT THE USER SAYS ABOUT THIS APP: " + SITE.notes : "") + "\n\n" + (page.text || "")).slice(0, 60000);
+  const SITE = await siteFor(store, who, page.url, b.page && b.page.app ? { pkg: s(b.page.app.pkg, 120), name: s(b.page.app.name, 60) } : null);
+  if (SITE) page.text = ("THIS SCREEN IS FROM: " + SITE.name + " (" + SITE.type + ", " + (SITE.kind === "app" ? "phone app " : "") + SITE.host + ") — NOT vWork; use this app's own terms." + (SITE.notes ? "\nWHAT THE USER SAYS ABOUT THIS APP: " + SITE.notes : "") + "\n\n" + (page.text || "")).slice(0, 60000);
   let attNotes = [];
   if (b.page && Array.isArray(b.page.files) && b.page.files.length) {   // 📎 attachments read with the page
     let tot = 0; const files = b.page.files.filter((f) => { tot += String(f && f.b64 || "").length; return tot < 5.8e6; });
@@ -261,7 +277,7 @@ export async function vaiPublic(b, ctx) {
   const rec = await store.get(`user:${T.app}:${T.key}`);
   if (!rec || rec.disabled) return J(401, { ok: false, needTok: true, error: "Your BI account is not active." });
   const who = { app: T.app, key: T.key };
-  if (b.action === "vai-p-ping") return J(200, { ok: true, name: rec.fullName || rec.username || "", prompts: await prompts(store, who), modes: MODE_LIST, logic: LOGIC, sites: (await userSites(store, who)).filter((x) => x.on).map((x) => ({ name: x.name, host: x.host, type: x.type })) });
+  if (b.action === "vai-p-ping") return J(200, { ok: true, name: rec.fullName || rec.username || "", prompts: await prompts(store, who), modes: MODE_LIST, logic: LOGIC, sites: (await userSites(store, who)).filter((x) => x.on && x.kind !== "app").map((x) => ({ name: x.name, host: x.host, type: x.type })) });
   if (b.action === "vai-p-sites") return sitesOp(store, who, b, t);   // the helper's 🌐 settings page (list / add / switch / remove)
   if (b.action === "vai-p-dput") return dput(ctx, who, b);
   if (b.action === "vai-p-ask" || b.action === "vai-p-keep") await loadBig(store, who, b);

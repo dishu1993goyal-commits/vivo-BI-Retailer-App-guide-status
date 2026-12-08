@@ -7376,6 +7376,10 @@ export const LINK_CATALOG = {
 "📋 Copy link"
 ],
 [
+"ppick",
+"📲 Pick from this phone"
+],
+[
 "hset",
 "⚙️ Open helper settings (Allow in Chrome"
 ],

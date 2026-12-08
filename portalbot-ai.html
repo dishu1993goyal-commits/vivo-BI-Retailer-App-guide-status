@@ -225,6 +225,8 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
 .srow{display:flex;gap:8px;align-items:center;border-top:1px solid #F0F1F7;padding:9px 0}.srow .btn{padding:6px 10px}
 .sw{position:relative;width:40px;height:22px;flex:0 0 auto}.sw input{display:none}.sw span{position:absolute;inset:0;background:#CDD0E2;border-radius:99px;cursor:pointer}.sw span:after{content:"";position:absolute;width:16px;height:16px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}.sw input:checked+span{background:#4B3FD1}.sw input:checked+span:after{left:21px}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}#sform input,#sform select,#sform textarea{width:100%;box-sizing:border-box;border:1.5px solid #DADDF0;border-radius:12px;padding:9px 11px;font:inherit;font-size:13.5px;background:#fff}
+.seg2{display:flex;gap:6px}.seg2 button{border:1.5px solid #DADDF0;background:#fff;border-radius:99px;padding:7px 13px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}.seg2 button.on{border-color:#4B3FD1;background:#F1F0FF;color:#2E2A8F}
+.pkov{position:fixed;inset:0;background:rgba(20,24,51,.45);z-index:9999;display:flex;align-items:flex-end;justify-content:center}.pkb{background:#fff;width:100%;max-width:560px;max-height:80vh;overflow:auto;border-radius:20px 20px 0 0;padding:14px}.pkb input{width:100%;box-sizing:border-box;border:1.5px solid #DADDF0;border-radius:12px;padding:9px 11px;font:inherit;margin:8px 0}
 .slb{display:block;font-size:12px;font-weight:700;margin:9px 0 4px}
 .dft{font-size:11px;color:#8A8FAF;text-align:center;margin-top:16px}
 
@@ -600,29 +602,60 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
 
 
   // ---------------- 🌐 apps & websites the ✨ panel reads (besides vWork / vChat / IMEI Query)
-  var STYPES = ["Reports / BI", "CRM / DMS", "Sales portal", "Partner / bank portal", "Email / office", "HR / admin", "E-commerce / marketplace", "Government / tax", "Other"], SEDIT = null;
+  var SKIND = "app", STYPES = ["Reports / BI", "CRM / DMS", "Sales portal", "Partner / bank portal", "Email / office", "HR / admin", "E-commerce / marketplace", "Government / tax", "Other"], SEDIT = null;
+  function phoneSync(L) {   // 📱 BI app: the ✨ bubble shows on these apps (kept on the phone too, so it works offline)
+    try { if (window.BIApp && BIApp.setBubbleApps) BIApp.setBubbleApps(JSON.stringify(L.filter(function (x) { return x.kind === "app"; }).map(function (x) { return { pkg: x.pkg, name: x.name, on: !!x.on }; }))); } catch (e) { }
+  }
+  function phoneInfo() { var r = { has: false, on: false, inst: {} }; try { if (window.BIApp && BIApp.vchatAi) { r.has = true; r.on = BIApp.vchatAi() === "on"; } if (window.BIApp && BIApp.bubbleApps) { JSON.parse(BIApp.bubbleApps() || "[]").forEach(function (x) { r.inst[x.pkg] = x.installed; }); r.list = true; } } catch (e) { } return r; }
   function dSites() {
     VIEW.innerHTML = '<div class="card"><div class="loading"><div class="spin"></div>Loading…</div></div>';
     api({ action: "vai-sites" }).then(function (r) {
       if (!r.ok) { VIEW.innerHTML = '<div class="card"><div class="help w">' + esc(r.error) + "</div></div>"; return; }
-      STYPES = r.types || STYPES; var L = r.sites || [], E = SEDIT || {};
-      var helper = HV && vcmp(HV, "2.7.0") >= 0;
-      VIEW.innerHTML = '<div class="card"><b>🌐 Apps &amp; websites for the ✨ AI panel</b><p class="muted2">Besides vWork, vChat and IMEI Query, add any web app your team works in — partner / bank portals, CRM, reports, e-mail. The ✨ panel then appears there too and reads that screen when you ask: summaries, insights, top / bottom, vChat message, Excel, formulas.</p>' +
-        '<div class="sitel"><div class="sit"><b>✨ vWork</b><small>in-vwork.vivo.xyz</small><span class="pl g">Built in</span></div><div class="sit"><b>💬 vChat</b><small>vivo chat</small><span class="pl g">Built in</span></div><div class="sit"><b>📱 IMEI Query System</b><small>affordability portal</small><span class="pl g">Built in</span></div></div>' +
-        (helper ? '<div class="row" style="margin-top:10px"><button class="btn" id="hset">⚙️ Open helper settings (Allow in Chrome)</button><span class="muted2" id="hneed"></span></div>' :
-          '<div class="help w" style="margin-top:10px"><b>Needs vivo BI helper 2.7</b>' + (HV ? " — you have " + esc(HV) : "") + '. <a href="/vivo-bi-helper.zip" download>⬇ Download 2.7</a>, unzip over the old folder, then chrome://extensions → ⟳ Reload. Your list is saved here already; the helper picks it up.</div>') + "</div>" +
-        '<div class="card"><b>Your apps &amp; websites (' + L.length + ")</b>" + (L.length ? L.map(function (x) { return '<div class="srow"><label class="sw"><input type="checkbox" data-on="' + esc(x.id) + '"' + (x.on ? " checked" : "") + '><span></span></label><div style="flex:1;min-width:0"><b>' + esc(x.name) + '</b><div class="muted2" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(x.host) + " · " + esc(x.type) + (x.notes ? " · " + esc(x.notes) : "") + '</div></div><a class="btn ghost" href="' + esc(x.url) + '" target="_blank" rel="noopener">↗</a><button class="btn ghost" data-ed="' + esc(x.id) + '">✏️</button><button class="btn ghost" data-del="' + esc(x.id) + '">🗑</button></div>'; }).join("") : '<p class="muted2">None yet — add the first one below.</p>') + "</div>" +
-        '<div class="card" id="sform"><b>' + (E.id ? "✏️ Edit " + esc(E.name) : "➕ Add an app or website") + '</b><div class="g2"><div><label class="slb">Name *</label><input id="snm" value="' + esc(E.name || "") + '" placeholder="e.g. Bajaj partner portal"></div><div><label class="slb">Type</label><select id="sty">' + STYPES.map(function (t) { return "<option" + (t === E.type ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select></div></div>" +
-        '<label class="slb">Website link or domain *</label><input id="surl" value="' + esc(E.url || "") + '" placeholder="https://partner.company.com  ·  *.company.com for all its sub-sites">' +
+      STYPES = r.types || STYPES; var L = r.sites || [], E = SEDIT || {}, K = E.kind || SKIND, W = L.filter(function (x) { return x.kind !== "app"; }), AP = L.filter(function (x) { return x.kind === "app"; });
+      phoneSync(L);
+      var helper = HV && vcmp(HV, "2.7.0") >= 0, PH = phoneInfo();
+      var rowOf = function (x) { var sub = x.kind === "app" ? x.pkg + (PH.list ? (PH.inst[x.pkg] ? " · ✅ on this phone" : " · not installed here") : "") : x.host; return '<div class="srow"><label class="sw"><input type="checkbox" data-on="' + esc(x.id) + '"' + (x.on ? " checked" : "") + '><span></span></label><div style="flex:1;min-width:0"><b>' + esc(x.name) + '</b><div class="muted2" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(sub) + " · " + esc(x.type) + (x.notes ? " · " + esc(x.notes) : "") + "</div></div>" + (x.kind !== "app" ? '<a class="btn ghost" href="' + esc(x.url) + '" target="_blank" rel="noopener">↗</a>' : "") + '<button class="btn ghost" data-ed="' + esc(x.id) + '">✏️</button><button class="btn ghost" data-del="' + esc(x.id) + '">🗑</button></div>'; };
+      VIEW.innerHTML = '<div class="card"><b>🌐 Apps &amp; websites for BI AI</b><p class="muted2">Where BI AI can read the screen for you — summaries, counts, insights, reply drafts, vChat / WhatsApp messages. <b>📱 Phone apps</b> get the ✨ bubble (like vChat) in the BI app on Android. <b>🌐 Websites</b> get the ✨ panel in Chrome / Edge on the computer. One list, kept with your BI login.</p>' +
+        '<div class="sitel"><div class="sit"><b>✨ vWork</b><small>web · in-vwork.vivo.xyz</small><span class="pl g">Built in</span></div><div class="sit"><b>💬 vChat</b><small>phone bubble + web</small><span class="pl g">Built in</span></div><div class="sit"><b>📱 IMEI Query System</b><small>web · affordability portal</small><span class="pl g">Built in</span></div></div></div>' +
+        // ---- phone apps
+        '<div class="card"><b>📱 Phone apps (' + AP.length + ')</b> <span class="muted2">— ✨ bubble in the BI app</span>' +
+        (PH.has ? '<div class="help ' + (PH.on ? "g" : "w") + '" style="margin-top:8px">' + (PH.on ? "✅ <b>✨ AI bubble is on</b> on this phone — open any app below and tap ✨." : "⚠️ <b>Turn on the ✨ AI bubble</b> once: Accessibility → Installed / Downloaded apps → <b>✨ BI AI bubble</b> (older app: ✨ AI bubble for vChat) → On → Allow.") + (PH.list ? "" : " <b>Update the BI app to 9.9</b> to use apps other than vChat.") + '</div><div class="row" style="margin-top:8px"><button class="btn" id="pacc">⚙️ ' + (PH.on ? "Bubble settings" : "Turn on the bubble") + "</button>" + (window.BIApp && BIApp.installedApps ? '<button class="btn ghost" id="ppick">📲 Pick from this phone</button>' : "") + "</div>" :
+          '<div class="help" style="margin-top:8px">Phone apps work in the <b>vivo BI app on Android</b> (9.9 or newer). Add them here or there — the list is the same.</div>') +
+        (AP.length ? AP.map(rowOf).join("") : '<p class="muted2">None yet.</p>') + "</div>" +
+        // ---- websites
+        '<div class="card"><b>🌐 Websites (' + W.length + ')</b> <span class="muted2">— ✨ panel in Chrome / Edge</span>' +
+        (helper ? '<div class="row" style="margin-top:8px"><button class="btn" id="hset">⚙️ Open helper settings (Allow in Chrome)</button><span class="muted2" id="hneed"></span></div>' :
+          '<div class="help w" style="margin-top:8px"><b>On the computer: vivo BI helper 2.7</b>' + (HV ? " — you have " + esc(HV) : "") + '. <a href="/vivo-bi-helper.zip" download>⬇ Download 2.7</a>, unzip over the old folder, then chrome://extensions → ⟳ Reload.</div>') +
+        (W.length ? W.map(rowOf).join("") : '<p class="muted2">None yet.</p>') + "</div>" +
+        // ---- add / edit
+        '<div class="card" id="sform"><b>' + (E.id ? "✏️ Edit " + esc(E.name) : "➕ Add") + '</b>' + (E.id ? "" : '<div class="seg2" style="margin-top:8px"><button data-k="app" class="' + (K === "app" ? "on" : "") + '">📱 Phone app</button><button data-k="web" class="' + (K !== "app" ? "on" : "") + '">🌐 Website</button></div>') +
+        '<div class="g2"><div><label class="slb">Name *</label><input id="snm" value="' + esc(E.name || "") + '" placeholder="' + (K === "app" ? "e.g. Flipkart" : "e.g. Bajaj partner portal") + '"></div><div><label class="slb">Type</label><select id="sty">' + STYPES.map(function (t) { return "<option" + (t === E.type ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select></div></div>" +
+        (K === "app" ? '<label class="slb">Android package name *</label><input id="spkg" value="' + esc(E.pkg || "") + '" placeholder="e.g. com.flipkart.android"><div class="muted2" style="font-size:11.5px;margin-top:4px">Play Store → the app → Share → the link ends with <b>id=<u>com.flipkart.android</u></b> — that part is the package name. Or tap 📲 Pick from this phone in the BI app.</div>' :
+          '<label class="slb">Website link or domain *</label><input id="surl" value="' + esc(E.url || "") + '" placeholder="https://partner.company.com  ·  *.company.com for all its sub-sites">') +
         '<label class="slb">What should the AI know about this app? (optional)</label><textarea id="snt" rows="3" placeholder="e.g. Shows EMI loans by dealer code; DO = delivery order; amounts in ₹ lakh">' + esc(E.notes || "") + "</textarea>" +
-        '<div class="row" style="margin-top:10px"><button class="btn" id="ssv">💾 ' + (E.id ? "Save changes" : "Add") + "</button>" + (E.id ? '<button class="btn ghost" id="scn">Cancel</button>' : "") + "</div>" +
-        '<div class="help">After adding: on the computer, press <b>⚙️ Open helper settings</b> → <b>Allow</b> (Chrome asks once per site), then open the site and tap ✨. The panel only reads the screen — nothing there is clicked, saved or sent. Phone browsers and desktop programs can\'t show the panel.</div></div>';
-      var save = function (site) { return api({ action: "vai-sites", op: "save", site: site }).then(function (x) { if (!x.ok) return toast(x.error); SEDIT = null; toast("Saved"); window.postMessage({ biAi: "sitesSync" }, "*"); dSites(); }); };
-      $("ssv").onclick = function () { save({ id: E.id || "", name: $("snm").value, type: $("sty").value, url: $("surl").value, host: $("surl").value, notes: $("snt").value, on: E.id ? E.on !== false : true }); };
+        '<div class="row" style="margin-top:10px"><button class="btn" id="ssv">💾 ' + (E.id ? "Save changes" : "Add") + "</button>" + (E.id ? '<button class="btn ghost" id="scn">Cancel</button>' : "") + "</div></div>" +
+        // ---- guide
+        '<div class="card"><b>📘 How to add more apps — and the permissions</b>' +
+        '<div class="step"><i>1</i><span><b>Phone app:</b> ➕ Add → 📱 Phone app → name + package name (Play Store share link → after <b>id=</b>) → a line on what the app is → Add. In the BI app you can also tap <b>📲 Pick from this phone</b>.</span></div>' +
+        '<div class="step"><i>2</i><span><b>Phone permission (once):</b> BI app → Profile → Settings → <b>✨ AI bubble · apps</b> → <b>Turn on the bubble</b> → phone Accessibility → Installed / Downloaded apps → <b>✨ BI AI bubble</b> (older app: ✨ AI bubble for vChat) → On → Allow. (vivo / iQOO: Settings → Shortcuts &amp; accessibility → Accessibility.) If the bubble doesn\'t show, also allow <b>Display over other apps</b> and set battery to <b>No restrictions</b> for the BI app.</span></div>' +
+        '<div class="step"><i>3</i><span><b>Use it:</b> open the app (e.g. WhatsApp) → tap ✨ → Summarise / Count / Draft a reply / ⏺ read several screens. Switch an app off here any time — the bubble stops showing there.</span></div>' +
+        '<div class="step"><i>4</i><span><b>Website (computer):</b> ➕ Add → 🌐 Website → link → then <b>⚙️ Open helper settings</b> → <b>Allow</b> (Chrome asks once per site) → open the site and tap ✨.</span></div>' +
+        '<div class="help">The bubble and the panel only <b>read</b> the screen when you tap ✨ — never password fields. They never tap, buy, pay, send or save anything; a reply is only typed into the box for you to check and send yourself. Banking and payment apps should not be added.</div></div>';
+      var save = function (site) { return api({ action: "vai-sites", op: "save", site: site }).then(function (x) { if (!x.ok) return toast(x.error); SEDIT = null; toast("Saved"); window.postMessage({ biAi: "sitesSync" }, "*"); phoneSync(x.sites || []); dSites(); }); };
+      [].forEach.call(VIEW.querySelectorAll("#sform [data-k]"), function (b) { b.onclick = function () { SKIND = b.dataset.k; dSites(); }; });
+      $("ssv").onclick = function () { var o = { id: E.id || "", kind: K, name: $("snm").value, type: $("sty").value, notes: $("snt").value, on: E.id ? E.on !== false : true }; if (K === "app") o.pkg = $("spkg").value.trim(); else { o.url = $("surl").value; o.host = $("surl").value; } save(o); };
       if ($("scn")) $("scn").onclick = function () { SEDIT = null; dSites(); };
-      [].forEach.call(VIEW.querySelectorAll("[data-on]"), function (c) { c.onchange = function () { api({ action: "vai-sites", op: "on", id: c.dataset.on, on: c.checked }).then(function () { window.postMessage({ biAi: "sitesSync" }, "*"); }); }; });
+      if ($("pacc")) $("pacc").onclick = function () { try { BIApp.vchatAiSettings(); } catch (e) { } };
+      if ($("ppick")) $("ppick").onclick = function () {
+        var A = []; try { A = JSON.parse(BIApp.installedApps() || "[]"); } catch (e) { }
+        var have = {}; AP.forEach(function (x) { have[x.pkg] = 1; });
+        var ov = document.createElement("div"); ov.className = "pkov"; ov.innerHTML = '<div class="pkb"><div class="row"><b style="flex:1">📲 Apps on this phone</b><button class="btn ghost" id="pkx">✕</button></div><input id="pkq" placeholder="Search…"><div id="pkl"></div></div>'; document.body.appendChild(ov);
+        var list = function () { var q = $("pkq").value.toLowerCase(); $("pkl").innerHTML = A.filter(function (x) { return !q || (x.name + " " + x.pkg).toLowerCase().indexOf(q) >= 0; }).slice(0, 200).map(function (x) { return '<div class="srow"><div style="flex:1;min-width:0"><b>' + esc(x.name) + '</b><div class="muted2">' + esc(x.pkg) + "</div></div>" + (have[x.pkg] ? '<span class="muted2">Added</span>' : '<button class="btn" data-pk="' + esc(x.pkg) + '" data-nm="' + esc(x.name) + '">➕</button>') + "</div>"; }).join(""); [].forEach.call(ov.querySelectorAll("[data-pk]"), function (b) { b.onclick = function () { ov.remove(); save({ kind: "app", name: b.dataset.nm, pkg: b.dataset.pk, type: "Other", notes: "", on: true }); }; }); };
+        $("pkq").oninput = list; $("pkx").onclick = function () { ov.remove(); }; list();
+      };
+      [].forEach.call(VIEW.querySelectorAll("[data-on]"), function (c) { c.onchange = function () { api({ action: "vai-sites", op: "on", id: c.dataset.on, on: c.checked }).then(function (x) { window.postMessage({ biAi: "sitesSync" }, "*"); if (x.ok) phoneSync(x.sites || []); }); }; });
       [].forEach.call(VIEW.querySelectorAll("[data-ed]"), function (b) { b.onclick = function () { SEDIT = L.filter(function (x) { return x.id === b.dataset.ed; })[0] || null; dSites(); setTimeout(function () { var f = $("sform"); if (f) f.scrollIntoView({ behavior: "smooth" }); }, 50); }; });
-      [].forEach.call(VIEW.querySelectorAll("[data-del]"), function (b) { b.onclick = function () { sheet("Remove this site?", "The ✨ panel stops appearing there.", [["🗑", "Remove", function () { api({ action: "vai-sites", op: "del", id: b.dataset.del }).then(function () { window.postMessage({ biAi: "sitesSync" }, "*"); dSites(); }); }]]); }; });
+      [].forEach.call(VIEW.querySelectorAll("[data-del]"), function (b) { b.onclick = function () { sheet("Remove this?", "BI AI stops appearing there.", [["🗑", "Remove", function () { api({ action: "vai-sites", op: "del", id: b.dataset.del }).then(function (x) { window.postMessage({ biAi: "sitesSync" }, "*"); if (x.ok) phoneSync(x.sites || []); dSites(); }); }]]); }; });
       if ($("hset")) { $("hset").onclick = function () { window.postMessage({ biAi: "sites" }, "*"); }; window.postMessage({ biAi: "sitesSync" }, "*"); }
     });
   }
@@ -893,7 +926,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
     function run(mode, q, label) {
       var t = $("st").value.trim(); if (!t && !SH.length && !FL.length) return toast("Nothing was read from the screen");
       $("out").innerHTML = '<div class="ans">⏳ ' + esc(label || "Thinking") + "…</div>";
-      api({ action: "vai-ask", mode: mode, q: q, page: { title: src + " screen", text: t.slice(-20000), images: SH.slice(-20), files: FL.filter(function (f) { return f.b64; }).slice(0, 6) }, src: "paste" }).then(function (r) {
+      api({ action: "vai-ask", mode: mode, q: q, page: { title: src + " screen", app: { name: src, pkg: VB.getPkg ? VB.getPkg() : "" }, text: t.slice(-20000), images: SH.slice(-20), files: FL.filter(function (f) { return f.b64; }).slice(0, 6) }, src: "paste" }).then(function (r) {
         if (!r.ok) { $("out").innerHTML = '<div class="help w">' + esc(r.error) + "</div>"; return; }
         var a = r.answer + (r.att && r.att.length ? "\n\n📎 " + r.att.join(" · ") : "");
         $("out").innerHTML = '<div class="ans">' + md(a) + '</div><div class="row" style="margin-top:8px">' + (canPut ? '<button class="btn" id="put">✍️ Put in reply box</button>' : "") + '<button class="btn ghost" id="cp">📋 Copy</button><button class="btn ghost" id="dsh2">📊 Dashboard</button></div>' + (canPut ? '<p class="muted2">The reply is typed into the message box — you check it and press Send.</p>' : "");
@@ -911,6 +944,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
     if (/^dash=/.test(HS)) { TAB = "hist"; load().then(function () { draw(); showDash(decodeURIComponent(HS.slice(5))); }); return; }
     if (HS === "askbi" || HS === "voice") TAB = "askbi";
     if (HS === "run" || HS === "inbox") TAB = "auto";
+    if (HS === "sites" || HS === "apps") TAB = "sites";
     load().then(function () { draw(); if (HS === "run") apLoad().then(function () { dAuto(); capture(); }); if (HS === "inbox") { AP = null; dAuto("inbox"); } }, draw);
   }
 })();

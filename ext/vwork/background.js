@@ -190,7 +190,7 @@ const siteOrigins = (x) => [(/^http:\/\//i.test(x.url || "") ? "http" : "https")
 async function applySites() {
   const { biaiSites = [] } = await chrome.storage.local.get("biaiSites");
   const mine = (await chrome.scripting.getRegisteredContentScripts().catch(() => [])).filter((r) => r.id.startsWith("ast-")), want = {}, need = [];
-  for (const x of biaiSites) { if (!x.on) continue; const origins = siteOrigins(x); if (await chrome.permissions.contains({ origins })) want["ast-" + x.id] = origins; else need.push(x.id); }
+  for (const x of biaiSites) { if (!x.on || x.kind === "app" || !x.host) continue; const origins = siteOrigins(x); if (await chrome.permissions.contains({ origins })) want["ast-" + x.id] = origins; else need.push(x.id); }
   const drop = mine.filter((r) => !want[r.id] || JSON.stringify(r.matches) !== JSON.stringify(want[r.id])).map((r) => r.id);
   if (drop.length) await chrome.scripting.unregisterContentScripts({ ids: drop }).catch(() => { });
   const keep = mine.filter((r) => drop.indexOf(r.id) < 0).map((r) => r.id), add = Object.keys(want).filter((id) => keep.indexOf(id) < 0);
