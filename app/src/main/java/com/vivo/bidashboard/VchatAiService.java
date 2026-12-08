@@ -172,6 +172,7 @@ public class VchatAiService extends AccessibilityService {
                         return true;
                     case MotionEvent.ACTION_UP:
                         if (moved) getSharedPreferences("vchat_ai", MODE_PRIVATE).edit().putInt("y", lp.y).apply();
+                        else if (agentOn) stopAgent("⏹ Stopped");
                         else if (recording) stopRecording();
                         else if (System.currentTimeMillis() - downAt > 600) startRecording();   // long-press: start reading several screens
                         else open();
@@ -326,6 +327,165 @@ public class VchatAiService extends AccessibilityService {
             }), 900);
         };
         ui.postDelayed(step[0], 600);
+    }
+
+
+    // ---------------- 🤖 Do it: the AI works this app for the person (tap, type, scroll, back), step by step, until the job is done.
+    // It sees the screen's buttons / fields / lists, asks the BI server for the next 1-4 steps, does them, looks again (max 15 rounds).
+    // Send / pay / order / delete … are asked first on screen; passwords, OTPs and card numbers are never typed. Tap the bubble to stop.
+    static volatile boolean agentOn = false;
+    private String agentCmd = "";
+    private int agentRound = 0;
+    private final java.util.ArrayList<String> agentLog = new java.util.ArrayList<>();
+    private final java.util.ArrayList<AccessibilityNodeInfo> agentEls = new java.util.ArrayList<>();
+    private static final java.util.regex.Pattern RISKY = java.util.regex.Pattern.compile("(?i)save|submit|send|pay|payment|buy|order|checkout|place|delete|remove|approve|reject|confirm|transfer|cancel|log ?out|sign ?out|post|share|call|book");
+    private static final String API = "https://vivo-business-innovation-dashboard-22.netlify.app/api/auth";
+    void startAgent(String cmd) {
+        agentCmd = cmd == null ? "" : cmd.trim(); if (agentCmd.isEmpty()) return;
+        agentRound = 0; agentLog.clear(); agentOn = true; recording = false;
+        agentBubble("🤖");
+        android.widget.Toast.makeText(this, "🤖 Working on: " + agentCmd + " — tap the bubble to stop", android.widget.Toast.LENGTH_LONG).show();
+        ui.postDelayed(this::agentNext, 900);
+    }
+    private void agentBubble(String t) {
+        if (bubble == null) return;
+        GradientDrawable g = new GradientDrawable(); g.setShape(GradientDrawable.OVAL); g.setColor(Color.parseColor("#16A34A"));
+        bubble.setBackground(g); bubble.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15); bubble.setText(t);
+    }
+    void stopAgent(String why) {
+        agentOn = false; hideAsk();
+        if (bubble != null) { GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{Color.parseColor("#5B5BF7"), Color.parseColor("#A84BF5")}); g.setShape(GradientDrawable.OVAL); bubble.setBackground(g); bubble.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22); bubble.setText("✨"); }
+        android.widget.Toast.makeText(this, why, android.widget.Toast.LENGTH_LONG).show();
+    }
+    private String nodeLabel(AccessibilityNodeInfo n) {
+        CharSequence t = n.getText(), d = n.getContentDescription(); String l = t != null && t.length() > 0 ? t.toString() : d != null ? d.toString() : "";
+        if (l.isEmpty() && Build.VERSION.SDK_INT >= 26 && n.getHintText() != null) l = n.getHintText().toString();
+        if (l.isEmpty()) { StringBuilder sb = new StringBuilder(); childText(n, sb, 0); l = sb.toString(); }
+        if (l.isEmpty() && n.getViewIdResourceName() != null) { String id = n.getViewIdResourceName(); l = id.substring(id.lastIndexOf('/') + 1).replace('_', ' '); }
+        l = l.replaceAll("\\s+", " ").trim(); return l.length() > 70 ? l.substring(0, 70) : l;
+    }
+    private void childText(AccessibilityNodeInfo n, StringBuilder sb, int d) {
+        if (n == null || d > 3 || sb.length() > 60) return;
+        for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo c = n.getChild(i); if (c == null) continue; CharSequence t = c.getText() != null ? c.getText() : c.getContentDescription(); if (t != null && t.length() > 0) sb.append(sb.length() > 0 ? " " : "").append(t); else childText(c, sb, d + 1); }
+    }
+    private void collect(AccessibilityNodeInfo n, org.json.JSONArray out, int depth) throws org.json.JSONException {
+        if (n == null || depth > 40 || out.length() >= 150) return;
+        if (n.isVisibleToUser() && (n.isClickable() || n.isEditable() || n.isScrollable() || n.isCheckable() || n.isLongClickable())) {
+            String k = n.isEditable() ? (n.isPassword() ? "password" : "textbox") : n.isCheckable() ? "checkbox" : n.isScrollable() && !n.isClickable() ? "list" : "button";
+            String l = nodeLabel(n);
+            if (!l.isEmpty() || n.isEditable() || n.isScrollable()) {
+                agentEls.add(n);
+                org.json.JSONObject o = new org.json.JSONObject().put("i", agentEls.size() - 1).put("k", k).put("l", l);
+                if (n.isEditable() && !n.isPassword() && n.getText() != null) o.put("v", n.getText().toString().length() > 40 ? n.getText().toString().substring(0, 40) : n.getText().toString());
+                if (n.isChecked()) o.put("x", "checked"); else if (n.isSelected()) o.put("x", "selected"); else if (!n.isEnabled()) o.put("x", "disabled");
+                out.put(o);
+            }
+        }
+        for (int i = 0; i < n.getChildCount(); i++) collect(n.getChild(i), out, depth + 1);
+    }
+    private void agentNext() {
+        if (!agentOn) return;
+        if (++agentRound > 15) { stopAgent("🤖 Stopped after 15 rounds — tell me the next part"); return; }
+        agentBubble("🤖" + agentRound);
+        agentEls.clear();
+        final org.json.JSONArray els = new org.json.JSONArray();
+        String text = "", pkg = fgPkg == null ? "" : fgPkg;
+        try { for (AccessibilityNodeInfo r : appRoots()) { try { r.refresh(); } catch (Throwable ignored) { } collect(r, els, 0); } } catch (Throwable ignored) { }
+        try { StringBuilder sb = new StringBuilder(); for (AccessibilityNodeInfo r : appRoots()) walk(r, sb, 0); text = sb.toString(); } catch (Throwable ignored) { }
+        appLabel();
+        final String fText = text.length() > 4000 ? text.substring(0, 4000) : text, fPkg = pkg, fApp = lastApp;
+        new Thread(() -> {
+            org.json.JSONObject res = null;
+            try {
+                android.content.SharedPreferences a = getSharedPreferences("auth", MODE_PRIVATE);
+                org.json.JSONObject body = new org.json.JSONObject().put("action", "vai-act").put("app", BuildConfig.STATE_APP ? "state" : "admin").put("username", a.getString("session_user", "")).put("token", a.getString("session_token", ""))
+                        .put("cmd", agentCmd).put("round", agentRound).put("phone", 1).put("els", els).put("done", new org.json.JSONArray(agentLog))
+                        .put("page", new org.json.JSONObject().put("title", fApp).put("text", fText).put("app", new org.json.JSONObject().put("name", fApp).put("pkg", fPkg)));
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(API).openConnection();
+                c.setRequestMethod("POST"); c.setDoOutput(true); c.setConnectTimeout(15000); c.setReadTimeout(30000);
+                c.setRequestProperty("content-type", "application/json"); c.setRequestProperty("x-bi-app", "1");
+                c.getOutputStream().write(body.toString().getBytes("UTF-8"));
+                java.io.InputStream in = c.getResponseCode() < 400 ? c.getInputStream() : c.getErrorStream();
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream(); byte[] buf = new byte[8192]; int n; while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+                res = new org.json.JSONObject(bo.toString("UTF-8"));
+            } catch (Throwable t) { res = null; }
+            final org.json.JSONObject R = res;
+            ui.post(() -> agentDo(R));
+        }).start();
+    }
+    private void agentDo(org.json.JSONObject r) {
+        if (!agentOn) return;
+        if (r == null) { stopAgent("🤖 No connection to the BI server"); return; }
+        if (!r.optBoolean("ok")) { stopAgent("🤖 " + r.optString("error", "Couldn't plan that")); return; }
+        org.json.JSONArray st = r.optJSONArray("steps"); final String say = r.optString("say", ""); final boolean done = r.optBoolean("done", false);
+        if (st == null || st.length() == 0) { stopAgent("🤖 " + (say.isEmpty() ? "Done" : say)); return; }
+        if (!say.isEmpty()) android.widget.Toast.makeText(this, "🤖 " + say, android.widget.Toast.LENGTH_SHORT).show();
+        runSteps(st, 0, done, say);
+    }
+    private void runSteps(org.json.JSONArray st, int k, boolean done, String say) {
+        if (!agentOn) return;
+        if (k >= st.length()) { if (done) stopAgent("🤖 " + (say.isEmpty() ? "Done" : say) + " ✅"); else ui.postDelayed(this::agentNext, 1200); return; }
+        org.json.JSONObject s = st.optJSONObject(k); if (s == null) { runSteps(st, k + 1, done, say); return; }
+        String d = s.optString("do"); int i = s.optInt("i", -1);
+        AccessibilityNodeInfo n = i >= 0 && i < agentEls.size() ? agentEls.get(i) : null;
+        String lab = n != null ? nodeLabel(n) : "";
+        Runnable go = () -> { String res = doOne(d, n, s); agentLog.add(d + (i >= 0 ? " [" + i + "] " + lab : "") + ": " + res); ui.postDelayed(() -> runSteps(st, k + 1, done, say), "wait".equals(d) ? Math.min(4000, Math.max(300, s.optInt("n", 1000))) : 900); };
+        if ("click".equals(d) && n != null && RISKY.matcher(lab).find()) askFirst("Tap “" + lab + "”?", go, () -> { agentLog.add("skipped “" + lab + "” (you said no)"); runSteps(st, k + 1, done, say); });
+        else go.run();
+    }
+    private String doOne(String d, AccessibilityNodeInfo n, org.json.JSONObject s) {
+        try {
+            if ("back".equals(d)) { performGlobalAction(GLOBAL_ACTION_BACK); return "back"; }
+            if ("wait".equals(d)) return "waited";
+            if ("scroll".equals(d)) {
+                AccessibilityNodeInfo sc = n != null && n.isScrollable() ? n : null; if (sc == null) for (AccessibilityNodeInfo r : appRoots()) sc = biggestScroller(r, sc);
+                boolean up = "up".equals(s.optString("dir"));
+                boolean ok = sc != null && sc.performAction(up ? AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD : AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+                if (!ok && !up) swipeUp(); return "scrolled " + (up ? "up" : "down");
+            }
+            if (n == null) return "element not found";
+            if ("type".equals(d) || "select".equals(d)) {
+                String lab = nodeLabel(n) + " " + (n.getViewIdResourceName() == null ? "" : n.getViewIdResourceName());
+                if (n.isPassword() || lab.toLowerCase().matches(".*(otp|pin|password|cvv|card|aadhaar|upi).*")) return "skipped — type passwords / OTP / PIN yourself";
+                if ("select".equals(d)) { tapNode(n); return "opened “" + nodeLabel(n) + "”"; }
+                Bundle b = new Bundle(); b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, s.optString("text"));
+                n.performAction(AccessibilityNodeInfo.ACTION_FOCUS); boolean ok = n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b);
+                if (ok && s.optBoolean("enter") && Build.VERSION.SDK_INT >= 30) n.performAction(android.R.id.accessibilityActionImeEnter);
+                return ok ? "typed “" + s.optString("text") + "”" : "couldn't type there";
+            }
+            if ("key".equals(d)) { if (Build.VERSION.SDK_INT >= 30) n.performAction(android.R.id.accessibilityActionImeEnter); return "pressed Enter"; }
+            if ("click".equals(d)) return tapNode(n) ? "tapped “" + nodeLabel(n) + "”" : "couldn't tap";
+            return "not possible on the phone (" + d + ")";
+        } catch (Throwable t) { return "failed"; }
+    }
+    private boolean tapNode(AccessibilityNodeInfo n) {
+        AccessibilityNodeInfo c = n; for (int i = 0; i < 5 && c != null && !c.isClickable(); i++) c = c.getParent();
+        if (c != null && c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
+        android.graphics.Rect r = new android.graphics.Rect(); n.getBoundsInScreen(r); if (r.isEmpty()) return false;
+        android.graphics.Path p = new android.graphics.Path(); p.moveTo(r.exactCenterX(), r.exactCenterY());
+        try { return dispatchGesture(new android.accessibilityservice.GestureDescription.Builder().addStroke(new android.accessibilityservice.GestureDescription.StrokeDescription(p, 0, 60)).build(), null, null); } catch (Throwable t) { return false; }
+    }
+    private android.widget.LinearLayout askBox;
+    private void hideAsk() { if (askBox != null && wm != null) { try { wm.removeView(askBox); } catch (Throwable ignored) { } } askBox = null; }
+    /** a small card on top of the app: ✅ Yes / ⏭ Skip / ⏹ Stop — the person decides each risky tap */
+    private void askFirst(String q, Runnable yes, Runnable skip) {
+        hideAsk();
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this); box.setOrientation(android.widget.LinearLayout.VERTICAL); box.setPadding(dp(14), dp(12), dp(14), dp(12));
+        GradientDrawable bg = new GradientDrawable(); bg.setColor(Color.WHITE); bg.setCornerRadius(dp(16)); bg.setStroke(dp(2), Color.parseColor("#16A34A")); box.setBackground(bg); box.setElevation(dp(10));
+        TextView t = new TextView(this); t.setText("🤖 " + q); t.setTextColor(Color.parseColor("#151833")); t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15); box.addView(t);
+        android.widget.LinearLayout row = new android.widget.LinearLayout(this); row.setPadding(0, dp(8), 0, 0);
+        String[][] B = {{"✅ Yes", "#16A34A"}, {"⏭ Skip", "#4B3FD1"}, {"⏹ Stop", "#DC2626"}};
+        for (int i = 0; i < 3; i++) {
+            TextView b = new TextView(this); b.setText(B[i][0]); b.setTextColor(Color.WHITE); b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14); b.setPadding(dp(14), dp(8), dp(14), dp(8));
+            GradientDrawable g = new GradientDrawable(); g.setColor(Color.parseColor(B[i][1])); g.setCornerRadius(dp(99)); b.setBackground(g);
+            android.widget.LinearLayout.LayoutParams l = new android.widget.LinearLayout.LayoutParams(-2, -2); l.setMarginEnd(dp(8)); b.setLayoutParams(l);
+            final int which = i; b.setOnClickListener(v -> { hideAsk(); if (which == 0) yes.run(); else if (which == 1) skip.run(); else stopAgent("⏹ Stopped"); });
+            row.addView(b);
+        }
+        box.addView(row);
+        WindowManager.LayoutParams p = new WindowManager.LayoutParams(-1, -2, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+        p.gravity = Gravity.BOTTOM; p.y = dp(90); p.x = 0; p.horizontalMargin = 0.03f;
+        try { wm.addView(box, p); askBox = box; } catch (Throwable e) { skip.run(); }
     }
 
     /** Types the text into the chat app's message box (focused box first, else the last editable box on the screen). Never sends. */

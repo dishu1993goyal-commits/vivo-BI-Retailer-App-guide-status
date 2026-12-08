@@ -92,6 +92,8 @@ public class VchatAiActivity extends Activity {
     private class VBridge {
         @JavascriptInterface public String getText() { return text; }
         @JavascriptInterface public String getSource() { return source; }
+        /** 🤖 Do it: close this sheet and let the bubble work the app for the command */
+        @JavascriptInterface public void doAction(String cmd) { final String c = cmd == null ? "" : cmd; ui.post(() -> { finish(); ui.postDelayed(() -> { if (VchatAiService.instance != null) VchatAiService.instance.startAgent(c); else Toast.makeText(getApplicationContext(), "Turn on the ✨ BI AI bubble in Accessibility first", Toast.LENGTH_LONG).show(); }, 600); }); }
         @JavascriptInterface public String getPkg() { return "bubble".equals(from) && VchatAiService.lastPkg != null ? VchatAiService.lastPkg : ""; }
         @JavascriptInterface public String getFiles() { return files.toString(); }
         @JavascriptInterface public String getShots() { try { org.json.JSONArray a = new org.json.JSONArray(); if ("bubble".equals(from)) for (String u : VchatAiService.lastShots) a.put(u); return a.toString(); } catch (Throwable t) { return "[]"; } }
