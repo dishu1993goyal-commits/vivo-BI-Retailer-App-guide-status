@@ -1843,6 +1843,12 @@ public class MainActivity extends FragmentActivity {
         }
     }
 
+    private String bubbleSummary() {
+        String on = "off";
+        try { String en = android.provider.Settings.Secure.getString(getContentResolver(), android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES); if (en != null && en.contains(getPackageName() + "/") && en.contains("VchatAiService")) on = "on"; } catch (Throwable ignored) { }
+        int n = 0; try { org.json.JSONArray a = new org.json.JSONArray(getSharedPreferences("vchat_ai", MODE_PRIVATE).getString("apps", VchatAiService.DEFAULT_APPS)); for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optBoolean("on", true)) n++; } catch (Throwable ignored) { }
+        return "vChat + " + n + " apps · bubble " + on;
+    }
     private void showProfile() {
         unlocked = false;
         inProfile = true;
@@ -1922,6 +1928,7 @@ public class MainActivity extends FragmentActivity {
 
         LinearLayout set = card(page, tr("sec_settings"));
         row(set, "🌐", tr("language"), L.langName(this), v -> chooseLanguage(this::showProfile));
+        row(set, "✨", "AI bubble · apps", bubbleSummary(), v -> showToolPage("portalbot-ai.html", "Apps & websites", "#sites"));   // 📱 WhatsApp, Amazon, Blinkit, Zomato… + permission
         int zi = zoomIndex();
         row(set, "🔠", tr("text_size"), tr(TEXT_ZOOM_KEYS[zi]), v -> chooseTextSize());
         TextView keepVal = row(set, "💡", tr("keep_screen_on"), "", null);
@@ -2776,13 +2783,34 @@ public class MainActivity extends FragmentActivity {
                 return en != null && en.contains(getPackageName() + "/") && en.contains("VchatAiService") ? "on" : "off";
             } catch (Throwable t) { return "off"; }
         }
+        // 📱 apps the ✨ bubble shows on (from BI → ✨ vWork AI → 🌐 Apps & websites): [{pkg, name, on}]
+        @JavascriptInterface
+        public void setBubbleApps(String json) {
+            try { org.json.JSONArray a = new org.json.JSONArray(json == null ? "[]" : json), out = new org.json.JSONArray(); for (int i = 0; i < a.length() && i < 80; i++) { org.json.JSONObject o = a.getJSONObject(i); String pk = o.optString("pkg"); if (pk.matches("[A-Za-z][\\w]*(\\.[A-Za-z_][\\w]*)+") && !pk.equals(getPackageName())) out.put(new JSONObject().put("pkg", pk).put("name", o.optString("name")).put("on", o.optBoolean("on", true))); }
+                getSharedPreferences("vchat_ai", MODE_PRIVATE).edit().putString("apps", out.toString()).apply(); VchatAiService.appsChanged(); } catch (Throwable ignored) { }
+        }
+        @JavascriptInterface
+        public String bubbleApps() {
+            try { org.json.JSONArray a = new org.json.JSONArray(getSharedPreferences("vchat_ai", MODE_PRIVATE).getString("apps", VchatAiService.DEFAULT_APPS)); PackageManager pm = getPackageManager();
+                for (int i = 0; i < a.length(); i++) { org.json.JSONObject o = a.getJSONObject(i); boolean in = false; try { pm.getApplicationInfo(o.optString("pkg"), 0); in = true; } catch (Throwable ignored) { } o.put("installed", in); }
+                return a.toString(); } catch (Throwable t) { return "[]"; }
+        }
+        /** 📲 apps on this phone that have an icon in the app drawer (to pick from) */
+        @JavascriptInterface
+        public String installedApps() {
+            try { PackageManager pm = getPackageManager(); java.util.List<android.content.pm.ResolveInfo> l = pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+                java.util.TreeMap<String, String> m = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+                for (android.content.pm.ResolveInfo r : l) { String pk = r.activityInfo.packageName; if (pk.equals(getPackageName())) continue; m.put(String.valueOf(r.loadLabel(pm)) + "\u0000" + pk, pk); }
+                org.json.JSONArray a = new org.json.JSONArray(); for (java.util.Map.Entry<String, String> e : m.entrySet()) a.put(new JSONObject().put("name", e.getKey().split("\u0000")[0]).put("pkg", e.getValue()));
+                return a.toString(); } catch (Throwable t) { return "[]"; }
+        }
         // 🌅 Morning Autopilot reminder: hour (IST, -1 = off) and days ("1,2,3" Sun=0)
         @JavascriptInterface
         public void setAutopilot(int hour, String days) { getSharedPreferences("vai_auto", MODE_PRIVATE).edit().putInt("hour", hour).putString("days", days == null ? "1,2,3,4,5,6" : days).apply(); }
         @JavascriptInterface
         public String getAutopilot() { SharedPreferences a = getSharedPreferences("vai_auto", MODE_PRIVATE); return a.getInt("hour", -1) + "|" + a.getString("days", "1,2,3,4,5,6"); }
         @JavascriptInterface
-        public void vchatAiSettings() { ui.post(() -> { try { startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); Toast.makeText(MainActivity.this, "Find “✨ AI bubble for vChat” and turn it on", Toast.LENGTH_LONG).show(); } catch (Throwable t) { } }); }
+        public void vchatAiSettings() { ui.post(() -> { try { startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); Toast.makeText(MainActivity.this, "Installed / Downloaded apps → “✨ BI AI bubble” → turn it on", Toast.LENGTH_LONG).show(); } catch (Throwable t) { } }); }
 
         // The All-tools hub opens other shared pages, or screens that are native in the app.
         @JavascriptInterface

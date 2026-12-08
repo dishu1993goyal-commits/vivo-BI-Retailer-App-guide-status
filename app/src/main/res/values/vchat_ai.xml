@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="vchat_ai_desc">Shows a small ✨ AI bubble on top of vChat. Only when you tap it, the app reads the text on that screen (never password fields) and sends it to the vivo BI AI for a summary, a reply draft, action items or a translation. \"Put in reply box\" types the reply into vChat\'s message box — you check it and press Send yourself. The app never sends messages and never taps anything else.</string>
-    <string name="vchat_ai_label">✨ AI bubble for vChat</string>
+    <string name="vchat_ai_desc">Shows a small ✨ AI bubble on top of vChat and the apps you choose in the BI app (Profile → Settings → ✨ AI bubble · apps), e.g. WhatsApp, Amazon, Blinkit, Zomato. Only when you tap it, the app reads the text on that screen (never password fields) and sends it to the vivo BI AI for a summary, a reply draft, action items or a translation. \"Put in reply box\" types the reply into the app\'s message box — you check it and press Send yourself. The app never sends messages and never taps anything else.</string>
+    <string name="vchat_ai_label">✨ BI AI bubble</string>
     <string name="bi_ai_label">✨ BI AI</string>
 </resources>

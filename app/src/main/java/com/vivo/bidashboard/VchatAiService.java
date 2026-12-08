@@ -23,13 +23,24 @@ import android.widget.TextView;
 import java.util.HashMap;
 
 /**
- * ✨ AI bubble for vChat. Shows a small floating ✨ button while vChat is on screen. Tapping it reads the text that is on the
+ * ✨ BI AI bubble for vChat and the apps listed in BI → ✨ vWork AI → 🌐 Apps & websites (WhatsApp, Amazon, Blinkit, Zomato… ). Shows a small floating ✨ button while vChat is on screen. Tapping it reads the text that is on the
  * screen at that moment (only then, and never password fields) and opens the BI AI sheet. "Put in reply box" types the AI's reply
  * into vChat's message box — the person checks it and presses Send themselves; this service never sends anything.
  */
 public class VchatAiService extends AccessibilityService {
     static VchatAiService instance;
-    static String lastText = "", lastApp = "";
+    static String lastText = "", lastApp = "", lastPkg = "";
+    /** 📱 sample apps the ✨ bubble also shows on, until the person's own list arrives from BI → ✨ vWork AI → 🌐 Apps & websites */
+    static final String DEFAULT_APPS = "[{\"pkg\":\"com.whatsapp\",\"name\":\"WhatsApp\",\"on\":true},{\"pkg\":\"in.amazon.mShop.android.shopping\",\"name\":\"Amazon\",\"on\":true},{\"pkg\":\"com.grofers.customerapp\",\"name\":\"Blinkit\",\"on\":true},{\"pkg\":\"com.application.zomato\",\"name\":\"Zomato\",\"on\":true}]";
+    /** the list changed (BI page saved it): decide every app again */
+    static void appsChanged() { if (instance != null) instance.ui.post(() -> { instance.isChat.clear(); instance.checkFront(); }); }
+    static boolean listed(android.content.Context c, String pkg) {
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(c.getSharedPreferences("vchat_ai", MODE_PRIVATE).getString("apps", DEFAULT_APPS));
+            for (int i = 0; i < a.length(); i++) { org.json.JSONObject o = a.getJSONObject(i); if (o.optBoolean("on", true) && pkg.equals(o.optString("pkg"))) return true; }
+        } catch (Throwable ignored) { }
+        return false;
+    }
     private WindowManager wm;
     private TextView bubble;
     private WindowManager.LayoutParams lp;
@@ -53,7 +64,7 @@ public class VchatAiService extends AccessibilityService {
             String label = String.valueOf(pm.getApplicationLabel(ai));
             r = r || label.toLowerCase().replace(" ", "").contains("vchat");
         } catch (Throwable ignored) { }
-        boolean extra = getSharedPreferences("vchat_ai", MODE_PRIVATE).getBoolean("all_apps", false) && !pkg.contains("launcher") && !pkg.contains("inputmethod");
+        boolean extra = (getSharedPreferences("vchat_ai", MODE_PRIVATE).getBoolean("all_apps", false) && !pkg.contains("launcher") && !pkg.contains("inputmethod")) || listed(this, pkg);
         isChat.put(pkg, r || extra);
         return r || extra;
     }
@@ -267,7 +278,7 @@ public class VchatAiService extends AccessibilityService {
         screenshot(u -> { if (u != null && lastShots.size() < 8) lastShots.add(u); then.run(); });
     }
     private void appLabel() {
-        lastApp = fgPkg;
+        lastApp = fgPkg; lastPkg = fgPkg == null ? "" : fgPkg;
         try { PackageManager pm = getPackageManager(); lastApp = String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(fgPkg, 0))); } catch (Throwable ignored) { }
     }
     private void openSheet(boolean more) {

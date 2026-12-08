@@ -92,6 +92,7 @@ public class VchatAiActivity extends Activity {
     private class VBridge {
         @JavascriptInterface public String getText() { return text; }
         @JavascriptInterface public String getSource() { return source; }
+        @JavascriptInterface public String getPkg() { return "bubble".equals(from) && VchatAiService.lastPkg != null ? VchatAiService.lastPkg : ""; }
         @JavascriptInterface public String getFiles() { return files.toString(); }
         @JavascriptInterface public String getShots() { try { org.json.JSONArray a = new org.json.JSONArray(); if ("bubble".equals(from)) for (String u : VchatAiService.lastShots) a.put(u); return a.toString(); } catch (Throwable t) { return "[]"; } }
         @JavascriptInterface public int pages() { return "bubble".equals(from) ? VchatAiService.lastPages : 1; }

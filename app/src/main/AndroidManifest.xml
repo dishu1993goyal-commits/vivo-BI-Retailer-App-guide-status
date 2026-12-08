@@ -27,6 +27,16 @@
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
     <queries>
+        <!-- 📲 pick an app for the ✨ bubble: apps with an icon in the app drawer, and the sample apps -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+        <package android:name="in.amazon.mShop.android.shopping" />
+        <package android:name="com.grofers.customerapp" />
+        <package android:name="com.application.zomato" />
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
