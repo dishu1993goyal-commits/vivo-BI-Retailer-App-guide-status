@@ -126,8 +126,9 @@
   function tabBtn(k) { return document.querySelector('.seg [' + ATTR + '="' + k + '"]') || document.querySelector("#view [" + ATTR + '="' + k + '"]') || document.querySelector("[" + ATTR + '="' + k + '"]'); }
   function activeTab(tabs) { for (var i = 0; i < tabs.length; i++) { var b = tabBtn(tabs[i][0]); if (b && /\b(on|act|active|sel)\b/.test(b.className)) return tabs[i][0]; } return ""; }
 
+  function css() { if (!document.getElementById("aid-css")) { var st = document.createElement("style"); st.id = "aid-css"; st.textContent = CSS; document.head.appendChild(st); } }
   function mount(cfg) {
-    if (!document.getElementById("aid-css")) { var st = document.createElement("style"); st.id = "aid-css"; st.textContent = CSS; document.head.appendChild(st); }
+    css();
     var top = document.querySelector(".hero .top"), b = document.createElement("button");
     b.className = "aid-btn"; b.type = "button"; b.textContent = "📊 AI dashboard"; b.onclick = function () { open(cfg); };
     if (top) { var ic = top.querySelector(".hic"); top.insertBefore(b, ic || null); }
@@ -135,6 +136,7 @@
     cfg._btn = b; return b;
   }
   function open(cfg, startWith) {
+    css();
     var api = cfg.api, toast = cfg.toast || function (m) { alert(m); }, tabs = cfg.tabs || [], focus = cfg.focus || [["all", "🧭 Overall picture"], ["risk", "⚠️ Risks & gaps"], ["opp", "🚀 Opportunities"], ["act", "✅ Action plan"]];
     ATTR = cfg.attr || "data-t";
     var O = { tabs: tabs.map(function (t) { return t[0]; }), focus: focus[0][0], aud: "mgmt", depth: "full", note: "" };
@@ -170,6 +172,7 @@
     }
     function status(t) { var s = W.querySelector("#aidst"); if (s) s.innerHTML = '<span class="aid-sp"></span>' + esc(t); }
     function collect() {   // read each chosen tab, one by one, then put the tool back on the tab it was on
+      if (cfg.sections) return Promise.resolve(cfg.sections());   // the tool hands over its own data (e.g. 🔎 BI AI Search: answer + records)
       var view = document.getElementById(cfg.view || "view"), was = activeTab(tabs), out = [], chosen = tabs.filter(function (t) { return O.tabs.indexOf(t[0]) >= 0; });
       if (!tabs.length) return Promise.resolve(view ? [Object.assign({ name: cfg.title }, readView(view))] : []);
       var p = Promise.resolve();
@@ -196,7 +199,7 @@
         if (!secs.length) throw new Error("Nothing to read on the chosen tabs yet.");
         status("AI is building the dashboard (20–40 s)…");
         var fl = focus.filter(function (f) { return f[0] === O.focus; })[0], au = AUD.filter(function (f) { return f[0] === O.aud; })[0];
-        return api({ action: "aid-build", tool: cfg.tool, title: cfg.title, opts: { focus: fl ? fl[1] : O.focus, aud: au ? au[1] : O.aud, depth: O.depth, note: O.note }, sections: secs });
+        return api({ action: "aid-build", tool: cfg.tool, title: cfg.title, ids: cfg.ids || null, opts: { focus: fl ? fl[1] : O.focus, aud: au ? au[1] : O.aud, depth: O.depth, note: O.note }, sections: secs });
       }).then(function (r) { if (!r.ok) throw new Error(r.error); show(r.dash, r.id); })
         .catch(function (e) { W.innerHTML = '<div class="aid-db"><div class="aid-warn">⚠️ ' + esc(e.message || e) + '</div><button class="aid-go" id="aidback">← Back to options</button></div>'; W.querySelector("#aidback").onclick = options; });
     }

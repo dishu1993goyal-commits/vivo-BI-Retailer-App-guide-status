@@ -120,3 +120,14 @@ export async function searchAction(b, ctx, who) {
   }
   return J(400, { ok: false, error: "Unknown action" });
 }
+
+/** 📊 dashboard of a BI AI Search answer: the records behind it, as tabs of data (only the person's own records) */
+export async function recSections(store, who, ids) {
+  const docs = await allDocs(store, who, 36), out = [];
+  for (const id of (Array.isArray(ids) ? ids : []).slice(0, 10)) {
+    const d = docs.find((x) => x.id === String(id)); if (!d) continue;
+    const x = (await store.get("vai:xs:" + d.id)) || {};
+    out.push({ name: d.app + " · " + ist(d.at).slice(5) + " · " + s(d.where, 50), text: (d.q ? "Asked then: " + d.q + "\n" : "") + "Answer then: " + d.a + "\n" + String(x.text || d.text).slice(0, 3000), tables: (x.tables || []).map((t) => ({ name: t.name || "Data", head: t.head, rows: t.rows.slice(0, 300) })) });
+  }
+  return out;
+}

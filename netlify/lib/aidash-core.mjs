@@ -8,7 +8,7 @@ import { DASH_SYS, cleanDash, autoDash } from "./vai-core.mjs";
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const str = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n);
 const DAILY = 60;
-const TOOLS = { compete: "Competition analysis", forecast: "Demand forecast & allocation", schemeroi: "Scheme ROI analyzer", lostsale: "Lost-sale tracker", manpower: "Promoter productivity & manpower", hygiene: "Market hygiene", golive: "Go-Live Control Tower (partner API migration)", approvals: "Approval bottleneck analyzer", material: "Material Hub", affpen: "Affordability penetration board", launch: "New-launch tracker" };
+const TOOLS = { aisearch: "BI AI Search (answer built from the person’s history of screens read by the AI helper)", compete: "Competition analysis", forecast: "Demand forecast & allocation", schemeroi: "Scheme ROI analyzer", lostsale: "Lost-sale tracker", manpower: "Promoter productivity & manpower", hygiene: "Market hygiene", golive: "Go-Live Control Tower (partner API migration)", approvals: "Approval bottleneck analyzer", material: "Material Hub", affpen: "Affordability penetration board", launch: "New-launch tracker" };
 const istDay = (t) => new Date(t + 19800000).toISOString().slice(0, 10);
 
 function cleanSections(a) {
@@ -38,6 +38,7 @@ export async function aidAction(b, ctx) {
     const want = S.filter((x) => x.server).map((x) => x.server);
     if (want.length) { const { cmpDashSections } = await import("./cmp-core.mjs"); const add = await cmpDashSections(store, want, ctx.pool); S = S.filter((x) => !x.server).concat(cleanSections(add)); }
   }
+  if (tool === "aisearch" && Array.isArray(b.ids) && b.ids.length) { const { recSections } = await import("./vai-search.mjs"); S = S.concat(cleanSections(await recSections(store, { app, key: who }, b.ids))); }
   S = S.filter((x) => x.text.trim() || x.tables.length);
   if (!S.length) return json(400, { ok: false, error: "There's no data on the chosen tabs yet — load or research it first, then build the dashboard." });
   const o = b.opts || {}, focus = str(o.focus, 60), aud = str(o.aud, 60), one = o.depth === "one", note = str(o.note, 400);

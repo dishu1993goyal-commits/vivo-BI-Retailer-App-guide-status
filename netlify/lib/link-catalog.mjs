@@ -7448,6 +7448,10 @@ export const LINK_CATALOG = {
 "📚 Read the whole page (scrolls down and"
 ],
 [
+"doit",
+"🤖 Do it"
+],
+[
 "put",
 "✍️ Put in reply box"
 ],
@@ -7463,11 +7467,32 @@ export const LINK_CATALOG = {
 "name": "BI AI Search (all screens read)",
 "ho": false,
 "acts": [
+"aid-build",
+"aid-del",
+"aid-get",
+"aid-list",
 "vai-srch",
 "vai-srch-ask",
 "vai-srch-rec"
 ],
-"tabs": [],
+"tabs": [
+[
+"all",
+"🧭 Overall picture"
+],
+[
+"risk",
+"⚠️ Risks & gaps"
+],
+[
+"opp",
+"🚀 Opportunities"
+],
+[
+"act",
+"✅ Action plan"
+]
+],
 "feats": [
 [
 "ask",
@@ -7476,6 +7501,14 @@ export const LINK_CATALOG = {
 [
 "rq",
 "✨ Ask AI about this record"
+],
+[
+"aidgo",
+"✨ Build AI dashboard"
+],
+[
+"aidback",
+"← Back to options"
 ]
 ]
 },

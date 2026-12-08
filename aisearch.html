@@ -223,6 +223,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
   <div class="chips" id="srcs"></div>
   <div id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
 </div>
+<script src="/aidash.js?v=2"></script>
 <script>
 (function () {
   "use strict";
@@ -455,10 +456,16 @@ td.n,th.n{text-align:right;white-space:nowrap}
       if (!r.ok) { A.innerHTML = '<div class="err">' + esc(r.error) + "</div>"; return; }
       RECS = {}; (r.recs || []).forEach(function (x) { RECS[x.n] = x; });
       CONV.push({ q: q, a: r.answer });
-      A.innerHTML = md(r.answer) + '<div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button class="btn ghost" data-k="cp">📋 Copy</button><button class="btn ghost" data-k="fu">↪ Ask a follow-up</button></div><div style="font-size:11px;color:var(--mut);margin-top:6px">From ' + (r.recs || []).length + " history records + AI" + (r.model ? " · " + esc(r.model) : "") + "</div>";
+      A.innerHTML = md(r.answer) + '<div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button class="btn ghost" data-k="cp">📋 Copy</button><button class="btn" data-k="db">📊 Dashboard</button><button class="btn ghost" data-k="fu">↪ Ask a follow-up</button></div><div style="font-size:11px;color:var(--mut);margin-top:6px">From ' + (r.recs || []).length + " history records + AI" + (r.model ? " · " + esc(r.model) : "") + "</div>";
       box.insertAdjacentHTML("beforeend", (r.recs || []).length ? '<div class="lbl">Records used</div>' + r.recs.map(function (x) { return hitHtml(x, q, x.n); }).join("") : "");
       wireHits(box);
       A.querySelector('[data-k="cp"]').onclick = function () { var t = document.createElement("textarea"); t.value = r.answer.replace(/\*\*/g, ""); document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); toast("Copied"); };
+      A.querySelector('[data-k="db"]').onclick = function () {   // 📊 KPIs, charts, tables, insights & actions from this answer and the records behind it
+        if (!window.AIDASH) return toast("Couldn't load the dashboard — refresh the page");
+        AIDASH.open({ tool: "aisearch", title: "BI AI Search · " + q.slice(0, 60), api: api, toast: toast, download: download, tabs: [], ids: (r.recs || []).map(function (x) { return x.id; }),
+          focus: [["all", "🧭 Answer to my question"], ["cmp", "⚖️ Comparisons"], ["trend", "📈 Trends over time"], ["act", "✅ Action plan"]],
+          sections: function () { return [{ name: "AI answer", text: "QUESTION: " + q + "\n\nANSWER (from history records + AI):\n" + r.answer }]; } });
+      };
       A.querySelector('[data-k="fu"]').onclick = function () { $("q").value = ""; $("q").placeholder = "Ask a follow-up…"; $("q").focus(); $("ask").dataset.fu = "1"; };
     });
   }

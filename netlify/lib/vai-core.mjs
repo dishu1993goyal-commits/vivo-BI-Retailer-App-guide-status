@@ -38,6 +38,7 @@ You get the page the user is looking at: its title, menu path, filters, totals a
 - Use **bold** for key numbers. Plain bullets ("- "). No HTML.`;
 
 const MODES = {
+  ux: "UX & PRODUCT REVIEW of this app / web page itself (not a summary of its data). Use the screen text, its layout and the screenshots. Sections with emoji headings, short specific bullets that name what is on THIS screen:\n1. 🎯 What this screen is for and who uses it (1-2 lines).\n2. 🏷️ Labels & wording — table: Now → Better, why.\n3. 🧭 Navigation, menus & tabs — what to merge, move, rename, add.\n4. 📊 Key indicators, insights & summary that should be on top (KPI cards, alerts, trends) — name them.\n5. 🎨 UI & UX design — layout, hierarchy, density, colours, empty / loading / error states, mobile use, accessibility.\n6. ➕ Features & functionality to add (filters, export, search, AI, notifications, automation…).\n7. 🔁 Better alternatives — 3-5 well-known apps / portals / tools that do this job better and exactly what to copy from each.\n8. ✅ Top 5 quick wins — table: change, effort (Low/Med/High), impact (Low/Med/High).",
   sum: "Summarise this page: what it shows, the headline numbers, best and weakest, anything unusual, and 2–4 actions.",
   ins: "Give the key insights and the actions I should take, ranked by impact. Point out outliers, gaps and risks.",
   top: "Show the top 5 and bottom 5 (by the most important number column) with their values, and what separates them.",
@@ -63,7 +64,7 @@ const MODES = {
   tr: "Translate the text on this screen: Hindi to English, or English to simple Hindi. Keep names and numbers.",
   polish: "Rewrite the text as a clear, polite, professional message. Keep it short. Give only the rewritten message.",
 };
-export const MODE_LIST = [["sum", "📝 Summarise"], ["calc", "🧮 Count & totals"], ["ins", "💡 Insights & actions"], ["top", "🏆 Top / bottom"], ["wa", "💬 vChat / WhatsApp message"], ["exp", "❓ Explain this screen"], ["mail", "✉️ Email draft"], ["status", "📊 Status-wise count"], ["pend", "⏳ Pending & oldest"], ["owner", "👤 Workload by person"], ["trend", "📈 Trend over time"], ["cmp", "⚖️ Compare groups"], ["risk", "🚨 Action needed today"], ["plan", "🗂 Action plan table"], ["kpi", "🎯 KPI table"], ["mgmt", "🧾 HO summary (5 lines)"], ["dq", "🧹 Data quality check"], ["hindi", "🇮🇳 Hindi summary"], ["next", "🔮 What next?"]];
+export const MODE_LIST = [["sum", "📝 Summarise"], ["ux", "💡 Improve this app"], ["calc", "🧮 Count & totals"], ["ins", "💡 Insights & actions"], ["top", "🏆 Top / bottom"], ["wa", "💬 vChat / WhatsApp message"], ["exp", "❓ Explain this screen"], ["mail", "✉️ Email draft"], ["status", "📊 Status-wise count"], ["pend", "⏳ Pending & oldest"], ["owner", "👤 Workload by person"], ["trend", "📈 Trend over time"], ["cmp", "⚖️ Compare groups"], ["risk", "🚨 Action needed today"], ["plan", "🗂 Action plan table"], ["kpi", "🎯 KPI table"], ["mgmt", "🧾 HO summary (5 lines)"], ["dq", "🧹 Data quality check"], ["hindi", "🇮🇳 Hindi summary"], ["next", "🔮 What next?"]];
 
 // page = { title, url, crumbs, tab, filters, total, text, tables: [ { name, head: [], rows: [[]], total } ] }
 function cleanPage(p) {
@@ -201,6 +202,34 @@ async function sitesOp(store, who, b, t) {
   return J(200, { ok: true, sites: L, types: SITE_TYPES });
 
 }
+
+// 🤖 Do it: the AI works the screen for the person — web panel (vai-p-act) and phone bubble (vai-act). It plans the next 1-4 steps on what
+// is on screen now; the page / phone does them, reads the screen again and asks for the next steps until done. Risky buttons are asked first there.
+const ACT_SYS = `You operate a web page or a phone app screen for a vivo India employee, ONLY to do the COMMAND they typed.
+You get the COMMAND, what is on the screen, the numbered ELEMENTS you can use ([i] kind "label" = value) and DONE (steps already done and what happened).
+Return ONLY JSON: {"say":"one short line on what you are doing now","steps":[{"do":"...","i":number,"text":"...","n":number,"dir":"down|up","enter":true|false,"why":"short"}],"done":true|false}
+Step kinds: click {i} · type {i,text,enter} · select {i,text} (pick an option of a list / dropdown) · scroll {i or none, dir} · key {i, text:"Enter"} · wait {n: ms ≤ 4000} · back (phone only: the phone's Back) ·
+exportPages {n} (web only: reads n pages of the main table by pressing next page and downloads ONE Excel) · excel (web only: every page of the main table to Excel) · readPages {n} (web only: read n pages, then answer).
+Rules: plan 1-4 steps for the CURRENT screen only; after they run you will see the new screen. Use only i numbers from ELEMENTS. To open a menu item first click its menu. "Export / download N pages" → exportPages with n (unless they clearly mean the site's own Export button). Never type passwords, OTPs, PINs, card / bank / Aadhaar / PAN numbers — say the person must do that. Payment, buy / place order, send, delete, submit, approve, release are allowed only if the COMMAND clearly asks for exactly that (the person will still be asked to confirm). When the goal is reached, or it cannot be done here, set done:true and say why / what the person should do. Max 15 rounds. Same language as the COMMAND.`;
+async function act(ctx, who, b) {
+  const { store, t, env, aiFetch, askAI } = ctx, cmd = s(b.cmd, 500);
+  if (!cmd) return J(400, { ok: false, error: "Type what to do." });
+  const nk = `vai:n:${istDay(t)}:${who.app}:${who.key}`, used = ((await store.get(nk)) || { n: 0 }).n;
+  if (used >= DAILY) return J(429, { ok: false, error: "Today's AI limit is used up. It resets at midnight." });
+  const E = (Array.isArray(b.els) ? b.els : []).slice(0, 250).map((e) => "[" + (+e.i) + "] " + s(e.k, 14) + ' "' + s(e.l, 70) + '"' + (e.v ? " = " + s(e.v, 40) : "") + (e.x ? " (" + s(e.x, 30) + ")" : "")).join("\n");
+  const P = b.page || {}, done = (Array.isArray(b.done) ? b.done : []).slice(-20).map((x) => "- " + s(x, 200)).join("\n");
+  const SITE = await siteFor(store, who, P.url, P.app ? { pkg: s(P.app.pkg, 120), name: s(P.app.name, 60) } : null);
+  const ctxt = "COMMAND: " + cmd + "\nWHERE: " + (b.phone ? "phone app " : "web page ") + s((P.app && P.app.name) || P.title, 120) + (P.url ? " · " + s(P.url, 200) : "") + (P.crumbs ? " · " + s(P.crumbs, 160) : "") + (P.pager ? " · pager: " + s(P.pager, 80) : "") + (SITE && SITE.notes ? "\nABOUT THIS APP: " + SITE.notes : "") +
+    "\nROUND: " + (+b.round || 1) + "\nDONE:\n" + (done || "(nothing yet)") + "\n\nSCREEN TEXT:\n" + String(P.text || "").slice(0, 4000) + "\n\nELEMENTS:\n" + E;
+  const r = await askAI(env, "Plan the next steps (JSON).", ctxt, [], aiFetch, { system: ACT_SYS, label: "SCREEN", ctxMax: 30000, maxTokens: 700, json: true, raw: true, task: "fast", budgetMs: 15000, callMs: 13000 });
+  if (!r || !r.ok) return J(502, { ok: false, error: "The AI is busy — try again in a minute." });
+  let d = null; try { const x = String(r.text || ""); d = JSON.parse(x.slice(x.indexOf("{"), x.lastIndexOf("}") + 1)); } catch (e) { }
+  if (!d) return J(200, { ok: true, say: "I couldn't plan that — try saying it another way.", steps: [], done: true });
+  if ((+b.round || 1) === 1) await store.set(nk, { n: used + 1 });
+  const KIND = ["click", "type", "select", "scroll", "key", "wait", "back", "exportPages", "excel", "readPages"];
+  const steps = (Array.isArray(d.steps) ? d.steps : []).slice(0, 4).filter((x) => x && KIND.includes(x.do)).map((x) => ({ do: x.do, i: Number.isInteger(+x.i) ? +x.i : -1, text: s(x.text, 300), n: Math.max(0, Math.min(x.do === "wait" ? 4000 : 200, +x.n || 0)), dir: x.dir === "up" ? "up" : "down", enter: !!x.enter, why: s(x.why, 120) }));
+  return J(200, { ok: true, say: s(d.say, 200), steps, done: !!d.done || !steps.length });
+}
 async function ask(ctx, who, b) {
   const { store, t, env, aiFetch, askAI } = ctx;
   const mode = MODES[b.mode] ? b.mode : "ask";
@@ -282,6 +311,7 @@ export async function vaiPublic(b, ctx) {
   if (b.action === "vai-p-ping") return J(200, { ok: true, name: rec.fullName || rec.username || "", prompts: await prompts(store, who), modes: MODE_LIST, logic: LOGIC, sites: (await userSites(store, who)).filter((x) => x.on && x.kind !== "app").map((x) => ({ name: x.name, host: x.host, type: x.type })) });
   if (b.action === "vai-p-sites") return sitesOp(store, who, b, t);   // the helper's 🌐 settings page (list / add / switch / remove)
   if (b.action === "vai-p-dput") return dput(ctx, who, b);
+  if (b.action === "vai-p-act") return act(ctx, who, b);   // 🤖 Do it (web panel)
   if (b.action === "vai-p-ask" || b.action === "vai-p-keep") await loadBig(store, who, b);
   if (b.action === "vai-p-ask") return ask(ctx, who, b);
   if (b.action === "vai-p-logic") return logic(ctx, who, b);
@@ -314,6 +344,7 @@ export async function vaiOwner(b, ctx) {
     return J(200, { ok: true, tok, exp: t + TOK_MS });
   }
   if (b.action === "vai-ask") return ask(ctx, who, b);
+  if (b.action === "vai-act") return act(ctx, who, b);   // 🤖 Do it (phone bubble)
   if (/^vai-srch/.test(b.action)) return searchAction(b, ctx, who);   // 🔎 BI AI Search
   if (b.action === "vai-sites") return sitesOp(store, who, b, t);   // 🌐 Apps & websites (BI web / app settings)
   if (b.action === "vai-logic") return logic(ctx, who, b);

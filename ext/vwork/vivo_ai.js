@@ -423,6 +423,7 @@
     ".rd{font-size:11.5px;color:#6a6f8f;padding:2px 12px 6px}.in{display:flex;gap:8px;padding:10px 12px;border-top:1px solid #EEF0F6;background:#fff}" +
     ".in textarea{flex:1;resize:none;border:1px solid #DADCEB;border-radius:12px;padding:9px 11px;font-size:13.5px;height:44px;max-height:120px;outline:none}.in textarea:focus{border-color:#7a6cf5}" +
     ".in button{border:0;border-radius:12px;background:#4B3FD1;color:#fff;font-weight:800;padding:0 14px;cursor:pointer;font-size:14px}.in button:disabled{opacity:.5}" +
+    ".in .dob{background:#EEF0FF;color:#3C3CD6;padding:0 10px;font-size:13px}.in .dob.on{background:#16A34A;color:#fff}.cf{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.cf button{border:0;border-radius:99px;padding:6px 11px;font-weight:800;font-size:12.5px;cursor:pointer;background:#EEF0FF;color:#3C3CD6}.cf .y{background:#16A34A;color:#fff}.cf .s{background:#FDECEC;color:#B42318}" +
     ".dots{display:inline-block;width:40px}.dots i{display:inline-block;width:6px;height:6px;border-radius:50%;background:#8a80f0;margin-right:4px;animation:b 1s infinite}.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}@keyframes b{0%,100%{opacity:.25}50%{opacity:1}}";
   function esc(x) { return String(x == null ? "" : x).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function md(t) {
@@ -455,7 +456,7 @@
       '<div class="pan"><div class="hd"><div class="tt"><b>✨ vWork AI</b><div class="pg"></div></div><button class="x" data-k="new" title="New chat">↺</button><button class="x" data-k="close" title="Close">✕</button></div>' +
       '<div class="tb"><button data-v="chat" class="on">💬 Ask</button><button data-v="fx">🧮 Formulas</button><label title="Turn the report\'s pages (or scroll the list) and read every row before answering"><input type="checkbox" class="all"> 📚 All pages</label><button data-v="save" title="Save this report for the 🌅 Morning Autopilot">⭐</button><button data-v="keep" title="Read all rows and save them (BI history + Excel download)">💾</button><button data-v="file" title="Add an Excel / CSV / PDF file to read (e.g. the file you exported from vWork)">📂</button><input type="file" class="pickf" accept=".xlsx,.xls,.csv,.pdf,.docx,.txt,image/*" multiple style="display:none"><label class="atl" style="margin-left:6px;display:none" title="Download and read the files attached on this page (Excel, Word, PDF, pictures) — up to 5"><input type="checkbox" class="att" checked> <span>📎</span></label></div>' +
       '<div class="ch"></div><div class="rd"></div><div class="ms"></div><div class="lg" style="display:none"></div>' +
-      '<div class="in"><textarea placeholder="Ask about this report… e.g. Which state is lowest?"></textarea><button>Ask</button></div></div>';
+      '<div class="in"><button class="dob" title="🤖 Do it: the AI works this screen for you — click, type, choose, next page, export">🤖</button><textarea placeholder="Ask about this report… e.g. Which state is lowest?"></textarea><button class="snd">Ask</button></div></div>';
     q(".fab").onclick = function () { toggle(); };
     q('[data-k="close"]').onclick = function () { toggle(false); };
     q('[data-k="new"]').onclick = function () { HIST = []; FULL = null; q(".ms").innerHTML = ""; hello(); readInfo(); };
@@ -471,8 +472,9 @@
     q(".all").checked = ALL; q(".all").onchange = function () { ALL = this.checked; FULL = null; try { localStorage.setItem("__biai_all", ALL ? "1" : "0"); } catch (e) { } readInfo(); };
     [].forEach.call(R.querySelectorAll(".tb button"), function (b) { b.onclick = function () { if (b.dataset.v === "save") return saveRep(); if (b.dataset.v === "keep") return keepData(b); if (b.dataset.v === "file") return q(".pickf").click(); view(b.dataset.v); }; });
     q(".pickf").onchange = function () { var fs = [].slice.call(this.files, 0, 4); this.value = ""; fs.forEach(function (f) { if (f.size > 8e6) return msg("e", f.name + " is too big (max 8 MB)"); var r = new FileReader(); r.onload = function () { addExport({ name: f.name, mime: f.type, b64: String(r.result).split(",")[1], at: Date.now(), how: "picked" }); }; r.readAsDataURL(f); }); };
-    q(".in button").onclick = function () { var v = q("textarea").value.trim(); if (v) { q("textarea").value = ""; go("ask", v); } };
-    q("textarea").onkeydown = function (e) { e.stopPropagation(); if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); q(".in button").click(); } };
+    q(".in .snd").onclick = function () { var v = q("textarea").value.trim(); if (!v) return; q("textarea").value = ""; if (DOMODE || ACT_RX.test(v)) act(v); else go("ask", v); };
+    q(".in .dob").onclick = function () { DOMODE = !DOMODE; this.classList.toggle("on", DOMODE); q(".in .snd").textContent = DOMODE ? "Do it" : "Ask"; q("textarea").placeholder = DOMODE ? "Tell me what to do… e.g. Export 5 pages to Excel · Open Sales report and filter Bihar" : "Ask about this report… e.g. Which state is lowest?"; q("textarea").focus(); };
+    q("textarea").onkeydown = function (e) { e.stopPropagation(); if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); q(".in .snd").click(); } };
     q("textarea").onkeyup = q("textarea").onkeypress = function (e) { e.stopPropagation(); };
     chips(); hello();
   }
@@ -517,8 +519,8 @@
     var ms = q(".ms"); if (ms.children.length && !err) return;
     if (err || !CFG.tok) msg("n", err || "To start, connect this panel to your BI login: open the BI app (or the BI website) → ✨ vWork AI → <b>Connect</b>. On the BI app this happens by itself.", true);
     else if (isAbi()) msg("n", "Hi" + (CFG.name ? " " + esc(CFG.name.split(" ")[0]) : "") + " 👋 I read this Agile BI screen — the SQL editor, error messages, fields and charts — plus the tables & columns you loaded in 🗄 Agile BI SQL helper. Tap a question or type yours (e.g. <i>Write SQL for state-wise MTD vs LMTD activations</i>). I only read; nothing is run or saved.", true);
-    else if (mySite()) msg("n", "Hi" + (CFG.name ? " " + esc(CFG.name.split(" ")[0]) : "") + " 👋 I read this <b>" + esc(mySite().name) + "</b> screen — its tables, lists and text — and answer from it. Tap a question or type yours. I only read; nothing here is clicked, saved or changed.", true);
-    else msg("n", "Hi" + (CFG.name ? " " + esc(CFG.name.split(" ")[0]) : "") + " 👋 Open any vWork report and press <b>Query</b>. With <b>📚 All pages</b> on I turn every page (or scroll the list) and read all rows first. Tap a question, ask your own, or use <b>🧮 Formulas</b> for exact counts, totals, ageing and %. Nothing in vWork is saved or changed.", true);
+    else if (mySite()) msg("n", "Hi" + (CFG.name ? " " + esc(CFG.name.split(" ")[0]) : "") + " 👋 I read this <b>" + esc(mySite().name) + "</b> screen — its tables, lists and text — and answer from it. Tap a question or type yours. Tap 🤖 to let me do things here (click, type, filter, export) — I ask before anything like save / send / pay. 💡 <i>Improve this app</i> reviews its UI, labels, navigation and features.", true);
+    else msg("n", "Hi" + (CFG.name ? " " + esc(CFG.name.split(" ")[0]) : "") + " 👋 Open any vWork report and press <b>Query</b>. With <b>📚 All pages</b> on I turn every page (or scroll the list) and read all rows first. Tap a question, ask your own, or use <b>🧮 Formulas</b> for exact counts, totals, ageing and %. Nothing in vWork is saved or changed. New: <b>🤖 Do it</b> (button left of the box) — tell me what to do, e.g. <i>Export 5 pages to Excel</i>, and I work the screen for you; <b>💡 Improve this app</b> gives label, navigation, KPI, UX and feature ideas.", true);
   }
   function msg(k, html, raw) { var d = D.createElement("div"); d.className = "m " + k; d.innerHTML = raw ? html : esc(html); q(".ms").appendChild(d); q(".ms").scrollTop = 1e9; return d; }
   function toggle(v) { build(); open = v == null ? !open : v; W.__biaiPanelOn = open; try { if (open) D.documentElement.setAttribute("data-biai-panel", "1"); else D.documentElement.removeAttribute("data-biai-panel"); } catch (e) { } q(".pan").classList.toggle("on", open); if (open) { readInfo(); setTimeout(function () { try { q("textarea").focus(); } catch (e) { } }, 50); if (ALL && !isAbi()) setTimeout(function () { if (!(FULL && FULL.url === location.href)) readAllCached(null); }, 400); } }
@@ -621,13 +623,14 @@
       });
     }, function (e) { ALL = prev; busyOn(false); w.remove(); msg("e", "Couldn't read: " + (e && e.message || e)); });
   }
-  function busyOn(on) { BUSY = on; if (R) q(".in button").disabled = on; }
+  function busyOn(on) { BUSY = on; if (R) q(".in .snd").disabled = on; }
 
   // ================================================================ 🧠 Agile BI mode (vivo IT's BI tool): SQL editor + errors + fields → SQL / fixes / dashboards
   var ABIF = null; try { ABIF = localStorage.getItem("__biai_abi"); } catch (e) { }
   function isAbi() { if (ABIF === "1") return true; if (ABIF === "0") return false; return /agile|敏捷|agilebi/i.test(location.href + " " + D.title) || /敏捷BI|Agile ?BI/i.test(String(D.body && D.body.innerText || "").slice(0, 4000)); }
   var ABIQ = [
     ["🧾 Write SQL for…", ""],
+    ["💡 Improve Agile BI", "UX & product review of this Agile BI screen itself (not the data): what it is for; labels & wording to change (now → better); navigation, menus & tabs; key indicators, insights & summary that should be on top; UI & UX design fixes; features & functionality to add; 3-5 better alternative tools (Power BI, Tableau, Looker, Metabase, Superset…) and exactly what to copy from each; top 5 quick wins with effort and impact."],
     ["🔧 Fix the error on screen", "Read the error / message on the screen and the SQL in the editor. Explain the cause in one line and give the corrected SQL."],
     ["📖 Explain this SQL", "Explain the SQL in the editor line by line in simple words: what each table, join, filter and calculation does, and what the result will look like."],
     ["✅ Check tables & columns", "Check every table and column in the SQL in the editor against my loaded tables & columns. List any that don't exist, with the right name."],
@@ -670,6 +673,120 @@
     return out.slice(0, 8).join("\n");
   }
   function abiExtra(p) { var sql = [], err = []; [D].concat(sameDocs(D, 0).slice(1)).forEach(function (d2) { var a = readSql(d2), b = readErrs(d2); if (a) sql.push(a); if (b) err.push(b); }); p.sql = sql.join("\n\n").slice(0, 12000); p.errs = err.join("\n").slice(0, 3000); p.abi = 1; return p; }
+
+  // ---------------- 🤖 Do it: the AI works this screen for you. It sees the buttons, fields, menus and tabs, plans the next steps, does them,
+  // looks again and goes on until the job is done (max 15 rounds). Save / submit / delete / pay / send / approve … are asked first; passwords never typed.
+  var DOMODE = false, STOPACT = false, ELS = [];
+  var ACT_RX = /^\s*(please\s+|pls\s+|kindly\s+)?(export|download|click|press|tap on|go to|goto|navigate to|filter by|type|scroll|read \d+ pages|fill in|next page|switch to|open the \S+ (menu|tab|report|page))\b/i;
+  var RISKY = /save|submit|release|publish|delete|remove|approve|reject|confirm|pay\b|payment|buy|order|checkout|send|transfer|cancel|log ?out|sign ?out|unblock|upload|提交|保存|删除|发布|确认|审批|驳回|取消|付款/i;
+  function labelOf(e) {
+    var t = (e.getAttribute("aria-label") || "") || tx(e) || e.getAttribute("placeholder") || e.getAttribute("title") || (e.tagName === "INPUT" && /button|submit/.test(e.type) ? e.value : "") || e.getAttribute("name") || "";
+    if (!t && e.id) { try { var lb = e.ownerDocument.querySelector('label[for="' + e.id + '"]'); if (lb) t = tx(lb); } catch (x) { } }
+    if (!t) { var p = e.closest && e.closest(".el-form-item, .ant-form-item, label"); if (p) t = tx(p.querySelector("label, .el-form-item__label, .ant-form-item-label") || p); }
+    return String(t || "").replace(/\s+/g, " ").trim().slice(0, 70);
+  }
+  function elMap() {
+    var SEL = "a[href], button, input, select, textarea, [role=button], [role=tab], [role=menuitem], [role=option], [role=link], [role=checkbox], [role=combobox], .el-menu-item, .el-submenu__title, .el-tabs__item, .el-pager li, .btn-next, .btn-prev, .el-dropdown-menu__item, .el-select-dropdown__item, .el-checkbox, .el-radio, .ant-menu-item, .ant-menu-submenu-title, .ant-tabs-tab, .ant-select-item, .ant-pagination-item, .vxe-pager--num-btn, [onclick]";
+    var out = [], seen = []; ELS = [];
+    sameDocs(D, 0).forEach(function (doc) {
+      [].forEach.call(doc.querySelectorAll(SEL), function (e) {
+        if (out.length >= 240 || !vis(e) || (host && host.contains(e)) || seen.indexOf(e) >= 0) return;
+        if (e.closest && e.closest("#__biai_host")) return;
+        var tag = e.tagName.toLowerCase(), ty = (e.getAttribute("type") || "").toLowerCase(), k = tag === "a" ? "link" : tag === "select" ? "dropdown" : tag === "textarea" ? "textbox" : tag === "input" ? (/checkbox|radio/.test(ty) ? ty : /button|submit/.test(ty) ? "button" : ty === "password" ? "password" : "textbox") : (e.getAttribute("role") || (/tab/.test(e.className) ? "tab" : /menu/.test(e.className) ? "menu" : /pager|pagination|btn-next|btn-prev/.test(e.className) ? "pager" : "button"));
+        var l = labelOf(e); if (!l && k !== "textbox" && k !== "dropdown") return;
+        var v = k === "password" ? "" : (e.value != null && tag !== "button" && tag !== "a" ? String(e.value).slice(0, 40) : "");
+        if (tag === "select") v = (e.options[e.selectedIndex] || {}).text || "";
+        seen.push(e); ELS.push(e); out.push({ i: ELS.length - 1, k: k, l: l, v: v, x: e.disabled ? "disabled" : (e.getAttribute("aria-selected") === "true" || /is-active|ant-tabs-tab-active|active/.test(e.className || "")) ? "selected" : "" });
+      });
+    });
+    return out;
+  }
+  function setVal(e, v) {
+    var W2 = e.ownerDocument.defaultView, pr = e.tagName === "TEXTAREA" ? W2.HTMLTextAreaElement.prototype : W2.HTMLInputElement.prototype, d = Object.getOwnPropertyDescriptor(pr, "value");
+    e.focus(); if (d && d.set) d.set.call(e, v); else e.value = v;
+    e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  function key(e, k) { ["keydown", "keypress", "keyup"].forEach(function (t) { e.dispatchEvent(new KeyboardEvent(t, { key: k, code: k, keyCode: k === "Enter" ? 13 : 0, which: k === "Enter" ? 13 : 0, bubbles: true })); }); }
+  function settled() { var w = 0; return sleep(500).then(function idle() { var b = sameDocs(D, 0).some(busy); return b && w < 9000 ? sleep(300).then(function () { w += 300; return idle(); }) : null; }); }
+  function askYes(text) {
+    return new Promise(function (res) {
+      var d = msg("n", "⚠️ " + esc(text) + '<div class="cf"><button class="y">✅ Yes, do it</button><button>⏭ Skip</button><button class="s">⏹ Stop</button></div>', true);
+      var bs = d.querySelectorAll(".cf button"); bs[0].onclick = function () { d.querySelector(".cf").remove(); res("yes"); }; bs[1].onclick = function () { d.querySelector(".cf").remove(); res("skip"); }; bs[2].onclick = function () { d.querySelector(".cf").remove(); res("stop"); };
+    });
+  }
+  function exportPages(n, say, andAsk) {   // 📚 n pages of the main table → one Excel (or kept for the next answer)
+    var doc = sameDocs(D, 0).filter(function (d2) { return mainEl(d2); })[0]; if (!doc) return Promise.resolve("No table on this screen.");
+    var head = null, rows = [], pg = 0, title = (readMeta(doc).crumbs || doc.title || "vWork").slice(0, 60);
+    return (function one() {
+      var t = mainEl(doc); if (!t) return null; var r = readOne(t); head = head || r.head; rows = rows.concat(r.rows); pg++;
+      say("Read page " + pg + " of " + n + " · " + rows.length + " rows");
+      if (pg >= n || STOPACT) return null;
+      var b = nextBtn(doc); if (disabled(b)) return null;
+      var s0 = sig(t); tap(b);
+      var w = 0; return (function wait() { return sleep(400).then(function () { w += 400; var t2 = mainEl(doc); if (t2 && sig(t2) !== s0 && !busy(doc)) return one(); if (w > 12000) return null; return wait(); }); })();
+    })().then(function () {
+      if (!rows.length) return "Nothing to export.";
+      if (andAsk) { FULL = { name: title, head: head || [], rows: rows, how: pg + " pages" }; return "Read " + pg + " page" + (pg > 1 ? "s" : "") + " (" + rows.length + " rows) — ask your question now."; }
+      var bl = xlsxLocal([{ name: "Data", rows: [head || []].concat(rows) }]), url = URL.createObjectURL(bl), a = D.createElement("a");
+      a.href = url; a.download = title.replace(/[^A-Za-z0-9]+/g, "_") + "_" + pg + "_pages.xlsx"; a.setAttribute("data-biai-own", "1");
+      a.dispatchEvent(new MouseEvent("click", { bubbles: false, cancelable: true, view: W })); setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+      return "⬇ Excel downloaded: " + pg + " page" + (pg > 1 ? "s" : "") + ", " + rows.length + " rows.";
+    });
+  }
+  function doStep(st, say) {
+    if (st.do === "wait") return sleep(Math.min(4000, st.n || 1000)).then(function () { return "waited"; });
+    if (st.do === "exportPages") return exportPages(Math.max(1, st.n || 1), say, false);
+    if (st.do === "readPages") return exportPages(Math.max(1, st.n || 1), say, true);
+    if (st.do === "excel") { var bt = D.createElement("button"); BUSY = false; keepData(bt); return Promise.resolve("reading every page for Excel (it downloads when done)"); }
+    if (st.do === "back") { try { W.history.back(); } catch (e) { } return Promise.resolve("went back"); }
+    var e = ELS[st.i];
+    if (st.do === "scroll") { if (e) e.scrollIntoView({ block: st.dir === "up" ? "start" : "end" }); else { var sc = D.scrollingElement || D.documentElement; sc.scrollBy(0, (st.dir === "up" ? -1 : 1) * innerHeight * 0.8); } return Promise.resolve("scrolled " + st.dir); }
+    if (!e || !e.isConnected) return Promise.resolve("element " + st.i + " not found");
+    var lb = labelOf(e);
+    if ((st.do === "type" || st.do === "select") && (e.type === "password" || /otp|pin|password|cvv|card|aadhaar|pan\b/i.test(lb + " " + (e.name || "")))) return Promise.resolve("skipped — you type passwords / OTP / card numbers yourself");
+    var gate = st.do === "click" && RISKY.test(lb) ? askYes("Press “" + lb + "”? " + (st.why || "")) : Promise.resolve("yes");
+    return gate.then(function (ok) {
+      if (ok === "stop") { STOPACT = true; return "stopped by you"; }
+      if (ok === "skip") return "skipped “" + lb + "” (you said no)";
+      e.scrollIntoView({ block: "center" });
+      if (st.do === "click") { tap(e); return "clicked “" + lb + "”"; }
+      if (st.do === "type") { setVal(e, st.text); if (st.enter) key(e, "Enter"); return "typed “" + st.text + "” in “" + lb + "”"; }
+      if (st.do === "key") { key(e, st.text || "Enter"); return "pressed " + (st.text || "Enter"); }
+      if (st.do === "select") {
+        if (e.tagName === "SELECT") { var o = [].filter.call(e.options, function (x) { return x.text.toLowerCase().indexOf(String(st.text).toLowerCase()) >= 0; })[0]; if (o) { e.value = o.value; e.dispatchEvent(new Event("change", { bubbles: true })); return "chose “" + o.text + "”"; } return "no option “" + st.text + "”"; }
+        tap(e); return sleep(500).then(function () { var opt = null; sameDocs(D, 0).forEach(function (d2) { [].forEach.call(d2.querySelectorAll(".el-select-dropdown__item, .ant-select-item, [role=option], li"), function (x) { if (!opt && vis(x) && tx(x).toLowerCase() === String(st.text).toLowerCase()) opt = x; }); }); if (!opt) sameDocs(D, 0).forEach(function (d2) { [].forEach.call(d2.querySelectorAll(".el-select-dropdown__item, .ant-select-item, [role=option]"), function (x) { if (!opt && vis(x) && tx(x).toLowerCase().indexOf(String(st.text).toLowerCase()) >= 0) opt = x; }); }); if (opt) { tap(opt); return "chose “" + tx(opt) + "”"; } return "opened “" + lb + "”, no option “" + st.text + "”"; });
+      }
+      return "?";
+    });
+  }
+  function act(cmd) {
+    if (BUSY) return;
+    build(); if (!open) toggle(true); if (VIEWK !== "chat") view("chat");
+    if (!CFG.tok) { hello(); return; }
+    busyOn(true); STOPACT = false; msg("u", "🤖 " + cmd);
+    var w = msg("a", "", true), log = [], round = 0;
+    var say = function (m) { w.innerHTML = '<span class="dots"><i></i><i></i><i></i></span> ' + esc(m) + ' <button class="fx" style="margin-left:6px">⏹ Stop</button>'; var b = w.querySelector("button"); if (b) b.onclick = function () { STOPACT = true; b.textContent = "Stopping…"; }; };
+    var finish = function (t) { busyOn(false); w.innerHTML = "🤖 " + esc(t) + (log.length ? '<details style="margin-top:6px"><summary style="cursor:pointer;font-size:12px;color:#6a6f8f">' + log.length + " steps</summary>" + log.map(function (x) { return "<div style=\"font-size:12px\">• " + esc(x) + "</div>"; }).join("") + "</details>" : ""); HIST.push({ q: "🤖 " + cmd, a: t }); };
+    (function next() {
+      if (STOPACT) return finish("Stopped.");
+      if (++round > 15) return finish("Stopped after 15 rounds — tell me the next part.");
+      say(round === 1 ? "Looking at the screen…" : "Checking the screen again…");
+      var E = elMap(), m = readMeta(D);
+      call({ action: "vai-p-act", cmd: cmd, round: round, els: E, done: log, page: { title: D.title, url: location.href, crumbs: m.crumbs, pager: readPager(D), text: bodyText(D).slice(0, 4000) } }).then(function (r) {
+        if (!r.ok) { busyOn(false); w.remove(); return msg("e", r.error || "Couldn't plan that."); }
+        if (r.say) say(r.say);
+        var steps = r.steps || [];
+        if (!steps.length) return finish(r.say || "Done.");
+        var k = 0;
+        (function stepN() {
+          if (STOPACT) return finish("Stopped.");
+          if (k >= steps.length) return settled().then(function () { r.done ? finish((r.say || "Done") + (log.length ? " ✅" : "")) : next(); });
+          var st = steps[k++]; if (st.why) say(st.why);
+          doStep(st, say).then(function (res) { log.push(st.do + (st.i >= 0 ? " [" + st.i + "]" : "") + ": " + res); return /^stopped/.test(res) ? null : settled(); }).then(stepN, function (e) { log.push(st.do + ": failed " + (e && e.message || e)); stepN(); });
+        })();
+      }, function () { busyOn(false); w.remove(); msg("e", "No connection to the AI."); });
+    })();
+  }
   function go(mode, text, label) {
     if (BUSY) return;
     build(); if (!open) toggle(true); if (VIEWK !== "chat") view("chat");
