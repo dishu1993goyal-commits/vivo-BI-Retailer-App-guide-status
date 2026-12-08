@@ -401,7 +401,7 @@
       .then(function (r) { return r.json().catch(function () { return { ok: false, error: "Server error " + r.status }; }); })
       .catch(function () { return { ok: false, error: "No connection to the BI server." }; });
   }
-  function ping() { if (!CFG.tok) return; call({ action: "vai-p-ping" }).then(function (r) { if (r.ok) { CFG.name = r.name || ""; CFG.prompts = r.prompts || []; CFG.modes = r.modes || null; CFG.logic = r.logic || []; chips(); hello(); } else if (r.needTok) { CFG.tok = ""; hello(r.error); } }); }
+  function ping() { if (!CFG.tok) return; call({ action: "vai-p-ping" }).then(function (r) { if (r.ok) { CFG.name = r.name || ""; CFG.prompts = r.prompts || []; CFG.modes = r.modes || null; CFG.logic = r.logic || []; CFG.sites = r.sites || []; if (R && mySite()) { var ms0 = q(".ms"); if (ms0 && ms0.children.length <= 1) ms0.innerHTML = ""; } chips(); hello(); } else if (r.needTok) { CFG.tok = ""; hello(r.error); } }); }
 
   // ================================================================ the panel (shadow DOM, so vWork's styles don't touch it)
   var host, R, open = false, VIEWK = "chat", MORE = false;
@@ -494,7 +494,7 @@
   function chips() {
     if (!R) return;
     var c = q(".ch"), all = CFG.modes || BASE; c.innerHTML = "";
-    var A = isAbi(); q(".hd b").textContent = A ? "🧠 Agile BI AI" : "✨ vWork AI"; q("textarea").placeholder = A ? "Ask anything about Agile BI… e.g. Write SQL for state-wise MTD sales" : "Ask about this report… e.g. Which state is lowest?";
+    var A = isAbi(), ST = mySite(); q(".hd b").textContent = A ? "🧠 Agile BI AI" : ST ? "✨ " + ST.name + " AI" : "✨ vWork AI"; q("textarea").placeholder = A ? "Ask anything about Agile BI… e.g. Write SQL for state-wise MTD sales" : "Ask about this report… e.g. Which state is lowest?";
     if (A) {
       (MORE ? ABIQ : ABIQ.slice(0, 8)).forEach(function (b) { var x = D.createElement("button"); x.textContent = b[0]; x.onclick = function () { if (!b[1]) { var ta = q("textarea"); ta.value = "Write SQL to "; ta.focus(); return; } go("ask", b[1], b[0]); }; c.appendChild(x); });
       (CFG.prompts || []).forEach(function (p) { var x = D.createElement("button"); x.className = "my"; x.textContent = "⭐ " + p.n; x.onclick = function () { go("ask", p.q, "⭐ " + p.n); }; c.appendChild(x); });
@@ -507,11 +507,17 @@
     if (all.length > 6) { var m = D.createElement("button"); m.className = "mo"; m.textContent = MORE ? "▲ Fewer" : "➕ " + (all.length - 6) + " more questions"; m.onclick = function () { MORE = !MORE; chips(); }; c.appendChild(m); }
     var ab = D.createElement("button"); ab.className = "mo"; ab.textContent = "🧠 Agile BI mode"; ab.onclick = function () { ABIF = "1"; try { localStorage.setItem("__biai_abi", "1"); } catch (e) { } chips(); }; c.appendChild(ab);
   }
+  function mySite() {   // 🌐 an app / website the user added in BI → ✨ vWork AI → Apps & websites
+    var h = String(location.hostname || "").toLowerCase(), L = CFG.sites || [];
+    for (var i = 0; i < L.length; i++) { var p = String(L[i].host || ""); if (p.indexOf("*.") === 0 ? (h === p.slice(2) || h.slice(-p.length + 1) === p.slice(1)) : h === p) return L[i]; }
+    return null;
+  }
   function hello(err) {
     if (!R) return;
     var ms = q(".ms"); if (ms.children.length && !err) return;
     if (err || !CFG.tok) msg("n", err || "To start, connect this panel to your BI login: open the BI app (or the BI website) → ✨ vWork AI → <b>Connect</b>. On the BI app this happens by itself.", true);
     else if (isAbi()) msg("n", "Hi" + (CFG.name ? " " + esc(CFG.name.split(" ")[0]) : "") + " 👋 I read this Agile BI screen — the SQL editor, error messages, fields and charts — plus the tables & columns you loaded in 🗄 Agile BI SQL helper. Tap a question or type yours (e.g. <i>Write SQL for state-wise MTD vs LMTD activations</i>). I only read; nothing is run or saved.", true);
+    else if (mySite()) msg("n", "Hi" + (CFG.name ? " " + esc(CFG.name.split(" ")[0]) : "") + " 👋 I read this <b>" + esc(mySite().name) + "</b> screen — its tables, lists and text — and answer from it. Tap a question or type yours. I only read; nothing here is clicked, saved or changed.", true);
     else msg("n", "Hi" + (CFG.name ? " " + esc(CFG.name.split(" ")[0]) : "") + " 👋 Open any vWork report and press <b>Query</b>. With <b>📚 All pages</b> on I turn every page (or scroll the list) and read all rows first. Tap a question, ask your own, or use <b>🧮 Formulas</b> for exact counts, totals, ageing and %. Nothing in vWork is saved or changed.", true);
   }
   function msg(k, html, raw) { var d = D.createElement("div"); d.className = "m " + k; d.innerHTML = raw ? html : esc(html); q(".ms").appendChild(d); q(".ms").scrollTop = 1e9; return d; }

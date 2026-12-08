@@ -157,12 +157,41 @@ async function abiSchema(store) {
     return "DATABASE app_vwork_indwarehouse — TABLES & COLUMNS loaded by the user:\n" + T.map((x, i) => "• " + x[0] + " — " + x[1] + (x[2] ? " (" + x[2] + ")" : "") + (cols[i] && cols[i].cols ? "\n   columns: " + cols[i].cols.map((c) => c.n + (c.t ? " " + c.t : "") + (c.c ? " /*" + c.c + "*/" : "")).join(", ").slice(0, 2500) : "\n   columns: (not loaded yet)")).join("\n");
   } catch (e) { return ""; }
 }
+
+// 🌐 Apps & websites the ✨ panel may open on, besides vWork / vChat / IMEI Query (per user; the helper asks Chrome's permission for each)
+const SITE_TYPES = ["Reports / BI", "CRM / DMS", "Sales portal", "Partner / bank portal", "Email / office", "HR / admin", "E-commerce / marketplace", "Government / tax", "Other"];
+function siteHost(u) {   // "https://crm.abc.com/x" · "crm.abc.com" · "*.abc.com" → host pattern
+  let x = String(u || "").trim().toLowerCase().replace(/^[a-z]+:\/\//, "").split(/[\/?#]/)[0].replace(/:\d+$/, "");
+  if (!/^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(x) && !/^localhost$/.test(x)) return "";
+  return x;
+}
+function cleanSite(x, t) {
+  const host = siteHost(x && (x.host || x.url)); if (!host) return null;
+  return { id: s(x.id, 20) || ("st" + t.toString(36) + randomBytes(2).toString("hex")), name: s(x.name, 50) || host, url: s(x.url, 300) || "https://" + host.replace(/^\*\./, "") + "/", host, type: SITE_TYPES.includes(x.type) ? x.type : "Other", notes: s(x.notes, 600), on: x.on !== false, at: +x.at || t };
+}
+const hostMatch = (pat, h) => (pat.startsWith("*.") ? h === pat.slice(2) || h.endsWith(pat.slice(1)) : h === pat);
+async function userSites(store, who) { const d = (await store.get(`vai:sites:${who.app}:${who.key}`)) || { sites: [] }; return d.sites || []; }
+async function siteFor(store, who, url) {
+  let h = ""; try { h = new URL(String(url || "")).hostname.toLowerCase(); } catch (e) { return null; }
+  if (!h || /(^|\.)vivo\.(xyz|com|in|com\.cn)$/.test(h)) return null;
+  return (await userSites(store, who)).find((x) => x.on && hostMatch(x.host, h)) || null;
+}
+async function sitesOp(store, who, b, t) {
+    const k = `vai:sites:${who.app}:${who.key}`; let L = await userSites(store, who);
+  if (b.op === "save") { const x = cleanSite(b.site || {}, t); if (!x) return J(400, { ok: false, error: "Enter a website link like https://crm.company.com or a domain like *.company.com" }); if (/(^|\.)vivo\.(xyz|com|in|com\.cn)$/.test(x.host.replace(/^\*\./, ""))) return J(400, { ok: false, error: "vivo sites (vWork, vChat, IMEI Query) already have the ✨ panel." }); const i = L.findIndex((y) => y.id === x.id || y.host === x.host); if (i >= 0) L[i] = Object.assign({}, L[i], x, { id: L[i].id, at: L[i].at }); else { if (L.length >= 40) return J(400, { ok: false, error: "Up to 40 apps & websites." }); L.unshift(x); } await store.set(k, { sites: L, at: t }); }
+  if (b.op === "del") { L = L.filter((y) => y.id !== s(b.id, 20)); await store.set(k, { sites: L, at: t }); }
+  if (b.op === "on") { L.forEach((y) => { if (y.id === s(b.id, 20)) y.on = !!b.on; }); await store.set(k, { sites: L, at: t }); }
+  return J(200, { ok: true, sites: L, types: SITE_TYPES });
+
+}
 async function ask(ctx, who, b) {
   const { store, t, env, aiFetch, askAI } = ctx;
   const mode = MODES[b.mode] ? b.mode : "ask";
   const q = mode === "ask" ? s(b.q, 1500) : (MODES[mode] + (b.q ? "\nAlso: " + s(b.q, 600) : ""));
   if (!q) return J(400, { ok: false, error: "Type a question." });
   const page = cleanPage(b.page);
+  const SITE = await siteFor(store, who, page.url);
+  if (SITE) page.text = ("THIS SCREEN IS FROM: " + SITE.name + " (" + SITE.type + ", " + SITE.host + ") — NOT vWork; use this app's own terms." + (SITE.notes ? "\nWHAT THE USER SAYS ABOUT THIS APP: " + SITE.notes : "") + "\n\n" + (page.text || "")).slice(0, 60000);
   let attNotes = [];
   if (b.page && Array.isArray(b.page.files) && b.page.files.length) {   // 📎 attachments read with the page
     let tot = 0; const files = b.page.files.filter((f) => { tot += String(f && f.b64 || "").length; return tot < 5.8e6; });
@@ -232,7 +261,8 @@ export async function vaiPublic(b, ctx) {
   const rec = await store.get(`user:${T.app}:${T.key}`);
   if (!rec || rec.disabled) return J(401, { ok: false, needTok: true, error: "Your BI account is not active." });
   const who = { app: T.app, key: T.key };
-  if (b.action === "vai-p-ping") return J(200, { ok: true, name: rec.fullName || rec.username || "", prompts: await prompts(store, who), modes: MODE_LIST, logic: LOGIC });
+  if (b.action === "vai-p-ping") return J(200, { ok: true, name: rec.fullName || rec.username || "", prompts: await prompts(store, who), modes: MODE_LIST, logic: LOGIC, sites: (await userSites(store, who)).filter((x) => x.on).map((x) => ({ name: x.name, host: x.host, type: x.type })) });
+  if (b.action === "vai-p-sites") return sitesOp(store, who, b, t);   // the helper's 🌐 settings page (list / add / switch / remove)
   if (b.action === "vai-p-dput") return dput(ctx, who, b);
   if (b.action === "vai-p-ask" || b.action === "vai-p-keep") await loadBig(store, who, b);
   if (b.action === "vai-p-ask") return ask(ctx, who, b);
@@ -265,6 +295,7 @@ export async function vaiOwner(b, ctx) {
     return J(200, { ok: true, tok, exp: t + TOK_MS });
   }
   if (b.action === "vai-ask") return ask(ctx, who, b);
+  if (b.action === "vai-sites") return sitesOp(store, who, b, t);   // 🌐 Apps & websites (BI web / app settings)
   if (b.action === "vai-logic") return logic(ctx, who, b);
   if (b.action === "vai-mcp") {   // 🔌 connector link for Claude / ChatGPT
     const { mcpToken, mcpRevoke, mcpStatus } = await import("./vai-mcp.mjs");

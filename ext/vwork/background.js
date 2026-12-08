@@ -142,7 +142,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   return true;
 });
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
-  if (m && (m.t === "xrun" || m.t === "xstop" || m.t === "xstate" || m.t === "aicall" || m.t === "aiLive" || m.t === "aifetch" || m.t === "autoMine" || m.t === "autoNext" || m.t === "autoRun" || m.t === "autoSched")) return false;
+  if (m && (m.t === "xrun" || m.t === "xstop" || m.t === "xstate" || m.t === "aicall" || m.t === "aiLive" || m.t === "aifetch" || m.t === "autoMine" || m.t === "autoNext" || m.t === "autoRun" || m.t === "autoSched" || /^sites(Sync|Open|Apply|Op)$/.test(m.t))) return false;
   (async () => {
     if (m.t === "xrun" || m.t === "xstop" || m.t === "xstate") return;   // handled in runner.js
     if (m.t === "stop") { if (RUN) send({ s: "stopped", mode: "vw", id: RUN.job.id, rep: RUN.job.rep, msg: "Stopped" }, true); return reply({ ok: true }); }
@@ -164,7 +164,8 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
 // 🧠 Agile BI (or any other company BI site): click the helper icon on that site → allow it → the AI panel is added there now and every time
 chrome.action.onClicked.addListener(async (tab) => {
   try {
-    const u = new URL(tab.url || ""); if (!/^https?:$/.test(u.protocol)) return;
+    let u = null; try { u = new URL(tab.url || ""); } catch (e) { }
+    if (!u || !/^https?:$/.test(u.protocol)) { chrome.runtime.openOptionsPage(); return; }   // 🌐 settings: apps & websites
     if (/(^|\.)vivo\.(xyz|com|in|com\.cn)$/i.test(u.hostname)) { await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => { const h = document.getElementById("__biai_host"); if (h && h.shadowRoot) { const b = h.shadowRoot.querySelector(".fab"); if (b) b.click(); } } }); return; }
     const origin = u.origin + "/*", ok = await chrome.permissions.request({ origins: [origin] });
     if (!ok) return;
@@ -173,5 +174,46 @@ chrome.action.onClicked.addListener(async (tab) => {
     if (!have.length) await chrome.scripting.registerContentScripts([{ id, matches: [origin], js: ["abi_flag.js", "vivo_ai.js"], allFrames: true, runAt: "document_idle", persistAcrossSessions: true }]);
     await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ["abi_flag.js", "vivo_ai.js"] });
     chrome.action.setBadgeText({ tabId: tab.id, text: "AI" }).catch(() => { });
+    sitesCall({ op: "save", site: { name: (tab.title || u.hostname).slice(0, 50), url: u.origin + "/", host: u.hostname, type: "Other", notes: "" } }).then(() => applySites());   // shows up in 🌐 Apps & websites
   } catch (e) { }
 });
+
+// 🌐 Apps & websites for the ✨ panel (besides vWork / vChat / IMEI Query). The list lives in BI (✨ vWork AI → 🌐 Apps & websites,
+// or this helper's settings page); Chrome asks once per site before the panel may read it. Sites switched off or removed lose the panel.
+async function biaiCfg() { const v = await chrome.storage.local.get(["biaiTok", "biaiApi"]); return { tok: v.biaiTok || "", api: AI_API.test(v.biaiApi || "") ? v.biaiApi : BI_SITE + "/api/auth" }; }
+async function sitesCall(body) {
+  const c = await biaiCfg(); if (!c.tok) return { ok: false, error: "Connect the helper first: BI → ✨ vWork AI → Use in vWork → Connect." };
+  try { const r = await fetch(c.api, { method: "POST", headers: { "content-type": "application/json", "x-bi-app": "1" }, body: JSON.stringify(Object.assign({ action: "vai-p-sites", app: "admin", tok: c.tok }, body)) }); const j = await r.json(); if (j.ok) await chrome.storage.local.set({ biaiSites: j.sites || [], biaiTypes: j.types || [], biaiSitesAt: Date.now() }); return j; }
+  catch (e) { return { ok: false, error: "No connection to the BI server." }; }
+}
+const siteOrigins = (x) => [(/^http:\/\//i.test(x.url || "") ? "http" : "https") + "://" + x.host + "/*"];
+async function applySites() {
+  const { biaiSites = [] } = await chrome.storage.local.get("biaiSites");
+  const mine = (await chrome.scripting.getRegisteredContentScripts().catch(() => [])).filter((r) => r.id.startsWith("ast-")), want = {}, need = [];
+  for (const x of biaiSites) { if (!x.on) continue; const origins = siteOrigins(x); if (await chrome.permissions.contains({ origins })) want["ast-" + x.id] = origins; else need.push(x.id); }
+  const drop = mine.filter((r) => !want[r.id] || JSON.stringify(r.matches) !== JSON.stringify(want[r.id])).map((r) => r.id);
+  if (drop.length) await chrome.scripting.unregisterContentScripts({ ids: drop }).catch(() => { });
+  const keep = mine.filter((r) => drop.indexOf(r.id) < 0).map((r) => r.id), add = Object.keys(want).filter((id) => keep.indexOf(id) < 0);
+  if (add.length) await chrome.scripting.registerContentScripts(add.map((id) => ({ id, matches: want[id], js: ["abi_flag.js", "ai_loader.js"], allFrames: true, runAt: "document_idle", persistAcrossSessions: true }))).catch(() => { });
+  chrome.action.setBadgeText({ text: need.length ? "+" + need.length : "" }).catch(() => { });
+  if (need.length) chrome.action.setBadgeBackgroundColor({ color: "#4B3FD1" }).catch(() => { });
+  return { ok: true, need: need.length, live: Object.keys(want).length };
+}
+async function syncSites() { await sitesCall({}); return applySites(); }
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (!m || !/^sites(Sync|Open|Apply|Op)$/.test(m.t)) return false;
+  (async () => {
+    if (m.t === "sitesOp") { const r = await sitesCall({ op: m.op, site: m.site, id: m.id, on: m.on }); const a = await applySites(); return reply(Object.assign({}, r, { need: a.need })); }
+    if (m.t === "sitesApply") return reply(await applySites());
+    const r = await syncSites();
+    if (m.t === "sitesOpen") chrome.runtime.openOptionsPage();
+    reply(r);
+  })();
+  return true;
+});
+chrome.alarms.create("biaiSites", { periodInMinutes: 30 });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "biaiSites") syncSites(); });
+chrome.runtime.onStartup.addListener(() => { syncSites(); });
+chrome.runtime.onInstalled.addListener(() => { syncSites(); });
+chrome.permissions.onAdded.addListener(() => { applySites(); });
+chrome.permissions.onRemoved.addListener(() => { applySites(); });

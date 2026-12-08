@@ -7332,6 +7332,7 @@ export const LINK_CATALOG = {
 "vai-rep-list",
 "vai-run-del",
 "vai-runs",
+"vai-sites",
 "vai-snap-get",
 "vai-tok",
 "vcmd-go"
@@ -7373,6 +7374,14 @@ export const LINK_CATALOG = {
 [
 "cpl",
 "📋 Copy link"
+],
+[
+"hset",
+"⚙️ Open helper settings (Allow in Chrome"
+],
+[
+"scn",
+"Cancel"
 ],
 [
 "vmic",

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>vivo BI helper · Apps &amp; websites</title>
+<style>
+body{margin:0;background:#EEF0F8;font-family:Inter,Segoe UI,Roboto,Arial,sans-serif;color:#151833;font-size:14px}
+.w{max-width:860px;margin:0 auto;padding:18px 14px 40px}
+.hd{background:linear-gradient(135deg,#2E2A8F,#6D3FE0 60%,#A855F7);color:#fff;border-radius:20px;padding:18px}
+.hd h1{margin:0;font-size:20px}.hd p{margin:4px 0 0;opacity:.88;font-size:13px}
+.c{background:#fff;border-radius:18px;padding:14px;margin-top:12px;box-shadow:0 2px 10px rgba(20,24,51,.06)}
+.c h3{margin:0 0 8px;font-size:15px}
+.st{display:flex;gap:10px;align-items:center;border-top:1px solid #F0F1F7;padding:10px 0}.st:first-of-type{border-top:0}
+.st .n{flex:1;min-width:0}.st .n b{display:block}.st .n small{color:#6B7090;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill{font-size:11px;font-weight:800;border-radius:99px;padding:3px 9px;white-space:nowrap}.ok{background:#E8F7EE;color:#16733C}.need{background:#FFF4E0;color:#8A5300}.off{background:#F1F2F6;color:#777}.fix{background:#EDEBFF;color:#3C3CD6}
+button{border:0;border-radius:99px;padding:7px 12px;font:inherit;font-size:12.5px;font-weight:800;background:#F1F0FF;color:#2E2A8F;cursor:pointer}
+button.pri{background:linear-gradient(135deg,#4B3FD1,#7C3AED);color:#fff}button.big{width:100%;padding:11px;font-size:14px;margin-top:10px}
+button:disabled{opacity:.5}
+label{display:block;font-size:12px;font-weight:700;color:#5F6485;margin:10px 0 4px}
+input,select,textarea{width:100%;box-sizing:border-box;border:1.5px solid #DADDF0;border-radius:12px;padding:9px 11px;font:inherit;font-size:13.5px;background:#fff}
+textarea{min-height:60px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.help{background:#F5F6FB;border-radius:12px;padding:9px 12px;font-size:12.5px;line-height:1.55;margin-top:10px}
+.warn{background:#FFF4E0;color:#7A4B00}
+.sw{position:relative;width:40px;height:22px;flex:0 0 auto}.sw input{display:none}.sw span{position:absolute;inset:0;background:#CDD0E2;border-radius:99px;cursor:pointer;transition:.2s}.sw span:after{content:"";position:absolute;width:16px;height:16px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}.sw input:checked+span{background:#4B3FD1}.sw input:checked+span:after{left:21px}
+#msg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#1F2347;color:#fff;border-radius:99px;padding:9px 16px;font-size:13px;display:none}
+</style>
+</head>
+<body>
+<div class="w">
+  <div class="hd"><h1>🌐 BI AI · Apps &amp; websites</h1><p>Where the ✨ AI panel appears and reads the screen. Built-in: vWork, vChat and IMEI Query. Add any other web app your team uses.</p></div>
+  <div class="c" id="conn"></div>
+  <div class="c"><h3>Built in</h3>
+    <div class="st"><div class="n"><b>✨ vWork</b><small>in-vwork.vivo.xyz · DMS reports, all pages, formulas, autopilot</small></div><span class="pill ok">Always on</span></div>
+    <div class="st"><div class="n"><b>💬 vChat</b><small>vivo chat · read chats and groups</small></div><span class="pill ok">Always on</span></div>
+    <div class="st"><div class="n"><b>📱 IMEI Query System</b><small>affordability portal · IMEI checks and permissions</small></div><span class="pill ok">Always on</span></div>
+  </div>
+  <div class="c"><h3>Your apps &amp; websites <span id="cnt" style="font-weight:400;color:#8A8FAF"></span></h3><div id="list"></div><button class="pri big" id="allow" style="display:none">🔓 Allow the new sites in Chrome</button></div>
+  <div class="c"><h3>➕ Add an app or website</h3>
+    <div class="g2"><div><label>Name *</label><input id="nm" placeholder="e.g. Partner CRM"></div><div><label>Type</label><select id="ty"></select></div></div>
+    <label>Website link or domain *</label><input id="url" placeholder="https://crm.company.com  ·  or *.company.com for all its sub-sites">
+    <label>What should the AI know about this app? <span style="font-weight:400">(optional)</span></label><textarea id="nt" placeholder="e.g. Bank partner portal: shows EMI loans by dealer code; 'DO' means delivery order; ₹ amounts are in lakhs."></textarea>
+    <button class="pri big" id="add">➕ Add &amp; allow</button>
+    <div class="help">Chrome will ask once: <b>“Read and change your data on this site”</b> — that lets the panel read the screen when <b>you</b> ask. The panel never clicks, types, saves or sends anything on these sites. Use <b>*.company.com</b> to cover every sub-site of a company. Desktop programs can't be added — only apps that open in Chrome / Edge.</div>
+  </div>
+</div>
+<div id="msg"></div>
+<script src="options.js"></script>
+</body>
+</html>

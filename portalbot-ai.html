@@ -221,6 +221,11 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
 .ins{display:grid;grid-template-columns:1fr;gap:8px;margin-top:6px}@media(min-width:760px){.ins{grid-template-columns:1fr 1fr}}.ins>div{background:#fff;border-radius:14px;padding:10px 12px;font-size:13px;border-left:5px solid #9CA3AF;box-shadow:0 1px 6px rgba(20,24,51,.05);display:flex;gap:8px}.ins b{font-size:17px}
 .acts2>div{display:flex;gap:10px;align-items:flex-start;background:#fff;border-radius:14px;padding:10px 12px;margin-top:7px;font-size:13px;box-shadow:0 1px 6px rgba(20,24,51,.05)}.acts2 .n{flex:0 0 26px;height:26px;border-radius:50%;background:#EDEBFF;color:#3C3CD6;font-weight:900;display:flex;align-items:center;justify-content:center}.acts2 .m{font-size:11.5px;color:#6B7090;margin-top:2px}
 .sec{font-size:13px;font-weight:900;color:#2E2A8F;margin:18px 2px 0;text-transform:uppercase;letter-spacing:.04em}
+.sitel{display:grid;grid-template-columns:1fr;gap:8px;margin-top:10px}@media(min-width:700px){.sitel{grid-template-columns:repeat(3,1fr)}}.sit{background:#F5F6FB;border-radius:14px;padding:10px 12px;position:relative}.sit b{display:block}.sit small{color:#6B7090}.sit .pl{position:absolute;right:10px;top:10px;font-size:10.5px;font-weight:800;border-radius:99px;padding:2px 8px}.pl.g{background:#E8F7EE;color:#16733C}
+.srow{display:flex;gap:8px;align-items:center;border-top:1px solid #F0F1F7;padding:9px 0}.srow .btn{padding:6px 10px}
+.sw{position:relative;width:40px;height:22px;flex:0 0 auto}.sw input{display:none}.sw span{position:absolute;inset:0;background:#CDD0E2;border-radius:99px;cursor:pointer}.sw span:after{content:"";position:absolute;width:16px;height:16px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}.sw input:checked+span{background:#4B3FD1}.sw input:checked+span:after{left:21px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}#sform input,#sform select,#sform textarea{width:100%;box-sizing:border-box;border:1.5px solid #DADDF0;border-radius:12px;padding:9px 11px;font:inherit;font-size:13.5px;background:#fff}
+.slb{display:block;font-size:12px;font-weight:700;margin:9px 0 4px}
 .dft{font-size:11px;color:#8A8FAF;text-align:center;margin-top:16px}
 
 .ab{display:flex;flex-direction:column;gap:10px;margin-top:8px}.ab .u{align-self:flex-end;background:#3C3CD6;color:#fff;border-radius:16px 16px 4px 16px;padding:9px 13px;max-width:85%;font-size:14px}.ab .a{background:#fff;border-radius:16px 16px 16px 4px;padding:11px 13px;box-shadow:0 1px 6px rgba(20,24,51,.06);font-size:13.5px;line-height:1.5}.ab .src{font-size:11.5px;color:#6B7090;margin-top:6px}
@@ -438,13 +443,13 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
   function plain(t) { return String(t).replace(/\*\*(.+?)\*\*/g, "*$1*").replace(/^#{1,4}\s*/gm, ""); }
   function copy(t) { var v = plain(t); var done = function () { toast("Copied — paste it in vChat / WhatsApp"); }; if (navigator.clipboard) navigator.clipboard.writeText(v).then(done, fb); else fb(); function fb() { var a = document.createElement("textarea"); a.value = v; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); done(); } catch (e) { } a.remove(); } }
   function tabs() {
-    var T = [["askbi", "💬 Ask BI"], ["auto", "🌅 Autopilot"], ["use", "✨ Use in vWork"], ["ask", "📋 Ask about a report"], ["hist", "🕘 History"], ["pr", "⭐ My prompts"], ["vchat", "💬 vChat"], ["mcp", "🔌 Claude / ChatGPT"]];
+    var T = [["askbi", "💬 Ask BI"], ["auto", "🌅 Autopilot"], ["use", "✨ Use in vWork"], ["ask", "📋 Ask about a report"], ["hist", "🕘 History"], ["pr", "⭐ My prompts"], ["vchat", "💬 vChat"], ["sites", "🌐 Apps & websites"], ["mcp", "🔌 Claude / ChatGPT"]];
     $("tabs").innerHTML = T.map(function (x) { return '<button data-t="' + x[0] + '" class="' + (TAB === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join("");
     [].forEach.call($("tabs").querySelectorAll("button"), function (b) { b.onclick = function () { TAB = b.dataset.t; draw(); }; });
   }
   var LOGIC = [];
   function load() { return Promise.all([api({ action: "vai-hist" }), api({ action: "vai-meta" })]).then(function (rr) { var r = rr[0]; if (r.ok) { HIST = r.items; USED = r.used; LIMIT = r.limit; PROMPTS = r.prompts || []; } else HIST = HIST || []; if (rr[1].ok) { MODES = rr[1].modes; LOGIC = rr[1].logic; } }); }
-  function draw() { tabs(); if (TAB === "use") return dUse(); if (TAB === "ask") return dAsk(); if (TAB === "hist") return dHist(); if (TAB === "vchat") return dVchat(); if (TAB === "auto") return dAuto(); if (TAB === "askbi") return dAskBI(); if (TAB === "mcp") return dMcp(); return dPr(); }
+  function draw() { tabs(); if (TAB === "use") return dUse(); if (TAB === "ask") return dAsk(); if (TAB === "hist") return dHist(); if (TAB === "vchat") return dVchat(); if (TAB === "auto") return dAuto(); if (TAB === "askbi") return dAskBI(); if (TAB === "mcp") return dMcp(); if (TAB === "sites") return dSites(); return dPr(); }
   var FEAT = '<div class="feat"><div><b>📝 Summary</b>Headline numbers, best &amp; weakest, what to do next</div><div><b>💡 Insights</b>Outliers, gaps and risks, ranked by impact</div><div><b>🏆 Top / bottom</b>Top 5 and bottom 5 with their numbers</div><div><b>💬 vChat message</b>Ready to paste in vChat or WhatsApp</div><div><b>📚 All pages</b>Turns every page (or scrolls the list) and reads all rows — up to 10,000</div><div><b>🧮 Formulas</b>14 exact templates: count, total, pivot, ageing, achievement %, growth…</div><div><b>📄 PDF · 📝 Word · 📊 Excel</b>Every answer as a file; the Excel keeps live formulas</div><div><b>➕ 18 questions</b>Status-wise, pending &amp; oldest, workload, trend, KPI table, HO summary, Hindi…</div><div><b>❓ Explain screen</b>What each filter and column means</div><div><b>⭐ Your prompts</b>Your own one-tap questions</div></div>';
 
   // ---------------- use inside vWork
@@ -592,6 +597,36 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
       if ($("off")) $("off").onclick = function () { api({ action: "vai-mcp", op: "off" }).then(function () { toast("Switched off"); dMcp(); }); };
     });
   }
+
+
+  // ---------------- 🌐 apps & websites the ✨ panel reads (besides vWork / vChat / IMEI Query)
+  var STYPES = ["Reports / BI", "CRM / DMS", "Sales portal", "Partner / bank portal", "Email / office", "HR / admin", "E-commerce / marketplace", "Government / tax", "Other"], SEDIT = null;
+  function dSites() {
+    VIEW.innerHTML = '<div class="card"><div class="loading"><div class="spin"></div>Loading…</div></div>';
+    api({ action: "vai-sites" }).then(function (r) {
+      if (!r.ok) { VIEW.innerHTML = '<div class="card"><div class="help w">' + esc(r.error) + "</div></div>"; return; }
+      STYPES = r.types || STYPES; var L = r.sites || [], E = SEDIT || {};
+      var helper = HV && vcmp(HV, "2.7.0") >= 0;
+      VIEW.innerHTML = '<div class="card"><b>🌐 Apps &amp; websites for the ✨ AI panel</b><p class="muted2">Besides vWork, vChat and IMEI Query, add any web app your team works in — partner / bank portals, CRM, reports, e-mail. The ✨ panel then appears there too and reads that screen when you ask: summaries, insights, top / bottom, vChat message, Excel, formulas.</p>' +
+        '<div class="sitel"><div class="sit"><b>✨ vWork</b><small>in-vwork.vivo.xyz</small><span class="pl g">Built in</span></div><div class="sit"><b>💬 vChat</b><small>vivo chat</small><span class="pl g">Built in</span></div><div class="sit"><b>📱 IMEI Query System</b><small>affordability portal</small><span class="pl g">Built in</span></div></div>' +
+        (helper ? '<div class="row" style="margin-top:10px"><button class="btn" id="hset">⚙️ Open helper settings (Allow in Chrome)</button><span class="muted2" id="hneed"></span></div>' :
+          '<div class="help w" style="margin-top:10px"><b>Needs vivo BI helper 2.7</b>' + (HV ? " — you have " + esc(HV) : "") + '. <a href="/vivo-bi-helper.zip" download>⬇ Download 2.7</a>, unzip over the old folder, then chrome://extensions → ⟳ Reload. Your list is saved here already; the helper picks it up.</div>') + "</div>" +
+        '<div class="card"><b>Your apps &amp; websites (' + L.length + ")</b>" + (L.length ? L.map(function (x) { return '<div class="srow"><label class="sw"><input type="checkbox" data-on="' + esc(x.id) + '"' + (x.on ? " checked" : "") + '><span></span></label><div style="flex:1;min-width:0"><b>' + esc(x.name) + '</b><div class="muted2" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(x.host) + " · " + esc(x.type) + (x.notes ? " · " + esc(x.notes) : "") + '</div></div><a class="btn ghost" href="' + esc(x.url) + '" target="_blank" rel="noopener">↗</a><button class="btn ghost" data-ed="' + esc(x.id) + '">✏️</button><button class="btn ghost" data-del="' + esc(x.id) + '">🗑</button></div>'; }).join("") : '<p class="muted2">None yet — add the first one below.</p>') + "</div>" +
+        '<div class="card" id="sform"><b>' + (E.id ? "✏️ Edit " + esc(E.name) : "➕ Add an app or website") + '</b><div class="g2"><div><label class="slb">Name *</label><input id="snm" value="' + esc(E.name || "") + '" placeholder="e.g. Bajaj partner portal"></div><div><label class="slb">Type</label><select id="sty">' + STYPES.map(function (t) { return "<option" + (t === E.type ? " selected" : "") + ">" + esc(t) + "</option>"; }).join("") + "</select></div></div>" +
+        '<label class="slb">Website link or domain *</label><input id="surl" value="' + esc(E.url || "") + '" placeholder="https://partner.company.com  ·  *.company.com for all its sub-sites">' +
+        '<label class="slb">What should the AI know about this app? (optional)</label><textarea id="snt" rows="3" placeholder="e.g. Shows EMI loans by dealer code; DO = delivery order; amounts in ₹ lakh">' + esc(E.notes || "") + "</textarea>" +
+        '<div class="row" style="margin-top:10px"><button class="btn" id="ssv">💾 ' + (E.id ? "Save changes" : "Add") + "</button>" + (E.id ? '<button class="btn ghost" id="scn">Cancel</button>' : "") + "</div>" +
+        '<div class="help">After adding: on the computer, press <b>⚙️ Open helper settings</b> → <b>Allow</b> (Chrome asks once per site), then open the site and tap ✨. The panel only reads the screen — nothing there is clicked, saved or sent. Phone browsers and desktop programs can\'t show the panel.</div></div>';
+      var save = function (site) { return api({ action: "vai-sites", op: "save", site: site }).then(function (x) { if (!x.ok) return toast(x.error); SEDIT = null; toast("Saved"); window.postMessage({ biAi: "sitesSync" }, "*"); dSites(); }); };
+      $("ssv").onclick = function () { save({ id: E.id || "", name: $("snm").value, type: $("sty").value, url: $("surl").value, host: $("surl").value, notes: $("snt").value, on: E.id ? E.on !== false : true }); };
+      if ($("scn")) $("scn").onclick = function () { SEDIT = null; dSites(); };
+      [].forEach.call(VIEW.querySelectorAll("[data-on]"), function (c) { c.onchange = function () { api({ action: "vai-sites", op: "on", id: c.dataset.on, on: c.checked }).then(function () { window.postMessage({ biAi: "sitesSync" }, "*"); }); }; });
+      [].forEach.call(VIEW.querySelectorAll("[data-ed]"), function (b) { b.onclick = function () { SEDIT = L.filter(function (x) { return x.id === b.dataset.ed; })[0] || null; dSites(); setTimeout(function () { var f = $("sform"); if (f) f.scrollIntoView({ behavior: "smooth" }); }, 50); }; });
+      [].forEach.call(VIEW.querySelectorAll("[data-del]"), function (b) { b.onclick = function () { sheet("Remove this site?", "The ✨ panel stops appearing there.", [["🗑", "Remove", function () { api({ action: "vai-sites", op: "del", id: b.dataset.del }).then(function () { window.postMessage({ biAi: "sitesSync" }, "*"); dSites(); }); }]]); }; });
+      if ($("hset")) { $("hset").onclick = function () { window.postMessage({ biAi: "sites" }, "*"); }; window.postMessage({ biAi: "sitesSync" }, "*"); }
+    });
+  }
+  window.addEventListener("message", function (e) { if (e.source === window && e.data && e.data.biAiSites && $("hneed")) { var r = e.data.biAiSites; $("hneed").textContent = !r.ok ? (r.error || "") : r.need ? "⚠️ " + r.need + " site(s) need Allow in the helper" : "✅ Helper is up to date"; } });
 
   // ---------------- 📊 visual dashboard of an answer
   var PAL = ["#4B3FD1", "#12B5A5", "#F59E0B", "#EF4444", "#8B5CF6", "#0EA5E9", "#22C55E", "#EC4899", "#64748B", "#F97316"];
