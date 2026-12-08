@@ -192,11 +192,16 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
   }
 
   // ---------------- history
+  function openSearch(e) {   // 🔎 BI AI Search: inside the app / web portal frame, else this tab
+    try { if (window.BIApp && BIApp.openTool) { e.preventDefault(); BIApp.openTool("aisearch.html", "BI AI Search", "#list"); return; } } catch (x) { }
+    if (window.parent !== window) { e.preventDefault(); parent.postMessage({ biOpen: { file: "aisearch.html" } }, location.origin); }
+  }
   function dHist() {
     if (!HIST) { VIEW.innerHTML = '<div class="card">Loading…</div>'; return load().then(dHist); }
     if (!HIST.length) { VIEW.innerHTML = '<div class="card"><b>No answers yet</b><p class="muted2">Answers from the ✨ panel in vWork and from 📋 Ask about a report show here.</p></div>'; return; }
-    VIEW.innerHTML = '<div class="row"><span class="muted2">' + HIST.length + ' answers · used today ' + USED + " / " + LIMIT + '</span><span class="sp" style="flex:1"></span><a class="btn" href="aisearch.html" onclick="if(window.BIApp&&BIApp.openTool){BIApp.openTool('aisearch.html','BI AI Search','#list');return false}if(window.parent!==window){parent.postMessage({biOpen:{file:'aisearch.html'}},location.origin);return false}">🔎 Search all history</a><button class="btn ghost" id="clr">🗑 Clear all</button></div>' +
+    VIEW.innerHTML = '<div class="row"><span class="muted2">' + HIST.length + ' answers · used today ' + USED + " / " + LIMIT + '</span><span class="sp" style="flex:1"></span><a class="btn" href="aisearch.html" id="srchall">🔎 Search all history</a><button class="btn ghost" id="clr">🗑 Clear all</button></div>' +
       HIST.map(function (x) { var mn = { sum: "📝 Summary", ins: "💡 Insights", top: "🏆 Top / bottom", wa: "💬 Message", exp: "❓ Explain", mail: "✉️ Email" }[x.mode] || "💬 " + (x.q || "Question"); return '<div class="hi" data-id="' + esc(x.id) + '"><b>' + esc(mn).slice(0, 120) + '</b><div class="s">' + (x.src === "paste" ? "📋 " : "🟦 vWork · ") + esc(x.crumbs || x.title) + " · " + (x.rows ? x.rows + " rows · " : "") + dt(x.at) + '</div><div class="s">' + esc(String(x.a).replace(/\*\*/g, "").slice(0, 160)) + "…</div></div>"; }).join("");
+    if ($("srchall")) $("srchall").onclick = openSearch;
     $("clr").onclick = function () { if (!confirm("Delete all saved answers?")) return; api({ action: "vai-del", all: true }).then(function () { HIST = []; dHist(); }); };
     [].forEach.call(VIEW.querySelectorAll(".hi"), function (d) { d.onclick = function () { openItem(d.dataset.id); }; });
   }
