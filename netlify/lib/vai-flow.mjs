@@ -220,7 +220,7 @@ export async function askBI(ctx, u, b) {
   if (!r || !r.ok) return J(502, { ok: false, error: "The AI is busy — try again in a minute." });
   // keep it in History too
   const hid = "va" + Date.now().toString(36) + randomBytes(3).toString("hex"), hk = `vai:h:${app}:${key}`, HH = (await store.get(hk)) || [];
-  HH.unshift({ id: hid, at: Date.now(), title: "Ask BI", crumbs: "💬 Ask BI", mode: "ask", q, a: String(r.text).slice(0, 12000), rows: page.tables.reduce((p, x) => p + x.rows.length, 0), src: "askbi" }); HH.splice(80); await store.set(hk, HH);
+  HH.unshift({ id: hid, at: Date.now(), title: "Ask BI", crumbs: "💬 Ask BI", mode: "ask", q, a: String(r.text).slice(0, 12000), rows: page.tables.reduce((p, x) => p + x.rows.length, 0), src: "askbi" }); HH.splice(80); await store.set(hk, HH); try { const { archiveAdd } = await import("./vai-search.mjs"); await archiveAdd(store, { app, key }, HH[0], page); } catch (e) { }
   await store.set("vai:s:" + hid, { tables: page.tables.slice(0, 6), text: text.slice(0, 30000), images: [] });
   return J(200, { ok: true, id: hid, answer: r.text, used });
 }

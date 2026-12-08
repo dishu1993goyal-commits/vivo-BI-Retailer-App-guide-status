@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>BI AI Search</title>
+<style>
+/*@@CSS@@*/
+.sbox{display:flex;gap:8px;align-items:center;background:var(--card);border-radius:18px;padding:8px 8px 8px 14px;box-shadow:0 4px 18px rgba(20,24,51,.10);margin-top:-6px}
+.sbox input{flex:1;border:0;outline:0;font:inherit;font-size:15px;background:transparent;min-width:0}
+.sbox button{border:0;border-radius:14px;padding:10px 13px;font:inherit;font-weight:900;font-size:13.5px;cursor:pointer;white-space:nowrap}
+.b1{background:#F1F0FF;color:#2E2A8F}.b2{background:linear-gradient(135deg,#4B3FD1,#7C3AED);color:#fff}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:10px 0 2px}.chips button{flex:0 0 auto;border:1.5px solid #DADDF0;background:var(--card);border-radius:99px;padding:6px 11px;font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}.chips button.on{border-color:#4B3FD1;background:#F1F0FF;color:#2E2A8F;font-weight:800}
+.lbl{font-size:11.5px;font-weight:800;color:var(--mut);margin:10px 2px 0;text-transform:uppercase;letter-spacing:.04em}
+.ans{background:linear-gradient(135deg,#F4F2FF,#EEF7FF);border:1px solid #D9D6FF;border-radius:18px;padding:13px 14px;margin-top:12px;font-size:14px;line-height:1.6}
+.ans p{margin:4px 0}.ans ul{margin:4px 0;padding-left:20px}.ans .q{font-weight:900;color:#2E2A8F;margin-bottom:6px}
+.tag{display:inline-block;border:0;background:#4B3FD1;color:#fff;border-radius:99px;padding:0 7px;font:inherit;font-size:11px;font-weight:900;cursor:pointer;margin:0 1px;vertical-align:1px}
+.hit{background:var(--card);border-radius:16px;padding:11px 13px;margin-top:9px;box-shadow:0 1px 8px rgba(20,24,51,.06);cursor:pointer}
+.hit .h{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:11.5px;color:var(--mut)}.hit b{display:block;font-size:14px;margin-top:3px}.hit .sn{font-size:12.5px;color:#41466B;margin-top:4px;line-height:1.5}.hit mark{background:#FFF1A8;border-radius:3px;padding:0 1px}
+.src{font-weight:800;border-radius:99px;padding:2px 8px;font-size:11px;background:#EEF0FF;color:#3346C9}.src.vWork{background:#EDE9FF;color:#4B3FD1}.src.vChat{background:#E6F4EA;color:#13693F}.src.Phone{background:#FFF4E5;color:#8A5300}.src.Website{background:#E8F3FF;color:#0B5CAD}
+.empty{text-align:center;padding:26px 10px;color:var(--mut)}.empty .big{font-size:40px}
+.rov{position:fixed;inset:0;background:rgba(20,24,51,.45);z-index:9999;display:flex;align-items:flex-end;justify-content:center}.rbx{background:#fff;width:100%;max-width:760px;max-height:88vh;overflow:auto;border-radius:22px 22px 0 0;padding:16px}
+.rbx table{border-collapse:collapse;font-size:12px;min-width:60%}.rbx td,.rbx th{border:1px solid #E6E7F2;padding:4px 7px;text-align:left}.rbx th{background:#F1F0FF}
+.pre{white-space:pre-wrap;font-size:12.5px;background:#F7F8FC;border-radius:12px;padding:9px 11px;max-height:260px;overflow:auto;margin-top:6px}
+.cnv .me{background:var(--brand);color:#fff;border-radius:14px;padding:8px 12px;margin:10px 0 0 auto;max-width:85%;width:fit-content;font-size:13.5px}
+</style>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🔎</span></div>
+  <h1>BI AI Search</h1><p>Search everything your AI helper has read — vWork, vChat, phone apps and websites — and get answers from your history + AI</p></div>
+<div class="wrap">
+  <div class="sbox"><input id="q" placeholder="Search or ask… e.g. Bihar EMI pending last week" autocomplete="off"><button class="b1" id="go">🔎</button><button class="b2" id="ask">✨ Ask AI</button></div>
+  <div class="chips" id="per"></div>
+  <div class="chips" id="srcs"></div>
+  <div id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
+</div>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var V = $("view"), F = { src: "", months: 6 }, LAST = null, CONV = [], RECS = {};
+  var PER = [[1, "1 month"], [3, "3 months"], [6, "6 months"], [12, "1 year"], ["all", "All time"]];
+  var SUG = ["What did the vChat groups say about stock today?", "Which state had the lowest EMI approvals in my reports?", "Summarise everything I read this week", "Prices of vivo vs Samsung seen on Amazon", "Pending items and promises from WhatsApp chats"];
+  function md(t) {
+    var L = esc(t).split("\n"), h = "", inL = false, tb = null;
+    function flushT() { if (!tb) return; h += '<div style="overflow:auto;margin:6px 0"><table style="border-collapse:collapse;font-size:12.5px">' + tb.map(function (r, i) { return "<tr>" + r.map(function (c) { return i ? '<td style="border:1px solid #E6E7F2;padding:4px 8px">' + c + "</td>" : '<th style="border:1px solid #E6E7F2;padding:4px 8px;background:#F1F0FF">' + c + "</th>"; }).join("") + "</tr>"; }).join("") + "</table></div>"; tb = null; }
+    L.push("");
+    L.forEach(function (l) {
+      if (/^\s*\|.*\|\s*$/.test(l)) { if (/^\s*\|[\s:|-]+\|\s*$/.test(l)) return; if (inL) { h += "</ul>"; inL = false; } (tb = tb || []).push(l.trim().replace(/^\||\|$/g, "").split("|").map(function (c) { return c.trim().replace(/\*\*(.+?)\*\*/g, "<b>$1</b>"); })); return; }
+      flushT();
+      var b = l.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/^#{1,4}\s*(.+)$/, "<b>$1</b>"), m = b.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/);
+      if (m) { if (!inL) { h += "<ul>"; inL = true; } h += "<li>" + m[1] + "</li>"; return; }
+      if (inL) { h += "</ul>"; inL = false; } h += b.trim() ? "<p>" + b + "</p>" : "";
+    });
+    return (h + (inL ? "</ul>" : "")).replace(/\[#(\d+)\]/g, '<button class="tag" data-n="$1">#$1</button>');
+  }
+  function mark(t, q) { var h = esc(t); String(q || "").toLowerCase().split(/\s+/).filter(function (w) { return w.length > 2; }).slice(0, 6).forEach(function (w) { h = h.replace(new RegExp("(" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")", "ig"), "<mark>$1</mark>"); }); return h; }
+  function cls(src) { return String(src).split(" ")[0]; }
+  function hitHtml(x, q, n) { return '<div class="hit" data-id="' + esc(x.id) + '"><div class="h">' + (n ? '<span class="tag">#' + n + "</span>" : "") + '<span class="src ' + esc(cls(x.src)) + '">' + esc(x.app) + "</span><span>" + esc(x.when) + "</span>" + (x.rows ? "<span>· " + x.rows.toLocaleString("en-IN") + " rows</span>" : "") + "</div><b>" + esc(x.where || x.q || "Screen") + "</b>" + (x.q ? '<div class="sn">❓ ' + esc(x.q) + "</div>" : "") + '<div class="sn">' + mark(x.snip, q) + "</div></div>"; }
+  function chips() {
+    $("per").innerHTML = PER.map(function (p) { return '<button data-m="' + p[0] + '" class="' + (String(F.months) === String(p[0]) ? "on" : "") + '">🗓 ' + p[1] + "</button>"; }).join("");
+    [].forEach.call($("per").querySelectorAll("button"), function (b) { b.onclick = function () { F.months = b.dataset.m === "all" ? "all" : +b.dataset.m; chips(); run(); }; });
+    var S = (LAST && LAST.sources) || [];
+    $("srcs").innerHTML = '<button data-s="" class="' + (!F.src ? "on" : "") + '">All sources</button>' + S.map(function (x) { return '<button data-s="' + esc(x.name) + '" class="' + (F.src === x.name ? "on" : "") + '">' + esc(x.name) + " · " + x.n + "</button>"; }).join("");
+    [].forEach.call($("srcs").querySelectorAll("button"), function (b) { b.onclick = function () { F.src = b.dataset.s; chips(); run(); }; });
+  }
+  function wireHits(el) { [].forEach.call(el.querySelectorAll(".hit[data-id]"), function (h) { h.onclick = function () { openRec(h.dataset.id); }; }); [].forEach.call(el.querySelectorAll(".tag[data-n]"), function (t) { t.onclick = function (e) { e.stopPropagation(); var r = RECS[t.dataset.n]; if (r) openRec(r.id); }; }); }
+  function run() {
+    var q = $("q").value.trim();
+    V.innerHTML = '<div class="loading"><div class="spin"></div>Searching…</div>';
+    api({ action: "vai-srch", q: q, src: F.src, months: F.months }).then(function (r) {
+      if (!r.ok) { V.innerHTML = '<div class="card">' + esc(r.error) + "</div>"; return; }
+      LAST = r; chips(); CONV = [];
+      if (!r.total) { V.innerHTML = '<div class="card empty"><div class="big">🔎</div><b>Nothing read yet</b><br>Every screen your ✨ helper reads — vWork reports, vChat and WhatsApp chats, Amazon / Blinkit pages, websites you added — is kept here to search later. Use ✨ in vWork or the ✨ bubble on your phone first.<br><br><a class="btn" href="portalbot-ai.html#sites">🌐 Apps &amp; websites</a></div>'; return; }
+      V.innerHTML = '<div class="lbl">' + (q ? r.hits.length + " match" + (r.hits.length === 1 ? "" : "es") + " for “" + esc(q) + "”" : "Latest screens") + " · " + r.total.toLocaleString("en-IN") + " screens since " + esc(r.oldest) + "</div>" +
+        (q && r.hits.length ? '<div class="help" style="margin-top:8px">Want an answer instead of a list? Tap <b>✨ Ask AI</b> — it reads the best matches and answers with their #numbers.</div>' : "") +
+        (r.hits.length ? r.hits.map(function (x) { return hitHtml(x, q); }).join("") : '<div class="card empty"><div class="big">🤷</div>No screen matches those words. Try other words, a longer period — or <b>✨ Ask AI</b>, which also looks at your latest screens.</div>') +
+        (!q ? '<div class="lbl">Try asking</div><div class="chips" id="sug" style="flex-wrap:wrap">' + SUG.map(function (x) { return "<button>" + esc(x) + "</button>"; }).join("") + "</div>" : "");
+      wireHits(V);
+      if ($("sug")) [].forEach.call($("sug").querySelectorAll("button"), function (b) { b.onclick = function () { $("q").value = b.textContent; ask(); }; });
+    });
+  }
+  function ask(follow) {
+    var q = $("q").value.trim(); if (!q) { $("q").focus(); return toast("Type a question"); }
+    if (!follow) CONV = [];
+    var box = document.createElement("div"); box.className = "cnv";
+    if (!follow) V.innerHTML = ""; V.appendChild(box);
+    box.innerHTML = '<div class="me">' + esc(q) + '</div><div class="ans"><div class="loading" style="padding:4px 0"><div class="spin"></div>Searching your history and thinking…</div></div>';
+    api({ action: "vai-srch-ask", q: q, src: F.src, months: F.months, history: CONV }).then(function (r) {
+      var A = box.querySelector(".ans");
+      if (!r.ok) { A.innerHTML = '<div class="err">' + esc(r.error) + "</div>"; return; }
+      RECS = {}; (r.recs || []).forEach(function (x) { RECS[x.n] = x; });
+      CONV.push({ q: q, a: r.answer });
+      A.innerHTML = md(r.answer) + '<div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button class="btn ghost" data-k="cp">📋 Copy</button><button class="btn ghost" data-k="fu">↪ Ask a follow-up</button></div><div style="font-size:11px;color:var(--mut);margin-top:6px">From ' + (r.recs || []).length + " history records + AI" + (r.model ? " · " + esc(r.model) : "") + "</div>";
+      box.insertAdjacentHTML("beforeend", (r.recs || []).length ? '<div class="lbl">Records used</div>' + r.recs.map(function (x) { return hitHtml(x, q, x.n); }).join("") : "");
+      wireHits(box);
+      A.querySelector('[data-k="cp"]').onclick = function () { var t = document.createElement("textarea"); t.value = r.answer.replace(/\*\*/g, ""); document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); toast("Copied"); };
+      A.querySelector('[data-k="fu"]').onclick = function () { $("q").value = ""; $("q").placeholder = "Ask a follow-up…"; $("q").focus(); $("ask").dataset.fu = "1"; };
+    });
+  }
+  function openRec(id) {
+    var ov = document.createElement("div"); ov.className = "rov"; ov.innerHTML = '<div class="rbx"><div class="loading"><div class="spin"></div>Opening…</div></div>'; document.body.appendChild(ov);
+    ov.onclick = function (e) { if (e.target === ov) ov.remove(); };
+    api({ action: "vai-srch-rec", id: id }).then(function (r) {
+      var B = ov.querySelector(".rbx"); if (!r.ok) { B.innerHTML = esc(r.error); return; }
+      var x = r.rec;
+      B.innerHTML = '<div class="row"><span class="src ' + esc(cls(x.src)) + '">' + esc(x.app) + '</span><span class="mut" style="flex:1">' + esc(x.when) + ' IST</span><button class="btn ghost" id="rx">✕</button></div><h3 style="margin:8px 0 2px">' + esc(x.where || x.title) + "</h3>" + (x.url ? '<div class="mut" style="word-break:break-all;font-size:11.5px">' + esc(x.url) + "</div>" : "") +
+        (x.q ? '<div class="lbl">Asked then</div><div>' + esc(x.q) + "</div>" : "") + '<div class="lbl">Answer then</div><div class="pre">' + esc(x.a) + "</div>" +
+        (x.tables || []).map(function (t) { return '<div class="lbl">📋 ' + esc(t.name || "Table") + " · " + t.rows.length + ' rows</div><div style="overflow:auto;max-height:300px"><table><tr>' + t.head.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr>" + t.rows.slice(0, 100).map(function (rw) { return "<tr>" + rw.map(function (c) { return "<td>" + esc(c) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div>"; }).join("") +
+        (x.text ? '<div class="lbl">What was on the screen</div><div class="pre">' + esc(x.text) + "</div>" : "") +
+        '<button class="btn" id="rq" style="margin-top:12px">✨ Ask AI about this record</button>';
+      $("rx").onclick = function () { ov.remove(); };
+      $("rq").onclick = function () { ov.remove(); $("q").value = "About “" + (x.where || x.title) + "” (" + x.when + "): "; $("q").focus(); };
+    });
+  }
+  $("go").onclick = run;
+  $("ask").onclick = function () { var fu = this.dataset.fu === "1"; this.dataset.fu = ""; ask(fu); };
+  $("q").onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); if (/\?$|^(what|which|how|why|who|when|kya|kaun|kitne|kab|summar|compare|list|show|tell)/i.test($("q").value.trim())) $("ask").click(); else run(); } };
+  var hq = decodeURIComponent(location.hash.replace(/^#q=/, "")); if (/^#q=/.test(location.hash) && hq) $("q").value = hq;
+  chips(); run();
+})();
+</script>
+</body>
+</html>

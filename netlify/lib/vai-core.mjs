@@ -17,6 +17,7 @@ import { xlsxFile, docxFile, pdfFile, colL } from "./vai-files.mjs";
 import { routerChat } from "./router-core.mjs";
 import { readFiles } from "./vai-att.mjs";
 import { smartAsk, CALC_RX } from "./vai-calc.mjs";
+import { archiveAdd, searchAction } from "./vai-search.mjs";
 
 const J = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const sha = (s) => createHash("sha256").update(String(s)).digest("hex");
@@ -229,7 +230,7 @@ async function ask(ctx, who, b) {
     if (!r0.ok) return J(502, { ok: false, error: r0.notConfigured ? "AI is not set up yet — HO adds a free key in 🔀 AI Router." : "The AI is busy right now. Try again in a minute." });
     await store.set(nk, { n: used + 1 });
     const id = "va" + t.toString(36) + randomBytes(3).toString("hex"), hk = `vai:h:${who.app}:${who.key}`, H = (await store.get(hk)) || [];
-    H.unshift({ id, at: t, title: "Agile BI · " + (page.title || ""), url: page.url, crumbs: page.crumbs, mode: "abi", q: s(q, 300), a: String(r0.text).slice(0, 12000), rows: 0, src: "abi" }); const gone = H.splice(KEEP); await store.set(hk, H);
+    H.unshift({ id, at: t, title: "Agile BI · " + (page.title || ""), url: page.url, crumbs: page.crumbs, mode: "abi", q: s(q, 300), a: String(r0.text).slice(0, 12000), rows: 0, src: "abi" }); const gone = H.splice(KEEP); await store.set(hk, H); await archiveAdd(store, who, H[0], page);
     await store.set("vai:s:" + id, { tables: page.tables.slice(0, 3), text: String(page.text || "").slice(0, 20000) });
     for (const g of gone) { try { await store.delete("vai:s:" + g.id); } catch (e) { } }
     const old = !b.pv ? "> ⚠️ **Your vivo BI helper (Chrome / Edge) is out of date** — this old panel can read only the rows shown on screen, not all pages. Update it once: BI → ✨ vWork AI → **Use in vWork** → ⬇ Download helper 2.6, unzip over the old folder, then chrome://extensions → ⟳ Reload. From 2.6 the panel updates itself.\n\n" : "";
@@ -259,6 +260,7 @@ async function ask(ctx, who, b) {
   H.unshift({ id, at: t, title: page.title || "vWork", url: page.url, crumbs: page.crumbs, mode, q: mode === "ask" ? q : (b.q ? s(b.q, 300) : ""), a: String(r.text).slice(0, 12000), rows, src: b.src === "paste" ? "paste" : "vwork" });
   const gone = H.splice(KEEP);
   await store.set(hk, H);
+  await archiveAdd(store, who, H[0], Object.assign({}, page, { app: b.page && b.page.app }), SITE ? { src: SITE.kind === "app" ? "Phone app" : "Website", app: SITE.name } : null);   // 🔎 BI AI Search
   { let tot = 0; const keepImg = page.images.filter((u) => /^data:image/.test(u) && (tot += u.length) < 2.5e6).slice(-8);   // kept for 📊 dashboards
     if (page.tables.length || page.text || keepImg.length) await store.set("vai:s:" + id, { tables: page.tables.map((x) => ({ name: x.name, head: x.head, rows: x.rows.slice(0, 10000) })), result: b.result || null, text: String(page.text || "").slice(0, 40000), images: keepImg }); }
   for (const g of gone) { try { await store.delete("vai:s:" + g.id); } catch (e) { } }
@@ -291,6 +293,7 @@ export async function vaiPublic(b, ctx) {
     H.unshift({ id, at: t, title: nm, url: page.url, crumbs: page.crumbs, mode: "data", q: "💾 Saved data", a: "💾 Saved **" + T.rows.length + " rows** × " + T.head.length + " columns from “" + nm + "”" + (page.total ? " (" + page.total + ")" : "") + ".\nColumns: " + T.head.join(", ").slice(0, 1500) + "\n\nAsk anything about it in BI app → ✨ vWork AI → 📋 Ask about report, or download it as Excel.", rows: T.rows.length, src: "keep" });
     const gone = H.splice(KEEP); await store.set(hk, H);
     await store.set("vai:s:" + id, { tables: [{ name: T.name, head: T.head, rows: T.rows.slice(0, 100000) }], text: "" });
+    await archiveAdd(store, who, H[0], page);
     for (const g of gone) { try { await store.delete("vai:s:" + g.id); } catch (e) { } }
     return J(200, { ok: true, id, rows: T.rows.length });
   }
@@ -311,6 +314,7 @@ export async function vaiOwner(b, ctx) {
     return J(200, { ok: true, tok, exp: t + TOK_MS });
   }
   if (b.action === "vai-ask") return ask(ctx, who, b);
+  if (/^vai-srch/.test(b.action)) return searchAction(b, ctx, who);   // 🔎 BI AI Search
   if (b.action === "vai-sites") return sitesOp(store, who, b, t);   // 🌐 Apps & websites (BI web / app settings)
   if (b.action === "vai-logic") return logic(ctx, who, b);
   if (b.action === "vai-mcp") {   // 🔌 connector link for Claude / ChatGPT
@@ -457,6 +461,7 @@ async function logic(ctx, who, b) {
   const hk = `vai:h:${who.app}:${who.key}`, H = (await store.get(hk)) || [];
   H.unshift({ id, at: t, title: page.title || T.name || "vWork", url: page.url, crumbs: page.crumbs, mode: "logic", q: res.title, a: text, rows: T.rows.length, src: b.src === "paste" ? "paste" : "vwork" });
   const gone = H.splice(KEEP); await store.set(hk, H);
+  await archiveAdd(store, who, H[0], page);
   await store.set("vai:s:" + id, { tables: [{ name: T.name || "Data", head: T.head, rows: T.rows.slice(0, 10000) }], result: { title: res.title, head: res.head, rows: res.rows, formula: res.formula, note: res.note } });
   for (const g of gone) { try { await store.delete("vai:s:" + g.id); } catch (e) { } }
   return J(200, { ok: true, id, answer: text, result: { title: res.title, head: res.head, rows: res.rows.slice(0, 300).map((r) => r.map(plainCell)), formula: res.formula, note: res.note } });

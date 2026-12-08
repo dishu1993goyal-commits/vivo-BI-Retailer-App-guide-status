@@ -7457,6 +7457,28 @@ export const LINK_CATALOG = {
 ]
 ]
 },
+"aisearch.html": {
+"id": "aisearch",
+"icon": "🔎",
+"name": "BI AI Search (all screens read)",
+"ho": false,
+"acts": [
+"vai-srch",
+"vai-srch-ask",
+"vai-srch-rec"
+],
+"tabs": [],
+"feats": [
+[
+"ask",
+"✨ Ask AI"
+],
+[
+"rq",
+"✨ Ask AI about this record"
+]
+]
+},
 "meet.html": {
 "id": "meet",
 "icon": "🎙",
