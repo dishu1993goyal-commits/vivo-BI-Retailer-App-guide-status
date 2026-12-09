@@ -62,6 +62,34 @@
     return true;
   }
 
+  // ---------- drop-down lists (Ant Design / Element / vxe): open once, search, pick, verify ----------
+  function nrm(v) { return String(v || "").toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, ""); }
+  var SELR = ".ant-select,.el-select,.el-select-v2,.vxe-select,.ivu-select,.arco-select,[class*=-select]:not([class*=-select-]),select";
+  function selRoot(th) { var e = under(th, SELR + ",input", 110); if (!e) return null; return e.closest(".ant-select,.el-select,.el-select-v2,.vxe-select,.ivu-select,.arco-select") || (e.tagName === "SELECT" ? e : e.closest("[class*=select]")) || e; }
+  function selTarget(r) { return r.querySelector(".ant-select-selector,.el-select__wrapper,.el-input__wrapper,.el-select__selection,.vxe-input,.ivu-select-selection,.arco-select-view") || r.querySelector("input") || r; }
+  function selShown(r) { if (r.tagName === "SELECT") return r.options[r.selectedIndex] ? r.options[r.selectedIndex].text : ""; var it = r.querySelector(".ant-select-selection-item,.el-select__selected-item:not(.is-transparent),.el-select__tags-text,.el-tag,.ivu-select-selected-value,.arco-select-view-value"); if (it && txt(it)) return (it.getAttribute("title") || txt(it)); var i = r.querySelector("input"); if (!i || !i.value || /^pls|please|select|请选择/i.test(i.value)) return ""; if (/search/i.test(i.className) || (!i.readOnly && dropOpen(r))) return ""; return i.value; }
+  function drops() { return [].filter.call(qa(".ant-select-dropdown,.el-select-dropdown,.el-popper,.vxe-select--panel,.ivu-select-dropdown,.arco-select-popup,[role=listbox]"), function (d) { return vis(d) && !/hidden/.test(d.className) && d.querySelector(".ant-select-item,.el-select-dropdown__item,.vxe-select-option,[role=option],li"); }); }
+  function dropOpen(r) {
+    if (r.tagName === "SELECT") return r;
+    var ce = r.querySelector("[aria-controls],[aria-owns]"), ctl = ce ? (ce.getAttribute("aria-controls") || ce.getAttribute("aria-owns") || "") : "";
+    var L = drops(); if (!L.length) return null;
+    if (ctl) { var m = L.filter(function (d) { try { return d.id === ctl || d.querySelector("#" + CSS.escape(ctl)); } catch (x) { return false; } })[0]; if (m) return m.closest(".ant-select-dropdown,.el-select-dropdown,.el-popper") || m; }
+    var rr = r.getBoundingClientRect(); L.sort(function (a, b) { var A = a.getBoundingClientRect(), B = b.getBoundingClientRect(); return Math.abs(A.left - rr.left) + Math.abs(A.top - rr.bottom) - (Math.abs(B.left - rr.left) + Math.abs(B.top - rr.bottom)); });
+    return L[0];
+  }
+  function optEls(dd) { if (dd.tagName === "SELECT") return [].slice.call(dd.options); var o = [].filter.call(dd.querySelectorAll(".ant-select-item-option,.el-select-dropdown__item,.vxe-select-option,.ivu-select-item,.arco-select-option,[role=option]"), vis); if (!o.length) o = [].filter.call(dd.querySelectorAll("li"), vis); return o; }
+  function optsText() { var dd = drops()[0]; return dd ? optEls(dd).map(txt).slice(0, 40).join(" | ") : ""; }
+  function pickOpt(dd, want) {
+    var O = optEls(dd).filter(function (o) { return !/disabled/.test(o.className || "") && o.getAttribute("aria-disabled") !== "true"; }), T = O.map(function (o) { return nrm(o.getAttribute && o.getAttribute("title") || txt(o) || o.text); });
+    var i = T.indexOf(want); if (i < 0) i = T.findIndex(function (t) { return t && (t.indexOf(want) >= 0); }); if (i < 0) i = T.findIndex(function (t) { return t && t.length > 4 && want.indexOf(t) >= 0; });
+    if (i < 0) return null;
+    if (dd.tagName === "SELECT") { dd.selectedIndex = i; dd.dispatchEvent(new Event("change", { bubbles: true })); return null; }
+    return O[i];
+  }
+  function searchIn(r, dd) { var a = [].filter.call(r.querySelectorAll("input"), function (i) { return vis(i) && !i.readOnly && !i.disabled; })[0]; if (a) return a; return [].filter.call(dd.querySelectorAll ? dd.querySelectorAll("input") : [], function (i) { return vis(i) && !i.readOnly; })[0] || null; }
+  function scrollBox(dd) { if (!dd.querySelectorAll) return null; var c = [dd].concat([].slice.call(dd.querySelectorAll(".rc-virtual-list-holder,.el-scrollbar__wrap,.el-select-dropdown__wrap,.vxe-select-option--wrapper,ul,div"))); return c.filter(function (e) { return e.scrollHeight > e.clientHeight + 8; })[0] || null; }
+  function closeDrop() { esc0(); }
+
   // ---------- vWork's date-range calendar: “2026 Year Dec” · “2027 Year Jan” panels, day cells, ‹ › arrows, Start time / End time, Confirm ----------
   var MONS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   function parseDT(v) { var m = String(v || "").match(/(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/); if (!m) return { y: 0, m: 0, d: 1, t: "" }; return { y: +m[1], m: +m[2] - 1, d: +m[3], t: m[4] != null ? ("0" + m[4]).slice(-2) + ":" + m[5] + ":" + (m[6] || "00") : "" }; }
@@ -131,7 +159,7 @@
       if (!S) return out({ s: "err", msg: "No job" });
       if (S.done) return out(S.done);
       var X = W.__biElogData || (W.__biElogData = { heads: [], rows: [], seen: {}, size: 0, trunc: false });
-      var fin = function (s, msg) { S.done = { s: s, mode: "elog", id: S.id, msg: msg, heads: X.heads, rows: X.rows.map(function (r) { return r.map(cut); }), total: S.total || X.rows.length, trunc: X.trunc, f: S.f }; W.__biElogDone = S.done; try { sessionStorage.setItem(KEY, JSON.stringify({ id: S.id, done: { s: s, mode: "elog", id: S.id, msg: msg, heads: [], rows: [] } })); } catch (e) { } return out(S.done); };
+      var fin = function (s, msg) { S.done = { s: s, mode: "elog", id: S.id, msg: msg, heads: X.heads, rows: X.rows.map(function (r) { return r.map(cut); }), total: S.total || X.rows.length, trunc: X.trunc, f: S.f, cf: S.cf || [], apiSeen: S.apiSeen || "" }; W.__biElogDone = S.done; try { sessionStorage.setItem(KEY, JSON.stringify({ id: S.id, done: { s: s, mode: "elog", id: S.id, msg: msg, heads: [], rows: [] } })); } catch (e) { } return out(S.done); };
       if (job && job.stop) return fin("stopped", "Stopped — " + X.rows.length + " log rows read");
       var lg = loginPage(job); if (lg) return out(lg);
       S.tick++; save(S);
@@ -163,20 +191,33 @@
           tap(ci); setInput(ci, f.company); enter(ci); step("api"); return out({ s: "run", pct: 20, msg: "Company name typed" });
         }
       }
-      if (S.st === "api") {   // API Name: open its “Pls. select” box → (search box in the list) → tap the exact name
+      if (S.st === "api") {   // API Name: open its “Pls. select” list once → type the name in its search → tap the matching option (scrolls long lists) → check it shows
         if (!f.api) { step("time"); } else {
-          var tha = head(/^api\s*name/i), hb = tha ? tha.getBoundingClientRect().bottom : 0;
-          var picked = [].some.call(qa("[class*=select] [class*=selection-item],[class*=select] [class*=label],[class*=select] input"), function (e) { var r = e.getBoundingClientRect(); return vis(e) && r.top > hb - 4 && r.top - hb < 90 && (txt(e) === f.api || e.value === f.api); });
-          if (picked) { esc0(); step("time"); return out({ s: "run", pct: 26, msg: "API Name: " + f.api }); }
-          var opt = leaf(new RegExp("^" + f.api.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", "i"), 60).filter(function (o) { return !o.closest("tbody,.vxe-table--body,.ant-table-tbody,.el-table__body,th,thead") && o.getBoundingClientRect().top > hb - 4; })[0];
-          if (opt && S.apiOpen) { tap(opt.closest("li,[role=option],[class*=option],[class*=item]") || opt); S.apiTapped = (S.apiTapped || 0) + 1; save(S); if (S.apiTapped > 4) { esc0(); step("time"); } return out({ s: "run", pct: 25, msg: "Choosing " + f.api + "…" }); }
-          var box = under(tha, "input") || under(tha, "[class*=select]");
-          if (!box) { if (since() > 10) { S.cf = (S.cf || []).concat("API Name"); step("time"); } return out({ s: "run", pct: 22, msg: "Looking for API Name…" }); }
-          if (!S.apiOpen || since() % 4 === 0) { tap(box); var bx2 = box.closest("[class*=select]"); if (bx2 && bx2 !== box) tap(bx2); S.apiOpen = 1; save(S); return out({ s: "run", pct: 23, msg: "Opening API Name…" }); }
-          var se = [].filter.call(qa("input"), function (i) { return vis(i) && i !== box && /please enter|search|请输入/i.test(i.placeholder || "") && i.getBoundingClientRect().top > hb; })[0];
-          if (se && se.value !== f.api) setInput(se, f.api);
-          if (since() > 20) { esc0(); S.cf = (S.cf || []).concat("API Name"); step("time"); }
-          return out({ s: "run", pct: 24, msg: "Choosing " + f.api + "…" });
+          var tha = head(/^api\s*name/i), want = nrm(f.api);
+          var root = selRoot(tha);
+          if (!root) { if (since() > 12) { S.cf = (S.cf || []).concat("API Name"); step("time"); } return out({ s: "run", pct: 22, msg: "Looking for API Name…" }); }
+          if (want && nrm(selShown(root)) === want || selShown(root) && nrm(selShown(root)).indexOf(want) >= 0) { closeDrop(); step("time"); return out({ s: "run", pct: 26, msg: "API Name: " + f.api }); }
+          if (S.at > 14 || since() > 45) { closeDrop(); S.cf = (S.cf || []).concat("API Name"); S.apiSeen = optsText(); step("time"); return out({ s: "run", pct: 26, msg: "API Name not found in vWork's list — the app will filter it instead" }); }
+          if (root.tagName === "SELECT") { pickOpt(root, want); S.at = (S.at || 0) + 3; save(S); return out({ s: "run", pct: 25, msg: "Choosing " + f.api + "…" }); }
+          var dd = dropOpen(root);
+          if (!dd && S.aw != null && since() - S.aw >= 1) {   // an unusual list: look for the name anywhere below the heading (not in the table)
+            var hb = tha ? tha.getBoundingClientRect().bottom : 0, lo = leaf(new RegExp("^\\s*" + f.api.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*$", "i"), 80).filter(function (o) { return !o.closest("tbody,.vxe-table--body,.ant-table-tbody,.el-table__body,th,thead") && o.getBoundingClientRect().top > hb - 4 && !root.contains(o); })[0];
+            if (lo) { tap(lo.closest("li,[role=option],[class*=option],[class*=item]") || lo); S.at = (S.at || 0) + 1; save(S); return out({ s: "run", pct: 25, msg: "Choosing " + f.api + "…" }); }
+          }
+          if (!dd) {   // open it — ONE tap, then wait (a second tap closes it again)
+            if (!S.aw || since() - S.aw > 3) { tap(selTarget(root)); S.aw = since(); S.at = (S.at || 0) + 1; save(S); }
+            return out({ s: "run", pct: 23, msg: "Opening API Name…" });
+          }
+          var si = searchIn(root, dd);
+          if (si && si.value !== f.api && !S.typedApi) { setInput(si, f.api); S.typedApi = 1; save(S); return out({ s: "run", pct: 24, msg: "Typing " + f.api + "…" }); }
+          var hit = pickOpt(dd, want);
+          if (hit) { tap(hit); S.at = (S.at || 0) + 1; save(S); return out({ s: "run", pct: 25, msg: "Choosing " + f.api + "…" }); }
+          var sc = scrollBox(dd);   // long lists only draw what's visible: scroll down and look again
+          if (sc && sc.scrollTop + sc.clientHeight < sc.scrollHeight - 2) { sc.scrollTop += Math.max(120, sc.clientHeight * 0.8); sc.dispatchEvent(new Event("scroll", { bubbles: true })); return out({ s: "run", pct: 24, msg: "Looking for " + f.api + " in the list…" }); }
+          if (si && S.typedApi === 1) { setInput(si, ""); S.typedApi = 2; save(S); return out({ s: "run", pct: 24, msg: "Searching the whole list…" }); }
+          if (sc && !S.scTop) { sc.scrollTop = 0; S.scTop = 1; save(S); }
+          S.at = (S.at || 0) + 1; save(S);
+          return out({ s: "run", pct: 24, msg: "Looking for " + f.api + "…" });
         }
       }
       if (S.st === "time") {   // Request Time: open the calendar → tap the start day → tap the end day (two-month panel) → times → Confirm
@@ -186,14 +227,28 @@
           var F0 = parseDT(f.from || f.to), F1 = parseDT(f.to || f.from), P = panels();
           S.tt = (S.tt || 0) + 1; save(S);
           if (S.tt > 80) { esc0(); return fin("err", "Couldn't set Request Time in vWork (" + (stI ? stI.value : "") + ") — try again, or give IMEIs"); }
-          if (!S.tp) S.tp = "open";
+          if (!S.tp) S.tp = "type";
+          var pk = stI && stI.closest(".ant-picker,.el-range-editor,.el-date-editor,.vxe-date-range-picker,.ivu-date-picker,.arco-picker,[class*=picker],[class*=range]"), enI = null;
+          if (pk) enI = [].filter.call(pk.querySelectorAll("input"), function (i) { return i !== stI && vis(i); })[0] || null;
+          if (!enI && stI) enI = [].filter.call(qa("input"), function (i) { return vis(i) && /^end/i.test(i.placeholder || "") && !/time$/i.test(i.placeholder || ""); }).sort(function (a, b) { return Math.abs(a.getBoundingClientRect().left - stI.getBoundingClientRect().left) - Math.abs(b.getBoundingClientRect().left - stI.getBoundingClientRect().left); })[0] || null;
+          var fmt = function (T) { return T.y + "-" + ("0" + (T.m + 1)).slice(-2) + "-" + ("0" + T.d).slice(-2) + " " + (T.t || "00:00:00"); };
+          var okd = function (i, T) { return i && String(i.value).replace(/\//g, "-").slice(0, 10) === fmt(T).slice(0, 10); };
+          if (S.tp === "type") {   // 1) type the dates like a person can: start ↵ end ↵ OK
+            if (!stI) { if (since() > 10) return fin("err", "No Request Time box in EMI log"); return out({ s: "run", pct: 27, msg: "Looking for Request Time…" }); }
+            if (!S.ty) { tap(stI); S.ty = 1; save(S); return out({ s: "run", pct: 27, msg: "Opening Request Time…" }); }
+            if (S.ty === 1) { setInput(stI, fmt(F0)); enter(stI); S.ty = 2; save(S); return out({ s: "run", pct: 28, msg: "Start " + fmt(F0) }); }
+            if (S.ty === 2) { if (enI) { tap(enI); setInput(enI, fmt(F1)); enter(enI); } S.ty = 3; save(S); return out({ s: "run", pct: 29, msg: "End " + fmt(F1) }); }
+            if (S.ty === 3) { var ok2 = [].filter.call(qa("button,a,span"), function (b) { return vis(b) && /^(confirm|ok|确定)$/i.test(txt(b)) && !(b.closest("button") || b).disabled; })[0]; if (ok2) tap(ok2.closest("button") || ok2); S.ty = 4; save(S); return out({ s: "run", pct: 30, msg: "Confirming the time…" }); }
+            if (S.ty < 7) { S.ty++; save(S); if (okd(stI, F0) && (!enI || okd(enI, F1)) && !panels().length) { S.tp = ""; step("size"); return out({ s: "run", pct: 32, msg: "Request Time set: " + stI.value + (enI ? " → " + enI.value : "") }); } return out({ s: "run", pct: 30, msg: "Checking the time…" }); }
+            esc0(); S.tp = "open"; save(S); return out({ s: "run", pct: 27, msg: "Using the calendar instead…" });   // 2) typing didn't hold: tap the days in the calendar
+          }
           if (S.tp === "open") {
             if (P.length) { S.tp = "start"; save(S); }
             else { if (!stI) { if (since() > 10) return fin("err", "No Request Time box in EMI log"); return out({ s: "run", pct: 27, msg: "Looking for Request Time…" }); } tap(stI); try { stI.focus(); } catch (x) { } return out({ s: "run", pct: 27, msg: "Opening the calendar…" }); }
           }
           if (S.tp === "check") {
             var vv = stI ? String(stI.value).replace(/\//g, "-") : "";
-            if (!panels().length && (!stI || vv.slice(0, 10) === f.from.slice(0, 10) || vv)) { S.tp = ""; step("size"); return out({ s: "run", pct: 32, msg: "Request Time set: " + (stI ? stI.value : f.from) }); }
+            if (!panels().length && (!stI || okd(stI, F0) || vv)) { S.tp = ""; step("size"); return out({ s: "run", pct: 32, msg: "Request Time set: " + (stI ? stI.value : f.from) }); }
             if (since() > 6) { S.tp = "times"; save(S); }
             return out({ s: "run", pct: 31, msg: "Waiting for vWork…" });
           }

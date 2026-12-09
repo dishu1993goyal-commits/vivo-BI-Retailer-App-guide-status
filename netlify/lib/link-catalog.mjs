@@ -7384,6 +7384,7 @@ export const LINK_CATALOG = {
 "vai-flow-save",
 "vai-get",
 "vai-hist",
+"vai-keep",
 "vai-logic",
 "vai-mcp",
 "vai-meta",
@@ -7509,8 +7510,28 @@ export const LINK_CATALOG = {
 "📚 Read the whole page (scrolls down and"
 ],
 [
+"pgo",
+"📥 Read the table"
+],
+[
 "doit",
 "🤖 Do it"
+],
+[
+"tkeep",
+"📥 Send to BI app"
+],
+[
+"txl",
+"⬇ Excel"
+],
+[
+"tan",
+"🔬 Detailed analysis"
+],
+[
+"tds",
+"📊 Dashboard — after “🔬 Detailed analysis”"
 ],
 [
 "put",
@@ -7518,7 +7539,7 @@ export const LINK_CATALOG = {
 ],
 [
 "dsh2",
-"📊 Dashboard"
+"📊 Dashboard — after “✍️ Put in reply box”"
 ]
 ]
 },

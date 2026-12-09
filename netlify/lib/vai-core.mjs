@@ -316,7 +316,14 @@ export async function vaiPublic(b, ctx) {
   if (b.action === "vai-p-ask") return ask(ctx, who, b);
   if (b.action === "vai-p-logic") return logic(ctx, who, b);
   if (b.action === "vai-p-file") return file(ctx, who, b);
-  if (b.action === "vai-p-keep") {   // 💾 save what was read (all rows / an exported Excel) into BI history — then it downloads as Excel
+  if (b.action === "vai-p-keep") return keepTable(ctx, who, b);
+  if (/^vai-p-(rep-save|reps|snap|cap-done)$/.test(b.action)) { const { vaiFlowPublic } = await import("./vai-flow.mjs"); return vaiFlowPublic(b, ctx, who); }
+  return J(400, { ok: false, error: "Unknown action" });
+}
+// 💾 / 📥 save a table that was read (vWork panel, phone bubble pages, an exported Excel) into BI history
+async function keepTable(ctx, who, b) {
+  const { store, t } = ctx;
+  {
     const page = cleanPage(b.page), T = page.tables[0]; if (!T || !T.rows.length) return J(400, { ok: false, error: "Nothing read yet — press Query, then try again." });
     const id = "va" + t.toString(36) + randomBytes(3).toString("hex"), hk = `vai:h:${who.app}:${who.key}`, H = (await store.get(hk)) || [];
     const nm = s(b.name || T.name || page.title, 120);
@@ -327,8 +334,6 @@ export async function vaiPublic(b, ctx) {
     for (const g of gone) { try { await store.delete("vai:s:" + g.id); } catch (e) { } }
     return J(200, { ok: true, id, rows: T.rows.length });
   }
-  if (/^vai-p-(rep-save|reps|snap|cap-done)$/.test(b.action)) { const { vaiFlowPublic } = await import("./vai-flow.mjs"); return vaiFlowPublic(b, ctx, who); }
-  return J(400, { ok: false, error: "Unknown action" });
 }
 
 // ---- BI app / web tool page (logged in) ----
@@ -343,6 +348,7 @@ export async function vaiOwner(b, ctx) {
     await store.set(`vaitokof:${app}:${key}`, { h, at: t });
     return J(200, { ok: true, tok, exp: t + TOK_MS });
   }
+  if (b.action === "vai-keep") return keepTable(ctx, who, b);   // 📥 phone bubble: a table read from app screens / pages
   if (b.action === "vai-ask" && b.fromId) {   // 🔬 analyse a table kept earlier (📥 Table → BI app) — only the person's own
     const H = (await store.get(`vai:h:${app}:${key}`)) || [], id = s(b.fromId, 30), it = H.find((x) => x.id === id);
     if (!it) return J(404, { ok: false, error: "That table is no longer in History" });

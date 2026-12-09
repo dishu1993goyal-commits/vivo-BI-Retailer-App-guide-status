@@ -595,11 +595,39 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
       (VB.canRecord && VB.canRecord() ? '<button class="btn" id="rec" style="margin-top:6px">⏺ Read several screens (start → open chats, reports, pages → tap the red bubble to stop)</button> ' : "") +
       (canMore ? '<button class="btn ghost" id="more" style="margin-top:6px">📚 Read the whole page (scrolls down and reads every screen)</button>' : "") +
       (SH.length ? '<div style="display:flex;gap:6px;overflow-x:auto;margin-top:8px">' + SH.map(function (u) { return '<img src="' + u + '" style="height:120px;border-radius:8px;border:1px solid #E2E4F2">'; }).join("") + "</div>" : "") +
+      '<div id="tbres"></div>' +
+      (VB.canPages && VB.canPages() ? '<div class="card" style="margin-top:10px;padding:11px 12px"><b>📥 Table → BI app / Excel (pages)</b><div class="muted2" style="margin:2px 0 6px">Reads the list or table in ' + esc(src) + ' with all its headings — this screen, every page, or pages from–to (the app\'s › / Next button, else one scroll = one page). Then: view, ⬇ Excel, 🔬 analysis and 📊 dashboard — also in BI app → ✨ vWork AI → History.</div>' +
+        '<div style="display:flex;flex-direction:column;gap:6px"><label><input type="radio" name="pgm" value="one" checked> This screen only</label><label><input type="radio" name="pgm" value="all"> All pages (until the end)</label><label><input type="radio" name="pgm" value="rng"> Pages from <input id="pgf" type="number" min="1" value="1" style="width:56px"> to <input id="pgt" type="number" min="1" value="5" style="width:56px"></label></div>' +
+        '<button class="btn" id="pgo" style="margin-top:8px">📥 Read the table</button></div>' : "") +
       '<details class="card" style="padding:10px 12px"><summary class="muted2" style="cursor:pointer">📄 Text read from the screen — tap to check or edit</summary><textarea class="paste" id="st">' + esc(txt) + '</textarea></details>' +
       '<div class="chips">' + C.map(function (c) { return '<button data-m="' + c[0] + '">' + c[1] + "</button>"; }).join("") + PROMPTS.map(function (p, i) { return '<button data-p="' + i + '">⭐ ' + esc(p.n) + "</button>"; }).join("") + '</div>' +
       '<div class="row" style="margin-top:8px"><input id="q" style="flex:1;min-width:180px" placeholder="Ask anything about this screen…"><button class="btn" id="ask">Ask</button></div><div id="out"></div>' +
       '<div class="card" style="margin-top:12px;padding:11px 12px"><b>🤖 Do it on this screen</b><div class="muted2" style="margin:2px 0 6px">Tell me what to do in ' + esc(src) + ' — I tap, type, scroll and go back for you. Tap the bubble to stop. I ask before send / pay / order / delete, and never type passwords or OTPs.</div><div class="row"><input id="dq" style="flex:1;min-width:180px" placeholder="e.g. Search Y29 and open the first result"><button class="btn" id="doit">🤖 Do it</button></div></div>';
     $("xx").onclick = function () { VB.close(); };
+    if ($("pgo")) {
+      [].forEach.call(VIEW.querySelectorAll("#pgf,#pgt"), function (i) { i.onfocus = function () { VIEW.querySelector('input[name="pgm"][value="rng"]').checked = true; }; });
+      $("pgo").onclick = function () { var m = VIEW.querySelector('input[name="pgm"]:checked').value, f = Math.max(1, +$("pgf").value || 1), t = Math.max(1, +$("pgt").value || 1); if (!VB.readPages) return toast("Update the BI app to 10.2 to read pages"); toast("📥 Reading… keep the phone still. Tap the bubble to stop."); VB.readPages(JSON.stringify({ mode: m, from: Math.min(f, t), to: Math.max(f, t) })); };
+    }
+    tableResult();
+    function tableResult() {   // 📥 what the bubble just read: rows × columns → BI app (History) · Excel · analysis · dashboard
+      var TB = null; try { TB = JSON.parse(VB.getTable ? VB.getTable() || "null" : "null"); } catch (e) { TB = null; }
+      if (!TB || !TB.rows || !TB.rows.length || Date.now() - (TB.at || 0) > 30 * 60e3) return;
+      var H = TB.head.slice(), R = TB.rows.slice(), lab = TB.mode === "rng" ? "pages " + TB.from + "–" + TB.to : TB.mode === "all" ? "pages 1–" + TB.to : "this screen", name = (TB.app || src) + " · " + lab, kept = null;
+      var hasH = function () { return TB.headFound; };
+      var draw2 = function () {
+        $("tbres").innerHTML = '<div class="card" style="margin-top:10px;padding:11px 12px;border:1.5px solid #8B7CF6"><b>📥 ' + R.length.toLocaleString("en-IN") + " rows × " + H.length + " columns</b> <span class=\"muted2\">· " + esc(name) + (TB.why === "end" ? " · reached the last page" : TB.why === "stopped" ? " · stopped" : "") + "</span>" +
+          (!hasH() ? '<div style="margin-top:6px"><label><input type="checkbox" id="fh"> The first row is the heading</label></div>' : "") +
+          '<div style="overflow:auto;max-height:240px;margin-top:8px"><table class="tb"><tr>' + H.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr>" + R.slice(0, 30).map(function (r) { return "<tr>" + r.map(function (c) { return "<td>" + esc(c) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div>" + (R.length > 30 ? '<div class="muted2">First 30 rows shown</div>' : "") +
+          '<div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button class="btn" id="tkeep">📥 Send to BI app</button><button class="btn ghost" id="txl">⬇ Excel</button><button class="btn ghost" id="tan">🔬 Detailed analysis</button><button class="btn ghost" id="tds">📊 Dashboard</button></div><div id="tmsg" class="muted2" style="margin-top:6px"></div></div>';
+        if ($("fh")) $("fh").onchange = function () { if (this.checked && R.length) { H = R[0].map(function (x, i) { return x || "Column " + (i + 1); }); R = R.slice(1); } else { H = TB.head.slice(); R = TB.rows.slice(); } kept = null; var c = this.checked; draw2(); if ($("fh")) $("fh").checked = c; };
+        var keep = function () { if (kept) return Promise.resolve(kept); $("tmsg").textContent = "Sending " + R.length + " rows…"; return api({ action: "vai-keep", name: name, page: { title: name, url: "app://" + (VB.getPkg ? VB.getPkg() : src), crumbs: name, total: R.length, tables: [{ name: name, head: H, rows: R }], text: "" } }).then(function (r) { if (!r.ok) { $("tmsg").textContent = "⚠ " + (r.error || "Couldn't send"); throw new Error(r.error); } kept = { id: r.id, crumbs: name, title: name }; HIST = null; $("tmsg").textContent = "✅ " + r.rows + " rows in BI app → ✨ vWork AI → History (web and app)"; return kept; }); };
+        $("tkeep").onclick = function () { keep().catch(function () { }); };
+        $("txl").onclick = function () { download(xlsx([{ name: "Data", rows: [H].concat(R) }]), name.replace(/[^A-Za-z0-9]+/g, "_").slice(0, 60) + ".xlsx"); };
+        $("tan").onclick = function () { keep().then(analyseItem, function () { }); };
+        $("tds").onclick = function () { keep().then(function (k) { showDash(k.id); }, function () { }); };
+      };
+      draw2();
+    }
     $("doit").onclick = function () { var c = $("dq").value.trim(); if (!c) return toast("Type what to do"); if (!VB.doAction) return toast("Update the BI app to 10.0 to use 🤖 Do it"); VB.doAction(c); };
     function fl() { $("fl").innerHTML = FL.length ? "📎 " + FL.map(function (f) { return esc(f.name) + (f.b64 ? "" : " ⚠ " + esc(f.err || "couldn't read")); }).join(" · ") : ""; }
     fl();
