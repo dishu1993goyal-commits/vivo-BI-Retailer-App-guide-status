@@ -1,15 +1,15 @@
 {
-  "versionCode": 72,
-  "versionName": "10.0",
+  "versionCode": 73,
+  "versionName": "10.1",
   "notes": [
+    "New in 10.1: 📜 API logs (Product permissions) — the app opens the IMEI Query System or vWork with your saved login (you type the captcha), types the log filters, reads every page and brings the logs back for analysis. 📥 vWork AI: send a table to the BI app — this page, all pages or pages from–to.",
     "New in 10.0: 🤖 Do it — tap ✨ on any app, type what to do (e.g. \"Search Y29 and open the first result\") and the BI AI bubble taps, types, scrolls and goes back for you, step by step; it asks before send / pay / order / delete and never types passwords or OTPs; tap the bubble to stop. 💡 Improve this app — label, navigation, KPI, UX and feature ideas plus better alternatives for any app or website.",
     "New in 9.9: ✨ BI AI bubble on more apps — WhatsApp, Amazon, Blinkit and Zomato are added to start with; add any other app in Profile → Settings → ✨ AI bubble · apps (or Tools → ✨ vWork AI → 🌐 Apps & websites), by package name or 📲 Pick from this phone, with a note on what the app is. Switch any app off there. Turn the bubble on once in Accessibility → ✨ BI AI bubble.",
     "New in 9.7: 🌅 Morning Autopilot, ⚙️ Workflows and 💬 Ask BI (Tools → ✨ vWork AI). Save vWork reports with ✨ → ⭐; every morning the app reminds you, reads them all in one tap and sends you the brief, dashboard and a message per state. Ask BI answers from all your saved reports and earlier answers.",
     "New in 9.6.6: the ✨ vChat bubble reads list items row by row (chat name, last message, time, unread count), so 🧮 counts and totals are exact — e.g. how many chats, how many are groups or individual, how many unread.",
     "New in 9.6.5: 📊 Visual dashboard — every vWork / vChat AI answer can be turned into a dashboard with KPI cards, charts and tables (🕘 History → 📊, or the 📊 button under an answer); save it as an image, PDF or web page to Downloads.",
     "New in 9.6.4: ⏺ read several vChat screens — long-press the ✨ bubble (or tap ⏺ in the ✨ sheet). The bubble turns red and counts every chat, Workplace module and report screen you open or scroll; tap it again to stop and get one answer for all of them.",
-    "New in 9.6.3: 📎 attachments — the ✨ vWork AI reads files attached on a vWork page (Excel, Word, PDF, pictures); in vChat, long-press a file → Share / Forward → ✨ BI AI, or tap 📎 Add a file in the ✨ sheet.",
-    "New in 9.6.2: the ✨ vChat bubble now reads every vChat screen — chats, Workplace modules and reports — from all windows on the screen plus a screenshot (Android 11+), and 📚 \"Read the whole page\" scrolls down and reads every screen of long reports."
+    "New in 9.6.3: 📎 attachments — the ✨ vWork AI reads files attached on a vWork page (Excel, Word, PDF, pictures); in vChat, long-press a file → Share / Forward → ✨ BI AI, or tap 📎 Add a file in the ✨ sheet."
   ],
   "apk": {
     "admin": "https://github.com/dishu1993goyal-commits/vivo-BI-Retailer-App-guide-status/releases/latest/download/vivo-BI-Dashboard.apk",
