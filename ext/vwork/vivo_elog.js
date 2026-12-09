@@ -61,6 +61,33 @@
     setTimeout(function () { var opts = [].filter.call(qa(".ant-select-item-option,.el-select-dropdown__item,.vxe-select-option,[role=option]"), function (o) { return vis(o) && /\d+\s*(\/|条|items|per)/i.test(txt(o)); }); opts.sort(function (a, b) { return parseInt(txt(b)) - parseInt(txt(a)); }); if (opts[0]) tap(opts[0]); }, 500);
     return true;
   }
+
+  // ---------- vWork's date-range calendar: “2026 Year Dec” · “2027 Year Jan” panels, day cells, ‹ › arrows, Start time / End time, Confirm ----------
+  var MONS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function parseDT(v) { var m = String(v || "").match(/(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/); if (!m) return { y: 0, m: 0, d: 1, t: "" }; return { y: +m[1], m: +m[2] - 1, d: +m[3], t: m[4] != null ? ("0" + m[4]).slice(-2) + ":" + m[5] + ":" + (m[6] || "00") : "" }; }
+  function dayCells(root) { return [].filter.call(root.querySelectorAll("td,div,span,li,button,a"), function (e) { return /^\d{1,2}$/.test(txt(e)) && vis(e) && ![].some.call(e.children, function (c) { return /^\d{1,2}$/.test(txt(c)); }); }); }
+  function panels() {
+    return leaf(/^\d{4}\s*(year|年)?\s*([A-Za-z]{3,9}|\d{1,2}\s*月)$/i, 24).map(function (h) {
+      var t = txt(h), y = +t.match(/\d{4}/)[0], mm = t.replace(/^\d{4}\s*(year|年)?\s*/i, "").trim(), m = /^\d/.test(mm) ? parseInt(mm, 10) - 1 : MONS.map(function (x) { return x.toLowerCase(); }).indexOf(mm.slice(0, 3).toLowerCase());
+      var p = h; for (var k = 0; k < 8 && p; k++) { p = p.parentElement; if (p && dayCells(p).length >= 28) break; }
+      return { h: h, y: y, m: m, root: p };
+    }).filter(function (x) { return x.root && x.m >= 0 && dayCells(x.root).length >= 28; }).filter(function (x, i, a) { return a.findIndex(function (o) { return o.root === x.root; }) === i; }).sort(function (a, b) { return a.y * 12 + a.m - (b.y * 12 + b.m); });
+  }
+  function clickDay(P, d) {   // only this month's days: from the first “1” to the next “1”
+    var c = dayCells(P.root), i0 = -1; for (var i = 0; i < c.length; i++) if (txt(c[i]) === "1") { i0 = i; break; } if (i0 < 0) return false;
+    for (var j = i0; j < c.length; j++) { if (j > i0 && txt(c[j]) === "1") break; if (+txt(c[j]) === d) { var cell = c[j].closest("td,[class*=cell],[class*=day]") || c[j]; tap(cell); if (cell !== c[j]) tap(c[j]); return true; } }
+    return false;
+  }
+  function shift(P, dir) {   // the single ‹ / › next to the month title
+    var hr = P.h.getBoundingClientRect(), cy = hr.top + hr.height / 2, row = P.root;
+    var cand = [].filter.call(row.querySelectorAll("button,i,a,span,svg,div"), function (e) { var r = e.getBoundingClientRect(); return vis(e) && e !== P.h && !e.contains(P.h) && !P.h.contains(e) && Math.abs(r.top + r.height / 2 - cy) < 14 && r.width < 44 && r.height < 44; });
+    cand = cand.filter(function (e) { return !cand.some(function (o) { return o !== e && e.contains(o); }); });
+    var L = cand.filter(function (e) { return e.getBoundingClientRect().right <= hr.left + 2; }).sort(function (a, b) { return b.getBoundingClientRect().left - a.getBoundingClientRect().left; });
+    var R = cand.filter(function (e) { return e.getBoundingClientRect().left >= hr.right - 2; }).sort(function (a, b) { return a.getBoundingClientRect().left - b.getBoundingClientRect().left; });
+    var b = dir < 0 ? L[0] : R[0]; if (b) { tap(b.closest("button,a") || b); return true; } return false;
+  }
+  function timeBoxes() { var I = [].filter.call(qa("input"), vis); return { s: I.filter(function (i) { return /start\s*time/i.test(i.placeholder || ""); })[0] || null, e: I.filter(function (i) { return /end\s*time/i.test(i.placeholder || ""); })[0] || null }; }
+  function esc0() { docs().forEach(function (d) { try { d.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true })); } catch (x) { } }); }
   // the list service's own answer has the whole Request / Response Parameters (the screen cuts long text with “…”)
   function findArr(j, d) { d = d || 0; if (!j || d > 6) return null; if (Array.isArray(j)) { if (j.length && j[0] && typeof j[0] === "object" && Object.keys(j[0]).some(function (k) { return /req/i.test(k); }) && Object.keys(j[0]).some(function (k) { return /res/i.test(k); })) return j; for (var i = 0; i < Math.min(j.length, 3); i++) { var x = findArr(j[i], d + 1); if (x) return x; } return null; } if (typeof j === "object") for (var k in j) { var r = findArr(j[k], d + 1); if (r) return r; } return null; }
   function hookNet() {
@@ -136,32 +163,59 @@
           tap(ci); setInput(ci, f.company); enter(ci); step("api"); return out({ s: "run", pct: 20, msg: "Company name typed" });
         }
       }
-      if (S.st === "api") {
+      if (S.st === "api") {   // API Name: open its “Pls. select” box → (search box in the list) → tap the exact name
         if (!f.api) { step("time"); } else {
-          var sel = under(head(/^api\s*name/i), ".ant-select,.el-select,.vxe-select,select");
-          if (!sel) { if (since() > 8) { S.cf = (S.cf || []).concat("API Name"); step("time"); } return out({ s: "run", pct: 22, msg: "Looking for API Name…" }); }
-          var opt = [].filter.call(qa(".ant-select-item-option,.el-select-dropdown__item,.vxe-select-option,[role=option],li"), function (o) { return vis(o) && txt(o).toLowerCase() === String(f.api).toLowerCase(); })[0];
-          if (opt) { tap(opt); step("time"); return out({ s: "run", pct: 26, msg: "API Name: " + f.api }); }
-          if (since() % 3 === 0) { var inp = sel.querySelector("input"); tap(sel.querySelector(".ant-select-selector") || inp || sel); if (inp && !inp.readOnly) setInput(inp, f.api); }
-          if (since() > 15) { S.cf = (S.cf || []).concat("API Name"); step("time"); }
-          return out({ s: "run", pct: 24, msg: "Choosing API Name…" });
+          var tha = head(/^api\s*name/i), hb = tha ? tha.getBoundingClientRect().bottom : 0;
+          var picked = [].some.call(qa("[class*=select] [class*=selection-item],[class*=select] [class*=label],[class*=select] input"), function (e) { var r = e.getBoundingClientRect(); return vis(e) && r.top > hb - 4 && r.top - hb < 90 && (txt(e) === f.api || e.value === f.api); });
+          if (picked) { esc0(); step("time"); return out({ s: "run", pct: 26, msg: "API Name: " + f.api }); }
+          var opt = leaf(new RegExp("^" + f.api.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", "i"), 60).filter(function (o) { return !o.closest("tbody,.vxe-table--body,.ant-table-tbody,.el-table__body,th,thead") && o.getBoundingClientRect().top > hb - 4; })[0];
+          if (opt && S.apiOpen) { tap(opt.closest("li,[role=option],[class*=option],[class*=item]") || opt); S.apiTapped = (S.apiTapped || 0) + 1; save(S); if (S.apiTapped > 4) { esc0(); step("time"); } return out({ s: "run", pct: 25, msg: "Choosing " + f.api + "…" }); }
+          var box = under(tha, "input") || under(tha, "[class*=select]");
+          if (!box) { if (since() > 10) { S.cf = (S.cf || []).concat("API Name"); step("time"); } return out({ s: "run", pct: 22, msg: "Looking for API Name…" }); }
+          if (!S.apiOpen || since() % 4 === 0) { tap(box); var bx2 = box.closest("[class*=select]"); if (bx2 && bx2 !== box) tap(bx2); S.apiOpen = 1; save(S); return out({ s: "run", pct: 23, msg: "Opening API Name…" }); }
+          var se = [].filter.call(qa("input"), function (i) { return vis(i) && i !== box && /please enter|search|请输入/i.test(i.placeholder || "") && i.getBoundingClientRect().top > hb; })[0];
+          if (se && se.value !== f.api) setInput(se, f.api);
+          if (since() > 20) { esc0(); S.cf = (S.cf || []).concat("API Name"); step("time"); }
+          return out({ s: "run", pct: 24, msg: "Choosing " + f.api + "…" });
         }
       }
-      if (S.st === "time") {   // Request Time: Start – End under the heading (date + time), then Confirm / OK
+      if (S.st === "time") {   // Request Time: open the calendar → tap the start day → tap the end day (two-month panel) → times → Confirm
         if (!f.from && !f.to) { step("size"); } else {
-          var th = head(/^request\s*time/i), r0 = th && th.getBoundingClientRect(), mid = r0 ? r0.left + r0.width / 2 : 0;
-          var st = [].filter.call(qa("input"), function (i) { return vis(i) && /start/i.test(i.placeholder || ""); }).sort(function (a, b) { return Math.abs(a.getBoundingClientRect().left - mid) - Math.abs(b.getBoundingClientRect().left - mid); })[0];
-          var en = st && [].filter.call(st.ownerDocument.querySelectorAll("input"), function (i) { var a = i.getBoundingClientRect(), b = st.getBoundingClientRect(); return vis(i) && i !== st && /end/i.test(i.placeholder || "") && Math.abs(a.top - b.top) < 14 && a.left > b.left; })[0];
-          if (!st || !en) { if (since() > 10) { S.cf = (S.cf || []).concat("Request Time"); step("size"); } return out({ s: "run", pct: 28, msg: "Looking for Request Time…" }); }
-          var norm = function (v) { return String(v || "").replace(/\//g, "-").slice(0, 16); };
-          if (norm(st.value) === norm(f.from) && norm(en.value) === norm(f.to)) {
-            var okb = [].filter.call(qa(".ant-picker-ok button,.el-picker-panel__footer button,button"), function (b) { return vis(b) && /^(confirm|ok|确定)$/i.test(txt(b)); })[0];
-            if (okb) { tap(okb); return out({ s: "run", pct: 30, msg: "Confirming the time…" }); }
-            step("size"); return out({ s: "run", pct: 32, msg: "Request Time set" });
+          var th2 = head(/^request\s*time/i), r2 = th2 && th2.getBoundingClientRect(), mid2 = r2 ? r2.left + r2.width / 2 : 0;
+          var stI = [].filter.call(qa("input"), function (i) { return vis(i) && /^start/i.test(i.placeholder || "") && !/time$/i.test(i.placeholder || ""); }).sort(function (a, b) { return Math.abs(a.getBoundingClientRect().left - mid2) - Math.abs(b.getBoundingClientRect().left - mid2); })[0];
+          var F0 = parseDT(f.from || f.to), F1 = parseDT(f.to || f.from), P = panels();
+          S.tt = (S.tt || 0) + 1; save(S);
+          if (S.tt > 80) { esc0(); return fin("err", "Couldn't set Request Time in vWork (" + (stI ? stI.value : "") + ") — try again, or give IMEIs"); }
+          if (!S.tp) S.tp = "open";
+          if (S.tp === "open") {
+            if (P.length) { S.tp = "start"; save(S); }
+            else { if (!stI) { if (since() > 10) return fin("err", "No Request Time box in EMI log"); return out({ s: "run", pct: 27, msg: "Looking for Request Time…" }); } tap(stI); try { stI.focus(); } catch (x) { } return out({ s: "run", pct: 27, msg: "Opening the calendar…" }); }
           }
-          if (++S.tries > 10) { S.cf = (S.cf || []).concat("Request Time"); step("size"); return out({ s: "run", pct: 32, msg: "Couldn't type the time — filtering it in the BI app" }); }
-          save(S); tap(st); setInput(st, f.from || f.to); enter(st); setInput(en, f.to || f.from); enter(en);
-          return out({ s: "run", pct: 29, msg: "Typing Request Time…" });
+          if (S.tp === "check") {
+            var vv = stI ? String(stI.value).replace(/\//g, "-") : "";
+            if (!panels().length && (!stI || vv.slice(0, 10) === f.from.slice(0, 10) || vv)) { S.tp = ""; step("size"); return out({ s: "run", pct: 32, msg: "Request Time set: " + (stI ? stI.value : f.from) }); }
+            if (since() > 6) { S.tp = "times"; save(S); }
+            return out({ s: "run", pct: 31, msg: "Waiting for vWork…" });
+          }
+          if (!P.length) { S.tp = "open"; save(S); return out({ s: "run", pct: 27, msg: "Opening the calendar…" }); }
+          if (S.tp === "start" || S.tp === "end") {
+            var T = S.tp === "start" ? F0 : F1, key = T.y * 12 + T.m, hit = P.filter(function (p) { return p.y * 12 + p.m === key; })[0];
+            if (hit) { if (clickDay(hit, T.d)) { S.tp = S.tp === "start" ? "end" : "times"; save(S); return out({ s: "run", pct: S.tp === "end" ? 28 : 29, msg: (S.tp === "end" ? "Start " : "End ") + "day " + T.d + " " + MONS[T.m] + " " + T.y }); } return out({ s: "run", pct: 28, msg: "Looking for day " + T.d + "…" }); }
+            var first = P[0], last = P[P.length - 1];
+            shift(key < first.y * 12 + first.m ? first : last, key < first.y * 12 + first.m ? -1 : 1);
+            return out({ s: "run", pct: 28, msg: "Calendar → " + MONS[T.m] + " " + T.y + "…" });
+          }
+          if (S.tp === "times") {
+            var ts = timeBoxes();
+            if (ts.s && F0.t && ts.s.value !== F0.t) { setInput(ts.s, F0.t); enter(ts.s); }
+            if (ts.e && F1.t && ts.e.value !== F1.t) { setInput(ts.e, F1.t); enter(ts.e); }
+            var cb = [].filter.call(qa("button,a,span"), function (b) { return vis(b) && /^(confirm|ok|确定)$/i.test(txt(b)); })[0], dis = cb && (cb.disabled || /disabled/i.test(cb.className + " " + ((cb.closest("button") || {}).className || "")) || (cb.closest("button") || {}).disabled);
+            if (cb && !dis) { tap(cb.closest("button") || cb); S.tp = "check"; save(S); return out({ s: "run", pct: 30, msg: "Confirming the time…" }); }
+            if (!cb) { S.tp = "check"; save(S); }
+            if ((S.cw = (S.cw || 0) + 1) > 8) { S.tp = "start"; S.cw = 0; save(S); return out({ s: "run", pct: 28, msg: "Picking the days again…" }); }
+            save(S); return out({ s: "run", pct: 29, msg: "Setting the times…" });
+          }
+
         }
       }
       if (S.st === "size") {
