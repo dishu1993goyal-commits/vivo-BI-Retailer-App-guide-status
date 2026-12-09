@@ -1,6 +1,6 @@
 {
-  "versionCode": 73,
-  "versionName": "10.1",
+  "versionCode": 74,
+  "versionName": "10.2",
   "notes": [
     "New in 10.1: 📜 API logs (Product permissions) — the app opens the IMEI Query System or vWork with your saved login (you type the captcha), types the log filters, reads every page and brings the logs back for analysis. 📥 vWork AI: send a table to the BI app — this page, all pages or pages from–to.",
     "New in 10.0: 🤖 Do it — tap ✨ on any app, type what to do (e.g. \"Search Y29 and open the first result\") and the BI AI bubble taps, types, scrolls and goes back for you, step by step; it asks before send / pay / order / delete and never types passwords or OTPs; tap the bubble to stop. 💡 Improve this app — label, navigation, KPI, UX and feature ideas plus better alternatives for any app or website.",
