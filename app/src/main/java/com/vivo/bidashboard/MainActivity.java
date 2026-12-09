@@ -4158,6 +4158,7 @@ public class MainActivity extends FragmentActivity {
         else if (open.equals("security") && !STATE_APP) showToolPage("security.html", tr("account_security"), "#list");
         else if (open.equals("update")) checkForUpdate(true);
         else if (open.startsWith("toollinks:") && !STATE_APP) showToolPage("toollinks.html", "Tool links", "#log=" + Uri.encode(open.substring(10)));
+        else if (open.startsWith("tool:") && !STATE_APP) { String q = open.substring(5), pg = q.contains("#") ? q.substring(0, q.indexOf('#')) : q, h = q.contains("#") ? q.substring(q.indexOf('#')) : "#list"; if (pg.matches("[a-z\\-]+\\.html")) showToolPage(pg, pg.startsWith("ux") ? "UI/UX studio" : pg.startsWith("brd") ? "BRD / FRD studio" : "BI", h); }   // 🎨 from the AI bubble
         else if (open.startsWith("autopilot:") && !STATE_APP) showToolPage("portalbot-ai.html", "vWork AI", "#" + open.substring(10));   // 🌅 run / inbox
     }
 

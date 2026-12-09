@@ -103,6 +103,10 @@ public class VchatAiActivity extends Activity {
         @JavascriptInterface public void startReading() { ui.post(() -> { finish(); ui.postDelayed(() -> { if (VchatAiService.instance != null) VchatAiService.instance.startRecording(); }, 400); }); }
         @JavascriptInterface public boolean canMore() { return "bubble".equals(from) && VchatAiService.instance != null; }
         /** 📚 whole page: close this sheet, scroll the vChat screen down a few times reading as it goes, then come back. */
+        @JavascriptInterface public void openBI(String page) { final String pg = page == null ? "" : page; ui.post(() -> { try { startActivity(new android.content.Intent(VchatAiActivity.this, MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("open", "tool:" + pg)); } catch (Throwable ignored) { } finish(); }); }
+        @JavascriptInterface public String getUi() { return "bubble".equals(from) ? VchatAiService.lastUi : ""; }
+        @JavascriptInterface public void clearUi() { VchatAiService.lastUi = ""; }
+        @JavascriptInterface public void readUi(boolean journey) { final boolean j = journey; ui.post(() -> { finish(); ui.postDelayed(() -> { if (VchatAiService.instance != null) VchatAiService.instance.readUi(j); }, 650); }); }
         @JavascriptInterface public String getTable() { return "bubble".equals(from) ? VchatAiService.lastTable : ""; }
         @JavascriptInterface public void clearTable() { VchatAiService.lastTable = ""; }
         @JavascriptInterface public boolean canPages() { return "bubble".equals(from) && VchatAiService.instance != null; }

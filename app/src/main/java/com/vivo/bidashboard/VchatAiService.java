@@ -172,6 +172,7 @@ public class VchatAiService extends AccessibilityService {
                         return true;
                     case MotionEvent.ACTION_UP:
                         if (moved) getSharedPreferences("vchat_ai", MODE_PRIVATE).edit().putInt("y", lp.y).apply();
+                        else if (uiRec) stopUi();
                         else if (pagesOn) stopPages();
                         else if (agentOn) stopAgent("⏹ Stopped");
                         else if (recording) stopRecording();
@@ -288,7 +289,7 @@ public class VchatAiService extends AccessibilityService {
         startActivity(i);
     }
     private void open() {
-        lastText = ""; lastShots.clear(); lastPages = 1; seenLines.clear(); lastTable = "";
+        lastText = ""; lastShots.clear(); lastPages = 1; seenLines.clear(); lastTable = ""; lastUi = "";
         appLabel();
         if (bubble != null) bubble.setVisibility(View.INVISIBLE);   // keep the bubble out of the screenshot
         ui.postDelayed(() -> captureNow(() -> { if (bubble != null) bubble.setVisibility(View.VISIBLE); openSheet(false); }), 150);
@@ -445,6 +446,113 @@ public class VchatAiService extends AccessibilityService {
         AccessibilityNodeInfo sc = null; for (AccessibilityNodeInfo r : appRoots()) sc = biggestScroller(r, sc);
         boolean ok = sc != null && sc.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
         if (!ok) swipeUp();
+    }
+
+    // ---------------- 🎨 Screen design: every element of the app screen with its place (dp) + a screenshot → UI/UX studio · BRD / FRD studio.
+    // One screen, or 🎬 a journey: each new screen the person opens is read by itself until they tap the bubble.
+    static String lastUi = "";
+    static volatile boolean uiRec = false;
+    private final java.util.ArrayList<String> uiFlow = new java.util.ArrayList<>();
+    void readUi(boolean journey) {
+        appLabel(); uiFlow.clear(); lastUi = "";
+        if (bubble != null) bubble.setVisibility(View.INVISIBLE);
+        if (!journey) { ui.postDelayed(() -> uiOne(j -> { if (j != null) uiFlow.add(j); finishUi(); }), 450); return; }
+        uiRec = true; final String[] last = { "" }, cand = { "" };
+        android.widget.Toast.makeText(this, "🎬 Recording the journey — open each screen; each new screen is read by itself. Tap the bubble to finish.", android.widget.Toast.LENGTH_LONG).show();
+        final Runnable[] tick = new Runnable[1];
+        tick[0] = () -> {
+            if (!uiRec) { finishUi(); return; }
+            String sg = pageSig();
+            if (!sg.equals(last[0]) && sg.equals(cand[0])) {   // changed and settled: read it
+                last[0] = sg; if (bubble != null) bubble.setVisibility(View.INVISIBLE);
+                ui.postDelayed(() -> uiOne(j -> { if (j != null && uiFlow.size() < 20) uiFlow.add(j); if (bubble != null) { bubble.setVisibility(View.VISIBLE); bubble.setText("🎨" + uiFlow.size()); } if (uiFlow.size() >= 20) uiRec = false; ui.postDelayed(tick[0], 1100); }), 150);
+                return;
+            }
+            cand[0] = sg; if (bubble != null) { bubble.setVisibility(View.VISIBLE); bubble.setText("🎨" + uiFlow.size()); }
+            ui.postDelayed(tick[0], 900);
+        };
+        ui.postDelayed(tick[0], 700);
+    }
+    void stopUi() { uiRec = false; }
+    private void finishUi() {
+        uiRec = false;
+        org.json.JSONArray a = new org.json.JSONArray(); for (String j : uiFlow) { try { a.put(new org.json.JSONObject(j)); } catch (Throwable ignored) { } }
+        lastUi = a.toString(); uiFlow.clear();
+        if (bubble != null) { bubble.setText("✨"); bubble.setVisibility(View.VISIBLE); }
+        lastText = ""; lastShots.clear(); lastPages = 1;
+        openSheet(true);
+    }
+    private interface UiCb { void done(String json); }
+    private void uiOne(UiCb cb) {
+        final org.json.JSONObject o = new org.json.JSONObject();
+        try {
+            float dn = getResources().getDisplayMetrics().density; int sw = getResources().getDisplayMetrics().widthPixels, sh = getResources().getDisplayMetrics().heightPixels;
+            org.json.JSONArray els = new org.json.JSONArray(); android.graphics.Rect r0 = new android.graphics.Rect(); int top = 0, maxY = 0; String title = "";
+            java.util.List<AccessibilityNodeInfo> roots = appRoots();
+            for (AccessibilityNodeInfo r : roots) { try { r.refresh(); r.getBoundsInScreen(r0); if (top == 0 || r0.top < top) top = Math.max(0, r0.top); } catch (Throwable ignored) { } }
+            for (AccessibilityNodeInfo r : roots) maxY = Math.max(maxY, uiWalk(r, els, dn, top, sw, 0, false));
+            for (int i = 0; i < els.length() && title.isEmpty(); i++) { org.json.JSONObject e = els.getJSONObject(i); if (("heading".equals(e.optString("k")) || "text".equals(e.optString("k"))) && e.optInt("y") < 90) title = e.optString("t"); }
+            o.put("src", "app"); o.put("app", lastApp == null ? "" : lastApp); o.put("url", "app://" + (fgPkg == null ? "" : fgPkg)); o.put("title", title);
+            o.put("name", title.isEmpty() ? (lastApp == null ? "Screen" : lastApp) : title); o.put("w", Math.round(sw / dn)); o.put("h", Math.max(Math.round(sh / dn), maxY)); o.put("dpr", dn); o.put("els", els);
+        } catch (Throwable e) { cb.done(null); return; }
+        screenshot(u -> { try { if (u != null) o.put("shot", u); } catch (Throwable ignored) { } cb.done(o.toString()); });
+    }
+    private static String cs(CharSequence c) { return c == null ? "" : c.toString().replace('\n', ' ').trim(); }
+    /** returns the lowest edge (dp) seen */
+    private int uiWalk(AccessibilityNodeInfo n, org.json.JSONArray out, float dn, int top, int sw, int depth, boolean inList) {
+        if (n == null || depth > 40 || out.length() >= 900) return 0;
+        if (!n.isVisibleToUser()) return 0;
+        android.graphics.Rect b = new android.graphics.Rect(); n.getBoundsInScreen(b);
+        if (b.width() < 2 || b.height() < 2) return 0;
+        String cls = cs(n.getClassName()), t = n.isPassword() ? "" : cs(n.getText()), d = cs(n.getContentDescription()), hint = Build.VERSION.SDK_INT >= 26 ? cs(n.getHintText()) : "", role = "";
+        try { android.os.Bundle ex = n.getExtras(); if (ex != null) role = cs(ex.getCharSequence("AccessibilityNodeInfo.roleDescription")).toLowerCase(); } catch (Throwable ignored) { }
+        int x = Math.round(b.left / dn), y = Math.round((b.top - top) / dn), w = Math.round(b.width() / dn), h = Math.round(b.height() / dn), low = y + h;
+        String k = null; boolean stop = false; org.json.JSONObject e = new org.json.JSONObject();
+        try {
+            AccessibilityNodeInfo.CollectionInfo ci = n.getCollectionInfo();
+            String c = cls.toLowerCase();
+            if (ci != null && ci.getColumnCount() >= 2 && !c.contains("recycler") && !c.contains("listview")) {   // a real table
+                java.util.TreeMap<Integer, java.util.TreeMap<Integer, String>> M = new java.util.TreeMap<>(); java.util.TreeSet<Integer> hr = new java.util.TreeSet<>(); cells(n, M, hr, 0);
+                org.json.JSONArray cols = new org.json.JSONArray(), rows = new org.json.JSONArray(); int got = 0;
+                for (java.util.Map.Entry<Integer, java.util.TreeMap<Integer, String>> en : M.entrySet()) {
+                    org.json.JSONArray rw = new org.json.JSONArray(); for (String v : en.getValue().values()) rw.put(v);
+                    if (cols.length() == 0 && (hr.contains(en.getKey()) || en.getKey() == M.firstKey())) cols = rw; else if (got++ < 3) rows.put(rw);
+                }
+                k = "table"; e.put("cols", cols); e.put("rows", rows); e.put("n", Math.max(0, ci.getRowCount() - 1)); stop = true;
+            } else if (c.contains("edittext") || c.contains("autocomplete") || role.contains("text field") || role.contains("search")) {
+                k = (hint + " " + d + " " + c).toLowerCase().matches(".*(search|搜索|find|खोज).*") || role.contains("search") ? "search" : "input";
+                e.put("p", hint); e.put("l", d.isEmpty() ? hint : d); if (!t.equals(hint)) e.put("t", t); stop = true;
+            } else if (c.contains("spinner") || role.contains("combo") || role.contains("drop") || role.contains("popup") || role.contains("list box")) { k = "select"; e.put("t", t.isEmpty() ? d : t); e.put("l", d); stop = true; }
+            else if (c.contains("switch") || c.contains("togglebutton")) { k = "toggle"; e.put("t", t.isEmpty() ? d : t); if (n.isChecked()) e.put("on", 1); stop = true; }
+            else if (c.contains("radiobutton")) { k = "radio"; e.put("t", t.isEmpty() ? d : t); if (n.isChecked()) e.put("on", 1); stop = true; }
+            else if (c.contains("checkbox") || (n.isCheckable() && !c.contains("tab"))) { k = "check"; e.put("t", t.isEmpty() ? d : t); if (n.isChecked()) e.put("on", 1); stop = true; }
+            else if (c.contains("bottomnavigation") && n.isClickable() || role.equals("tab") && y > 0 && b.top > getResources().getDisplayMetrics().heightPixels - 110 * dn) { k = "tabbar"; java.util.ArrayList<String> p = new java.util.ArrayList<>(); collect(n, p, 0); e.put("t", p.isEmpty() ? d : p.get(0)); if (n.isSelected()) e.put("on", 1); stop = true; }
+            else if (c.contains("tabview") || c.endsWith("tab") || role.equals("tab")) { k = "tab"; java.util.ArrayList<String> p = new java.util.ArrayList<>(); collect(n, p, 0); e.put("t", p.isEmpty() ? d : android.text.TextUtils.join(" ", p)); if (n.isSelected()) e.put("on", 1); stop = true; }
+            else if (c.contains("navigationmenuitem") || role.contains("menu item")) { k = "nav"; java.util.ArrayList<String> p = new java.util.ArrayList<>(); collect(n, p, 0); e.put("t", p.isEmpty() ? d : p.get(0)); if (n.isChecked() || n.isSelected()) e.put("on", 1); stop = true; }
+            else if (c.contains("recyclerview") || c.contains("listview") || c.contains("gridview")) {
+                org.json.JSONArray it = new org.json.JSONArray(); for (int i = 0; i < n.getChildCount() && it.length() < 12; i++) { java.util.ArrayList<String> p = new java.util.ArrayList<>(); collect(n.getChild(i), p, 0); if (!p.isEmpty()) it.put(p.get(0)); }
+                k = "list"; e.put("o", it); e.put("n", ci != null ? ci.getRowCount() : n.getChildCount());
+                out.put(new org.json.JSONObject(e.toString()).put("k", k).put("x", x).put("y", y).put("w", w).put("h", h));
+                for (int i = 0; i < n.getChildCount(); i++) low = Math.max(low, uiWalk(n.getChild(i), out, dn, top, sw, depth + 1, true));
+                return low;
+            }
+            else if (c.contains("imagebutton") || ((c.contains("button") || role.contains("button")) && !c.contains("radio"))) { k = "button"; java.util.ArrayList<String> p = new java.util.ArrayList<>(); collect(n, p, 0); String bt = p.isEmpty() ? d : android.text.TextUtils.join(" ", p); e.put("t", bt); if (t.isEmpty() && !d.isEmpty()) e.put("ic", d.length() > 30 ? d.substring(0, 30) : d); stop = true; }
+            else if (c.contains("image") || role.contains("image") || role.contains("graphic")) {
+                if (w > 0.8 * sw / dn && h > 110) k = "banner"; else if (w < 48 && h < 48) k = "icon"; else k = "image";
+                e.put("t", d); if ("icon".equals(k)) e.put("ic", d);
+            }
+            else if ((Build.VERSION.SDK_INT >= 28 && n.isHeading()) || role.contains("heading")) { k = "heading"; e.put("t", t.isEmpty() ? d : t); stop = !t.isEmpty(); }
+            else if (inList && n.isClickable() && depth > 0 && n.getParent() != null && cs(n.getParent().getClassName()).toLowerCase().matches(".*(recycler|listview|gridview).*")) {
+                java.util.ArrayList<String> p = new java.util.ArrayList<>(); collect(n, p, 0); if (!p.isEmpty()) { k = "item"; e.put("t", p.get(0)); if (p.size() > 1) e.put("l", android.text.TextUtils.join(" · ", p.subList(1, Math.min(4, p.size())))); stop = true; }
+            }
+            else if (n.isClickable() && n.getChildCount() > 0 && t.isEmpty()) {   // a tappable tile / card / row: one button with its words
+                java.util.ArrayList<String> p = new java.util.ArrayList<>(); collect(n, p, 0); if (!p.isEmpty() && p.size() <= 4) { k = "button"; e.put("t", android.text.TextUtils.join(" ", p)); stop = true; }
+            }
+            else if (!t.isEmpty()) { k = (n.isClickable() && t.length() < 40) ? "link" : "text"; e.put("t", t.length() > 300 ? t.substring(0, 300) : t); }
+            if (k != null) { e.put("k", k).put("x", x).put("y", y).put("w", w).put("h", h); out.put(e); }
+        } catch (Throwable ignored) { }
+        if (!stop) for (int i = 0; i < n.getChildCount(); i++) low = Math.max(low, uiWalk(n.getChild(i), out, dn, top, sw, depth + 1, inList));
+        return low;
     }
 
     // ---------------- 🤖 Do it: the AI works this app for the person (tap, type, scroll, back), step by step, until the job is done.
