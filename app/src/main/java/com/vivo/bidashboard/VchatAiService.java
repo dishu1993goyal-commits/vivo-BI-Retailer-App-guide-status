@@ -172,6 +172,7 @@ public class VchatAiService extends AccessibilityService {
                         return true;
                     case MotionEvent.ACTION_UP:
                         if (moved) getSharedPreferences("vchat_ai", MODE_PRIVATE).edit().putInt("y", lp.y).apply();
+                        else if (pagesOn) stopPages();
                         else if (agentOn) stopAgent("⏹ Stopped");
                         else if (recording) stopRecording();
                         else if (System.currentTimeMillis() - downAt > 600) startRecording();   // long-press: start reading several screens
@@ -287,7 +288,7 @@ public class VchatAiService extends AccessibilityService {
         startActivity(i);
     }
     private void open() {
-        lastText = ""; lastShots.clear(); lastPages = 1; seenLines.clear();
+        lastText = ""; lastShots.clear(); lastPages = 1; seenLines.clear(); lastTable = "";
         appLabel();
         if (bubble != null) bubble.setVisibility(View.INVISIBLE);   // keep the bubble out of the screenshot
         ui.postDelayed(() -> captureNow(() -> { if (bubble != null) bubble.setVisibility(View.VISIBLE); openSheet(false); }), 150);
@@ -329,6 +330,122 @@ public class VchatAiService extends AccessibilityService {
         ui.postDelayed(step[0], 600);
     }
 
+
+    // ---------------- 📥 Table → BI app / Excel: read this screen, all pages, or pages X–Y of the list / table in any app.
+    // Real tables (web reports in vChat Workplace etc.) come cell by cell with their headings; other lists come one item per row.
+    // "Next page" = the app's › / Next button when there is one, else one scroll of the list.
+    static String lastTable = "";
+    static volatile boolean pagesOn = false;
+    private java.util.ArrayList<String> tHead = null;
+    private final java.util.LinkedHashMap<String, java.util.List<String>> tRows = new java.util.LinkedHashMap<>();
+    void readPages(String json) {
+        int f = 1, t = 1; String mode = "one";
+        try { org.json.JSONObject o = new org.json.JSONObject(json); mode = o.optString("mode", "one"); f = Math.max(1, o.optInt("from", 1)); t = Math.max(f, o.optInt("to", f)); } catch (Throwable ignored) { }
+        if ("all".equals(mode)) { f = 1; t = 300; } else if ("one".equals(mode)) { f = 1; t = 1; }
+        final int from = f, to = Math.min(t, f + 299); final String md = mode;
+        tHead = null; tRows.clear(); lastTable = ""; pagesOn = true;
+        appLabel();
+        if (bubble != null) bubble.setText("■");
+        android.widget.Toast.makeText(this, "📥 Reading " + ("one".equals(md) ? "this screen" : "all".equals(md) ? "every page" : "pages " + from + "–" + to) + " — keep the phone still. Tap the bubble to stop.", android.widget.Toast.LENGTH_LONG).show();
+        final int[] page = { 1 }, still = { 0 }; final String[] sig = { "" };
+        final Runnable[] step = new Runnable[1];
+        step[0] = () -> {
+            if (!pagesOn) { finishPages(md, from, page[0] - 1, "stopped"); return; }
+            if (page[0] >= from) {
+                int before = tRows.size(); grabTable();
+                still[0] = page[0] > from && tRows.size() == before ? still[0] + 1 : 0;   // nothing new: last page reached (or the app didn't move)
+                if (bubble != null) bubble.setText(String.valueOf(Math.min(999, tRows.size())));
+                if (page[0] >= to || still[0] >= 2 || tRows.size() >= 20000) { finishPages(md, from, page[0] - still[0], still[0] >= 2 ? "end" : "ok"); return; }
+            } else { String s1 = pageSig(); still[0] = s1.equals(sig[0]) ? still[0] + 1 : 0; sig[0] = s1; if (still[0] >= 3) { finishPages(md, from, page[0], "short"); return; } }
+            nextPage();
+            page[0]++;
+            ui.postDelayed(step[0], 1300);
+        };
+        ui.postDelayed(step[0], 500);
+    }
+    void stopPages() { pagesOn = false; }
+    private void finishPages(String md, int from, int last, String why) {
+        pagesOn = false;
+        if (bubble != null) { bubble.setText("✨"); bubble.setVisibility(View.VISIBLE); }
+        try {
+            org.json.JSONObject o = new org.json.JSONObject();
+            int cols = tHead != null ? tHead.size() : 0; for (java.util.List<String> r : tRows.values()) cols = Math.max(cols, r.size());
+            org.json.JSONArray h = new org.json.JSONArray(); for (int i = 0; i < cols; i++) h.put(tHead != null && i < tHead.size() && !tHead.get(i).isEmpty() ? tHead.get(i) : "Column " + (i + 1));
+            org.json.JSONArray rows = new org.json.JSONArray(); StringBuilder tx = new StringBuilder();
+            for (int i = 0; i < h.length(); i++) tx.append(i > 0 ? " | " : "").append(h.getString(i)); tx.append('\n');
+            for (java.util.List<String> r : tRows.values()) { org.json.JSONArray a = new org.json.JSONArray(); for (int i = 0; i < cols; i++) a.put(i < r.size() ? r.get(i) : ""); rows.put(a); if (tx.length() < 60000) tx.append(android.text.TextUtils.join(" | ", r)).append('\n'); }
+            o.put("head", h); o.put("rows", rows); o.put("headFound", tHead != null); o.put("mode", md); o.put("from", from); o.put("to", Math.max(from, last)); o.put("why", why); o.put("at", System.currentTimeMillis()); o.put("app", lastApp == null ? "" : lastApp);
+            lastTable = o.toString(); lastText = tx.toString(); lastShots.clear(); lastPages = Math.max(1, last - from + 1);
+        } catch (Throwable e) { lastTable = ""; }
+        tRows.clear();
+        openSheet(true);
+    }
+    private String pageSig() { StringBuilder sb = new StringBuilder(); for (AccessibilityNodeInfo r : appRoots()) { try { r.refresh(); } catch (Throwable ignored) { } java.util.ArrayList<String> p = new java.util.ArrayList<>(); collect(r, p, 0); sb.append(android.text.TextUtils.join("|", p)); } return Integer.toHexString(sb.toString().hashCode()); }
+    /** Reads the biggest table (cell by cell) or else the biggest list (item by item) on screen; returns a signature of what it saw. */
+    private String grabTable() {
+        AccessibilityNodeInfo grid = null; int best = 0;
+        java.util.ArrayDeque<AccessibilityNodeInfo> q = new java.util.ArrayDeque<>();
+        for (AccessibilityNodeInfo r : appRoots()) { try { r.refresh(); } catch (Throwable ignored) { } q.add(r); }
+        int seen = 0;
+        while (!q.isEmpty() && seen < 6000) { AccessibilityNodeInfo n = q.poll(); seen++; if (n == null) continue;
+            AccessibilityNodeInfo.CollectionInfo ci = n.getCollectionInfo();
+            if (ci != null && ci.getColumnCount() >= 2 && ci.getRowCount() * ci.getColumnCount() > best) { best = ci.getRowCount() * ci.getColumnCount(); grid = n; }
+            for (int i = 0; i < n.getChildCount(); i++) q.add(n.getChild(i)); }
+        StringBuilder sig = new StringBuilder();
+        if (grid != null) {
+            java.util.TreeMap<Integer, java.util.TreeMap<Integer, String>> M = new java.util.TreeMap<>(); java.util.TreeSet<Integer> headRows = new java.util.TreeSet<>();
+            cells(grid, M, headRows, 0);
+            for (java.util.Map.Entry<Integer, java.util.TreeMap<Integer, String>> e : M.entrySet()) {
+                int maxC = e.getValue().isEmpty() ? -1 : e.getValue().lastKey(); java.util.ArrayList<String> row = new java.util.ArrayList<>();
+                for (int c = 0; c <= maxC; c++) row.add(e.getValue().containsKey(c) ? e.getValue().get(c) : "");
+                boolean empty = true; for (String x : row) if (!x.isEmpty()) { empty = false; break; } if (empty) continue;
+                if (headRows.contains(e.getKey())) { if (tHead == null) tHead = row; continue; }
+                if (tHead != null && row.equals(tHead)) continue;
+                String k = android.text.TextUtils.join("\u0001", row); sig.append(k.hashCode()).append(',');
+                if (!tRows.containsKey(k)) tRows.put(k, row);
+            }
+            if (tHead == null && !M.isEmpty() && tRows.isEmpty()) { }
+            return sig.toString();
+        }
+        AccessibilityNodeInfo sc = null; for (AccessibilityNodeInfo r : appRoots()) sc = biggestScroller(r, sc);
+        if (sc == null) { java.util.ArrayList<String> p = new java.util.ArrayList<>(); for (AccessibilityNodeInfo r : appRoots()) collect(r, p, 0); for (String x : p) { java.util.ArrayList<String> row = new java.util.ArrayList<>(); row.add(x); if (!tRows.containsKey(x)) tRows.put(x, row); sig.append(x.hashCode()).append(','); } return sig.toString(); }
+        for (int i = 0; i < sc.getChildCount(); i++) {
+            java.util.ArrayList<String> parts = new java.util.ArrayList<>(); collect(sc.getChild(i), parts, 0);
+            if (parts.isEmpty()) continue;
+            String k = android.text.TextUtils.join("\u0001", parts); sig.append(k.hashCode()).append(',');
+            if (!tRows.containsKey(k)) tRows.put(k, parts);
+        }
+        return sig.toString();
+    }
+    private void cells(AccessibilityNodeInfo n, java.util.TreeMap<Integer, java.util.TreeMap<Integer, String>> M, java.util.TreeSet<Integer> headRows, int depth) {
+        if (n == null || depth > 14) return;
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo c = n.getChild(i); if (c == null) continue;
+            AccessibilityNodeInfo.CollectionItemInfo it = c.getCollectionItemInfo();
+            if (it != null) {
+                java.util.ArrayList<String> p = new java.util.ArrayList<>(); collect(c, p, 0);
+                String v = android.text.TextUtils.join(" ", p).trim();
+                M.computeIfAbsent(it.getRowIndex(), k -> new java.util.TreeMap<>()).put(it.getColumnIndex(), v);
+                if (it.isHeading() || (c.getClassName() != null && c.getClassName().toString().contains("Header"))) headRows.add(it.getRowIndex());
+                if (c.getCollectionInfo() == null && it.getColumnSpan() <= 1 && p.size() <= 3) continue;
+            }
+            cells(c, M, headRows, depth + 1);
+        }
+    }
+    private AccessibilityNodeInfo nextBtn(AccessibilityNodeInfo n, int depth) {
+        if (n == null || depth > 60) return null;
+        CharSequence t = n.getText(), d = n.getContentDescription(); String x = (t != null ? t.toString() : d != null ? d.toString() : "").trim();
+        if (x.matches("(?i)^(›|>|»|next|next page|下一页|go to next page|下页)$") && n.isVisibleToUser()) { AccessibilityNodeInfo c = n; while (c != null && !c.isClickable()) c = c.getParent(); if (c != null && c.isEnabled()) return c; }
+        for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo r = nextBtn(n.getChild(i), depth + 1); if (r != null) return r; }
+        return null;
+    }
+    private void nextPage() {
+        AccessibilityNodeInfo nb = null; for (AccessibilityNodeInfo r : appRoots()) { nb = nextBtn(r, 0); if (nb != null) break; }
+        if (nb != null && nb.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return;
+        AccessibilityNodeInfo sc = null; for (AccessibilityNodeInfo r : appRoots()) sc = biggestScroller(r, sc);
+        boolean ok = sc != null && sc.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+        if (!ok) swipeUp();
+    }
 
     // ---------------- 🤖 Do it: the AI works this app for the person (tap, type, scroll, back), step by step, until the job is done.
     // It sees the screen's buttons / fields / lists, asks the BI server for the next 1-4 steps, does them, looks again (max 15 rounds).

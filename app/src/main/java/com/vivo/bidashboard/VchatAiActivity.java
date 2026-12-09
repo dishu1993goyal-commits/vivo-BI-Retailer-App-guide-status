@@ -103,6 +103,10 @@ public class VchatAiActivity extends Activity {
         @JavascriptInterface public void startReading() { ui.post(() -> { finish(); ui.postDelayed(() -> { if (VchatAiService.instance != null) VchatAiService.instance.startRecording(); }, 400); }); }
         @JavascriptInterface public boolean canMore() { return "bubble".equals(from) && VchatAiService.instance != null; }
         /** 📚 whole page: close this sheet, scroll the vChat screen down a few times reading as it goes, then come back. */
+        @JavascriptInterface public String getTable() { return "bubble".equals(from) ? VchatAiService.lastTable : ""; }
+        @JavascriptInterface public void clearTable() { VchatAiService.lastTable = ""; }
+        @JavascriptInterface public boolean canPages() { return "bubble".equals(from) && VchatAiService.instance != null; }
+        @JavascriptInterface public void readPages(String json) { final String j = json == null ? "{}" : json; ui.post(() -> { finish(); ui.postDelayed(() -> { if (VchatAiService.instance != null) VchatAiService.instance.readPages(j); }, 600); }); }
         @JavascriptInterface public void captureMore() { ui.post(() -> { finish(); ui.postDelayed(() -> { if (VchatAiService.instance != null) VchatAiService.instance.captureMore(); }, 500); }); }
         @JavascriptInterface public String from() { return from; }
         /** "bubble": types into the chat app's box after this sheet closes; "select": replaces the selected text when the app allows it. */
