@@ -832,12 +832,39 @@ td.n,th.n{text-align:right;white-space:nowrap}
   function deep(o, k, d) { if (!o || typeof o !== "object" || (d || 0) > 4) return undefined; if (k in o) return o[k]; for (var x in o) { var v = deep(o[x], k, (d || 0) + 1); if (v !== undefined) return v; } return undefined; }
   function luhn(s) { var t = 0; for (var i = 0; i < s.length; i++) { var n = +s[s.length - 1 - i]; if (i % 2) { n *= 2; if (n > 9) n -= 9; } t += n; } return t % 10 === 0; }
   function apiOf(name) { var k = String(name || "").trim(); return REQ[k] ? k : OLD_NEW[k.toLowerCase()] || ""; }
+
+  var UNBLOCK_RX = /^(updateimeiinfo|unblockimei|updateimeiflag\d*|releaseinstallment)$/i;
+  function soapVal(t, keys) { var m = String(t || "").match(new RegExp('"?(' + keys + ')"?\\s*[:=>]\\s*"?(-?\\d+)', "i")); return m ? m[2] : null; }
+  function soapMsg(t) { var m = String(t || "").match(/"?(ErrorMessage|ErrMsg|ErrorMsg|Message|Msg|Remark|Description|Reason)"?\s*[:>]\s*"?([^"<}]{1,220})/i); return m && !/^null$/i.test(m[2].trim()) ? m[2].trim() : ""; }
+  function lgOld(x, q, resT) {   // one old-portal (SOAP) log row: Status → success / failure, the reason and the fix
+    var m = String(x.api || "").trim(), unb = UNBLOCK_RX.test(m), why = [], fix = [], side = "";
+    if (!x.imei) x.imei = String(q.strIMEI || q.imei || q.IMEI || q.strImei || "");
+    if (!x.partner || x.partner === "服务商") x.partner = String(q.strUID || q.companyName || x.partner || "");
+    var st = soapVal(resT, "Status|ReturnCode|ResultCode|Result|Flag|State"), code = soapVal(resT, "code"), msg = soapMsg(resT);
+    x.code = st != null ? "Status " + st : code != null ? "code " + code : ""; x.msg = msg;
+    if (!resT) x.st = "nores";
+    else if (st === "-1") { x.st = "fail"; why.push("Wrong credentials (Status -1): strUID / strPwd not accepted"); fix.push("Partner: use the user ID and password vivo gave for the old API (strUID / strPwd)"); side = "partner"; }
+    else if (st != null) {
+      if (unb) { x.st = st === "0" ? "ok" : "fail"; if (x.st === "fail") { why.push("Unblock failed (Status " + st + ")" + (msg ? ": " + msg : "")); fix.push(st === "2" ? "Check the IMEI was blocked by this partner and is not already released / activated; release with the same strUID that blocked it" : "Check the request and retry"); side = "partner"; } }
+      else { x.st = st === "1" ? "ok" : "fail"; if (x.st === "fail") { why.push("Request failed (Status " + st + ")" + (msg ? ": " + msg : "")); } }
+    }
+    else if (code != null) {   // vivo's internal JSON steps (RetailEMIWriter, EmiSerialCodeCheck): code 200, or code 0 with a success message
+      x.st = code === "200" || (code === "0" && (/success/i.test(msg || resT) || !msg)) ? "ok" : "fail"; if (x.st === "fail") why.push("code " + code + (msg ? ": " + msg : ""));
+    }
+    else x.st = /success|成功/i.test(resT) ? "ok" : /fail|error|exception|失败/i.test(resT) ? "fail" : "nores";
+    if (x.imei && !/^\d{15}$/.test(String(x.imei).trim())) { why.push("IMEI “" + x.imei + "” is not 15 digits"); fix.push("Send the 15-digit IMEI 1"); side = "partner"; }
+    if (x.st === "fail" && st !== "-1") KNOWN.some(function (k) { if (k[0].test(msg + " " + resT.slice(0, 600))) { why.push(k[1]); fix.push(k[3]); side = side || k[2]; return true; } return false; });
+    if (x.st === "fail" && !fix.length) { fix.push(unb ? "Check the block owner and status of the IMEI in IMEI Query" : "Check the IMEI's stock / sold-in, the model permission for this partner (Set Product Permission) and the store"); side = side || "check"; }
+    x.why = x.st === "fail" || why.length && x.st !== "ok" ? why.join(" · ") : ""; x.fix = x.why ? fix.join(" · ") : ""; x.side = x.why ? side || "check" : "";
+    x.reason = x.st === "fail" ? (why[0] || "Failed") : "";
+  }
   function lgRecs(run) {   // rows → records with status, reason, root cause and fix
     var H = run.heads, M = lgHeadsMap(H), at = function (r, i) { return i >= 0 ? r[i] || "" : ""; };
     return run.rows.map(function (r, n) {
       var x = { n: n, src: run.src, imei: at(r, M.imei), partner: at(r, M.partner), api: at(r, M.api), time: at(r, M.time), req: at(r, M.req), res: at(r, M.res), row: r };
       var q = obj0(pj(x.req)) || {}, a = obj0(pj(x.res)), resT = String(x.res || ""), why = [], fix = [], side = "";
-      // status
+      // status — OLD portal = SOAP APIs: a Status number decides (blocking / query APIs: 1 = success, 0 = failure · unblocking APIs: 0 = success, 2 = failure · -1 = wrong credentials)
+      if (x.src === "old") { lgOld(x, q, resT); x.apiN = apiOf(x.api); x.q = q; x.day = String(x.time).slice(0, 10); return x; }
       var code = a ? deep(a, "code") : undefined, ps = a ? deep(a, "processStatus") : undefined, em = a ? (deep(a, "errorMessage") || deep(a, "message") || deep(a, "msg") || deep(a, "errorMsg")) : "", typ = a ? deep(a, "@type") : "";
       if (!resT) x.st = "nores";
       else if (a) { var okCode = code == null || String(code) === "200" || String(code) === "0" || /^success$/i.test(String(code)); x.st = okCode && ps !== false && !typ && !(em && /error|fail|not|invalid|exception/i.test(String(em))) ? "ok" : "fail"; }
@@ -960,7 +987,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
       '<div class="kp"><div><b>' + A.n + '</b><span>requests</span></div><div><b style="color:#13693F">' + A.ok + '</b><span>success</span></div><div><b style="color:#B42318">' + A.fail + '</b><span>failed</span></div><div><b>' + pc(A.ok, A.ok + A.fail) + '</b><span>success rate</span></div></div>' +
       '<div class="kp"><div><b>' + A.partner.length + '</b><span>partners</span></div><div><b>' + A.api.length + '</b><span>APIs</span></div><div><b>' + A.imei.length + '</b><span>IMEIs failing</span></div><div><b>' + A.nores + '</b><span>no response logged</span></div></div>' +
       '<div class="bar2"><button class="btn pri" id="lgai" style="flex:1">🤖 Root cause & partner fix (AI)</button><button class="btn sec" id="lgdb">📊 Dashboard</button><button class="btn sec" id="lgxl">⬇ Excel</button></div>' +
-      (A.nores && run.src === "old" ? '<div class="help">ℹ ' + A.nores + " rows have no response in the log — they are counted as “no response logged”, not as failures.</div>" : "") +
+      (run.src === "old" ? '<div class="help">ℹ Old APIs are SOAP: <b>Status 1 = success, 0 = failure</b> for blocking / query APIs · <b>0 = success, 2 = failure</b> for unblocking APIs (UpdateImeiInfo, unblockimei) · <b>-1 = wrong credentials</b>.' + (A.nores ? " " + A.nores + " rows have no response / status in the log." : "") + "</div>" : "") +
       '<div id="lgaio">' + (LG.ai ? '<div class="card" style="margin-top:8px">' + lgMd(LG.ai) + "</div>" : "") + "</div></div>" +
       tbl("❌ Failure reasons — root cause & fix", A.reason, [["Reason", function (a) { return esc(a.k); }], ["Failed", function (a) { return a.fail; }, 1], ["IMEIs", function (a) { return Object.keys(a.ims).length; }, 1], ["Fix", function (a) { var x = R.filter(function (y) { return y.reason === a.k; })[0]; return esc((x && x.fix) || "") + (x && x.side ? ' <span class="pill ' + (x.side === "partner" ? "o" : x.side === "vivo" ? "" : "r") + '">' + (x.side === "partner" ? "partner" : x.side === "vivo" ? "vivo side" : "check") + "</span>" : ""); }]]) +
       tbl("🤝 Partner × API", A.pa, [["Partner · API", function (a) { return esc(a.k); }], ["Total", function (a) { return a.n; }, 1], ["OK", function (a) { return a.ok; }, 1], ["Failed", function (a) { return a.fail ? '<b style="color:#B42318">' + a.fail + "</b>" : 0; }, 1], ["Success", function (a) { return pc(a.ok, a.ok + a.fail); }, 1]]) +

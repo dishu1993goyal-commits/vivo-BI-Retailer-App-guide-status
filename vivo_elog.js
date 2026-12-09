@@ -61,12 +61,45 @@
     setTimeout(function () { var opts = [].filter.call(qa(".ant-select-item-option,.el-select-dropdown__item,.vxe-select-option,[role=option]"), function (o) { return vis(o) && /\d+\s*(\/|条|items|per)/i.test(txt(o)); }); opts.sort(function (a, b) { return parseInt(txt(b)) - parseInt(txt(a)); }); if (opts[0]) tap(opts[0]); }, 500);
     return true;
   }
+  // the list service's own answer has the whole Request / Response Parameters (the screen cuts long text with “…”)
+  function findArr(j, d) { d = d || 0; if (!j || d > 6) return null; if (Array.isArray(j)) { if (j.length && j[0] && typeof j[0] === "object" && Object.keys(j[0]).some(function (k) { return /req/i.test(k); }) && Object.keys(j[0]).some(function (k) { return /res/i.test(k); })) return j; for (var i = 0; i < Math.min(j.length, 3); i++) { var x = findArr(j[i], d + 1); if (x) return x; } return null; } if (typeof j === "object") for (var k in j) { var r = findArr(j[k], d + 1); if (r) return r; } return null; }
+  function hookNet() {
+    docs().forEach(function (d) {
+      var w = d.defaultView; if (!w || w.__biElogNet) return; w.__biElogNet = 1;
+      var keep = function (t) { try { if (!t || t.length < 30 || !/req/i.test(t) || !/res/i.test(t)) return; var a = findArr(JSON.parse(t)); if (a && a.length) { var C = W.__biElogCap = W.__biElogCap || []; C.push(a); if (C.length > 60) C.shift(); } } catch (e) { } };
+      try { var of = w.fetch; if (of) w.fetch = function () { return of.apply(this, arguments).then(function (r) { try { r.clone().text().then(keep, function () { }); } catch (e) { } return r; }); }; } catch (e) { }
+      try { var XS = w.XMLHttpRequest.prototype.send; w.XMLHttpRequest.prototype.send = function () { var x = this; try { x.addEventListener("load", function () { try { if (!x.responseType || x.responseType === "text") keep(x.responseText); else if (x.responseType === "json") keep(JSON.stringify(x.response)); } catch (e) { } }); } catch (e) { } return XS.apply(this, arguments); }; } catch (e) { }
+    });
+  }
+  function sval(v) { return v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v); }
+  function fillFull(R) {   // screen rows → the same rows from the list service: whole Request / Response Parameters
+    var C = W.__biElogCap || [], H = R.heads.map(function (h) { return h.toLowerCase(); }), iI = H.findIndex(function (h) { return /^imei$/.test(h); }), iQ = H.findIndex(function (h) { return /request\s*param/.test(h); }), iS = H.findIndex(function (h) { return /response\s*param/.test(h); });
+    if (iQ < 0 && iS < 0) return 0;
+    var n = 0;
+    for (var c = C.length - 1; c >= 0; c--) {
+      var A = C[c]; if (A.length !== R.rows.length) continue;
+      var im0 = iI >= 0 ? String(R.rows[0][iI] || "").replace(/\D/g, "") : "";
+      if (im0 && JSON.stringify(A[0]).indexOf(im0.slice(0, 12)) < 0) continue;
+      var kq = Object.keys(A[0]).filter(function (k) { return /req.*param|^request$|reqparam|requestbody|reqbody/i.test(k); })[0], ks = Object.keys(A[0]).filter(function (k) { return /res.*param|^response$|resparam|responsebody|resbody/i.test(k); })[0];
+      R.rows.forEach(function (r, i) { if (kq && iQ >= 0 && A[i][kq] != null) { r[iQ] = sval(A[i][kq]); n++; } if (ks && iS >= 0 && A[i][ks] != null) { r[iS] = sval(A[i][ks]); n++; } });
+      return n;
+    }
+    return 0;
+  }
+  function widen() {   // like dragging the column edge in Excel: make Request / Response Parameters very wide, and stop the “…” cut
+    headCells().filter(function (th) { return /request\s*param|response\s*param/i.test(txt(th)); }).forEach(function (th) {
+      var hd = th.querySelector(".vxe-resizable,.ant-table-resize-handle,.react-resizable-handle,[class*=resiz]") || th, r = hd.getBoundingClientRect(), x = r.right - 2, y = r.top + r.height / 2, w = th.ownerDocument.defaultView;
+      try { hd.dispatchEvent(new w.MouseEvent("mousedown", { bubbles: true, clientX: x, clientY: y, button: 0 })); th.ownerDocument.dispatchEvent(new w.MouseEvent("mousemove", { bubbles: true, clientX: x + 2500, clientY: y })); th.ownerDocument.dispatchEvent(new w.MouseEvent("mouseup", { bubbles: true, clientX: x + 2500, clientY: y })); } catch (e) { }
+    });
+    docs().forEach(function (d) { if (d.getElementById("__bielog_css")) return; var st = d.createElement("style"); st.id = "__bielog_css"; st.textContent = ".vxe-cell,.vxe-cell--label,.ant-table-cell,.ant-table-cell-ellipsis,.cell,.el-tooltip,.ant-typography{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;-webkit-line-clamp:unset!important;display:block!important;max-height:none!important}"; (d.head || d.documentElement).appendChild(st); });
+  }
   function cut(v) { v = String(v == null ? "" : v); return v.length > 4000 ? v.slice(0, 4000) + "…" : v; }
 
   W.__biElogRun = function (job) {
     try {
       var M = W.__biElogDone; if (M && (!job || !job.mode || job.id === M.id)) return out(M);
       var S = load();
+      hookNet();
       if (job && job.mode === "elog" && (!S || S.id !== job.id)) { S = { id: job.id, f: job.f || {}, max: Math.max(1, Math.min(400, job.max || 200)), st: "open", tick: 0, t0: 0, tries: 0, pages: 0 }; save(S); W.__biElogData = null; }
       if (!S) return out({ s: "err", msg: "No job" });
       if (S.done) return out(S.done);
@@ -131,18 +164,27 @@
           return out({ s: "run", pct: 29, msg: "Typing Request Time…" });
         }
       }
-      if (S.st === "size") { if (!S.sized) { S.sized = biggestPageSize() ? 1 : 2; save(S); } if (since() < 3 || busy()) return out({ s: "run", pct: 34, msg: "Loading the list…" }); S.total = totalNum(); step("read"); }
+      if (S.st === "size") {
+        if (!S.refreshed) {   // ↻ once, so vWork asks its list service again (that answer carries the whole Request / Response text)
+          S.refreshed = 1; save(S);
+          var rf = [].filter.call(qa("[class*=reload],[class*=refresh],[aria-label*=reload],[aria-label*=refresh],[title*=efresh]"), function (e) { var r = e.getBoundingClientRect(); return vis(e) && r.width < 60 && r.top < innerHeight * 0.4; })[0];
+          if (rf) { tap(rf.closest("button,span,i,a") || rf); return out({ s: "run", pct: 33, msg: "Refreshing the list…" }); }
+        }
+        if (!S.sized) { S.sized = biggestPageSize() ? 1 : 2; save(S); } if (since() < 3 || busy()) return out({ s: "run", pct: 34, msg: "Loading the list…" }); S.total = totalNum(); step("read"); }
       if (S.st === "read") {
         if (busy()) { if (since() > 60) return fin(X.rows.length ? "done" : "err", "vWork stopped loading"); return out({ s: "run", pct: 40, msg: "Loading…" }); }
         var t = tableEl();
         if (!t) { if (/set more filter criteria/i.test(qa("body").map(txt).join(" "))) return fin("err", "vWork needs a filter: give a Request Time range or IMEIs"); if (since() > 30) return fin(X.rows.length ? "done" : "err", X.rows.length ? "Read " + X.rows.length + " rows" : "No EMI log list on the screen"); return out({ s: "run", pct: 40, msg: "Waiting for the list…" }); }
-        var R = readTable(t), sg = R.rows.length + "|" + JSON.stringify(R.rows[0] || "") + JSON.stringify(R.rows[R.rows.length - 1] || "");
+        if (!S.wide) { widen(); S.wide = 1; save(S); return out({ s: "run", pct: 41, msg: "Widening Request / Response Parameters…" }); }
+        var R = readTable(t), full = fillFull(R); if (full) S.full = (S.full || 0) + 1;
+        var cutN = R.rows.filter(function (r) { return r.some(function (c) { return /(…|\.\.\.)$/.test(c); }); }).length; S.cutN = (S.cutN || 0) + (full ? 0 : cutN);
+        var sg = R.rows.length + "|" + JSON.stringify(R.rows[0] || "") + JSON.stringify(R.rows[R.rows.length - 1] || "");
         if (sg !== S.sig) {
           if (!X.heads.length) X.heads = R.heads;
           R.rows.forEach(function (r) { var k = JSON.stringify(r); if (X.seen[k]) return; X.seen[k] = 1; X.size += k.length; if (X.size > CAP) { X.trunc = true; return; } X.rows.push(r); });
           S.sig = sg; S.pages++; save(S);
           var nb = nextBtn();
-          if (!nb || S.pages >= S.max || X.trunc || !R.rows.length) return fin("done", "Read " + X.rows.length + " EMI log rows from " + S.pages + " page(s)" + (S.cf && S.cf.length ? " · filtered in the BI app: " + S.cf.join(", ") : "") + (X.trunc ? " (size limit — narrow the time range)" : ""));
+          if (!nb || S.pages >= S.max || X.trunc || !R.rows.length) return fin("done", "Read " + X.rows.length + " EMI log rows from " + S.pages + " page(s)" + (S.cutN ? " · ⚠ " + S.cutN + " rows still cut (…) on screen" : " · full Request / Response text") + (S.cf && S.cf.length ? " · filtered in the BI app: " + S.cf.join(", ") : "") + (X.trunc ? " (size limit — narrow the time range)" : ""));
           tap(nb); S.t0 = S.tick; save(S);
         }
         if (since() > 40) return fin("done", "Read " + X.rows.length + " rows (the next page didn't open)");
