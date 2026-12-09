@@ -19,14 +19,14 @@ function parse(t) { const s = String(t || "").replace(/^```(json)?/i, "").replac
 export async function vxAction(b, ctx) {
   const { store, app, rec, key } = ctx, a = b.action, owner = app + ":" + key;
   if (a === "vx-job") {
-    const kind = ["ux", "man", "explain", "translate"].includes(b.kind) ? b.kind : "";
+    const kind = ["ux", "man", "explain", "translate", "brd"].includes(b.kind) ? b.kind : "";
     if (!kind) return J(400, { ok: false, error: "Unknown job" });
     if (kind === "man" && app !== "admin") return J(403, { ok: false, error: "Tool manuals are for HO admins." });
     const dk = "vx:use:" + day() + ":" + owner, n = ((await store.get(dk)) || 0) + 1;
     if (n > (app === "admin" ? 80 : 30)) return J(200, { ok: false, error: "Daily limit for video AI jobs reached — try again tomorrow." });
     await store.set(dk, n);
     const frames = (Array.isArray(b.frames) ? b.frames : []).slice(0, 30).filter((f) => f && IMG.test(String(f.src || "")) && String(f.src).length < 900000).map((f) => ({ t: Math.max(0, +f.t || 0), src: String(f.src) }));
-    if (kind !== "translate" && !frames.length) return J(400, { ok: false, error: "No key frames were sent — choose the video again." });
+    if (kind !== "translate" && kind !== "brd" && !frames.length) return J(400, { ok: false, error: "No key frames were sent — choose the video again." });
     const req = Object.assign({}, b); delete req.frames; delete req.token; delete req.username; delete req.app; delete req.action;
     if (JSON.stringify(req).length > 2500000) return J(413, { ok: false, error: "Too much data — remove some frames." });
     const id = randomBytes(8).toString("hex");
@@ -77,7 +77,7 @@ export async function runVxJob(store, id, deps) {
   try {
     const R = j.req || {};
     let seen = [];
-    if (j.kind !== "translate") {
+    if (j.kind !== "translate" && j.kind !== "brd") {
       const F = (await store.get("vxjobf:" + id)) || [];
       for (let i = 0; i < F.length; i += 3) {
         const part = F.slice(i, i + 3);
@@ -88,7 +88,10 @@ export async function runVxJob(store, id, deps) {
       }
       if (!seen.some((x) => x.texts && x.texts.length || x.layout)) throw new Error("The AI couldn't read the video frames right now (busy or not set up) — please try again in a minute.");
     }
-    if (j.kind === "ux") {
+    if (j.kind === "brd") {   // 📑 BRD / FRD studio
+      const { buildBrd } = await import("./brd-core.mjs");
+      res = await buildBrd(ctx, R, upd);
+    } else if (j.kind === "ux") {
       await upd(0.75, "🎨 Rebuilding the screens as an editable design with the step-by-step flow… (1–3 minutes)");
       const r = await (await uxAction(Object.assign({}, R, { action: "ux-ai", mode: "fromvideo", seen }), ctx)).json();
       res = r.ok ? { ok: true, doc: r.doc } : { ok: false, error: r.error || "The AI couldn't build the design — try again." };

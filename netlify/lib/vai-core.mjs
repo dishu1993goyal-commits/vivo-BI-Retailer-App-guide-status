@@ -317,6 +317,7 @@ export async function vaiPublic(b, ctx) {
   if (b.action === "vai-p-logic") return logic(ctx, who, b);
   if (b.action === "vai-p-file") return file(ctx, who, b);
   if (b.action === "vai-p-keep") return keepTable(ctx, who, b);
+  if (b.action === "vai-p-uic") { const { addScreen } = await import("./uicap-core.mjs"); const r = await addScreen(ctx.store, who.app + ":" + who.key, b.screen, { set: b.set, name: b.name }); return J(r.ok ? 200 : 400, r); }   // 🎨 screen design from the ✨ panel
   if (/^vai-p-(rep-save|reps|snap|cap-done)$/.test(b.action)) { const { vaiFlowPublic } = await import("./vai-flow.mjs"); return vaiFlowPublic(b, ctx, who); }
   return J(400, { ok: false, error: "Unknown action" });
 }
@@ -348,7 +349,8 @@ export async function vaiOwner(b, ctx) {
     await store.set(`vaitokof:${app}:${key}`, { h, at: t });
     return J(200, { ok: true, tok, exp: t + TOK_MS });
   }
-  if (b.action === "vai-keep") return keepTable(ctx, who, b);   // 📥 phone bubble: a table read from app screens / pages
+  if (b.action === "vai-keep") return keepTable(ctx, who, b);
+  if (b.action === "vai-uic") { const { addScreen } = await import("./uicap-core.mjs"); const r = await addScreen(store, app + ":" + key, b.screen, { set: b.set, name: b.name }); return J(r.ok ? 200 : 400, r); }   // 🎨 screen design from the phone bubble   // 📥 phone bubble: a table read from app screens / pages
   if (b.action === "vai-ask" && b.fromId) {   // 🔬 analyse a table kept earlier (📥 Table → BI app) — only the person's own
     const H = (await store.get(`vai:h:${app}:${key}`)) || [], id = s(b.fromId, 30), it = H.find((x) => x.id === id);
     if (!it) return J(404, { ok: false, error: "That table is no longer in History" });

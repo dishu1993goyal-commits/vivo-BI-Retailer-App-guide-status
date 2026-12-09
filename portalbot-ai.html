@@ -959,7 +959,8 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
       (VB.canRecord && VB.canRecord() ? '<button class="btn" id="rec" style="margin-top:6px">⏺ Read several screens (start → open chats, reports, pages → tap the red bubble to stop)</button> ' : "") +
       (canMore ? '<button class="btn ghost" id="more" style="margin-top:6px">📚 Read the whole page (scrolls down and reads every screen)</button>' : "") +
       (SH.length ? '<div style="display:flex;gap:6px;overflow-x:auto;margin-top:8px">' + SH.map(function (u) { return '<img src="' + u + '" style="height:120px;border-radius:8px;border:1px solid #E2E4F2">'; }).join("") + "</div>" : "") +
-      '<div id="tbres"></div>' +
+      '<div id="uires"></div><div id="tbres"></div>' +
+      (VB.readUi ? '<div class="card" style="margin-top:10px;padding:11px 12px"><b>🎨 Screen design → UI/UX studio · BRD / FRD</b><div class="muted2" style="margin:2px 0 8px">Reads the screen of ' + esc(src) + ' exactly — menus, tabs, filters, drop-downs, search, buttons, lists, tables, images, banners and sections, with a screenshot. Then: editable wireframe / design → Figma, and a detailed or summary BRD / FRD (use cases, user stories, acceptance criteria, flow charts) → Word / PDF.</div><div class="row" style="flex-wrap:wrap;gap:6px"><button class="btn" id="ui1">🎨 Read this screen</button><button class="btn ghost" id="uij">🎬 Record a journey (many screens)</button></div><div class="muted2" style="margin-top:6px">🎬 Journey: open each screen in order — each new screen is read by itself. Tap the bubble to finish.</div></div>' : "") +
       (VB.canPages && VB.canPages() ? '<div class="card" style="margin-top:10px;padding:11px 12px"><b>📥 Table → BI app / Excel (pages)</b><div class="muted2" style="margin:2px 0 6px">Reads the list or table in ' + esc(src) + ' with all its headings — this screen, every page, or pages from–to (the app\'s › / Next button, else one scroll = one page). Then: view, ⬇ Excel, 🔬 analysis and 📊 dashboard — also in BI app → ✨ vWork AI → History.</div>' +
         '<div style="display:flex;flex-direction:column;gap:6px"><label><input type="radio" name="pgm" value="one" checked> This screen only</label><label><input type="radio" name="pgm" value="all"> All pages (until the end)</label><label><input type="radio" name="pgm" value="rng"> Pages from <input id="pgf" type="number" min="1" value="1" style="width:56px"> to <input id="pgt" type="number" min="1" value="5" style="width:56px"></label></div>' +
         '<button class="btn" id="pgo" style="margin-top:8px">📥 Read the table</button></div>' : "") +
@@ -972,7 +973,26 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
       [].forEach.call(VIEW.querySelectorAll("#pgf,#pgt"), function (i) { i.onfocus = function () { VIEW.querySelector('input[name="pgm"][value="rng"]').checked = true; }; });
       $("pgo").onclick = function () { var m = VIEW.querySelector('input[name="pgm"]:checked').value, f = Math.max(1, +$("pgf").value || 1), t = Math.max(1, +$("pgt").value || 1); if (!VB.readPages) return toast("Update the BI app to 10.2 to read pages"); toast("📥 Reading… keep the phone still. Tap the bubble to stop."); VB.readPages(JSON.stringify({ mode: m, from: Math.min(f, t), to: Math.max(f, t) })); };
     }
-    tableResult();
+    tableResult(); uiResult();
+    if ($("ui1")) { $("ui1").onclick = function () { toast("🎨 Reading the screen…"); VB.readUi(false); }; $("uij").onclick = function () { VB.readUi(true); }; }
+    function uiResult() {   // 🎨 screens the bubble just read → BI app (a capture set) → UI/UX studio / BRD-FRD studio
+      var L = null; try { L = JSON.parse(VB.getUi ? VB.getUi() || "null" : "null"); } catch (e) { L = null; }
+      if (!L || !L.length) return; if (VB.clearUi) VB.clearUi();
+      var box = $("uires"); box.innerHTML = '<div class="card" style="margin-top:10px;padding:11px 12px;border:1.5px solid #8B7CF6"><div class="loading"><div class="spin"></div>Saving ' + L.length + " screen" + (L.length > 1 ? "s" : "") + "…</div></div>";
+      var set = L.length > 1 ? "new" : "", done = [], i = 0;
+      (function next() {
+        if (i >= L.length) return show();
+        api({ action: "vai-uic", screen: L[i], set: set }).then(function (r) { if (r.ok) { set = r.set; done.push(r); } i++; next(); }, function () { i++; next(); });
+      })();
+      function show() {
+        if (!done.length) { box.innerHTML = '<div class="card" style="margin-top:10px;padding:11px 12px"><div class="help w">Nothing readable was found on that screen — some apps hide their screen from other apps. Try again once the screen has loaded.</div></div>'; return; }
+        var last = done[done.length - 1], c = {}; done.forEach(function (r) { Object.keys(r.counts || {}).forEach(function (k) { c[k] = (c[k] || 0) + r.counts[k]; }); });
+        var part = function (k, n) { return c[k] ? c[k] + " " + n : ""; };
+        box.innerHTML = '<div class="card" style="margin-top:10px;padding:11px 12px;border:1.5px solid #8B7CF6"><b>🎨 ' + done.length + " screen" + (done.length > 1 ? "s" : "") + " read · " + done.reduce(function (a, r) { return a + r.els; }, 0) + ' items</b><div class="muted2" style="margin:3px 0 8px">' + esc([part("nav", "menu items"), part("tab", "tabs"), part("tabbar", "bottom tabs"), part("select", "drop-downs"), part("input", "inputs"), part("search", "search boxes"), part("button", "buttons"), part("list", "lists"), part("item", "list items"), part("table", "tables"), part("image", "images"), part("banner", "banners"), part("heading", "headings"), part("text", "texts")].filter(Boolean).join(" · ")) + "<br>Saved in <b>" + esc(last.setName) + "</b> (" + last.n + ' screens so far).</div><div class="row" style="flex-wrap:wrap;gap:6px"><button class="btn" id="uux">🎛️ Open in UI/UX studio</button><button class="btn" id="ubr">📑 Make BRD / FRD</button><button class="btn ghost" id="umo">🎨 Read another screen</button></div></div>';
+        var go = function (pg) { if (VB.openBI) VB.openBI(pg + "#cap=" + last.set); else location.href = "/" + pg + "#cap=" + last.set; };
+        $("uux").onclick = function () { go("uxstudio.html"); }; $("ubr").onclick = function () { go("brdstudio.html"); }; $("umo").onclick = function () { VB.readUi(false); };
+      }
+    }
     function tableResult() {   // 📥 what the bubble just read: rows × columns → BI app (History) · Excel · analysis · dashboard
       var TB = null; try { TB = JSON.parse(VB.getTable ? VB.getTable() || "null" : "null"); } catch (e) { TB = null; }
       if (!TB || !TB.rows || !TB.rows.length || Date.now() - (TB.at || 0) > 30 * 60e3) return;

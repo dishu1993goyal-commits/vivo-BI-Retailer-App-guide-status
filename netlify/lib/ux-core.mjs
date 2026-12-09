@@ -54,7 +54,7 @@ export function cleanDoc(d) {
       case "progress": o.value = num(n.value, 0, 100, 50); tx("label", 60); break;
       case "avatar": tx("name", 40); o.size = num(n.size, 20, 120, 40); break;
       case "badge": tx("text", 24); if (n.color) o.color = col(n.color, undefined); break;
-      case "table": o.cols = (Array.isArray(n.cols) ? n.cols : []).slice(0, 6).map((x) => str(x, 24)); o.rows = (Array.isArray(n.rows) ? n.rows : []).slice(0, 12).map((r) => (Array.isArray(r) ? r : []).slice(0, 6).map((x) => str(x, 40))); break;
+      case "table": o.cols = (Array.isArray(n.cols) ? n.cols : []).slice(0, 24).map((x) => str(x, 40)); o.rows = (Array.isArray(n.rows) ? n.rows : []).slice(0, 12).map((r) => (Array.isArray(r) ? r : []).slice(0, 24).map((x) => str(x, 40))); break;
       case "chart": o.kind = pick(n.kind, ["bar", "line", "pie"], "bar"); o.values = (Array.isArray(n.values) ? n.values : []).slice(0, 12).map((v) => Math.max(0, +v || 0)); if (!o.values.length) o.values = [4, 7, 5, 9, 6]; tx("label", 60); o.h = num(n.h, 60, 400, 140); break;
     }
     return o;

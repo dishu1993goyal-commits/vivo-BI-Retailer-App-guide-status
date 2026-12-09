@@ -7043,6 +7043,10 @@ export const LINK_CATALOG = {
 "name": "UI/UX studio (app & web design)",
 "ho": false,
 "acts": [
+"uic-del",
+"uic-get",
+"uic-sets",
+"uic-ux",
 "ux-ai",
 "ux-get",
 "ux-list",
@@ -7145,6 +7149,65 @@ export const LINK_CATALOG = {
 [
 "tsv",
 "💾 Save tasks"
+]
+]
+},
+"brdstudio.html": {
+"id": "brdstudio",
+"icon": "📑",
+"name": "BRD / FRD studio",
+"ho": false,
+"acts": [
+"brd-ai",
+"brd-del",
+"brd-get",
+"brd-list",
+"brd-save",
+"brd-sources",
+"vx-job",
+"vx-job-get"
+],
+"tabs": [],
+"feats": [
+[
+"oadd",
+"➕ Add owner"
+],
+[
+"go",
+"✨ Write the BRD / FRD"
+],
+[
+"bk",
+"← Documents"
+],
+[
+"ed",
+"✏️ Edit"
+],
+[
+"sv",
+"💾 Save"
+],
+[
+"ai",
+"✨ Change with AI"
+],
+[
+"xw",
+"⬇ Word"
+],
+[
+"xp",
+"⬇ PDF"
+],
+[
+"rs",
+"↺ Reset"
+],
+[
+"ago",
+"✨ Rewrite the section"
 ]
 ]
 },
@@ -7397,6 +7460,7 @@ export const LINK_CATALOG = {
 "vai-sites",
 "vai-snap-get",
 "vai-tok",
+"vai-uic",
 "vcmd-go"
 ],
 "tabs": [],
@@ -7510,12 +7574,32 @@ export const LINK_CATALOG = {
 "📚 Read the whole page (scrolls down and"
 ],
 [
+"ui1",
+"🎨 Read this screen"
+],
+[
+"uij",
+"🎬 Record a journey (many screens)"
+],
+[
 "pgo",
 "📥 Read the table"
 ],
 [
 "doit",
 "🤖 Do it"
+],
+[
+"uux",
+"🎛️ Open in UI/UX studio"
+],
+[
+"ubr",
+"📑 Make BRD / FRD"
+],
+[
+"umo",
+"🎨 Read another screen"
 ],
 [
 "tkeep",

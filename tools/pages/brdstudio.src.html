@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>BRD / FRD studio</title>
+<style>
+/*@@CSS@@*/
+.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:10px 0 4px}
+.help{background:#F7F8FC;border-radius:12px;padding:10px 12px;font-size:12.5px;margin-top:8px;line-height:1.6}.help.w{background:#FFF4E5}.help.ok{background:#E6F4EA}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chips button{border:1px solid #DADDF0;background:#fff;border-radius:99px;padding:6px 11px;font:600 12.5px inherit;cursor:pointer;color:var(--ink)}.chips button.on{background:#2B33A6;color:#fff;border-color:#2B33A6}
+.bar2{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.src{display:flex;gap:8px;align-items:flex-start;border:1px solid #E3E6F2;border-radius:12px;padding:9px 10px;margin-top:6px;cursor:pointer;background:#fff}.src.on{border-color:#2B33A6;box-shadow:0 0 0 2px #2B33A6 inset}.src input{margin-top:3px}
+.own{width:100%;border-collapse:collapse;font-size:12.5px}.own td{padding:3px}.own input{width:100%;box-sizing:border-box}
+.tbar{position:sticky;top:0;z-index:20;background:var(--bg);padding:6px 0;display:flex;gap:6px;overflow-x:auto}.tbar button,.tbar a{flex:0 0 auto}
+.pgw{overflow-x:auto;padding:4px 0 30px}
+/* the document */
+.doc{background:#fff;color:#1D1F2B;width:794px;max-width:none;margin:0 auto;padding:44px 52px;box-sizing:border-box;font:13px/1.55 "Segoe UI",Arial,sans-serif;box-shadow:0 4px 20px rgba(20,24,51,.12);border-radius:4px}
+.doc[contenteditable=true]{outline:3px dashed #8B7CF6;outline-offset:4px}
+.doc h1{font-size:28px;line-height:1.2;margin:0 0 6px;color:#1D1F2B}.doc .sub{color:#5A5F7A;font-size:14px;margin-bottom:16px}
+.doc h2{font-size:19px;margin:26px 0 8px;padding-bottom:4px;border-bottom:2px solid #2B33A6;color:#1D1F2B}
+.doc h3{font-size:15px;margin:16px 0 6px;color:#2A2F45}.doc h4{font-size:13.5px;margin:12px 0 4px;color:#2A2F45}
+.doc p{margin:5px 0}.doc ul,.doc ol{margin:4px 0 8px;padding:0 0 0 22px}.doc li{margin:2px 0}
+.doc table{width:100%;border-collapse:collapse;margin:6px 0 10px;font-size:12px}.doc th{background:#1D1F2B;color:#fff;text-align:left;padding:5px 6px;font-weight:600;vertical-align:top;text-transform:none;letter-spacing:0;font-size:12px}.doc td{border:1px solid #DADDEA;padding:5px 6px;vertical-align:top}
+.doc table.kv th{background:#F1F2F8;color:#1D1F2B;width:30%}
+.doc .pr{display:inline-block;border-radius:99px;padding:0 7px;font-size:11px;font-weight:700}.doc .pr.Must{background:#FDECEC;color:#B42318}.doc .pr.Should{background:#FFF4E5;color:#8A5300}.doc .pr.Could{background:#E6F4EA;color:#13693F}
+.doc figure{margin:8px 0 14px;text-align:center}.doc figure img{max-width:100%;border:1px solid #DADDEA;border-radius:6px}.doc figcaption{font-size:11.5px;color:#5A5F7A;margin-top:4px}
+.doc .two{display:flex;gap:12px;align-items:flex-start;justify-content:center;flex-wrap:wrap}.doc .two figure{flex:1;min-width:220px}
+.doc .note{background:#F4F5FB;border-left:4px solid #2B33A6;padding:8px 10px;margin:8px 0;font-size:12.5px}
+.doc .toc{columns:2;font-size:12.5px}.doc .toc div{break-inside:avoid}
+.ai-sec{outline:2px solid #F5A623}
+</style>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">📑</span></div>
+  <h1 id="h1">BRD / FRD studio</h1><p id="hp">Screens read by AI → detailed or summary BRD / FRD for developers → edit → Word / PDF</p></div>
+<div class="wrap" id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
+<script src="/ux-render.js?v=4"></script>
+<script src="/biexport.js?v=7"></script>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var VIEW = $("view"), IT = null, EDIT = false, DIRTY = false;
+  var st0 = document.createElement("style"); st0.textContent = UXR.css(".ux-screen"); document.head.appendChild(st0);
+  function lib(src, test) { return test() ? Promise.resolve() : new Promise(function (res) { var s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = res; document.head.appendChild(s); }); }
+  var E = function (s) { return esc(s == null ? "" : s); };
+  var DEF_OWN = [["Business owner", "", "Owns the need, approves scope and sign-off"], ["Product owner (BI)", "", "Writes / clarifies requirements, accepts stories"], ["IT / Dev PIC (China IT)", "", "Design, build and unit test"], ["QA / UAT PIC", "", "Test cases, UAT and go-live check"], ["Approver", "", "Final approval"]];
+
+  // ================= home =================
+  function home() {
+    $("h1").textContent = "BRD / FRD studio"; $("hp").textContent = "Screens read by AI → detailed or summary BRD / FRD for developers → edit → Word / PDF";
+    VIEW.innerHTML = '<div class="card"><b>📑 New BRD / FRD</b><div class="muted" style="font-size:12.5px;margin-top:3px">Written from what the AI read on the real screens — every menu, tab, filter, drop-down option, button, table and column — with use cases, user stories, acceptance criteria, owners / PIC, process flow charts, wireframes, a step-by-step guide, UX improvements and UAT cases. Edit anything, then download Word or PDF.</div>' +
+      '<label class="lb">1 · Made from</label><div id="srcs"><div class="loading"><div class="spin"></div>Loading…</div></div>' +
+      '<label class="lb">2 · Project name</label><input class="tx" id="pj" placeholder="e.g. EMI log monitoring for affordability partners">' +
+      '<label class="lb">Business goal / what should change (optional)</label><textarea class="tx" id="gl" rows="3" placeholder="e.g. Partners must see why an API call failed and fix it themselves; reduce failed calls by 50%"></textarea>' +
+      '<label class="lb">3 · Owners / PIC</label><table class="own" id="own"></table><button class="btn ghost sm" id="oadd" style="margin-top:4px">➕ Add owner</button>' +
+      '<label class="lb">4 · Document</label><div class="chips" id="lvl"><button data-v="detailed" class="on">📄 Detailed BRD + FRD</button><button data-v="summary">📋 Summary BRD (1–3 pages)</button></div>' +
+      '<label class="lb">Anything else the writer should know (optional)</label><textarea class="tx" id="nt" rows="2" placeholder="e.g. Add a new “Retry failed call” button; Hindi labels not needed; release in January"></textarea>' +
+      '<div class="bar2"><button class="btn pri" id="go" style="flex:1">✨ Write the BRD / FRD</button></div><div class="muted" id="gst" style="font-size:12.5px;margin-top:6px"></div></div><div id="lst"></div>';
+    var O = DEF_OWN.map(function (x) { return x.slice(); }), LV = "detailed", SRC = null;
+    var drawOwn = function () { $("own").innerHTML = '<tr><td style="width:34%"><b>Role</b></td><td style="width:26%"><b>Name</b></td><td><b>Responsibility</b></td><td></td></tr>' + O.map(function (o, i) { return '<tr><td><input class="tx" data-o="' + i + '" data-c="0" value="' + E(o[0]) + '"></td><td><input class="tx" data-o="' + i + '" data-c="1" value="' + E(o[1]) + '" placeholder="Name"></td><td><input class="tx" data-o="' + i + '" data-c="2" value="' + E(o[2]) + '"></td><td><button class="btn ghost sm" data-od="' + i + '">✕</button></td></tr>'; }).join("");
+      [].forEach.call($("own").querySelectorAll("input"), function (x) { x.oninput = function () { O[+x.dataset.o][+x.dataset.c] = x.value; }; });
+      [].forEach.call($("own").querySelectorAll("[data-od]"), function (x) { x.onclick = function () { O.splice(+x.dataset.od, 1); drawOwn(); }; }); };
+    drawOwn(); $("oadd").onclick = function () { O.push(["", "", ""]); drawOwn(); };
+    [].forEach.call($("lvl").querySelectorAll("button"), function (b) { b.onclick = function () { LV = b.dataset.v; [].forEach.call($("lvl").querySelectorAll("button"), function (y) { y.classList.toggle("on", y === b); }); }; });
+    api({ action: "brd-sources" }).then(function (r) {
+      var C = (r.ok && r.caps) || [], U = (r.ok && r.designs) || [], m = /cap=([\w-]+)/.exec(location.hash), mu = /ux=([\w-]+)/.exec(location.hash);
+      var h = C.map(function (x) { return '<label class="src" data-s="cap:' + x.id + '"><input type="radio" name="src"><div><b>📸 ' + E(x.name) + '</b><div class="muted" style="font-size:11.5px">' + (x.src === "app" ? "📱 " : "🖥️ ") + E(x.app) + " · " + x.n + " screen" + (x.n > 1 ? "s" : "") + " read by AI · " + E(x.names.join(" → ")) + "</div></div></label>"; }).join("") +
+        U.slice(0, 10).map(function (x) { return '<label class="src" data-s="ux:' + x.id + '"><input type="radio" name="src"><div><b>🎛️ ' + E(x.title) + '</b><div class="muted" style="font-size:11.5px">UI/UX studio design · ' + x.n + " screens</div></div></label>"; }).join("") +
+        '<label class="src" data-s="text:"><input type="radio" name="src"><div><b>✍️ Describe it in words</b><div class="muted" style="font-size:11.5px">For a new app / feature that does not exist yet</div><textarea class="tx" id="dsc" rows="4" style="margin-top:6px;display:none" placeholder="What the app / portal does, its screens, users, rules…"></textarea></div></label>';
+      if (!C.length) h = '<div class="help">No screens read yet. In vWork tap ✨ → <b>🎨 Screen design</b> on each screen of the journey, or in a phone app tap the ✨ bubble → <b>🎨 Read this screen</b> / <b>🎬 Record a journey</b>. Then come back here.</div>' + h;
+      $("srcs").innerHTML = h;
+      var pick = function (el) { SRC = el.dataset.s; [].forEach.call($("srcs").querySelectorAll(".src"), function (y) { y.classList.toggle("on", y === el); y.querySelector("input").checked = y === el; }); $("dsc").style.display = SRC === "text:" ? "" : "none";
+        if (!$("pj").value) { var b = el.querySelector("b"); if (b && SRC !== "text:") $("pj").value = b.textContent.replace(/^\S+\s/, "").replace(/ · \d{4}-.*$/, ""); } };
+      [].forEach.call($("srcs").querySelectorAll(".src"), function (el) { el.onclick = function (e) { if (e.target.tagName === "TEXTAREA") return; pick(el); }; });
+      var want = m ? $("srcs").querySelector('[data-s="cap:' + m[1] + '"]') : mu ? $("srcs").querySelector('[data-s="ux:' + mu[1] + '"]') : $("srcs").querySelector(".src");
+      if (want) pick(want);
+    });
+    $("go").onclick = function () {
+      if (!SRC) return toast("Choose what to make it from");
+      var p = SRC.split(":"), body = { kind: "brd", level: LV, meta: { project: $("pj").value.trim(), goal: $("gl").value.trim(), notes: $("nt").value.trim(), owners: O.filter(function (o) { return o[0] || o[1]; }).map(function (o) { return { role: o[0], name: o[1], resp: o[2] }; }) } };
+      if (p[0] === "cap") body.cap = p[1]; else if (p[0] === "ux") body.ux = p[1]; else { body.text = ($("dsc").value || "").trim(); if (body.text.length < 30) return toast("Describe the app in a few lines"); }
+      run(body, $("go"), $("gst"));
+    };
+    api({ action: "brd-list" }).then(function (r) {
+      if (!r.ok || !r.rows.length) return;
+      $("lst").innerHTML = '<div class="sh" style="margin-top:14px"><span><b>My documents</b></span></div>' + r.rows.map(function (x) { return '<div class="card" style="margin-top:8px;cursor:pointer" data-o="' + x.id + '"><b>' + (x.level === "summary" ? "📋 " : "📄 ") + E(x.title) + '</b><div class="muted" style="font-size:12px">' + (x.level === "summary" ? "Summary BRD" : "Detailed BRD + FRD") + " · " + E(x.src) + " · " + new Date(x.upd).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) + (x.edited ? " · ✏️ edited" : "") + "</div></div>"; }).join("");
+      [].forEach.call($("lst").querySelectorAll("[data-o]"), function (c) { c.onclick = function () { openDoc(c.dataset.o); }; });
+    });
+  }
+  function run(body, btn, out) {
+    if (btn) btn.disabled = true; out.textContent = "Starting…";
+    vxRun(body, function (p, m) { out.textContent = Math.round(p * 100) + "% · " + m; }).then(function (r) { out.textContent = ""; openDoc(r.id); }, function (e) { out.textContent = "❌ " + (e.message || "Couldn't write it"); if (btn) btn.disabled = false; });
+  }
+  function vxRun(body, onProg) {   // the long AI work runs as a background job on the server; the page asks for progress
+    return api(Object.assign({ action: "vx-job" }, body)).then(function (r) {
+      if (!r.ok) throw new Error(r.error || "Couldn't start the AI job");
+      var job = r.job, miss = 0, t0 = Date.now();
+      return new Promise(function (res, rej) {
+        var tick = function () {
+          api({ action: "vx-job-get", job: job }).then(function (g) {
+            if (!g.ok) { if (++miss > 8) return rej(new Error(g.error || "Lost the AI job — try again")); return setTimeout(tick, 4000); }
+            miss = 0; if (g.st === "done") { if (g.res && g.res.ok) return res(g.res); return rej(new Error((g.res && g.res.error) || "The AI job failed — try again")); }
+            onProg(g.p || 0, (g.msg || "Working…") + " · " + Math.round((Date.now() - t0) / 1000) + " s"); setTimeout(tick, 3000);
+          }, function () { if (++miss > 8) return rej(new Error("No connection")); setTimeout(tick, 4000); });
+        };
+        setTimeout(tick, 1500);
+      });
+    });
+  }
+
+  // ================= the document =================
+  function openDoc(id) {
+    VIEW.innerHTML = '<div class="loading"><div class="spin"></div>Opening…</div>';
+    api({ action: "brd-get", id: id }).then(function (r) { if (!r.ok) { toast(r.error); return home(); } IT = r.item; EDIT = false; DIRTY = false; view(); });
+  }
+  function view() {
+    var d = IT.doc || {};
+    $("h1").textContent = IT.title; $("hp").textContent = (IT.level === "summary" ? "Summary BRD" : "Detailed BRD + FRD") + " · v" + (d.version || "1.0") + " · " + (d.source ? d.source.label : "");
+    VIEW.innerHTML = '<div class="tbar"><button class="btn ghost sm" id="bk">← Documents</button><button class="btn sec sm" id="ed">✏️ Edit</button><button class="btn ghost sm" id="sv" style="display:none">💾 Save</button><button class="btn ghost sm" id="ai">✨ Change with AI</button><button class="btn pri sm" id="xw">⬇ Word</button><button class="btn pri sm" id="xp">⬇ PDF</button><button class="btn ghost sm" id="lv">' + (IT.level === "summary" ? "📄 Make detailed version" : "📋 Make summary version") + '</button><button class="btn ghost sm" id="rs" title="Back to the AI-written version">↺ Reset</button><button class="btn ghost sm" id="dl">🗑</button></div>' +
+      '<div class="muted" id="dst" style="font-size:12px;margin:4px 0"></div><div class="pgw"><div class="doc" id="doc"></div></div>';
+    var el = $("doc"), fit = function () { var w = el.parentNode.clientWidth; el.style.zoom = w && w < 800 ? Math.max(0.4, (w - 4) / 794).toFixed(3) : ""; };
+    fit(); window.onresize = fit;
+    if (IT.html) el.innerHTML = IT.html; else { el.innerHTML = render(d, IT.level); pictures(el, d); }
+    $("bk").onclick = function () { if (DIRTY && !confirm("Leave without saving your changes?")) return; home(); };
+    $("ed").onclick = function () { EDIT = !EDIT; el.contentEditable = EDIT ? "true" : "false"; $("ed").textContent = EDIT ? "✓ Done editing" : "✏️ Edit"; $("sv").style.display = EDIT || DIRTY ? "" : "none"; if (EDIT) { $("dst").textContent = "Type anywhere in the document — headings, tables, lists. Tap 💾 Save when done."; el.focus(); } else if (DIRTY) saveHtml(); };
+    el.addEventListener("input", function () { DIRTY = true; $("sv").style.display = ""; $("dst").textContent = "Unsaved changes"; });
+    $("sv").onclick = saveHtml;
+    $("ai").onclick = aiEdit;
+    $("xw").onclick = function () { exportWord(); };
+    $("xp").onclick = function () { exportPdf(); };
+    $("rs").onclick = function () { if (!confirm("Go back to the AI-written version? Your edits will be lost.")) return; api({ action: "brd-save", id: IT.id, reset: 1 }).then(function () { IT.html = ""; DIRTY = false; view(); toast("Back to the AI-written version"); }); };
+    $("dl").onclick = function () { if (!confirm("Delete this document?")) return; api({ action: "brd-del", id: IT.id }).then(function () { home(); }); };
+    $("lv").onclick = function () { var q = d.req || {}; if (!q.cap && !q.ux && !q.text) return toast("The source of this document is not available"); var body = { kind: "brd", level: IT.level === "summary" ? "detailed" : "summary", cap: q.cap, only: q.only, ux: q.ux, text: q.text, meta: q.meta || {} }; run(body, $("lv"), $("dst")); };
+  }
+  function saveHtml() {
+    var el = $("doc"); $("dst").textContent = "Saving…";
+    var h = el.innerHTML; api({ action: "brd-save", id: IT.id, html: h, title: (el.querySelector("h1") || {}).textContent || IT.title }).then(function (r) { if (!r.ok) { $("dst").textContent = "⚠ " + (r.error || "Couldn't save"); return; } IT.html = h; DIRTY = false; $("dst").textContent = "✅ Saved"; if (!EDIT) $("sv").style.display = "none"; });
+  }
+  function aiEdit() {
+    var el = $("doc"), H = [].slice.call(el.querySelectorAll("h2"));
+    if (!H.length) return toast("No sections");
+    var ov = sheet("✨ Change a section with AI", "The AI rewrites the section you pick — check it, then 💾 Save", [], '<label class="lb">Section</label><select class="tx" id="asec">' + H.map(function (h, i) { return "<option value=\"" + i + "\">" + E(h.textContent) + "</option>"; }).join("") + '</select><label class="lb">What to change</label><textarea class="tx" id="apr" rows="4" placeholder="e.g. Add acceptance criteria for an empty result; make the requirements shorter; add a requirement for Excel export of all pages"></textarea><div class="bar2"><button class="btn pri" id="ago" style="flex:1">✨ Rewrite the section</button></div><div class="muted" id="ast" style="font-size:12px;margin-top:6px"></div>');
+    var nodes = function (i) { var out = [H[i]], n = H[i].nextSibling; while (n && !(n.tagName === "H2")) { out.push(n); n = n.nextSibling; } return out; };
+    ov.querySelector("#ago").onclick = function () {
+      var i = +ov.querySelector("#asec").value, N = nodes(i), html = N.map(function (n) { return n.outerHTML || n.textContent || ""; }).join("").replace(/<img[^>]*>/g, "[picture]").replace(/<svg[\s\S]*?<\/svg>/g, "[diagram]"), p = ov.querySelector("#apr").value.trim();
+      if (p.length < 3) return toast("Say what to change");
+      if (/\[(picture|diagram)\]/.test(html) && !confirm("This section has pictures / diagrams — the AI rewrite keeps the text only. Continue?")) return;
+      ov.querySelector("#ago").disabled = true; ov.querySelector("#ast").textContent = "Rewriting… (up to 30 seconds)";
+      api({ action: "brd-ai", html: html, prompt: p }).then(function (r) {
+        ov.querySelector("#ago").disabled = false; if (!r.ok) { ov.querySelector("#ast").textContent = "⚠ " + (r.error || "Try again"); return; }
+        var tmp = document.createElement("div"); tmp.innerHTML = r.html; if (!tmp.querySelector("h2")) { var h = document.createElement("h2"); h.textContent = H[i].textContent; tmp.insertBefore(h, tmp.firstChild); }
+        var first = N[0]; [].slice.call(tmp.childNodes).forEach(function (c) { el.insertBefore(c, first); }); N.forEach(function (n) { n.remove(); });
+        DIRTY = true; $("sv").style.display = ""; $("dst").textContent = "Section rewritten — check it, then 💾 Save"; ov.remove();
+      });
+    };
+  }
+
+  // ---------- rendering ----------
+  function ul(L) { return L && L.length ? "<ul>" + L.map(function (x) { return "<li>" + E(x) + "</li>"; }).join("") + "</ul>" : "<p><i>—</i></p>"; }
+  function tbl(head, rows) { return rows.length ? "<table><tr>" + head.map(function (h) { return "<th>" + E(h) + "</th>"; }).join("") + "</tr>" + rows.map(function (r) { return "<tr>" + r.map(function (c) { return "<td>" + (c && c.__h ? c.__h : E(c)) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table>" : "<p><i>—</i></p>"; }
+  var H = function (s) { return { __h: s }; };
+  var pri = function (p) { return H('<span class="pr ' + E(p) + '">' + E(p) + "</span>"); };
+  function render(d, level) {
+    var sum = level === "summary", n = 0, S = [], sec = function (title, body) { if (!body) return; n++; S.push({ t: n + ". " + title, b: body }); };
+    var own = d.owners && d.owners.length ? d.owners : [];
+    sec("Document control & owners (PIC)", tbl(["Role", "Name (PIC)", "Responsibility"], own.map(function (o) { return [o.role, o.name || "—", o.resp]; })) + "<h4>Version history</h4>" + tbl(["Version", "Date", "Author", "Change"], [[d.version || "1.0", d.date || "", IT.by || "", "First draft — written from " + (d.source ? d.source.label : "the brief")]]) +
+      "<h4>Sign-off</h4>" + tbl(["Role", "Name", "Decision", "Date", "Signature"], own.map(function (o) { return [o.role, o.name || "", "Approved / Changes", "", ""]; })));
+    sec("Executive summary", "<p>" + E(d.summary) + "</p>" + (d.goal ? '<div class="note"><b>Business goal:</b> ' + E(d.goal) + "</div>" : ""));
+    if (!sum) sec("Background & business problem", (d.background ? "<p>" + E(d.background) + "</p>" : "") + (d.problem ? "<h4>Problem / need</h4><p>" + E(d.problem) + "</p>" : ""));
+    sec("Objectives & success KPIs", ul(d.objectives) + (d.kpis && d.kpis.length ? tbl(["KPI", "Today (baseline)", "Target"], d.kpis.map(function (k) { return [k.name, k.baseline, k.target]; })) : ""));
+    sec("Scope", "<h4>In scope</h4>" + ul(d.scope_in) + "<h4>Out of scope</h4>" + ul(d.scope_out));
+    if (!sum && d.stakeholders && d.stakeholders.length) sec("Stakeholders & RACI", tbl(["Role", "Name", "Responsibility", "RACI"], d.stakeholders.map(function (x) { return [x.role, x.name, x.resp, x.raci]; })));
+    sec("Requirements at a glance", glance(d));
+    var scr = (d.screens || []).map(function (s, i) { return "<h3>" + E(s.name) + "</h3><p>" + E(s.purpose) + "</p>" + ul(s.key) + '<div class="two" data-pic="' + i + '"></div>'; }).join("");
+    if (d.modules && d.modules.length) scr = "<h3>Modules</h3>" + tbl(["Module", "What it does", "Screens"], d.modules.map(function (m) { return [m.name, m.desc, m.screens.join(", ")]; })) + scr;
+    sec("Modules & screens" + (d.ux_doc ? " (with wireframes)" : ""), scr);
+    sec("Process flow charts", (d.flows || []).map(function (f, i) { return "<h3>" + E(f.name) + "</h3>" + (f.actor ? "<p><b>Main actor:</b> " + E(f.actor) + "</p>" : "") + "<figure>" + flowSvg(f) + "<figcaption>Figure " + (i + 1) + " · " + E(f.name) + "</figcaption></figure>"; }).join(""));
+    sec("Functional requirements", tbl(["ID", "Screen / module", "Requirement", "Rules & validations", "Priority", "Owner"], (d.fr || []).map(function (f) { return [H("<b>" + E(f.id) + "</b>"), [f.screen, f.module].filter(Boolean).join(" · "), H("<b>" + E(f.title) + "</b><br>" + E(f.desc)), H(f.rules.length ? "<ul>" + f.rules.map(function (x) { return "<li>" + E(x) + "</li>"; }).join("") + "</ul>" : "—"), pri(f.priority), f.owner]; })));
+    if (!sum && d.usecases && d.usecases.length) sec("Use cases", d.usecases.map(function (u) { return "<h3>" + E(u.id) + " · " + E(u.name) + '</h3><table class="kv">' + [["Actor", u.actor], ["Screen", u.screen], ["Pre-condition", u.pre], ["Trigger", u.trigger]].filter(function (r) { return r[1]; }).map(function (r) { return "<tr><th>" + r[0] + "</th><td>" + E(r[1]) + "</td></tr>"; }).join("") +
+      "<tr><th>Main flow</th><td><ol>" + u.main.map(function (x) { return "<li>" + E(String(x).replace(/^\d+[.)]\s*/, "")) + "</li>"; }).join("") + "</ol></td></tr>" + (u.alt.length ? "<tr><th>Alternate flows</th><td>" + ul(u.alt) + "</td></tr>" : "") + (u.exc.length ? "<tr><th>Exceptions / errors</th><td>" + ul(u.exc) + "</td></tr>" : "") + (u.post ? "<tr><th>Post-condition</th><td>" + E(u.post) + "</td></tr>" : "") + "</table>"; }).join(""));
+    sec("User stories & acceptance criteria", (d.stories || []).map(function (s) { return "<h3>" + E(s.id) + (s.epic ? " · " + E(s.epic) : "") + "</h3><p><b>As a</b> " + E(s.as) + ", <b>I want</b> " + E(s.want) + ", <b>so that</b> " + E(s.so) + ".</p><p>" + pri(s.priority).__h + (s.points ? " · " + E(s.points) + " points" : "") + (s.owner ? " · Owner: " + E(s.owner) : "") + (s.fr && s.fr.length ? " · " + E(s.fr.join(", ")) : "") + "</p>" + tbl(["#", "Given", "When", "Then"], s.ac.map(function (a) { return [a.id, a.given, a.when, a.then]; })); }).join(""));
+    if (!sum) sec("Data fields & validations", tbl(["Field", "Screen", "Type", "Mandatory", "Rule / format", "Options", "Source"], (d.data || []).map(function (x) { return [H("<b>" + E(x.field) + "</b>"), x.screen, x.type, x.mandatory, x.rule, x.options, x.source]; })) + (d.messages && d.messages.length ? "<h3>Messages shown to the user</h3>" + tbl(["Screen", "When", "Message"], d.messages.map(function (m) { return [m.screen, m.case, m.message]; })) : ""));
+    if (!sum && d.nfr && d.nfr.length) sec("Non-functional requirements", tbl(["ID", "Category", "Requirement", "How it is tested"], d.nfr.map(function (x) { return [x.id, x.cat, x.req, x.measure]; })));
+    if (!sum && d.reports && d.reports.length) sec("Reports & KPIs", tbl(["Report", "Metric", "Filters"], d.reports.map(function (x) { return [x.name, x.metric, x.filters]; })));
+    sec("Step-by-step user guide", d.guide && d.guide.length ? "<ol>" + d.guide.map(function (g) { return "<li><b>" + E(g.screen) + ":</b> " + E(g.action) + (g.result ? " → <i>" + E(g.result) + "</i>" : "") + (g.tip ? "<br><span style=\"color:#5A5F7A\">💡 " + E(g.tip) + "</span>" : "") + "</li>"; }).join("") + "</ol>" : "");
+    sec("UI / UX improvement suggestions", tbl(["Screen", "Today", "Suggested change", "Impact"], (d.ux || []).map(function (x) { return [x.screen, x.issue, x.fix, x.impact]; })));
+    if (!sum && d.uat && d.uat.length) sec("UAT test cases", tbl(["ID", "Story", "Scenario", "Steps", "Expected result"], d.uat.map(function (x) { return [x.id, x.story, x.scenario, x.steps, x.expected]; })));
+    sec("Risks, assumptions & dependencies", tbl(["Risk", "Impact", "Mitigation", "Owner"], (d.risks || []).map(function (x) { return [x.risk, x.impact, x.mitigation, x.owner]; })) + (sum ? "" : "<h4>Assumptions</h4>" + ul(d.assumptions) + "<h4>Constraints</h4>" + ul(d.constraints) + "<h4>Dependencies</h4>" + ul(d.dependencies)));
+    sec("Open questions", tbl(["Question", "Owner"], (d.open || []).map(function (x) { return [x.q, x.owner]; })));
+    if (!sum && d.glossary && d.glossary.length) sec("Glossary", tbl(["Term", "Meaning"], d.glossary.map(function (x) { return [x.term, x.meaning]; })));
+    if (!sum && d.inventory && d.inventory.length) sec("Appendix — screen inventory (exactly as read by AI)", d.inventory.map(function (s) {
+      return "<h3>" + E(s.name) + "</h3>" + (s.url ? '<p style="color:#5A5F7A;font-size:11.5px">' + E(s.app) + " · " + E(s.url) + "</p>" : "") + '<table class="kv">' +
+        [["Menu", s.menus.map(function (m) { return (m.level > 1 ? "— ".repeat(m.level - 1) : "") + m.name + (m.active ? " ●" : ""); }).join("\n")], ["Breadcrumb", (s.crumbs2 || []).join(" | ")], ["Tabs", s.tabs.map(function (t) { return t.name + (t.active ? " ●" : ""); }).join(" · ")], ["Headings", s.headings.join(" · ")],
+          ["Filters & fields", s.filters.map(function (f) { return f.field + " — " + f.type + (f.placeholder ? " (“" + f.placeholder + "”)" : "") + (f.options.length ? ": " + f.options.join(" / ") : ""); }).join("\n")], ["Buttons", s.buttons.join(" · ")], ["Links", s.links.join(" · ")],
+          ["Tables", s.tables.map(function (t) { return t.columns.join(" | ") + (t.rows ? "  (" + t.rows.toLocaleString("en-IN") + " rows)" : ""); }).join("\n")], ["Lists", (s.lists || []).map(function (l) { return l.items.join(" · "); }).join("\n")], ["Key numbers", s.stats.map(function (x) { return x.label + ": " + x.value; }).join(" · ")],
+          ["Images & banners", s.images.map(function (x) { return x.kind + (x.alt ? " “" + x.alt + "”" : "") + " " + x.size; }).join(" · ")], ["Charts", s.charts.join(" · ")], ["Pagination", s.pager.join(" · ")], ["Bottom tabs", (s.bottomTabs || []).join(" · ")]]
+          .filter(function (r) { return r[1]; }).map(function (r) { return "<tr><th>" + r[0] + "</th><td>" + E(r[1]).replace(/\n/g, "<br>") + "</td></tr>"; }).join("") + "</table>";
+    }).join(""));
+    var toc = '<div class="toc">' + S.map(function (s) { return "<div>" + E(s.t) + "</div>"; }).join("") + "</div>";
+    return "<h1>" + E(d.title) + '</h1><div class="sub">' + (level === "summary" ? "Summary Business Requirements Document" : "Business & Functional Requirements Document (BRD / FRD)") + "</div>" +
+      '<table class="kv"><tr><th>Project</th><td>' + E(d.project || d.title) + "</td></tr><tr><th>Version · date</th><td>" + E((d.version || "1.0") + " · " + (d.date || "")) + "</td></tr><tr><th>Prepared by</th><td>" + E(IT.by || "") + " · vivo Business Innovation</td></tr><tr><th>Based on</th><td>" + E(d.source ? d.source.label : "") + "</td></tr><tr><th>Status</th><td>Draft for review</td></tr></table>" +
+      "<h2>Contents</h2>" + toc + S.map(function (s) { return "<h2>" + E(s.t) + "</h2>" + s.b; }).join("");
+  }
+  function glance(d) {   // small bar charts: requirements by priority and by module / screen
+    var cnt = function (L, f) { var m = {}; L.forEach(function (x) { var k = f(x) || "Other"; m[k] = (m[k] || 0) + 1; }); return Object.keys(m).map(function (k) { return [k, m[k]]; }).sort(function (a, b) { return b[1] - a[1]; }); };
+    var bars = function (title, D2, col) { if (!D2.length) return ""; D2 = D2.slice(0, 8); var mx = Math.max.apply(null, D2.map(function (x) { return x[1]; })), W = 330, rh = 22, h = D2.length * rh + 30;
+      return '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + h + '" viewBox="0 0 ' + W + " " + h + '" font-family="Segoe UI,Arial" font-size="11"><text x="0" y="14" font-weight="700" font-size="12" fill="#1D1F2B">' + E(title) + "</text>" + D2.map(function (x, i) { var y = 24 + i * rh, w = Math.max(4, (W - 160) * x[1] / mx); return '<text x="0" y="' + (y + 13) + '" fill="#2A2F45">' + E(String(x[0]).slice(0, 22)) + '</text><rect x="130" y="' + (y + 3) + '" width="' + w + '" height="14" rx="3" fill="' + (typeof col === "function" ? col(x[0]) : col) + '"/><text x="' + (136 + w) + '" y="' + (y + 14) + '" fill="#1D1F2B" font-weight="700">' + x[1] + "</text>"; }).join("") + "</svg>"; };
+    var pc = function (k) { return { Must: "#D93B3B", Should: "#F5A623", Could: "#2E9E5B" }[k] || "#8A8FA8"; };
+    var nums = [["Screens", (d.screens || []).length], ["Functional req.", (d.fr || []).length], ["Use cases", (d.usecases || []).length], ["User stories", (d.stories || []).length], ["Acceptance criteria", (d.stories || []).reduce(function (a, s) { return a + s.ac.length; }, 0)], ["Flow charts", (d.flows || []).length]].filter(function (x) { return x[1]; });
+    return tbl(nums.map(function (x) { return x[0]; }), [nums.map(function (x) { return H('<b style="font-size:18px">' + x[1] + "</b>"); })]) +
+      '<div class="two"><figure>' + bars("Requirements by priority", cnt(d.fr || [], function (x) { return x.priority; }), pc) + '</figure><figure>' + bars("Requirements by screen / module", cnt(d.fr || [], function (x) { return x.module || x.screen; }), "#4D5BF9") + "</figure></div>";
+  }
+  // flow chart: steps top to bottom; jumps and "No" branches go round the right side
+  function flowSvg(f) {
+    var S = f.steps, idx = {}; S.forEach(function (s, i) { idx[s.id] = i; });
+    var CX = 250, BW = 210, BH = 42, DH = 62, GAP = 30, y = 20, pos = [];
+    S.forEach(function (s) { var h = s.type === "decision" ? DH : BH; pos.push({ y: y, h: h }); y += h + GAP; });
+    var edges = []; S.forEach(function (s, i) {
+      var nx = s.next && idx[s.next] != null ? idx[s.next] : (s.type !== "end" && s.type !== "decision" && i + 1 < S.length ? i + 1 : -1);
+      if (s.type === "decision") { if (s.yes && idx[s.yes] != null) edges.push([i, idx[s.yes], "Yes"]); if (s.no && idx[s.no] != null) edges.push([i, idx[s.no], "No"]); if (!s.yes && !s.no && i + 1 < S.length) edges.push([i, i + 1, ""]); }
+      else if (nx >= 0) edges.push([i, nx, ""]);
+    });
+    var lane = 0, out = [], W0 = CX + BW / 2 + 30;
+    edges.forEach(function (e) {
+      var a = pos[e[0]], b = pos[e[1]];
+      if (e[1] === e[0] + 1) { out.push('<line x1="' + CX + '" y1="' + (a.y + a.h) + '" x2="' + CX + '" y2="' + (b.y - 3) + '" stroke="#5A5F7A" stroke-width="1.5" marker-end="url(#ar)"/>' + (e[2] ? '<text x="' + (CX + 6) + '" y="' + (a.y + a.h + 14) + '" font-size="10.5" fill="#13693F" font-weight="700">' + e[2] + "</text>" : "")); return; }
+      var x = W0 + 14 + lane * 16; lane++; var y1 = a.y + a.h / 2, y2 = b.y + b.h / 2, sx = CX + (S[e[0]].type === "decision" ? 100 : BW / 2), tx = CX + BW / 2;
+      out.push('<path d="M' + sx + " " + y1 + " H" + x + " V" + y2 + " H" + (tx + 3) + '" fill="none" stroke="' + (e[2] === "No" ? "#D93B3B" : "#5A5F7A") + '" stroke-width="1.5" marker-end="url(#ar)"/>' + (e[2] ? '<text x="' + (sx + 6) + '" y="' + (y1 - 5) + '" font-size="10.5" fill="' + (e[2] === "No" ? "#B42318" : "#13693F") + '" font-weight="700">' + e[2] + "</text>" : ""));
+    });
+    var W = W0 + 30 + lane * 16, wrap = function (t, n) { var w = String(t).split(" "), L = [""]; w.forEach(function (x) { if ((L[L.length - 1] + " " + x).trim().length > n) L.push(x); else L[L.length - 1] = (L[L.length - 1] + " " + x).trim(); }); return L.slice(0, 3); };
+    var nodes = S.map(function (s, i) {
+      var p = pos[i], L = wrap(s.text, s.type === "decision" ? 22 : 30), cy = p.y + p.h / 2, sh;
+      if (s.type === "decision") sh = '<polygon points="' + CX + "," + p.y + " " + (CX + 100) + "," + cy + " " + CX + "," + (p.y + p.h) + " " + (CX - 100) + "," + cy + '" fill="#FFF4E5" stroke="#F5A623" stroke-width="1.5"/>';
+      else if (s.type === "start" || s.type === "end") sh = '<rect x="' + (CX - BW / 2) + '" y="' + p.y + '" width="' + BW + '" height="' + p.h + '" rx="21" fill="' + (s.type === "start" ? "#E6F4EA" : "#1D1F2B") + '" stroke="' + (s.type === "start" ? "#2E9E5B" : "#1D1F2B") + '" stroke-width="1.5"/>';
+      else sh = '<rect x="' + (CX - BW / 2) + '" y="' + p.y + '" width="' + BW + '" height="' + p.h + '" rx="7" fill="#EEF0FF" stroke="#4D5BF9" stroke-width="1.5"/>';
+      return sh + L.map(function (t, j) { return '<text x="' + CX + '" y="' + (cy + 4 + (j - (L.length - 1) / 2) * 13) + '" text-anchor="middle" font-size="11.5" fill="' + (s.type === "end" ? "#fff" : "#1D1F2B") + '">' + E(t) + "</text>"; }).join("") +
+        (s.lane ? '<text x="' + (CX - BW / 2 - 8) + '" y="' + (cy + 4) + '" text-anchor="end" font-size="10.5" fill="#5A5F7A">' + E(s.lane.slice(0, 20)) + "</text>" : "");
+    }).join("");
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + y + '" viewBox="0 0 ' + W + " " + y + '" font-family="Segoe UI,Arial"><defs><marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#5A5F7A"/></marker></defs>' + out.join("") + nodes + "</svg>";
+  }
+  // wireframes (from the screens read by AI) and phone screenshots → pictures inside the document
+  function pictures(el, d) {
+    var U = d.ux_doc, SH = d.shots || [];
+    var boxes = [].slice.call(el.querySelectorAll("[data-pic]")); if (!boxes.length) return;
+    var byName = function (nm) { nm = String(nm || "").toLowerCase(); var i = U ? U.screens.findIndex(function (s) { return s.name.toLowerCase() === nm; }) : -1; if (i < 0 && U) i = U.screens.findIndex(function (s) { return nm && (s.name.toLowerCase().indexOf(nm) >= 0 || nm.indexOf(s.name.toLowerCase()) >= 0); }); return i; };
+    lib("/vendor/html-to-image.js", function () { return !!window.htmlToImage; }).then(function () {
+      var chain = Promise.resolve();
+      boxes.forEach(function (bx) {
+        var si = (d.screens || [])[+bx.dataset.pic], i = byName(si && si.name); if (i < 0 && U && +bx.dataset.pic < U.screens.length) i = +bx.dataset.pic;
+        chain = chain.then(function () {
+          var h = "";
+          var p1 = U && i >= 0 ? wire(U, U.screens[i]).then(function (u) { if (u) h += '<figure><img src="' + u + '" alt="Wireframe"><figcaption>Wireframe · ' + E(U.screens[i].name) + "</figcaption></figure>"; }) : Promise.resolve();
+          return p1.then(function () { if (SH[i]) h += '<figure><img src="' + SH[i] + '" alt="Screenshot" style="max-height:520px"><figcaption>Screenshot as read</figcaption></figure>'; bx.innerHTML = h; bx.removeAttribute("data-pic"); });
+        });
+      });
+      chain.then(function () { if ($("dst") && !IT.html) $("dst").textContent = "Wireframes ready · ✏️ Edit to change anything, then ⬇ Word / PDF"; });
+    });
+  }
+  function wire(U, s) {
+    var W = UXR.W[U.platform] || 390, box = document.createElement("div"); box.style.cssText = "position:fixed;left:-99999px;top:0;width:" + W + "px"; box.innerHTML = UXR.screen(U, s, "play"); document.body.appendChild(box);
+    var node = box.firstChild; node.style.height = "auto"; node.style.minHeight = "0";
+    return window.htmlToImage.toJpeg(node, { pixelRatio: U.platform === "web" ? 0.9 : 1.4, quality: 0.82, backgroundColor: "#ffffff" }).then(function (u) { box.remove(); return u; }, function () { box.remove(); return ""; });
+  }
+
+  // ---------- export ----------
+  var fname = function () { return (IT.title || "BRD").replace(/[^\w \-]+/g, "").trim().replace(/\s+/g, "_").slice(0, 60) + (IT.level === "summary" ? "_Summary_BRD" : "_BRD_FRD"); };
+  function frozen() {   // an A4-wide copy of the document, outside the editor
+    var host = document.createElement("div"); host.style.cssText = "position:fixed;left:-99999px;top:0;width:794px;background:#fff"; var c = $("doc").cloneNode(true); c.removeAttribute("contenteditable"); c.style.zoom = "1"; c.style.boxShadow = "none"; c.style.borderRadius = "0"; host.appendChild(c); document.body.appendChild(host); return { root: c, done: function () { host.remove(); } };
+  }
+  function exportWord() {
+    var b = $("xw"), t0 = b.textContent; b.disabled = true; b.textContent = "Preparing…"; var f = frozen();
+    BIEXPORT.docx(f.root, {}).then(function (r) { f.done(); BIEXPORT.save(r.blob, fname() + ".docx"); toast("✅ Word file ready"); }, function (e) { f.done(); toast("Couldn't make the Word file: " + (e && e.message || e)); }).then(function () { b.disabled = false; b.textContent = t0; });
+  }
+  function exportPdf() {   // A4 pages, every heading / paragraph / table row / figure kept whole
+    var b = $("xp"), t0 = b.textContent; b.disabled = true; b.textContent = "Preparing…"; var f = frozen();
+    Promise.all([lib("/vendor/html-to-image.js", function () { return !!window.htmlToImage; }), lib("/vendor/jspdf/jspdf.umd.min.js", function () { return !!window.jspdf; })]).then(function () {
+      var root = f.root, PW = 794, PH = 1123, M = 40, UH = PH - 2 * M, k = 2;
+      // tall tables are split into chunks (header repeated) so no row is cut
+      [].slice.call(root.querySelectorAll(":scope > table")).forEach(function (t) {
+        if (t.offsetHeight < UH * 0.9) return; var rows = [].slice.call(t.rows), hd = rows[0] && rows[0].querySelector("th") ? rows.shift() : null, cur = null, h = 0;
+        rows.forEach(function (r) { var rh = r.offsetHeight; if (!cur || h + rh > UH * 0.85) { cur = t.cloneNode(false); if (hd) cur.appendChild(hd.cloneNode(true)); t.parentNode.insertBefore(cur, t); h = hd ? hd.offsetHeight : 0; } cur.appendChild(r); h += rh; });
+        t.remove();
+      });
+      var blocks = [].slice.call(root.children), D = new window.jspdf.jsPDF({ unit: "px", format: [PW, PH], orientation: "p", hotfixes: ["px_scaling"], compress: true }), y = M, page = 1, i = 0;
+      var cs = getComputedStyle(root), padL = parseFloat(cs.paddingLeft) || 0;
+      return new Promise(function (res, rej) {
+        var next = function () {
+          if (i >= blocks.length) return res(D);
+          var el = blocks[i++], r = el.getBoundingClientRect(), mt = parseFloat(getComputedStyle(el).marginTop) || 0, mb = parseFloat(getComputedStyle(el).marginBottom) || 0;
+          if (r.height < 1) return next();
+          b.textContent = "Page " + page + " · " + Math.round(i * 100 / blocks.length) + "%";
+          window.htmlToImage.toJpeg(el, { pixelRatio: k, quality: 0.9, backgroundColor: "#ffffff", width: r.width, height: r.height, style: { margin: "0" } }).then(function (u) {
+            var h = r.height, w = r.width, keep = /^H[1-4]$/.test(el.tagName);
+            if (y > M && (y + mt + h > PH - M || (keep && y + mt + h + 150 > PH - M))) { D.addPage([PW, PH], "p"); page++; y = M; }
+            y += y > M ? mt : 0;
+            if (h <= UH) { D.addImage(u, "JPEG", padL ? M + (r.left - root.getBoundingClientRect().left - padL) : M, y, w, h); y += h + mb; return next(); }
+            // a single block taller than a page (big picture): scale it to fit
+            var s = UH / h; D.addImage(u, "JPEG", M, y, w * s, UH); y = PH; next();
+          }, function () { next(); });
+        };
+        next();
+      });
+    }).then(function (D) {
+      var n = D.getNumberOfPages(); for (var p = 1; p <= n; p++) { D.setPage(p); D.setFontSize(9); D.setTextColor(120); D.text((IT.title || "").slice(0, 80) + "  ·  page " + p + " of " + n, 794 / 2, 1123 - 16, { align: "center" }); }
+      f.done(); BIEXPORT.save(new Blob([D.output("arraybuffer")], { type: "application/pdf" }), fname() + ".pdf"); toast("✅ PDF ready · " + n + " pages");
+    }).catch(function (e) { f.done(); toast("Couldn't make the PDF: " + (e && e.message || e)); }).then(function () { b.disabled = false; b.textContent = t0; });
+  }
+
+  if (!AUTH || !AUTH.token) { VIEW.innerHTML = '<div class="card empty"><div class="big">🔐</div><b>Please log in first</b><div style="margin-top:12px"><a class="btn pri" href="/">Log in</a></div></div>'; }
+  else { var mm = /doc=([\w-]+)/.exec(location.hash); if (mm) openDoc(mm[1]); else home(); }
+})();
+</script>
+</body>
+</html>

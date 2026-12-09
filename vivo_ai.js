@@ -493,6 +493,124 @@
     q(".lg").style.display = v === "fx" ? "block" : "none";
     if (v === "fx") fxList();
   }
+  // ================================================================ 🎨 Screen design → BI app (UI/UX studio · BRD / FRD studio)
+  // Reads everything on the screen with its place: header, menus (and sub-menus), breadcrumbs, tabs, filters (inputs, drop-downs with
+  // their options, dates, search boxes, check boxes, switches), buttons, links, tables (all column names, row count, 3 sample rows),
+  // lists, key-number cards, headings, texts, images, banners, charts, pagination and pop-ups.
+  function uiScan() {
+    var docs = sameDocs(D, 0), els = [], seen = typeof WeakSet !== "undefined" ? new WeakSet() : { has: function () { return false; }, add: function () { } };
+    var VW = Math.max(D.documentElement.clientWidth, W.innerWidth || 0), VH = Math.max(D.documentElement.clientHeight, W.innerHeight || 0), maxY = VH;
+    var T = function (e) { return String(e.innerText || e.textContent || "").replace(/\s+/g, " ").trim(); };
+    var own = function (e) { var s = ""; [].forEach.call(e.childNodes, function (n) { if (n.nodeType === 3) s += n.nodeValue; }); return s.replace(/\s+/g, " ").trim(); };
+    docs.forEach(function (doc) {
+      var off = { x: 0, y: 0 }; try { var fe = doc.defaultView.frameElement; if (fe) { var fr = fe.getBoundingClientRect(); off = { x: fr.left, y: fr.top }; } } catch (e) { }
+      var sy = (doc === D ? W.scrollY || 0 : 0), sx = (doc === D ? W.scrollX || 0 : 0);
+      var put = function (k, e, o) { if (seen.has(e)) return; seen.add(e); var r = e.getBoundingClientRect(); o = o || {}; o.k = k; o.x = Math.round(r.left + off.x + sx); o.y = Math.round(r.top + off.y + sy); o.w = Math.round(r.width); o.h = Math.round(r.height); if (o.y + o.h > maxY) maxY = o.y + o.h; els.push(o); };
+      var label = function (e) {
+        var id = e.id && doc.querySelector('label[for="' + (W.CSS && CSS.escape ? CSS.escape(e.id) : e.id) + '"]'); if (id && T(id)) return T(id);
+        if (e.getAttribute("aria-label")) return e.getAttribute("aria-label");
+        var fi = e.closest(".el-form-item,.ant-form-item,.ivu-form-item,.vxe-form--item,.form-group,.arco-form-item,[class*=form-item],[class*=formItem]");
+        if (fi) { var lb = fi.querySelector("label,[class*=label]"); if (lb && T(lb) && !lb.contains(e)) return T(lb).replace(/[:：*]+\s*$/, ""); }
+        var th = e.closest("th"); if (th) { var hx = th.querySelector(".cell,.vxe-cell--title,.ant-table-column-title") || th; var tt = own(hx) || T(hx).split(/\s{2,}/)[0]; if (tt) return tt; }
+        var p = e.parentElement, k = 0; while (p && k++ < 3) { var prev = p.previousElementSibling; if (prev && T(prev) && T(prev).length < 40) return T(prev).replace(/[:：*]+\s*$/, ""); p = p.parentElement; }
+        return "";
+      };
+      var all = doc.body ? doc.body.querySelectorAll("*") : [], n = 0;
+      [].forEach.call(all, function (e) {
+        if (n++ > 9000 || seen.has(e) || e.closest("#__biai_host,script,style,noscript,template,svg defs")) return;
+        var tg = e.tagName, cls = typeof e.className === "string" ? e.className : (e.getAttribute("class") || ""), role = e.getAttribute("role") || "";
+        if (!vis(e)) return;
+        // tables: whole table at once
+        if (tg === "TABLE" && !e.closest("[class*=el-table],[class*=vxe-table],[class*=ant-table],[role=grid]") || /(^|\s)(el-table|vxe-table|ant-table-wrapper|ag-root)(\s|$)/.test(cls) || role === "grid") {
+          var tb = { t: "" }, rd = {}; try { rd = readOne(e) || {}; } catch (x) { }
+          if (!rd.head || !rd.head.length) {   // plain markup: column names from the header cells, 3 sample rows from the body
+            var ths = [].filter.call(e.querySelectorAll("thead th, th, [role=columnheader]"), function (h) { return vis(h); }), hs = []; ths.forEach(function (h) { var x = T(h); if (x && hs.indexOf(x) < 0) hs.push(x); });
+            var trs = [].filter.call(e.querySelectorAll("tbody tr, [role=row]"), function (tr) { return vis(tr) && tr.querySelector("td,[role=gridcell],[role=cell]"); });
+            rd = { head: hs, rows: trs.slice(0, 3).map(function (tr) { return [].map.call(tr.querySelectorAll("td,[role=gridcell],[role=cell]"), function (c) { return T(c).slice(0, 60); }); }) }; rd.cnt = trs.length;
+          }
+          tb.cols = (rd.head || []).slice(0, 60); tb.rows = (rd.rows || []).slice(0, 3); tb.n = rd.cnt || (rd.rows || []).length;
+          var tot = domTotal && domTotal(); if (tot) tb.n = tot;
+          put("table", e, tb); [].forEach.call(e.querySelectorAll("*"), function (x) { seen.add(x); }); return;
+        }
+        if (/(^|\s)(el-pagination|ant-pagination|vxe-pager|ivu-page)(\s|$)/.test(cls)) { put("pager", e, { t: T(e).slice(0, 120) }); [].forEach.call(e.querySelectorAll("*"), function (x) { seen.add(x); }); return; }
+        if (/(^|\s)(el-breadcrumb|ant-breadcrumb)(\s|$)/.test(cls) || e.getAttribute("aria-label") === "breadcrumb") { put("crumb", e, { t: T(e).replace(/\s*\/\s*/g, " › ") }); [].forEach.call(e.querySelectorAll("*"), function (x) { seen.add(x); }); return; }
+        if (role === "dialog" || /(^|\s)(el-dialog|ant-modal-content|el-drawer|ant-drawer-content)(\s|$)/.test(cls)) { var dh = e.querySelector("[class*=title],h1,h2,h3,header"); put("dialog", e, { t: dh ? T(dh) : "" }); return; }
+        // drop-downs (Element / Ant / vxe / native), dates, search, inputs
+        if ((tg === "LABEL" || /(^|\s)(el-checkbox|el-radio|ant-checkbox-wrapper|ant-radio-wrapper|ivu-checkbox-wrapper)(\s|$)/.test(cls)) && e.querySelector("input[type=checkbox],input[type=radio]")) {
+          var ci = e.querySelector("input[type=checkbox],input[type=radio]"); put(ci.type === "radio" ? "radio" : "check", e, { t: T(e), on: ci.checked || /is-checked|checked/.test(cls) }); [].forEach.call(e.querySelectorAll("*"), function (x) { seen.add(x); }); return;
+        }
+        if (tg === "SELECT") { put("select", e, { l: label(e), t: e.options[e.selectedIndex] ? e.options[e.selectedIndex].text : "", o: [].map.call(e.options, function (o) { return o.text; }).slice(0, 60) }); return; }
+        if (/(^|\s)(el-select|ant-select|vxe-select|ivu-select|arco-select|el-cascader|ant-cascader)(\s|$)/.test(cls)) {
+          var si = e.querySelector("input"), shown = e.querySelector(".ant-select-selection-item,.el-select__selected-item:not(.is-transparent),.el-tag,.ivu-select-selected-value"), ph = e.querySelector(".ant-select-selection-placeholder,.el-select__placeholder");
+          put("select", e, { l: label(si || e), p: (si && si.placeholder) || (ph ? T(ph) : ""), t: shown ? T(shown) : (si && si.readOnly ? si.value : "") });
+          [].forEach.call(e.querySelectorAll("*"), function (x) { seen.add(x); }); return;
+        }
+        if (/(^|\s)(el-date-editor|ant-picker|vxe-date-picker|ivu-date-picker|arco-picker)(\s|$)/.test(cls)) { var di = [].slice.call(e.querySelectorAll("input")); put("date", e, { l: label(di[0] || e), p: di.map(function (i) { return i.placeholder; }).filter(Boolean).join(" → "), t: di.map(function (i) { return i.value; }).filter(Boolean).join(" → ") }); [].forEach.call(e.querySelectorAll("*"), function (x) { seen.add(x); }); return; }
+        if (/(^|\s)(el-switch|ant-switch)(\s|$)/.test(cls) || role === "switch") { put("toggle", e, { t: label(e) || T(e), on: /is-checked|ant-switch-checked/.test(cls) || e.getAttribute("aria-checked") === "true" }); [].forEach.call(e.querySelectorAll("*"), function (x) { seen.add(x); }); return; }
+        if (/(^|\s)(el-upload|ant-upload)(\s|$)/.test(cls)) { put("upload", e, { t: T(e).slice(0, 60) || "Upload" }); [].forEach.call(e.querySelectorAll("*"), function (x) { seen.add(x); }); return; }
+        if (tg === "INPUT" || tg === "TEXTAREA") {
+          var ty = (e.type || "text").toLowerCase(); if (ty === "hidden") return;
+          if (ty === "checkbox" || ty === "radio") { var lw = e.closest("label,.el-checkbox,.el-radio,.ant-checkbox-wrapper,.ant-radio-wrapper"); put(ty === "radio" ? "radio" : "check", lw || e, { t: lw ? T(lw) : label(e), on: e.checked }); return; }
+          if (/date|time|month|week/.test(ty)) { put("date", e, { l: label(e), p: e.placeholder, t: e.value }); return; }
+          if (ty === "file") { put("upload", e, { t: label(e) || "Upload" }); return; }
+          if (/button|submit|reset/.test(ty)) { put("button", e, { t: e.value }); return; }
+          var isS = ty === "search" || /search|搜索|keyword|查询|find/i.test(e.placeholder + " " + (e.name || "") + " " + cls);
+          put(isS ? "search" : "input", e.closest(".el-input,.ant-input-affix-wrapper,.ant-input-search,.ivu-input-wrapper") || e, { l: label(e), p: e.placeholder || "", t: ty === "password" ? "" : String(e.value || "").slice(0, 80) }); return;
+        }
+        // navigation
+        if (role === "tab" || /(^|\s)(el-tabs__item|ant-tabs-tab|ivu-tabs-tab|vxe-tabs-header--item|arco-tabs-tab)(\s|$)/.test(cls)) { put("tab", e, { t: T(e), on: /is-active|ant-tabs-tab-active|active/.test(cls) || e.getAttribute("aria-selected") === "true" }); [].forEach.call(e.querySelectorAll("*"), function (x) { seen.add(x); }); return; }
+        if (role === "menuitem" || /(^|\s)(el-menu-item|el-sub-menu__title|el-submenu__title|ant-menu-item|ant-menu-submenu-title|ivu-menu-item|arco-menu-item)(\s|$)/.test(cls) || (tg === "A" || tg === "LI") && e.closest("nav,aside,[class*=sidebar],[class*=side-menu],[class*=menu]") && T(e).length < 40 && !e.querySelector("li")) {
+          var lv = 0, p = e.parentElement; while (p) { if (/(^|\s)(el-menu|ant-menu|ivu-menu|sub-menu|submenu)/.test(typeof p.className === "string" ? p.className : "") || p.tagName === "UL") lv++; p = p.parentElement; }
+          var tt = T(e); if (!tt) return;
+          put(/sub-?menu__title|submenu-title/.test(cls) ? "menu" : "nav", e, { t: tt.slice(0, 60), lv: Math.max(1, Math.min(6, lv)), on: /is-active|selected|active/.test(cls) || e.getAttribute("aria-current") === "page" }); [].forEach.call(e.querySelectorAll("*"), function (x) { seen.add(x); }); return;
+        }
+        if (tg === "BUTTON" || role === "button" || /(^|\s)(el-button|ant-btn|ivu-btn|vxe-button|btn)(\s|$)/.test(cls)) {
+          var bt = T(e) || e.getAttribute("title") || e.getAttribute("aria-label") || ""; var ic = !bt && e.querySelector("i,svg") ? (e.querySelector("i") && (e.querySelector("i").className || "").replace(/.*(el-icon-|anticon-|icon-)/, "").split(" ")[0]) || "icon" : "";
+          put("button", e, { t: bt.slice(0, 60), ic: ic, on: /primary/.test(cls) }); [].forEach.call(e.querySelectorAll("*"), function (x) { seen.add(x); }); return;
+        }
+        if (tg === "A" && T(e)) { put("link", e, { t: T(e).slice(0, 80), l: (e.getAttribute("href") || "").slice(0, 120) }); [].forEach.call(e.querySelectorAll("*"), function (x) { seen.add(x); }); return; }
+        // pictures, banners, charts
+        if (tg === "CANVAS" || /(^|\s)(echarts|chart|highcharts|apexcharts|recharts)/.test(cls) && e.getBoundingClientRect().height > 60) { var cht = e.closest("[class*=card],[class*=panel],section"); var ttl = cht && cht.querySelector("[class*=title],h3,h4"); put("chart", e, { t: ttl ? T(ttl) : "" }); [].forEach.call(e.querySelectorAll("*"), function (x) { seen.add(x); }); return; }
+        if (tg === "IMG" || tg === "svg" && e.getBoundingClientRect().width > 40 || (W.getComputedStyle(e).backgroundImage || "").indexOf("url(") === 0 && e.getBoundingClientRect().height > 40) {
+          var r = e.getBoundingClientRect(); if (r.width < 14 || r.height < 14) return;
+          var big = r.width > VW * 0.55 && r.height > 70; put(big ? "banner" : r.width < 40 && r.height < 40 ? "icon" : "image", e, { t: (e.getAttribute("alt") || e.getAttribute("title") || e.getAttribute("aria-label") || "").slice(0, 100) }); if (tg === "svg") [].forEach.call(e.querySelectorAll("*"), function (x) { seen.add(x); }); return;
+        }
+        if (/^H[1-6]$/.test(tg) || role === "heading") { var ht = T(e); if (ht) { put("heading", e, { t: ht.slice(0, 160) }); [].forEach.call(e.querySelectorAll("*"), function (x) { seen.add(x); }); } return; }
+        if (/(^|\s)(el-tag|ant-tag|badge|el-badge__content)(\s|$)/.test(cls) && T(e).length < 24) { put("badge", e, { t: T(e) }); return; }
+        // text leaves (labels, numbers, titles): own text only
+        var ot = own(e); if (!ot || ot.length < 1) return;
+        var cs = W.getComputedStyle(e), fs = parseFloat(cs.fontSize) || 13, fw = parseInt(cs.fontWeight, 10) || 400;
+        var stat = /^[₹$€]?\s?[-+]?[\d,.]+\s?(%|cr|l|k|lakh|crore|mn|bn)?$/i.test(ot) && fs >= 18;
+        if (stat) { var cd = e.parentElement, lb2 = ""; for (var i = 0; i < 3 && cd && !lb2; i++, cd = cd.parentElement) { var o2 = T(cd).replace(ot, "").trim(); if (o2 && o2.length < 40) lb2 = o2; } put("stat", e, { t: ot, l: lb2 }); return; }
+        put(fs >= 17 && fw >= 600 || fs >= 20 ? "heading" : "text", e, { t: ot.slice(0, 300) });
+      });
+    });
+    // header bar and sections (big boxes) for the layout
+    var crumbs = (readMeta(docs.filter(function (d2) { return mainEl(d2); })[0] || D) || {}).crumbs || "";
+    els.forEach(function (e) { if (e.y < 0) e.y = 0; if (e.x < 0) e.x = 0; });
+    return { src: "web", app: (mySite() || {}).name || (/vwork|vivo/i.test(location.host) ? "vWork" : location.host), url: location.href.split("#")[0].slice(0, 300) + (location.hash ? location.hash.slice(0, 120) : ""), title: D.title, crumbs: crumbs,
+      name: crumbs || D.title || location.pathname, w: VW, h: Math.max(VH, maxY), dpr: W.devicePixelRatio || 1, els: els.slice(0, 1200) };
+  }
+  function designMenu() {
+    var w = msg("n", '<b>🎨 Screen design → BI app</b><br>Reads this screen exactly — menus, tabs, filters, drop-downs (with their options), search, buttons, tables, images, banners, charts and sections — and keeps it in the BI app for <b>🎛️ UI/UX studio</b> (editable wireframe / design → Figma) and <b>📑 BRD / FRD studio</b> (detailed and summary BRD/FRD with use cases, user stories, acceptance criteria, flow charts → Word / PDF).<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px"><button data-dz="add">🎨 Read this screen</button><button data-dz="new">➕ Start a new journey with this screen</button></div><div class="muted" style="margin-top:6px;font-size:11.5px">Tip: open each screen of the journey (open a drop-down first to read its options) and press 🎨 on each — they are kept together in order.</div>', true);
+    [].forEach.call(w.querySelectorAll("button[data-dz]"), function (b) { b.onclick = function () { sendDesign(b.dataset.dz === "new" ? "new" : ""); }; });
+  }
+  function sendDesign(set) {
+    var sc; try { sc = uiScan(); } catch (e) { return msg("e", "Couldn't read this screen: " + e.message); }
+    // open drop-down lists: read their options into the drop-down they belong to
+    try { [].forEach.call(D.querySelectorAll(".el-select-dropdown,.ant-select-dropdown:not(.ant-select-dropdown-hidden),.el-popper[role=tooltip],[role=listbox]"), function (dd) { if (!vis(dd)) return; var O = [].map.call(dd.querySelectorAll(".el-select-dropdown__item,.ant-select-item-option,[role=option],li"), function (o) { return String(o.innerText || "").trim(); }).filter(Boolean); if (!O.length) return; var r = dd.getBoundingClientRect(), best = null, bd = 1e9; sc.els.forEach(function (e) { if (e.k !== "select") return; var d = Math.abs(e.x - r.left) + Math.abs(e.y + e.h - r.top - (W.scrollY || 0)); if (d < bd) { bd = d; best = e; } }); if (best) best.o = O.slice(0, 60); }); } catch (e) { }
+    var w = msg("n", '<span class="dots"><i></i><i></i><i></i></span> Reading the screen design… ' + sc.els.length + " items", true);
+    call({ action: "vai-p-uic", screen: sc, set: set }).then(function (r) {
+      w.remove(); if (!r.ok) return msg("e", r.error || "Couldn't send");
+      var c = r.counts || {}, part = function (k, n) { return c[k] ? c[k] + " " + n : ""; };
+      var base = String(CFG.api || DEF_API).replace(/\/api\/auth.*$/, "");
+      var m = msg("n", "🎨 Read <b>" + r.els + "</b> items — " + [part("menu", "menus"), part("nav", "menu items"), part("tab", "tabs"), part("select", "drop-downs"), part("input", "inputs"), part("search", "search boxes"), part("date", "date pickers"), part("button", "buttons"), part("table", "tables"), part("image", "images"), part("banner", "banners"), part("chart", "charts"), part("heading", "headings")].filter(Boolean).join(", ") +
+        ".<br>Saved as screen <b>" + r.n + "</b> of <b>" + esc(r.setName) + '</b>.<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px"><button data-dz="ux">🎛️ Open in UI/UX studio</button><button data-dz="brd">📑 Make BRD / FRD</button><button data-dz="more">🎨 Read the next screen</button></div>', true);
+      m.querySelector('[data-dz="ux"]').onclick = function () { W.open(base + "/uxstudio.html#cap=" + r.set, "_blank"); };
+      m.querySelector('[data-dz="brd"]').onclick = function () { W.open(base + "/brdstudio.html#cap=" + r.set, "_blank"); };
+      m.querySelector('[data-dz="more"]').onclick = function () { sendDesign(""); };
+    });
+  }
   function chips() {
     if (!R) return;
     var c = q(".ch"), all = CFG.modes || BASE; c.innerHTML = "";
@@ -505,6 +623,7 @@
       return;
     }
     var tb0 = D.createElement("button"); tb0.className = "my"; tb0.textContent = "📥 Table → BI app / Excel (pages)"; tb0.onclick = tableMenu; c.appendChild(tb0);   // same as 📥 at the top
+    var dz = D.createElement("button"); dz.className = "my"; dz.textContent = "🎨 Screen design → UI/UX · BRD / FRD"; dz.onclick = designMenu; c.appendChild(dz);
     (MORE ? all : all.slice(0, 6)).forEach(function (b) { var x = D.createElement("button"); x.textContent = b[1]; x.onclick = function () { go(b[0], "", b[1]); }; c.appendChild(x); });
     (CFG.prompts || []).forEach(function (p) { var x = D.createElement("button"); x.className = "my"; x.textContent = "⭐ " + p.n; x.onclick = function () { go("ask", p.q, "⭐ " + p.n); }; c.appendChild(x); });
     if (all.length > 6) { var m = D.createElement("button"); m.className = "mo"; m.textContent = MORE ? "▲ Fewer" : "➕ " + (all.length - 6) + " more questions"; m.onclick = function () { MORE = !MORE; chips(); }; c.appendChild(m); }
