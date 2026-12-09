@@ -504,6 +504,7 @@
       var sw = D.createElement("button"); sw.className = "mo"; sw.textContent = "↩ vWork mode"; sw.onclick = function () { ABIF = "0"; try { localStorage.setItem("__biai_abi", "0"); } catch (e) { } chips(); }; c.appendChild(sw);
       return;
     }
+    var tb0 = D.createElement("button"); tb0.className = "my"; tb0.textContent = "📥 Table → BI app / Excel (pages)"; tb0.onclick = tableMenu; c.appendChild(tb0);   // same as 📥 at the top
     (MORE ? all : all.slice(0, 6)).forEach(function (b) { var x = D.createElement("button"); x.textContent = b[1]; x.onclick = function () { go(b[0], "", b[1]); }; c.appendChild(x); });
     (CFG.prompts || []).forEach(function (p) { var x = D.createElement("button"); x.className = "my"; x.textContent = "⭐ " + p.n; x.onclick = function () { go("ask", p.q, "⭐ " + p.n); }; c.appendChild(x); });
     if (all.length > 6) { var m = D.createElement("button"); m.className = "mo"; m.textContent = MORE ? "▲ Fewer" : "➕ " + (all.length - 6) + " more questions"; m.onclick = function () { MORE = !MORE; chips(); }; c.appendChild(m); }
