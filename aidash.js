@@ -229,5 +229,5 @@
     }
     options();
   }
-  window.AIDASH = { mount: mount, open: open, html: dashHtml, chart: chartSvg };
+  window.AIDASH = { mount: mount, open: open, html: dashHtml, chart: chartSvg, css: css };
 })();

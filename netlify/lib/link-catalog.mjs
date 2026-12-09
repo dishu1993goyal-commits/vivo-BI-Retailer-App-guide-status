@@ -6454,9 +6454,17 @@ export const LINK_CATALOG = {
 "name": "Product permissions (vivo portal)",
 "ho": true,
 "acts": [
+"aid-build",
+"aid-del",
+"aid-get",
+"aid-list",
 "pp-draft",
 "pp-get",
 "pp-log",
+"pp-log-ai",
+"pp-log-get",
+"pp-log-list",
+"pp-log-save",
 "pp-pdel",
 "pp-perms",
 "pp-run",
@@ -6465,7 +6473,24 @@ export const LINK_CATALOG = {
 "pp-vw-lists",
 "pp-vw-log"
 ],
-"tabs": [],
+"tabs": [
+[
+"all",
+"🧭 Overall picture"
+],
+[
+"risk",
+"⚠️ Risks & gaps"
+],
+[
+"opp",
+"🚀 Opportunities"
+],
+[
+"act",
+"✅ Action plan"
+]
+],
 "feats": [
 [
 "dry",
@@ -6558,6 +6583,42 @@ export const LINK_CATALOG = {
 [
 "rr2",
 "✅ Now set these"
+],
+[
+"lgx",
+"📎 Choose an excel file (IMEIs)"
+],
+[
+"lggo",
+"📥 Fetch logs from"
+],
+[
+"lgup",
+"📤 Upload an exported file"
+],
+[
+"lgai",
+"🤖 Root cause & partner fix (AI)"
+],
+[
+"lgdb",
+"📊 Dashboard"
+],
+[
+"lgxl",
+"⬇ Excel — after “📊 Dashboard”"
+],
+[
+"lgaic",
+"📋 Copy for the partner"
+],
+[
+"aidgo",
+"✨ Build AI dashboard"
+],
+[
+"aidback",
+"← Back to options"
 ]
 ]
 },

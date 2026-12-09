@@ -454,7 +454,7 @@
     R.innerHTML = "<style>" + CSS + "</style>" +
       '<button class="fab" title="vWork AI">✨<small>AI</small></button>' +
       '<div class="pan"><div class="hd"><div class="tt"><b>✨ vWork AI</b><div class="pg"></div></div><button class="x" data-k="new" title="New chat">↺</button><button class="x" data-k="close" title="Close">✕</button></div>' +
-      '<div class="tb"><button data-v="chat" class="on">💬 Ask</button><button data-v="fx">🧮 Formulas</button><label title="Turn the report\'s pages (or scroll the list) and read every row before answering"><input type="checkbox" class="all"> 📚 All pages</label><button data-v="save" title="Save this report for the 🌅 Morning Autopilot">⭐</button><button data-v="keep" title="Read all rows and save them (BI history + Excel download)">💾</button><button data-v="file" title="Add an Excel / CSV / PDF file to read (e.g. the file you exported from vWork)">📂</button><input type="file" class="pickf" accept=".xlsx,.xls,.csv,.pdf,.docx,.txt,image/*" multiple style="display:none"><label class="atl" style="margin-left:6px;display:none" title="Download and read the files attached on this page (Excel, Word, PDF, pictures) — up to 5"><input type="checkbox" class="att" checked> <span>📎</span></label></div>' +
+      '<div class="tb"><button data-v="chat" class="on">💬 Ask</button><button data-v="fx">🧮 Formulas</button><label title="Turn the report\'s pages (or scroll the list) and read every row before answering"><input type="checkbox" class="all"> 📚 All pages</label><button data-v="save" title="Save this report for the 🌅 Morning Autopilot">⭐</button><button data-v="keep" title="Read the table → BI app: this page, all pages or pages from–to (view, Excel, analysis, dashboard in BI)">📥</button><button data-v="file" title="Add an Excel / CSV / PDF file to read (e.g. the file you exported from vWork)">📂</button><input type="file" class="pickf" accept=".xlsx,.xls,.csv,.pdf,.docx,.txt,image/*" multiple style="display:none"><label class="atl" style="margin-left:6px;display:none" title="Download and read the files attached on this page (Excel, Word, PDF, pictures) — up to 5"><input type="checkbox" class="att" checked> <span>📎</span></label></div>' +
       '<div class="ch"></div><div class="rd"></div><div class="ms"></div><div class="lg" style="display:none"></div>' +
       '<div class="in"><button class="dob" title="🤖 Do it: the AI works this screen for you — click, type, choose, next page, export">🤖</button><textarea placeholder="Ask about this report… e.g. Which state is lowest?"></textarea><button class="snd">Ask</button></div></div>';
     q(".fab").onclick = function () { toggle(); };
@@ -470,7 +470,7 @@
       msg("n", L.map(esc).join("<br>"), true);
     };
     q(".all").checked = ALL; q(".all").onchange = function () { ALL = this.checked; FULL = null; try { localStorage.setItem("__biai_all", ALL ? "1" : "0"); } catch (e) { } readInfo(); };
-    [].forEach.call(R.querySelectorAll(".tb button"), function (b) { b.onclick = function () { if (b.dataset.v === "save") return saveRep(); if (b.dataset.v === "keep") return keepData(b); if (b.dataset.v === "file") return q(".pickf").click(); view(b.dataset.v); }; });
+    [].forEach.call(R.querySelectorAll(".tb button"), function (b) { b.onclick = function () { if (b.dataset.v === "save") return saveRep(); if (b.dataset.v === "keep") return tableMenu(); if (b.dataset.v === "file") return q(".pickf").click(); view(b.dataset.v); }; });
     q(".pickf").onchange = function () { var fs = [].slice.call(this.files, 0, 4); this.value = ""; fs.forEach(function (f) { if (f.size > 8e6) return msg("e", f.name + " is too big (max 8 MB)"); var r = new FileReader(); r.onload = function () { addExport({ name: f.name, mime: f.type, b64: String(r.result).split(",")[1], at: Date.now(), how: "picked" }); }; r.readAsDataURL(f); }); };
     q(".in .snd").onclick = function () { var v = q("textarea").value.trim(); if (!v) return; q("textarea").value = ""; if (DOMODE || ACT_RX.test(v)) act(v); else go("ask", v); };
     q(".in .dob").onclick = function () { DOMODE = !DOMODE; this.classList.toggle("on", DOMODE); q(".in .snd").textContent = DOMODE ? "Do it" : "Ask"; q("textarea").placeholder = DOMODE ? "Tell me what to do… e.g. Export 5 pages to Excel · Open Sales report and filter Bihar" : "Ask about this report… e.g. Which state is lowest?"; q("textarea").focus(); };
@@ -607,6 +607,70 @@
       var d2 = msg("n", (f.how === "picked" ? "📂 Added " : "📥 vWork's export is here: ") + "<b>" + esc(f.name) + "</b> (" + Math.round(f.b64.length * 0.75 / 1024) + " KB). Ask your question — I read every row of it, no need to open the file. ", true);
       var sb = D.createElement("button"); sb.className = "fx"; sb.textContent = "⬇ Save to phone"; sb.onclick = function () { save(f.b64, f.name, f.mime || "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", sb); }; d2.appendChild(sb);
       FULL = null; } catch (e) { }
+  }
+  // ---------------- 📥 Table → BI app: this page · all pages · pages from–to (e.g. 1 to 5 of 20). Every heading and row is read,
+  // kept in BI (✨ vWork AI → History: view, Excel, detailed analysis, dashboard — same on the web and the app) and offered as Excel here.
+  function tableMenu() {
+    build(); if (!open) toggle(true); if (VIEWK !== "chat") view("chat");
+    var doc = sameDocs(D, 0).filter(function (d2) { return mainEl(d2); })[0], pgT = doc ? readPager(doc) : "";
+    var d = msg("n", "📥 <b>Read the table → BI app</b>" + (pgT ? ' <span style="color:#6a6f8f;font-size:12px">· ' + esc(pgT) + "</span>" : "") +
+      '<div class="cf" style="flex-direction:column;align-items:flex-start;gap:6px;margin-top:8px">' +
+      '<label><input type="radio" name="__rr" value="one" checked> This page only</label>' +
+      '<label><input type="radio" name="__rr" value="all"> All pages</label>' +
+      '<label><input type="radio" name="__rr" value="rng"> Pages from <input class="rf" type="number" min="1" value="1" style="width:52px"> to <input class="rt" type="number" min="1" value="5" style="width:52px"></label></div>' +
+      '<div class="cf"><button class="y">📥 Send to BI app</button><button class="xo">⬇ Excel only</button></div>', true);
+    var pick = function () { var r = d.querySelector('input[name="__rr"]:checked').value; return { mode: r, from: Math.max(1, +d.querySelector(".rf").value || 1), to: Math.max(1, +d.querySelector(".rt").value || 1) }; };
+    [].forEach.call(d.querySelectorAll(".rf,.rt"), function (i) { i.onfocus = function () { d.querySelector('input[value="rng"]').checked = true; }; });
+    d.querySelector(".y").onclick = function () { var o = pick(); d.remove(); if (o.mode === "all") return keepData(D.createElement("button")); readRange(o, true); };
+    d.querySelector(".xo").onclick = function () { var o = pick(); d.remove(); readRange(o, false); };
+  }
+  function gotoPage(doc, n, say) {   // the pager's “go to” box, else its page number, else first page + Next
+    var p = pagerOf(doc); if (!p) return Promise.resolve(n === 1);
+    var cur = function () { var c = p.querySelector(".is-active, .number.active, .ant-pagination-item-active, .vxe-pager--num-btn.is--active, [aria-current]"); return c ? +tx(c) : 1; };
+    if (cur() === n) return Promise.resolve(true);
+    var t = mainEl(doc), s0 = t ? sig(t) : "";
+    var waitNew = function () { var w = 0; return (function wt() { return sleep(400).then(function () { w += 400; var t2 = mainEl(doc); if (t2 && sig(t2) !== s0 && !busy(doc)) return true; if (w > 12000) return false; return wt(); }); })(); };
+    var jump = p.querySelector(".el-pagination__jump input, .ant-pagination-options-quick-jumper input, .vxe-pager--goto, input[type=number]");
+    if (jump) { say("Going to page " + n + "…"); setVal(jump, String(n)); key(jump, "Enter"); try { jump.blur(); } catch (e) { } return waitNew().then(function () { return cur() === n; }); }
+    var num = [].filter.call(p.querySelectorAll("li, button, a"), function (x) { return vis(x) && tx(x) === String(n); })[0];
+    if (num) { say("Going to page " + n + "…"); tap(num); return waitNew().then(function () { return true; }); }
+    var one = [].filter.call(p.querySelectorAll("li, button, a"), function (x) { return vis(x) && tx(x) === "1"; })[0], k = 1;
+    var startP = cur() === 1 || !one ? Promise.resolve() : (tap(one), waitNew());
+    return startP.then(function step() { if (k >= n) return true; var b = nextBtn(doc); if (disabled(b)) return false; s0 = sig(mainEl(doc)); tap(b); k++; say("Going to page " + n + " (" + k + ")…"); return waitNew().then(step); });
+  }
+  function readRange(o, toBI) {
+    if (BUSY) return; busyOn(true);
+    var w = msg("n", "", true), say = function (m) { w.innerHTML = '<span class="dots"><i></i><i></i><i></i></span> ' + esc(m); };
+    var doc = sameDocs(D, 0).filter(function (d2) { return mainEl(d2); })[0];
+    if (!doc) { busyOn(false); w.remove(); return msg("e", "No table on this screen yet — press Query first."); }
+    var from = o.mode === "rng" ? Math.min(o.from, o.to) : 0, to = o.mode === "rng" ? Math.max(o.from, o.to) : 0, title = (readMeta(doc).crumbs || D.title || "vWork").slice(0, 80);
+    var head = null, rows = [], seen = {}, pg = 0;
+    var start = o.mode === "rng" ? gotoPage(doc, from, say) : Promise.resolve(true);
+    start.then(function (ok) {
+      if (!ok) say("Couldn't jump to page " + from + " — reading from the current page");
+      return (function one() {
+        var t = mainEl(doc); if (!t) return null; var r = readOne(t); head = head || r.head;
+        r.rows.forEach(function (x) { var k = JSON.stringify(x); if (!seen[k]) { seen[k] = 1; rows.push(x); } }); pg++;
+        say("Read page " + (o.mode === "rng" ? from + pg - 1 : pg) + (o.mode === "rng" ? " (" + pg + " of " + (to - from + 1) + ")" : "") + " · " + rows.length + " rows");
+        if (o.mode !== "rng" || from + pg - 1 >= to) return null;
+        var b = nextBtn(doc); if (disabled(b)) return null;
+        var s0 = sig(t); tap(b);
+        var wt = 0; return (function wait() { return sleep(400).then(function () { wt += 400; var t2 = mainEl(doc); if (t2 && sig(t2) !== s0 && !busy(doc)) return one(); if (wt > 12000) return null; return wait(); }); })();
+      })();
+    }).then(function () {
+      if (!rows.length) { busyOn(false); w.remove(); return msg("e", "Nothing to read."); }
+      var lab = o.mode === "rng" ? "pages " + from + "–" + (from + pg - 1) : "this page", name = title + " · " + lab;
+      var xl = function () { var bl = xlsxLocal([{ name: "Data", rows: [head || []].concat(rows) }]), url = URL.createObjectURL(bl), a = D.createElement("a"); a.href = url; a.download = title.replace(/[^A-Za-z0-9]+/g, "_").slice(0, 50) + "_" + lab.replace(/[^0-9a-z]+/gi, "_") + ".xlsx"; a.setAttribute("data-biai-own", "1"); a.dispatchEvent(new MouseEvent("click", { bubbles: false, cancelable: true, view: W })); setTimeout(function () { URL.revokeObjectURL(url); }, 60000); };
+      if (!toBI) { busyOn(false); w.remove(); xl(); return msg("n", "⬇ Excel downloaded — " + rows.length + " rows, " + lab + ".", true); }
+      say("Sending " + rows.length + " rows to the BI app…");
+      var p = { title: D.title, url: location.href, crumbs: name, total: rows.length, tables: [{ name: name, head: head || [], rows: rows }], text: "" };
+      return upBig(p, w).then(function () { return call({ action: "vai-p-keep", page: { title: p.title, url: p.url, crumbs: name, total: rows.length, tables: [p.tables[0]], text: "" }, name: name }); }).then(function (r) {
+        busyOn(false); w.remove();
+        if (!r.ok) return msg("e", r.error || "Couldn't send");
+        var d = msg("n", "📥 Sent <b>" + r.rows + " rows</b> (" + esc(lab) + ") to the BI app → ✨ vWork AI → History: view the table, ⬇ Excel, 🔬 detailed analysis and 📊 dashboard — on the web and the app. ", true);
+        var bt = D.createElement("button"); bt.className = "fx"; bt.textContent = "⬇ Excel"; bt.onclick = function () { xl(); }; d.appendChild(bt);
+      });
+    }, function (e) { busyOn(false); w.remove(); msg("e", "Couldn't read: " + (e && e.message || e)); });
   }
   function keepData(b) {
     if (BUSY) return; busyOn(true); var w = msg("n", "", true); w.innerHTML = '<span class="dots"><i></i><i></i><i></i></span> Reading all rows…';

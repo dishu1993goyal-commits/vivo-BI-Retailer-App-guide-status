@@ -177,7 +177,7 @@ import json as _json
 _hook = open(_R + 'tools/net_hook.src.js').read()
 open(_R + 'vivo_ai.js', 'w').write(open(_R + 'tools/vivo_ai.src.js').read().replace('/*@@NETHOOK@@*/""', _json.dumps(_hook)))
 open(_R + 'ext/vwork/net_hook.js', 'w').write(_hook)   # helper: runs inside the vWork page (world MAIN) to keep copies of report data   # ✨ vWork AI panel (BI app fetches it from here; the helper ships a copy)
-for _f in ['vivo_ai.js', 'vivo_vw.js', 'vivo_bot.js', 'vivo_imq.js', 'vivo_mail.js', 'vivo_perm.js', 'vivo_ubl.js', 'pc_capture.js']:
+for _f in ['vivo_ai.js', 'vivo_vw.js', 'vivo_bot.js', 'vivo_imq.js', 'vivo_mail.js', 'vivo_perm.js', 'vivo_ubl.js', 'vivo_ilog.js', 'vivo_elog.js', 'pc_capture.js']:
     _sh.copyfile(_R + _f, _R + 'ext/vwork/' + _f)
 for _zn in ['vivo-bi-helper.zip', 'vivo-bi-vwork-helper.zip']:
     with _zf.ZipFile(_R + _zn, 'w', _zf.ZIP_DEFLATED) as _z:

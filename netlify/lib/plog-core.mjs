@@ -1,0 +1,52 @@
+// 📜 Product permissions → API logs (HO). The robots in the app / vivo BI helper read the logs on the two portals:
+//   old APIs · IMEI Query System → Imeis Query → Imei Opera Logs (vivo_ilog.js)      new APIs · vWork → EMI Mgmt → EMI configuration → EMI log (vivo_elog.js)
+// The page sends the rows here to keep them (view / export / analyse later, on the web and the app alike) and asks the AI for root causes.
+//   pplog:idx        [{ id, at, by, src, n, ok, fail, f, msg }]   newest first, last 30
+//   pplog:<id>       { id, at, by, src, f, heads[], rows[][], msg, trunc }
+import { EAPI_ENDPOINTS } from "./emiapi-core.mjs";
+const J = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+const s = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n);
+const KEEP = 30;
+// old portal operatemethod ↔ new vWork API (vivo's mapping)
+const OLD_NEW = { GetIMEIInfoWithNoBlock_NEW: "queryInstallment", GetImeiInfoWithNoBlock_NEW: "queryInstallment", GetImeiInfo_NEW: "processInstallment", GetIMEIInfo_NEW: "processInstallment", UpdateImeiInfo: "releaseInstallment", Flag02: "processTradeIn", Getimeiinfo_retailer: "processTradeInRetail", GetImeiInfo_Retailer: "processTradeInRetail", GetIMEIActivation: "processServiceProtection", GetIMEISoldStatus: "processBuyback", GetImeiSoldStatus: "processBuyback" };
+
+const AI_SYS = `You are the API support engineer for vivo India's affordability (EMI / trade-in / service protection / ABB / student / corporate) partner APIs.
+You get a SUMMARY of API logs read from vivo's portals — OLD APIs (IMEI Query System "Imei Opera Logs": imei, username = partner, operatemethod = API, createdtime, request, response) and/or NEW APIs (vWork "EMI log": IMEI, Company name, API Name, Request Time, Request Parameters, Response Parameters) — with the failure groups the app already found and SAMPLES of failed and successful requests, plus the API RULES (mandatory fields per API, the old→new API mapping).
+Write for the HO business user and for the partner's developer:
+1. **What is failing** — 2-4 lines with numbers (partner × API, share of failures).
+2. **Root causes** — one block per failure group: the exact parameter or condition (e.g. "dealerCode JKR135458 is not mapped to the IMEI's store", "financeAmount missing", "IMEI not in in-stock status at vivo", "scheme sent as number", "old field stateCode still sent", "wrong companyName / password", "IMEI not 15 digits"), whether it is a PARTNER request error or a VIVO-side data / configuration issue (stock, model permission, dealer mapping, company configuration), and how sure you are.
+3. **Fix for the partner** — per partner: what to change, and a corrected request body as JSON in a code block (keep their values, fix only what is wrong; never show a real password — write "<your password>").
+4. **Fix on vivo's side** — what BI / IT should check or configure (permissions, stock, mapping), if any.
+5. **Old vs new** — if both are present: differences between old and new API behaviour that explain failures (renamed / removed / new mandatory fields).
+Be precise and practical; don't invent facts not in the logs; say "needs checking" when unsure. Same language as the question (Hindi or English).`;
+
+export async function plogAction(b, ctx) {
+  const { store, t, rec, env, askAI, aiFetch } = ctx, by = (rec && (rec.fullName || rec.username)) || "";
+  const idx = async () => (await store.get("pplog:idx")) || [];
+  if (b.action === "pp-log-list") return J(200, { ok: true, runs: await idx() });
+  if (b.action === "pp-log-get") { const x = await store.get("pplog:" + s(b.id, 30)); return x ? J(200, { ok: true, run: x }) : J(404, { ok: false, error: "Not found" }); }
+  if (b.action === "pp-log-del") { const L = (await idx()).filter((x) => x.id !== s(b.id, 30)); await store.set("pplog:idx", L); try { await store.delete("pplog:" + s(b.id, 30)); } catch (e) { } return J(200, { ok: true, runs: L }); }
+  if (b.action === "pp-log-save") {
+    const heads = (Array.isArray(b.heads) ? b.heads : []).slice(0, 30).map((h) => s(h, 60)), rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 20000).map((r) => (Array.isArray(r) ? r : []).slice(0, 30).map((c) => String(c == null ? "" : c).slice(0, 4000)));
+    if (!heads.length || !rows.length) return J(400, { ok: false, error: "No log rows to keep" });
+    const id = "lg" + t.toString(36) + Math.random().toString(36).slice(2, 6), src = b.src === "old" ? "old" : "new";
+    const run = { id, at: t, by, src, f: b.f || {}, heads, rows, msg: s(b.msg, 300), trunc: !!b.trunc, how: s(b.how, 30) || "portal" };
+    if (JSON.stringify(run).length > 5_500_000) return J(413, { ok: false, error: "Too many rows to keep at once — narrow the dates" });
+    await store.set("pplog:" + id, run);
+    const L = await idx(); L.unshift({ id, at: t, by, src, n: rows.length, ok: +b.okN || 0, fail: +b.failN || 0, f: b.f || {}, msg: run.msg, how: run.how });
+    for (const x of L.splice(KEEP)) { try { await store.delete("pplog:" + x.id); } catch (e) { } }
+    await store.set("pplog:idx", L);
+    return J(200, { ok: true, id, runs: L });
+  }
+  if (b.action === "pp-log-ai") {
+    if (!askAI) return J(500, { ok: false, error: "AI not available" });
+    const rules = Object.entries(EAPI_ENDPOINTS).map(([k, v]) => `${k} (${v.biz}; old: ${v.name}): mandatory ${(v.fields || []).filter((f) => f !== "password").join(", ")}. ${s(v.desc, 240)}`).join("\n");
+    const ctxt = "API RULES (new vWork APIs):\n" + rules + "\nOLD operatemethod → NEW API: " + Object.entries(OLD_NEW).map(([a, c]) => a + "→" + c).join(", ") +
+      "\nOld: success = response without an error and the expected flag; New: success = code 200 and processStatus true (or a data result without errorMessage).\n\nSUMMARY FROM THE APP:\n" + String(b.summary || "").slice(0, 14000) +
+      "\n\nSAMPLES (failed first, then successful):\n" + (Array.isArray(b.samples) ? b.samples : []).slice(0, 30).map((x, i) => `#${i + 1} [${s(x.status, 10)}] ${s(x.src, 4)} · ${s(x.partner, 60)} · ${s(x.api, 60)} · ${s(x.time, 30)} · IMEI ${s(x.imei, 20)}\nREQUEST: ${String(x.req || "").replace(/("password"\s*:\s*")[^"]*"/gi, '$1***"').slice(0, 1500)}\nRESPONSE: ${String(x.res || "").slice(0, 1200)}${x.why ? "\nAPP FOUND: " + s(x.why, 300) : ""}`).join("\n\n");
+    const r = await askAI(env, s(b.q, 600) || "Find the root causes of the failed requests and give the partner-ready fixes.", ctxt, [], aiFetch, { system: AI_SYS, label: "API LOGS", ctxMax: 40000, maxTokens: 3500, task: "think", budgetMs: 26000, callMs: 23000 });
+    if (!r || !r.ok) return J(502, { ok: false, error: r && r.notConfigured ? "AI is not set up yet — add a key in 🔀 AI Router." : "The AI is busy — try again in a minute." });
+    return J(200, { ok: true, answer: r.text, model: r.model || "" });
+  }
+  return J(400, { ok: false, error: "Unknown action" });
+}

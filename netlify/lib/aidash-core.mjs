@@ -8,7 +8,7 @@ import { DASH_SYS, cleanDash, autoDash } from "./vai-core.mjs";
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const str = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n);
 const DAILY = 60;
-const TOOLS = { aisearch: "BI AI Search (answer built from the person’s history of screens read by the AI helper)", compete: "Competition analysis", forecast: "Demand forecast & allocation", schemeroi: "Scheme ROI analyzer", lostsale: "Lost-sale tracker", manpower: "Promoter productivity & manpower", hygiene: "Market hygiene", golive: "Go-Live Control Tower (partner API migration)", approvals: "Approval bottleneck analyzer", material: "Material Hub", affpen: "Affordability penetration board", launch: "New-launch tracker" };
+const TOOLS = { apilogs: "API logs of the affordability partner APIs (old IMEI Query System Opera Logs / new vWork EMI log): success vs failure, root causes, partner fixes", aisearch: "BI AI Search (answer built from the person’s history of screens read by the AI helper)", compete: "Competition analysis", forecast: "Demand forecast & allocation", schemeroi: "Scheme ROI analyzer", lostsale: "Lost-sale tracker", manpower: "Promoter productivity & manpower", hygiene: "Market hygiene", golive: "Go-Live Control Tower (partner API migration)", approvals: "Approval bottleneck analyzer", material: "Material Hub", affpen: "Affordability penetration board", launch: "New-launch tracker" };
 const istDay = (t) => new Date(t + 19800000).toISOString().slice(0, 10);
 
 function cleanSections(a) {

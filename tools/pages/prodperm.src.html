@@ -19,6 +19,7 @@
 .pr{cursor:pointer}.pr:hover td{background:#FAFBFF}.pr td.n b{color:#13693F}
 .plist{max-height:420px;overflow:auto;margin:4px 0 10px;border:1px solid #EEF0F6;border-radius:10px}
 .srch{display:flex;gap:8px;margin-top:8px}.srch input{flex:1}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g2 input,.g2 select{width:100%;box-sizing:border-box;min-width:0;font-size:13px}.g2>div{min-width:0}
 </style>
 </head>
 <body>
@@ -26,6 +27,7 @@
   <h1>Product permissions</h1><p>vivo portal or vWork · many partners × many models in one go</p></div>
 <div class="wrap" id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
 <script src="/bihelper.js?v=2"></script>
+<script src="/aidash.js?v=3"></script>
 <script>
 (function () {
   "use strict";
@@ -44,9 +46,10 @@
       CFG = r.cfg; RUNS = r.runs; draw(); pending(); vwPending();
     });
   }
-  function modeBar() { return '<div class="card" style="padding:10px 12px"><div class="muted" style="font-size:12px;font-weight:700">Where to set the permissions</div><div class="chips" id="pmode"><button data-m="vw" class="' + (MODE === "vw" ? "on" : "") + '">🟦 vWork — EMI permissions (Import)</button><button data-m="portal" class="' + (MODE === "portal" ? "on" : "") + '">✅ vivo portal (as before)</button></div></div>'; }
+  function modeBar() { return '<div class="card" style="padding:10px 12px"><div class="muted" style="font-size:12px;font-weight:700">Where to set the permissions</div><div class="chips" id="pmode"><button data-m="vw" class="' + (MODE === "vw" ? "on" : "") + '">🟦 vWork — EMI permissions (Import)</button><button data-m="portal" class="' + (MODE === "portal" ? "on" : "") + '">✅ vivo portal (as before)</button><button data-m="log" class="' + (MODE === "log" ? "on" : "") + '">📜 API logs (old & new)</button></div></div>'; }
   function bindMode() { [].forEach.call(VIEW.querySelectorAll("#pmode [data-m]"), function (b) { b.onclick = function () { MODE = b.dataset.m; try { localStorage.setItem("pp-mode", MODE); } catch (e) { } if (MODE === "vw") vwLoad(); else draw(); }; }); }
   function draw() {
+    if (MODE === "log") return lgLoad();
     if (MODE === "vw") return vwLoad();
     var where = PB && PB.helper ? '<div class="help"><b>How it works on this computer (vivo BI helper)</b><br>1. Tap <b>Check only</b> first — it only counts what would be ticked, nothing changes.<br>2. Tap <b>Set permissions</b> (or Remove). The vivo portal opens in a new tab; log in there and type the captcha yourself.<br>3. The helper then does the ticking on that tab (role → Set Product Permission → search model → tick). Keep the tab open; a bar at the top shows progress and has a Stop button.<br>4. When it finishes you come back here with the result.</div>' : PB ? '<div class="help"><b>How it works here (Admin app)</b><br>1. Tap <b>Check only</b> first — it only counts what would be ticked, nothing changes.<br>2. Tap <b>Set permissions</b>. The vivo portal opens inside the app; type the captcha and log in.<br>3. The app then does the ticking: role → Set Product Permission → search model → tick each product → tick all states. Keep the app open.<br>4. When it finishes you come back here with the result.<br><b>📋 Read current permissions</b> works the same way but only looks — the list of ticked products per role appears below.</div>'
       : (window.BIHelper ? BIHelper.card("Check only, Set / Remove and Read permissions") : "");
@@ -432,6 +435,227 @@
     if ($("rr")) $("rr").onclick = again; if ($("rr2")) $("rr2").onclick = again;
     if (scroll !== false) try { $("res").scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { }
   }
+
+  // ================= 📜 API logs: old APIs (IMEI Query System → Imei Opera Logs) and new APIs (vWork → EMI log) =================
+  // The app / vivo BI helper opens the portal (saved login filled, you type the captcha), types the same filters as below, reads every
+  // page and brings the rows back here. Then: view · Excel · analysis (success / failure, root cause per request) · dashboard · AI fixes.
+  var LG = { src: "new", run: null, recs: null, view: "all", q: "", ai: "" }, LGRUNS = [];
+  try { LG.src = localStorage.getItem("pp-lg-src") === "old" ? "old" : "new"; } catch (e) { }
+  var ILOG_URL = "https://in-transfer.vivo.xyz/login.htm";
+  var OLD_METHODS = ["Flag", "Flag02", "GetImeiInfo", "GetImeiInfoWithNoBlock", "unblockimei", "UpdateImeiInfo", "GetImeiInformation", "GetImeiInfo_NEW", "GetIMEIActivation", "GetIMEIInfoWithNoBlock_NEW", "GetIMEISoldDuration", "GetIMEISoldStatus", "Getimeiinfo_retailer", "RetailEMIWriter", "EmiSerialCodeCheck", "Updateimeiflag03"];
+  var OLD_USERS = ["bajajnew", "Benow", "PayTmPOS", "pinelabsnew", "TVS", "DMI", "hcvivonew", "Innoviti", "cflnew", "Garantie", "服务商"];
+  var NEW_APIS = ["queryInstallment", "processInstallment", "releaseInstallment", "queryTradeIn", "processTradeIn", "processTradeInRetail", "processServiceProtection", "processBuyback", "studentAuthentication", "enterpriseDiscount"];
+  var NEW_COS = ["Benow", "RocketId", "TVS", "Pinelabsonline", "PayTmPOS", "IDFC", "Razorpay", "Innoviti", "BFL", "HDB", "CIFCL", "DMI", "Garantie", "Cashify Retailer", "Yaantra", "One assist"];
+  var OLD_NEW = { getimeiinfowithnoblock_new: "queryInstallment", getimeiinfo_new: "processInstallment", updateimeiinfo: "releaseInstallment", flag02: "processTradeIn", getimeiinfo_retailer: "processTradeInRetail", getimeiactivation: "processServiceProtection", getimeisoldstatus: "processBuyback" };
+  var REQ = { queryInstallment: ["companyName", "imei", "modelName", "dealerCode"], processInstallment: ["companyName", "imei", "modelName", "scheme", "financeAmount", "dealerCode"], releaseInstallment: ["companyName", "imei"], queryTradeIn: ["companyName", "imei"], processTradeIn: ["companyName", "imei", "oldPhoneBrand", "oldPhoneModel", "modelName", "dealerCode"], processTradeInRetail: ["companyName", "imei", "oldPhoneBrand", "oldPhoneModel", "modelName", "dealerCode"], processServiceProtection: ["companyName", "imei", "dealerCode"], processBuyback: ["companyName", "imei", "modelName"], studentAuthentication: ["imei", "isRocketIdAuthenticated", "companyName"], enterpriseDiscount: ["imei"] };
+  var KNOWN = [   // response text → root cause + what to do
+    [/not\s+in\s+in-?stock|not in stock/i, "IMEI is not in in-stock status at vivo (not sold-in to a dealer, already sold / activated, or returned)", "vivo", "Check the IMEI in IMEI Query (Registeration Imeis): sold-in date, dealer and activation. Partner: use an IMEI that is in the store's stock."],
+    [/dealer\s*code|dealercode|store.*not.*(exist|found|match)|cross.?store/i, "dealerCode does not match the IMEI's store / is not mapped", "partner", "Send the dealer code of the store that holds the IMEI (exact vWork dealer code, no spaces)."],
+    [/model.*(not|no).*(permi|allow|config|match)|permission|not.*authori[sz]ed.*model/i, "Model not permitted for this partner (product permission missing) or modelName does not match", "vivo", "Set the product permission for this partner + model (this tool → vWork or vivo portal). Partner: send modelName exactly as vivo's model list."],
+    [/password|authentic|sign(ature)?|unauthori[sz]ed|invalid.*(company|user)|company.*(not|invalid)/i, "Wrong companyName / password or signature (credentials)", "partner", "Use the companyName and password vivo shared for this environment; check the gateway signature (Fix an error desk)."],
+    [/already.*(block|used|process|exist)|duplicate|blocked/i, "IMEI already blocked / processed by an earlier request", "partner", "Release the earlier transaction first (releaseInstallment) or don't resend the same IMEI."],
+    [/activat/i, "IMEI activation condition not met (activated / not activated as the API requires)", "vivo", "Check the activation date in IMEI Query; service protection / buyback rules depend on it."],
+    [/scheme|finance\s*amount|financeamount/i, "scheme / financeAmount missing or wrong", "partner", "Send scheme (text) and financeAmount (number, rupees, no commas) — both mandatory on processInstallment."],
+    [/service you are currently|currently unavailable|timeout|time out|system (error|busy)|exception/i, "vivo service error / unavailable at that moment", "vivo", "Retry; if it repeats, raise with vivo IT with the request time and IMEI."],
+    [/imei.*(invalid|format|length|not exist|not found)|invalid imei/i, "IMEI invalid or unknown to vivo", "partner", "Send the 15-digit IMEI 1 of a vivo phone (no spaces / letters)."]
+  ];
+  function lgHeadsMap(H) {
+    var f = function (re) { for (var i = 0; i < H.length; i++) if (re.test(H[i])) return i; return -1; };
+    return { imei: f(/^imei\s*1?$/i), partner: f(/^(company\s*name|user\s*name|username|company)$/i), api: f(/^(api\s*name|operate\s*method|operatemethod|method)$/i), time: f(/^(request\s*time|created\s*time|createdtime|time)$/i), req: f(/^(request(\s*param(eter)?s?)?|params?)$/i), res: f(/^(response(\s*param(eter)?s?)?|result|resp\w*|return\w*)$/i) };
+  }
+  function pj(v) { if (v == null) return null; var t = String(v).trim(); if (!/^[\[{]/.test(t)) return null; try { return JSON.parse(t); } catch (e) { try { return JSON.parse(t.replace(/…$/, "")); } catch (x) { return null; } } }
+  function obj0(o) { return Array.isArray(o) ? o[0] : o; }
+  function deep(o, k, d) { if (!o || typeof o !== "object" || (d || 0) > 4) return undefined; if (k in o) return o[k]; for (var x in o) { var v = deep(o[x], k, (d || 0) + 1); if (v !== undefined) return v; } return undefined; }
+  function luhn(s) { var t = 0; for (var i = 0; i < s.length; i++) { var n = +s[s.length - 1 - i]; if (i % 2) { n *= 2; if (n > 9) n -= 9; } t += n; } return t % 10 === 0; }
+  function apiOf(name) { var k = String(name || "").trim(); return REQ[k] ? k : OLD_NEW[k.toLowerCase()] || ""; }
+  function lgRecs(run) {   // rows → records with status, reason, root cause and fix
+    var H = run.heads, M = lgHeadsMap(H), at = function (r, i) { return i >= 0 ? r[i] || "" : ""; };
+    return run.rows.map(function (r, n) {
+      var x = { n: n, src: run.src, imei: at(r, M.imei), partner: at(r, M.partner), api: at(r, M.api), time: at(r, M.time), req: at(r, M.req), res: at(r, M.res), row: r };
+      var q = obj0(pj(x.req)) || {}, a = obj0(pj(x.res)), resT = String(x.res || ""), why = [], fix = [], side = "";
+      // status
+      var code = a ? deep(a, "code") : undefined, ps = a ? deep(a, "processStatus") : undefined, em = a ? (deep(a, "errorMessage") || deep(a, "message") || deep(a, "msg") || deep(a, "errorMsg")) : "", typ = a ? deep(a, "@type") : "";
+      if (!resT) x.st = "nores";
+      else if (a) { var okCode = code == null || String(code) === "200" || String(code) === "0" || /^success$/i.test(String(code)); x.st = okCode && ps !== false && !typ && !(em && /error|fail|not|invalid|exception/i.test(String(em))) ? "ok" : "fail"; }
+      else x.st = /error|fail|exception|invalid|not\s|denied|false/i.test(resT) ? "fail" : /success|true|"?200"?/i.test(resT) ? "ok" : "nores";
+      x.code = code == null ? "" : String(code); x.msg = String(em || (typ ? String(typ).split(".").pop() : "") || (x.st === "fail" ? resT.slice(0, 140) : ""));
+      // request checks (both old and new)
+      var api = apiOf(x.api), im = String(q.imei || q.strUID && "" || x.imei || "").replace(/\D/g, "");
+      if (x.imei && !/^\d{15}$/.test(String(x.imei).trim())) { why.push("IMEI “" + x.imei + "” is not 15 digits"); fix.push("Send the 15-digit IMEI 1"); side = "partner"; }
+      else if (/^\d{15}$/.test(im) && !luhn(im)) { why.push("IMEI " + im + " fails the IMEI check digit (typo?)"); fix.push("Correct the IMEI"); side = "partner"; }
+      if (api && x.src === "new" && Object.keys(q).length) {
+        (REQ[api] || []).forEach(function (k) { if (!(k in q) || q[k] === "" || q[k] == null) { why.push(k + " missing / empty"); fix.push("Add " + k); side = "partner"; } });
+        if ("stateCode" in q) { why.push("stateCode is still sent (removed in the new APIs)"); fix.push("Remove stateCode"); }
+        if ("financeAmount" in q && !(+String(q.financeAmount).replace(/,/g, "") > 0)) { why.push("financeAmount “" + q.financeAmount + "” is not a positive number"); fix.push("financeAmount as a number, e.g. 15999"); side = "partner"; }
+        if ("dealerCode" in q && /\s/.test(String(q.dealerCode))) { why.push("dealerCode has spaces"); fix.push("Trim dealerCode"); side = "partner"; }
+        if ("erpCode" in q && api === "processServiceProtection") { why.push("erpCode is no longer accepted"); fix.push("Remove erpCode, send dealerCode"); }
+      }
+      if (x.st === "fail") { KNOWN.some(function (k) { if (k[0].test(x.msg + " " + resT.slice(0, 600))) { why.unshift(k[1]); fix.unshift(k[3]); side = side || k[2]; return true; } return false; }); if (!why.length) { why.push(x.msg ? "API answered: " + x.msg.slice(0, 120) : "Failed without a message"); side = side || "check"; } }
+      x.why = x.st === "fail" || why.length && x.st !== "ok" ? why.join(" · ") : ""; x.fix = x.why ? fix.join(" · ") : ""; x.side = x.why ? side || "check" : "";
+      x.reason = x.st === "fail" ? (why[0] || x.msg || "Failed") : "";
+      x.apiN = api; x.q = q; x.day = String(x.time).slice(0, 10);
+      return x;
+    });
+  }
+  function lgFilter(R, run) {   // the same filters again here: anything the portal didn't take is applied on the rows
+    var f = ((run || LG.run) && (run || LG.run).f) || {}, ims = (f.imeis || []).map(String);
+    return R.filter(function (x) {
+      if (ims.length && ims.indexOf(String(x.imei).trim()) < 0) return false;
+      var pf = f.username || f.company; if (pf && String(x.partner).toLowerCase().indexOf(String(pf).toLowerCase()) < 0) return false;
+      var af = f.method || f.api; if (af && String(x.api).toLowerCase() !== String(af).toLowerCase()) return false;
+      if (f.from && x.time && String(x.time).replace("T", " ") < String(f.from).replace("T", " ").slice(0, x.time.length)) return false;
+      if (f.to && x.time && String(x.time).slice(0, String(f.to).length) > String(f.to).replace("T", " ")) return false;
+      return true;
+    });
+  }
+  function lgAgg(R) {
+    var g = function (key) { var o = {}; R.forEach(function (x) { var k = key(x) || "—"; var a = o[k] = o[k] || { k: k, n: 0, ok: 0, fail: 0, nores: 0, ims: {} }; a.n++; a[x.st === "ok" ? "ok" : x.st === "fail" ? "fail" : "nores"]++; if (x.st === "fail") a.ims[x.imei] = 1; }); return Object.keys(o).map(function (k) { return o[k]; }).sort(function (a, b) { return b.fail - a.fail || b.n - a.n; }); };
+    var ok = R.filter(function (x) { return x.st === "ok"; }).length, fail = R.filter(function (x) { return x.st === "fail"; }).length;
+    return { n: R.length, ok: ok, fail: fail, nores: R.length - ok - fail, pa: g(function (x) { return x.partner + " · " + x.api; }), partner: g(function (x) { return x.partner; }), api: g(function (x) { return x.api; }), reason: g(function (x) { return x.st === "fail" ? x.reason : ""; }).filter(function (a) { return a.k !== "—"; }), day: g(function (x) { return x.day; }).sort(function (a, b) { return a.k < b.k ? -1 : 1; }), imei: g(function (x) { return x.st === "fail" ? x.imei : ""; }).filter(function (a) { return a.k !== "—"; }) };
+  }
+  var pc = function (a, b) { return b ? Math.round(a / b * 1000) / 10 + "%" : "—"; };
+
+  function lgLoad() { api({ action: "pp-log-list" }).then(function (r) { LGRUNS = r.ok ? r.runs : []; lgDraw(); lgPending(); }); }
+  function lgForm() {
+    var o = LG.src === "old", F = {}; try { F = JSON.parse(localStorage.getItem("pp-lg-f-" + LG.src) || "{}"); } catch (e) { }
+    var dl = function (id, L) { return '<datalist id="' + id + '">' + L.map(function (x) { return '<option value="' + esc(x) + '">'; }).join("") + "</datalist>"; };
+    var today = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+    return '<div class="card"><div class="chips" id="lgsrc"><button data-s="new" class="' + (!o ? "on" : "") + '">🟦 New APIs · vWork EMI log</button><button data-s="old" class="' + (o ? "on" : "") + '">🟨 Old APIs · IMEI Opera Logs</button></div>' +
+      '<div class="muted" style="font-size:12px;margin-top:6px">' + (o ? "IMEI Query System → Imeis Query → <b>Imei Opera Logs</b> — same fields as the portal." : "vWork → EMI Mgmt → EMI configuration → <b>EMI log</b> — same fields as vWork.") + "</div>" +
+      (o ? '<div class="g2"><div><label class="lb">username</label><input id="lgu" list="lgul" value="' + esc(F.username || "") + '" placeholder="e.g. bajajnew">' + dl("lgul", OLD_USERS) + '</div><div><label class="lb">operatemethod</label><select id="lgm"><option value="">(all)</option>' + OLD_METHODS.map(function (m) { return "<option" + (F.method === m ? " selected" : "") + ">" + esc(m) + "</option>"; }).join("") + "</select></div></div>" +
+          '<div class="g2"><div><label class="lb">createdtime — from</label><input type="date" id="lgf" value="' + esc(F.from || today) + '"></div><div><label class="lb">to</label><input type="date" id="lgt" value="' + esc(F.to || today) + '"></div></div>'
+        : '<div class="g2"><div><label class="lb">Company name</label><input id="lgu" list="lgul" value="' + esc(F.company || "") + '" placeholder="e.g. Benow">' + dl("lgul", NEW_COS) + '</div><div><label class="lb">API Name</label><select id="lgm"><option value="">(all)</option>' + NEW_APIS.map(function (m) { return "<option" + (F.api === m ? " selected" : "") + ">" + esc(m) + "</option>"; }).join("") + "</select></div></div>" +
+          '<div class="g2"><div><label class="lb">Request Time — start</label><input type="datetime-local" step="1" id="lgf" value="' + esc(F.from || today + "T00:00:00") + '"></div><div><label class="lb">end</label><input type="datetime-local" step="1" id="lgt" value="' + esc(F.to || today + "T23:59:59") + '"></div></div>') +
+      '<label class="lb">' + (o ? "imei" : "IMEI (supports batch)") + ' <span style="font-weight:400">— several: separated by , or a new line</span></label><textarea class="tx" id="lgi" rows="2" placeholder="Please enter the IMEI you want to query, multiple IMEI used [,] to separated or press Enter…">' + esc((F.imeis || []).join("\n")) + '</textarea>' +
+      '<div class="bar2"><button class="btn sec" id="lgx">📎 Choose an excel file (IMEIs)</button><label class="muted" style="font-size:12px">Pages to read <input id="lgp" type="number" min="1" max="400" value="' + (F.max || 200) + '" style="width:70px"></label></div>' +
+      '<div class="bar2"><button class="btn pri" id="lggo" style="flex:1">📥 Fetch logs from ' + (o ? "IMEI Query System" : "vWork") + '</button><button class="btn sec" id="lgup">📤 Upload an exported file</button></div>' +
+      '<div class="help">' + (BB ? (BB.helper ? "🧩 The vivo BI helper opens the portal in a new tab" : "📱 The app opens the portal") + " — the saved login is filled in, <b>you type the captcha</b>, then it types these filters, reads every page and brings the logs back here. Nothing on the portal is changed." : (window.BIHelper ? BIHelper.card("reading the API logs") : "Open this tool in the Admin app or install the vivo BI helper to fetch automatically. Or export the logs on the portal and use 📤 Upload.")) + "</div></div>";
+  }
+  function lgDraw() {
+    VIEW.innerHTML = modeBar() + lgForm() + '<div id="lgres"></div><div class="sh" style="margin-top:16px"><span><b>📚 Saved log reads</b></span></div><div id="lghist">' +
+      (LGRUNS.length ? LGRUNS.map(function (r) { return '<div class="card pr" style="margin-top:8px" data-lr="' + esc(r.id) + '"><div class="row" style="gap:6px;flex-wrap:wrap"><span class="pill ' + (r.src === "old" ? "o" : "") + '">' + (r.src === "old" ? "Old · Opera Logs" : "New · EMI log") + '</span><b>' + r.n + ' rows</b>' + (r.fail ? '<span class="pill r">' + r.fail + " failed</span>" : "") + (r.ok ? '<span class="pill g">' + r.ok + " ok</span>" : "") + '<span class="muted" style="margin-left:auto;font-size:11.5px">' + esc(new Date(r.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) + "</span></div><div class=\"muted\" style=\"font-size:12px;margin-top:3px\">" + esc(lgFtext(r.f, r.src)) + (r.how === "file" ? " · 📤 uploaded file" : "") + "</div></div>"; }).join("") : '<div class="muted" style="padding:8px 2px">None yet.</div>') + "</div>";
+    bindMode();
+    [].forEach.call(VIEW.querySelectorAll("#lgsrc [data-s]"), function (b) { b.onclick = function () { lgKeepF(); LG.src = b.dataset.s; try { localStorage.setItem("pp-lg-src", LG.src); } catch (e) { } lgDraw(); }; });
+    $("lgx").onclick = function () { lgPick(".xlsx,.xls,.csv,.txt", function (A) { var ims = []; A.forEach(function (r) { r.forEach(function (c) { var m = String(c).match(/\b\d{15}\b/g); if (m) ims = ims.concat(m); }); }); ims = ims.filter(function (v, i, a) { return a.indexOf(v) === i; }); if (!ims.length) return toast("No 15-digit IMEIs in that file"); $("lgi").value = ims.join("\n"); toast(ims.length + " IMEIs added"); }); };
+    $("lggo").onclick = lgFetch; $("lgup").onclick = lgUpload;
+    [].forEach.call(VIEW.querySelectorAll("[data-lr]"), function (c) { c.onclick = function () { api({ action: "pp-log-get", id: c.dataset.lr }).then(function (r) { if (!r.ok) return toast(r.error); lgShow(r.run); }); }; });
+    if (LG.run) lgShow(LG.run, true);
+  }
+  function lgFtext(f, src) { f = f || {}; var p = []; if (f.username || f.company) p.push((src === "old" ? "username " : "Company ") + (f.username || f.company)); if (f.method || f.api) p.push(f.method || f.api); if (f.from || f.to) p.push(String(f.from || "").replace("T", " ") + " → " + String(f.to || "").replace("T", " ")); if ((f.imeis || []).length) p.push(f.imeis.length + " IMEI"); return p.join(" · ") || "all"; }
+  function lgKeepF() { if (!$("lgu")) return null; var o = LG.src === "old", ims = String($("lgi").value).split(/[\s,;]+/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 2000); var F = o ? { username: $("lgu").value.trim(), method: $("lgm").value, from: $("lgf").value, to: $("lgt").value, imeis: ims } : { company: $("lgu").value.trim(), api: $("lgm").value, from: $("lgf").value, to: $("lgt").value, imeis: ims }; F.max = Math.max(1, Math.min(400, +$("lgp").value || 200)); try { localStorage.setItem("pp-lg-f-" + LG.src, JSON.stringify(F)); } catch (e) { } return F; }
+  function lgPick(acc, cb) { var i = document.createElement("input"); i.type = "file"; i.accept = acc; i.onchange = function () { var f = i.files[0]; if (!f) return; var go = function () { f.arrayBuffer().then(function (buf) { var wb = XLSX.read(buf, { type: "array" }); cb(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "", raw: false }), f.name); }); }; if (window.XLSX) go(); else { var s = document.createElement("script"); s.src = "/vendor/xlsx.full.min.js"; s.onload = go; document.head.appendChild(s); } }; i.click(); }
+  function lgFetch() {
+    var F = lgKeepF(), o = LG.src === "old";
+    if (!o && !F.imeis.length && !(F.from && F.to)) return toast("vWork needs a Request Time range or IMEIs");
+    var f = o ? { username: F.username, method: F.method, from: F.from, to: F.to, imeis: F.imeis } : { company: F.company, api: F.api, from: F.from ? F.from.replace("T", " ") + (F.from.length === 16 ? ":00" : "") : "", to: F.to ? F.to.replace("T", " ") + (F.to.length === 16 ? ":59" : "") : "", imeis: F.imeis };
+    var job = { id: "pl" + Date.now().toString(36), mode: o ? "ilog" : "elog", f: f, max: F.max };
+    try { localStorage.setItem("pp-lgjob-" + job.id, JSON.stringify({ src: LG.src, f: F })); } catch (e) { }
+    if (!BB) { lgDesk(); return; }
+    var r = BB.run(JSON.stringify(job), o ? ILOG_URL : VWURL);
+    if (r !== "ok") return toast(r === "busy" ? "Another portal window is open — finish it first" : r === "bad" ? "Update the vivo BI app (or helper) to read logs" : "Couldn't open the portal (" + r + ")");
+    toast(o ? "Opening IMEI Query System — type the captcha, the app does the rest" : "Opening vWork — log in if asked, the app does the rest");
+  }
+  function lgDesk() { sheet("📥 Fetch the logs automatically", "Needs the Admin app or the vivo BI helper", [], '<div class="help">On a phone: open this tool in the <b>vivo BI Admin app</b>. On a computer: install the <b>vivo BI helper</b> once.</div>' + (window.BIHelper ? BIHelper.card("reading the API logs") : "") + '<div class="help">Or export the logs on the portal yourself (Imei Opera Logs → Export · vWork EMI log → Export → Export all → Process center → Download) and use <b>📤 Upload an exported file</b>.</div>'); }
+  function lgUpload() {
+    lgPick(".xlsx,.xls,.csv", function (A, name) {
+      A = A.filter(function (r) { return r.some(function (c) { return String(c).trim(); }); }); if (A.length < 2) return toast("No rows in that file");
+      var hi = 0; for (var i = 0; i < Math.min(5, A.length); i++) if (A[i].some(function (c) { return /^(imei|api\s*name|operatemethod)$/i.test(String(c).trim()); })) { hi = i; break; }
+      var H = A[hi].map(function (c) { return String(c).trim(); }), M = lgHeadsMap(H);
+      if (M.api < 0 && M.imei < 0) return toast("This doesn't look like an API log export (no IMEI / API Name / operatemethod column)");
+      var src = H.some(function (h) { return /^operate\s*method|operatemethod|createdtime$/i.test(h); }) ? "old" : "new";
+      lgGot({ s: "done", mode: src === "old" ? "ilog" : "elog", heads: H, rows: A.slice(hi + 1).map(function (r) { return H.map(function (x, j) { return String(r[j] == null ? "" : r[j]); }); }), msg: "Uploaded " + name, f: {} }, { src: src, f: {} }, "file");
+    });
+  }
+  function lgGot(st, meta, how) {   // rows came back from the portal (or a file): keep them on the server, then show
+    if (!st || st.s !== "done" && !(st.rows && st.rows.length)) { if (st && st.s === "err") toast("⚠ " + (st.msg || "Stopped")); else if (st && st.s === "stopped") toast("Stopped"); return; }
+    if (!st.rows || !st.rows.length) { sheet("No log rows", st.msg || "", [], '<div class="help">The portal showed no rows for these filters. Try a wider date range or remove the username / API filter.</div>'); return; }
+    var run = { src: meta.src || (st.mode === "ilog" ? "old" : "new"), f: Object.assign({}, st.f || {}, meta.f || {}), heads: st.heads, rows: st.rows, msg: st.msg || "", trunc: !!st.trunc, at: Date.now(), how: how || "portal" };
+    var R = lgFilter(lgRecs(run), run);
+    var okN = R.filter(function (x) { return x.st === "ok"; }).length, failN = R.filter(function (x) { return x.st === "fail"; }).length;
+    toast("📥 " + st.rows.length + " log rows — saving…");
+    api({ action: "pp-log-save", src: run.src, f: run.f, heads: run.heads, rows: run.rows, msg: run.msg, trunc: run.trunc, okN: okN, failN: failN, how: run.how }).then(function (x) { if (x.ok) { run.id = x.id; LGRUNS = x.runs; } else toast("Not saved: " + x.error); LG.run = run; MODE = "log"; lgDraw(); });
+  }
+  function lgPending() {
+    if (!BB || !BB.pending) return;
+    var L = []; try { L = JSON.parse(BB.pending() || "[]"); } catch (e) { }
+    L.filter(function (p) { return /^pl/.test(p.id); }).forEach(function (p) {
+      var st = null; try { st = JSON.parse(p.status || "null"); } catch (e) { }
+      var meta = {}; try { meta = JSON.parse(localStorage.getItem("pp-lgjob-" + p.id) || "{}"); localStorage.removeItem("pp-lgjob-" + p.id); } catch (e) { }
+      BB.ack(p.id); lgGot(st || { s: "stopped" }, meta, "portal");
+    });
+  }
+  var prevBotDone2 = window.__biBotDone; window.__biBotDone = function () { setTimeout(lgPending, 350); if (prevBotDone2) try { prevBotDone2(); } catch (e) { } };
+
+  // ---------- one read: KPIs · charts · tables · rows · Excel · dashboard · AI root cause ----------
+  function lgShow(run, noScroll) {
+    LG.run = run; if (window.AIDASH && AIDASH.css) AIDASH.css(); var R = lgFilter(lgRecs(run), run); LG.recs = R; var A = lgAgg(R), el = $("lgres"); if (!el) return;
+    var ch = function (title, L, key, unit) { if (!L.length || !window.AIDASH) return ""; L = L.slice(0, 10); return '<div class="card" style="margin-top:8px"><b>' + esc(title) + "</b>" + AIDASH.chart({ type: "hbar", unit: unit || "", labels: L.map(function (a) { return a.k; }), series: [{ name: title, values: L.map(key) }] }) + "</div>"; };
+    var tbl = function (title, L, cols) { if (!L.length) return ""; return '<div class="card" style="margin-top:8px"><b>' + esc(title) + '</b><div class="plist" style="max-height:300px"><table class="tb"><tr>' + cols.map(function (c) { return "<th>" + c[0] + "</th>"; }).join("") + "</tr>" + L.slice(0, 60).map(function (a) { return "<tr>" + cols.map(function (c) { return "<td" + (c[2] ? ' class="n"' : "") + ">" + c[1](a) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div></div>"; };
+    var LV = R.filter(function (x) { return (LG.view === "all" || x.st === LG.view) && (!LG.q || (x.imei + " " + x.partner + " " + x.api + " " + x.reason + " " + x.req).toLowerCase().indexOf(LG.q.toLowerCase()) >= 0); });
+    el.innerHTML = '<div class="card" style="margin-top:12px"><div class="row" style="gap:6px;flex-wrap:wrap"><b>' + (run.src === "old" ? "🟨 Old APIs · Imei Opera Logs" : "🟦 New APIs · vWork EMI log") + '</b><span class="muted" style="font-size:12px">' + esc(lgFtext(run.f, run.src)) + (run.trunc ? " · ⚠ stopped at the size limit" : "") + "</span></div>" +
+      '<div class="kp"><div><b>' + A.n + '</b><span>requests</span></div><div><b style="color:#13693F">' + A.ok + '</b><span>success</span></div><div><b style="color:#B42318">' + A.fail + '</b><span>failed</span></div><div><b>' + pc(A.ok, A.ok + A.fail) + '</b><span>success rate</span></div></div>' +
+      '<div class="kp"><div><b>' + A.partner.length + '</b><span>partners</span></div><div><b>' + A.api.length + '</b><span>APIs</span></div><div><b>' + A.imei.length + '</b><span>IMEIs failing</span></div><div><b>' + A.nores + '</b><span>no response logged</span></div></div>' +
+      '<div class="bar2"><button class="btn pri" id="lgai" style="flex:1">🤖 Root cause & partner fix (AI)</button><button class="btn sec" id="lgdb">📊 Dashboard</button><button class="btn sec" id="lgxl">⬇ Excel</button></div>' +
+      (A.nores && run.src === "old" ? '<div class="help">ℹ ' + A.nores + " rows have no response in the log — they are counted as “no response logged”, not as failures.</div>" : "") +
+      '<div id="lgaio">' + (LG.ai ? '<div class="card" style="margin-top:8px">' + lgMd(LG.ai) + "</div>" : "") + "</div></div>" +
+      tbl("❌ Failure reasons — root cause & fix", A.reason, [["Reason", function (a) { return esc(a.k); }], ["Failed", function (a) { return a.fail; }, 1], ["IMEIs", function (a) { return Object.keys(a.ims).length; }, 1], ["Fix", function (a) { var x = R.filter(function (y) { return y.reason === a.k; })[0]; return esc((x && x.fix) || "") + (x && x.side ? ' <span class="pill ' + (x.side === "partner" ? "o" : x.side === "vivo" ? "" : "r") + '">' + (x.side === "partner" ? "partner" : x.side === "vivo" ? "vivo side" : "check") + "</span>" : ""); }]]) +
+      tbl("🤝 Partner × API", A.pa, [["Partner · API", function (a) { return esc(a.k); }], ["Total", function (a) { return a.n; }, 1], ["OK", function (a) { return a.ok; }, 1], ["Failed", function (a) { return a.fail ? '<b style="color:#B42318">' + a.fail + "</b>" : 0; }, 1], ["Success", function (a) { return pc(a.ok, a.ok + a.fail); }, 1]]) +
+      ch("Failures by partner", A.partner.filter(function (a) { return a.fail; }), function (a) { return a.fail; }) + ch("Requests by API", A.api, function (a) { return a.n; }) +
+      (A.day.length > 1 ? '<div class="card" style="margin-top:8px"><b>Day-wise success vs failed</b>' + (window.AIDASH ? AIDASH.chart({ type: "stacked", labels: A.day.map(function (a) { return a.k.slice(5); }), series: [{ name: "Success", values: A.day.map(function (a) { return a.ok; }) }, { name: "Failed", values: A.day.map(function (a) { return a.fail; }) }] }) : "") + "</div>" : "") +
+      tbl("📱 IMEIs failing most", A.imei, [["IMEI", function (a) { return '<span class="fx">' + esc(a.k) + "</span>"; }], ["Failed", function (a) { return a.fail; }, 1], ["Requests", function (a) { return a.n; }, 1]]) +
+      '<div class="card" style="margin-top:8px"><div class="row" style="gap:6px;flex-wrap:wrap"><b>All requests</b><div class="chips" id="lgv" style="margin:0"><button data-v="all" class="' + (LG.view === "all" ? "on" : "") + '">All ' + A.n + '</button><button data-v="fail" class="' + (LG.view === "fail" ? "on" : "") + '">❌ Failed ' + A.fail + '</button><button data-v="ok" class="' + (LG.view === "ok" ? "on" : "") + '">✅ Success ' + A.ok + "</button></div></div>" +
+      '<div class="srch"><input id="lgq" placeholder="Search IMEI, partner, API, reason…" value="' + esc(LG.q) + '"></div><div class="plist"><table class="tb"><tr><th></th><th>IMEI</th><th>Partner</th><th>API</th><th>Time</th><th>Result / reason</th></tr>' +
+      LV.slice(0, 400).map(function (x) { return '<tr class="pr" data-rn="' + x.n + '"><td>' + (x.st === "ok" ? "✅" : x.st === "fail" ? "❌" : "·") + '</td><td class="fx">' + esc(x.imei) + "</td><td>" + esc(x.partner) + "</td><td>" + esc(x.api) + '</td><td style="white-space:nowrap">' + esc(x.time) + "</td><td style=\"min-width:180px\">" + esc(x.st === "fail" ? String(x.reason).slice(0, 90) : x.st === "ok" ? "OK" + (x.code ? " · " + x.code : "") : "no response logged") + "</td></tr>"; }).join("") + "</table>" + (LV.length > 400 ? '<div class="muted" style="padding:8px">First 400 of ' + LV.length + " — ⬇ Excel has all.</div>" : "") + "</div></div>";
+    [].forEach.call(el.querySelectorAll("#lgv [data-v]"), function (b) { b.onclick = function () { LG.view = b.dataset.v; lgShow(run, true); }; });
+    $("lgq").onchange = function () { LG.q = this.value.trim(); lgShow(run, true); };
+    [].forEach.call(el.querySelectorAll("[data-rn]"), function (t) { t.onclick = function () { lgRow(R.filter(function (x) { return x.n === +t.dataset.rn; })[0]); }; });
+    $("lgxl").onclick = function () { lgExcel(run, R, A); };
+    $("lgdb").onclick = function () { lgDash(run, R, A); };
+    $("lgai").onclick = function () { lgAI(run, R, A); };
+    if (!noScroll) try { el.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { }
+  }
+  function lgMd(t) { return esc(t).replace(/```(?:json)?\n?([\s\S]*?)```/g, function (m, c) { return '<div class="code">' + c + "</div>"; }).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/^#{1,4}\s*(.+)$/gm, "<b>$1</b>").replace(/\n/g, "<br>"); }
+  function pretty(v) { var o = pj(v); return o ? JSON.stringify(o, null, 2) : String(v || ""); }
+  function lgRow(x) {
+    if (!x) return;
+    var fixed = null;
+    if (x.q && Object.keys(x.q).length && x.st !== "ok") { fixed = JSON.parse(JSON.stringify(x.q)); delete fixed.stateCode; if (fixed.password) fixed.password = "<your password>"; (REQ[x.apiN] || []).forEach(function (k) { if (!(k in fixed) || fixed[k] === "") fixed[k] = "<" + k + ">"; }); if ("financeAmount" in fixed) { var n = +String(fixed.financeAmount).replace(/,/g, ""); if (n > 0) fixed.financeAmount = n; } if (typeof fixed.dealerCode === "string") fixed.dealerCode = fixed.dealerCode.trim(); }
+    sheet((x.st === "ok" ? "✅ " : x.st === "fail" ? "❌ " : "· ") + (x.api || "Request") + " · " + x.partner, x.time + " · IMEI " + x.imei, [["📋", "Copy request", function () { try { navigator.clipboard.writeText(pretty(x.req)); toast("Copied"); } catch (e) { } return false; }], x.st !== "ok" && x.src === "new" ? ["🩺", "Open in Fix an error desk", function () { try { localStorage.setItem("eapi-fix-pre", JSON.stringify({ req: x.req, res: x.res, api: x.apiN })); } catch (e) { } location.href = "emiapi.html#fix"; }] : null].filter(Boolean),
+      (x.why ? '<div class="help" style="background:#FDECEC"><b>Why:</b> ' + esc(x.why) + (x.fix ? "<br><b>Fix:</b> " + esc(x.fix) : "") + (x.side ? '<br><span class="pill ' + (x.side === "partner" ? "o" : "") + '">' + (x.side === "partner" ? "Partner to correct" : x.side === "vivo" ? "vivo side to check" : "Needs checking") + "</span>" : "") + "</div>" : "") +
+      '<b style="display:block;margin-top:10px">Request</b><div class="code">' + esc(pretty(x.req)) + '</div><b style="display:block;margin-top:10px">Response</b><div class="code">' + esc(pretty(x.res) || "(no response in the log)") + "</div>" +
+      (fixed ? '<b style="display:block;margin-top:10px">Corrected request (to send to the partner)</b><div class="code">' + esc(JSON.stringify(fixed, null, 2)) + '</div><div class="muted" style="font-size:12px">Values in &lt;…&gt; are for the partner to fill. Use 🤖 Root cause for vivo-side causes (stock, permissions, dealer mapping).</div>' : ""));
+  }
+  function lgExcel(run, R, A) {
+    var H = ["Status", "IMEI", "Partner", "API", "Time", "Reason / root cause", "Fix", "Who fixes", "Response code", "Request", "Response"];
+    var rows = R.map(function (x) { return [x.st === "ok" ? "Success" : x.st === "fail" ? "Failed" : "No response logged", x.imei, x.partner, x.api, x.time, x.why || "", x.fix || "", x.side === "partner" ? "Partner" : x.side === "vivo" ? "vivo" : x.side ? "Check" : "", x.code, x.req, x.res]; });
+    var sum = [["API logs", run.src === "old" ? "Old APIs · IMEI Opera Logs" : "New APIs · vWork EMI log"], ["Filters", lgFtext(run.f, run.src)], ["Requests", A.n], ["Success", A.ok], ["Failed", A.fail], ["Success rate", pc(A.ok, A.ok + A.fail)], [], ["Failure reason", "Failed", "IMEIs"]].concat(A.reason.map(function (a) { return [a.k, a.fail, Object.keys(a.ims).length]; }));
+    var pa = [["Partner · API", "Total", "OK", "Failed", "Success %"]].concat(A.pa.map(function (a) { return [a.k, a.n, a.ok, a.fail, pc(a.ok, a.ok + a.fail)]; }));
+    download(xlsx([{ name: "Summary", rows: sum }, { name: "Partner x API", rows: pa }, { name: "All requests", rows: [H].concat(rows) }, { name: "Raw (portal columns)", rows: [run.heads].concat(run.rows) }]), "API_logs_" + (run.src === "old" ? "old" : "new") + "_" + new Date().toISOString().slice(0, 10) + ".xlsx");
+  }
+  function lgDash(run, R, A) {
+    if (!window.AIDASH) return toast("Refresh the page and try again");
+    AIDASH.open({ tool: "apilogs", title: "API logs · " + (run.src === "old" ? "old APIs" : "new APIs"), api: api, toast: toast, download: download, tabs: [],
+      focus: [["all", "🧭 Overall health"], ["fail", "❌ Failures & root causes"], ["partner", "🤝 Partner-wise"], ["act", "✅ Action plan"]],
+      sections: function () { return [
+        { name: "Summary", text: "API logs from " + (run.src === "old" ? "the OLD APIs (IMEI Query System Imei Opera Logs)" : "the NEW APIs (vWork EMI log)") + ". Filters: " + lgFtext(run.f, run.src) + ". Requests " + A.n + ", success " + A.ok + ", failed " + A.fail + ", success rate " + pc(A.ok, A.ok + A.fail) + ", partners " + A.partner.length + ", APIs " + A.api.length + ", IMEIs failing " + A.imei.length + ", no response logged " + A.nores + ".", tables: [] },
+        { name: "Failure reasons", text: "", tables: [{ name: "Failure reasons", head: ["Reason", "Failed", "IMEIs", "Fix", "Who fixes"], rows: A.reason.slice(0, 30).map(function (a) { var x = R.filter(function (y) { return y.reason === a.k; })[0] || {}; return [a.k, String(a.fail), String(Object.keys(a.ims).length), x.fix || "", x.side || ""]; }) }] },
+        { name: "Partner × API", text: "", tables: [{ name: "Partner x API", head: ["Partner · API", "Total", "OK", "Failed", "Success %"], rows: A.pa.slice(0, 40).map(function (a) { return [a.k, String(a.n), String(a.ok), String(a.fail), pc(a.ok, a.ok + a.fail)]; }) }] },
+        { name: "Day-wise", text: "", tables: [{ name: "Day-wise", head: ["Day", "Total", "OK", "Failed"], rows: A.day.map(function (a) { return [a.k, String(a.n), String(a.ok), String(a.fail)]; }) }] }
+      ]; } });
+  }
+  function lgAI(run, R, A) {
+    var box = $("lgaio"); box.innerHTML = '<div class="card" style="margin-top:8px"><div class="loading"><div class="spin"></div>AI is reading the failed requests…</div></div>';
+    var fails = R.filter(function (x) { return x.st === "fail"; }), oks = R.filter(function (x) { return x.st === "ok"; }), samples = [], seen = {};
+    fails.forEach(function (x) { var k = x.partner + "|" + x.api + "|" + x.reason; if (seen[k] || samples.length >= 22) return; seen[k] = 1; samples.push(x); });
+    var okSeen = {}; oks.forEach(function (x) { var k = x.partner + "|" + x.api; if (okSeen[k] || samples.length >= 30) return; okSeen[k] = 1; samples.push(x); });
+    var summary = "Source: " + (run.src === "old" ? "OLD APIs (Imei Opera Logs)" : "NEW APIs (vWork EMI log)") + "\nFilters: " + lgFtext(run.f, run.src) + "\nRequests " + A.n + " · success " + A.ok + " · failed " + A.fail + " · no response " + A.nores + "\n\nFAILURE GROUPS (app's rule check):\n" + A.reason.slice(0, 25).map(function (a) { return "- " + a.k + ": " + a.fail + " failed, " + Object.keys(a.ims).length + " IMEIs"; }).join("\n") + "\n\nPARTNER × API:\n" + A.pa.slice(0, 40).map(function (a) { return "- " + a.k + ": " + a.n + " total, " + a.ok + " ok, " + a.fail + " failed"; }).join("\n");
+    api({ action: "pp-log-ai", summary: summary, samples: samples.map(function (x) { return { status: x.st, src: x.src, partner: x.partner, api: x.api, time: x.time, imei: x.imei, req: x.req, res: x.res, why: x.why }; }) }).then(function (r) {
+      if (!r.ok) { box.innerHTML = '<div class="err">' + esc(r.error) + "</div>"; return; }
+      LG.ai = r.answer; box.innerHTML = '<div class="card" style="margin-top:8px">' + lgMd(r.answer) + '<div class="bar2"><button class="btn sec" id="lgaic">📋 Copy for the partner</button></div><div class="muted" style="font-size:11px">' + esc(r.model || "") + "</div></div>";
+      $("lgaic").onclick = function () { try { navigator.clipboard.writeText(r.answer.replace(/\*\*/g, "")); toast("Copied"); } catch (e) { } };
+    });
+  }
+
   if (!AUTH || !AUTH.token) { try { localStorage.setItem("biw-return", JSON.stringify(location.pathname)); } catch (e) { } VIEW.innerHTML = '<div class="card empty"><div class="big">🔐</div><b>Please log in first</b><div style="margin-top:12px"><a class="btn pri" href="/">Log in</a></div></div>'; }
   else load();
 })();

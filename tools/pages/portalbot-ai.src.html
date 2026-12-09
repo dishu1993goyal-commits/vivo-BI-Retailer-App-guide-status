@@ -18,6 +18,7 @@
 textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px solid #DADCEB;border-radius:12px;padding:9px;margin-top:8px}
 .step{display:flex;gap:10px;margin-top:8px;font-size:13px}.step i{flex:0 0 24px;height:24px;border-radius:50%;background:#EDEBFF;color:#3C3CD6;font-style:normal;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:12px}
 
+.tb{border-collapse:collapse}.tb th,.tb td{border-bottom:1px solid #EEF0F6;padding:6px 8px;font-size:12.5px;text-align:left;vertical-align:top}
 .dov{position:fixed;inset:0;background:#EEF0F8;z-index:9999;overflow:auto;-webkit-overflow-scrolling:touch}
 .dbar{position:sticky;top:0;z-index:2;display:flex;gap:6px;align-items:center;padding:8px 10px;background:rgba(238,240,248,.95);backdrop-filter:blur(6px);flex-wrap:wrap}
 .dbar button{border:0;border-radius:99px;padding:7px 12px;font:inherit;font-size:12.5px;font-weight:800;background:#fff;color:#2b2f6a;box-shadow:0 1px 4px rgba(20,24,51,.1);cursor:pointer}.dbar .x{background:#1F2347;color:#fff}
@@ -205,13 +206,41 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
     $("clr").onclick = function () { if (!confirm("Delete all saved answers?")) return; api({ action: "vai-del", all: true }).then(function () { HIST = []; dHist(); }); };
     [].forEach.call(VIEW.querySelectorAll(".hi"), function (d) { d.onclick = function () { openItem(d.dataset.id); }; });
   }
+
+  // ---------------- 📋 a table sent from vWork (📥 Table → BI app): view · search · sort · Excel; 🔬 analysis; 📊 dashboard
+  function viewTable(it, T) {
+    var t = T[0], H = t.head || [], R0 = t.rows || [], q = "", sc = -1, dir = 1, ov = document.createElement("div");
+    ov.className = "dov"; document.body.appendChild(ov); document.body.style.overflow = "hidden";
+    var draw2 = function () {
+      var R = R0.filter(function (r) { return !q || r.join(" ").toLowerCase().indexOf(q) >= 0; });
+      if (sc >= 0) { var num = R.every(function (r) { return r[sc] === "" || !isNaN(parseFloat(String(r[sc]).replace(/[,₹%]/g, ""))); }); R = R.slice().sort(function (a, b) { var x = a[sc], y = b[sc]; if (num) { x = parseFloat(String(x).replace(/[,₹%]/g, "")) || 0; y = parseFloat(String(y).replace(/[,₹%]/g, "")) || 0; } return (x > y ? 1 : x < y ? -1 : 0) * dir; }); }
+      ov.innerHTML = '<div class="dbar"><button class="x">✕ Close</button><button data-k="xl">⬇ Excel</button><button data-k="an">🔬 Analysis</button><button data-k="db">📊 Dashboard</button></div><div style="max-width:1100px;margin:0 auto;padding:0 12px 30px"><div class="card"><b>📋 ' + esc(it.crumbs || it.title || "Table") + '</b><div class="muted2">' + R.length.toLocaleString("en-IN") + " of " + R0.length.toLocaleString("en-IN") + " rows · " + H.length + " columns · " + dt(it.at) + '</div><input id="vtq" placeholder="Search in the table…" value="' + esc(q) + '" style="width:100%;box-sizing:border-box;margin-top:8px;border:1.5px solid #DADDF0;border-radius:12px;padding:9px 11px;font:inherit"></div>' +
+        '<div class="card" style="overflow:auto;max-height:70vh;padding:0"><table class="tb" style="min-width:100%"><tr>' + H.map(function (h, i) { return '<th data-c="' + i + '" style="cursor:pointer;white-space:nowrap;position:sticky;top:0;background:#F1F0FF">' + esc(h) + (sc === i ? (dir > 0 ? " ▲" : " ▼") : "") + "</th>"; }).join("") + "</tr>" + R.slice(0, 1500).map(function (r) { return "<tr>" + H.map(function (h, i) { return "<td>" + esc(r[i] == null ? "" : r[i]) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table>" + (R.length > 1500 ? '<div class="muted2" style="padding:8px">First 1,500 rows shown — ⬇ Excel has all ' + R.length.toLocaleString("en-IN") + ".</div>" : "") + "</div></div>";
+      ov.querySelector(".x").onclick = function () { ov.remove(); document.body.style.overflow = ""; };
+      $("vtq").onchange = function () { q = this.value.trim().toLowerCase(); draw2(); };
+      [].forEach.call(ov.querySelectorAll("th[data-c]"), function (th) { th.onclick = function () { var c = +th.dataset.c; if (sc === c) dir = -dir; else { sc = c; dir = 1; } draw2(); }; });
+      ov.querySelector('[data-k="xl"]').onclick = function () { download(xlsx([{ name: "Data", rows: [H].concat(R) }]), String(it.crumbs || it.title || "vWork_table").replace(/[^A-Za-z0-9]+/g, "_").slice(0, 50) + ".xlsx"); };
+      ov.querySelector('[data-k="an"]').onclick = function () { ov.remove(); document.body.style.overflow = ""; analyseItem(it); };
+      ov.querySelector('[data-k="db"]').onclick = function () { ov.remove(); document.body.style.overflow = ""; showDash(it.id); };
+    };
+    draw2();
+  }
+  var ANQ = "DETAILED ANALYSIS of this table (all rows). Sections with emoji headings: 🎯 Key indicators — a table of the 6-10 most important numbers (totals, averages, rates, counts) with a one-line meaning each; 📝 Short summary — 4-6 lines; 📊 Graphical view — the 3-4 most telling breakdowns as small tables (top / bottom 10, by state / partner / model / date where those columns exist, with % share); 💡 Insights — what stands out, gaps, outliers, trends, risks; ✅ Action plan — 4-6 concrete actions with owner and priority. Use exact numbers from the data.";
+  function analyseItem(it) {
+    sheet("🔬 Analysing…", esc(it.crumbs || it.title || ""), [], '<div class="loading"><div class="spin"></div>Reading every row and working out the analysis…</div>');
+    api({ action: "vai-ask", mode: "ask", q: ANQ, fromId: it.id, deep: 1 }).then(function (r) {
+      if (!r.ok) { sheet("🔬 Analysis", "", [], '<div class="help w">' + esc(r.error) + "</div>"); return; }
+      HIST = null;
+      sheet("🔬 Detailed analysis", esc(it.crumbs || it.title || ""), [["📊", "Dashboard — key indicators, charts, action plan", function () { showDash(r.id); }], ["📊", "Excel (analysis + data)", function () { fileOf(r.id, "xlsx"); return false; }], ["📄", "PDF", function () { fileOf(r.id, "pdf"); return false; }], ["📋", "Copy", function () { copy(r.answer); return false; }]], '<div class="ans">' + md(r.answer) + "</div>");
+    });
+  }
   function openItem(id) {
     api({ action: "vai-get", id: id }).then(function (r) {
       if (!r.ok) return toast(r.error);
       var it = r.item, T = r.tables || [];
       var body = (it.q ? '<p class="muted2">Question: ' + esc(it.q) + "</p>" : "") + '<div class="ans">' + md(it.a) + "</div>" +
         '<p class="muted2">' + esc(it.crumbs || it.title) + (it.url ? ' · <a href="' + esc(it.url) + '" target="_blank" rel="noopener">open page ↗</a>' : "") + " · " + dt(it.at) + (T.length ? " · data: " + T.map(function (t) { return t.rows.length + " rows"; }).join(", ") : "") + "</p>";
-      sheet("✨ " + (it.title || "Answer"), "", [["📋", "Copy", function () { copy(it.a); return false; }], ["📊", "Excel (answer, result with formulas, data)", function () { fileOf(it.id, "xlsx"); return false; }], ["📝", "Word document", function () { fileOf(it.id, "docx"); return false; }], ["📄", "PDF", function () { fileOf(it.id, "pdf"); return false; }], ["📊", "Visual dashboard — KPIs, charts, tables (in-depth)", function () { showDash(it.id); }], false ? ["⬇", "Excel of the data", function () { download(xlsx([{ name: "AI answer", rows: plain(it.a).split("\n").map(function (l) { return [l]; }) }].concat(T.map(function (t, i) { return { name: (t.name || "Data " + (i + 1)).replace(/[\\\/?*\[\]:]/g, " ").slice(0, 28) || "Data " + (i + 1), rows: [t.head].concat(t.rows) }; }))), "vWork_AI_" + String(it.title || "report").replace(/[^A-Za-z0-9]+/g, "_").slice(0, 40) + ".xlsx"); return false; }] : null, ["🗑", "Delete", function () { api({ action: "vai-del", id: it.id }).then(function () { HIST = null; toast("Deleted"); draw(); }); }]].filter(Boolean), body);
+      sheet("✨ " + (it.title || "Answer"), "", [["📋", "Copy", function () { copy(it.a); return false; }], ["📊", "Excel (answer, result with formulas, data)", function () { fileOf(it.id, "xlsx"); return false; }], ["📝", "Word document", function () { fileOf(it.id, "docx"); return false; }], ["📄", "PDF", function () { fileOf(it.id, "pdf"); return false; }], T.length ? ["📋", "View the table (" + T[0].rows.length.toLocaleString("en-IN") + " rows · all headings)", function () { viewTable(it, T); }] : null, T.length ? ["🔬", "Detailed analysis — key indicators, summary, insights, action plan", function () { analyseItem(it); }] : null, ["📊", "Visual dashboard — KPIs, charts, tables (in-depth)", function () { showDash(it.id); }], false ? ["⬇", "Excel of the data", function () { download(xlsx([{ name: "AI answer", rows: plain(it.a).split("\n").map(function (l) { return [l]; }) }].concat(T.map(function (t, i) { return { name: (t.name || "Data " + (i + 1)).replace(/[\\\/?*\[\]:]/g, " ").slice(0, 28) || "Data " + (i + 1), rows: [t.head].concat(t.rows) }; }))), "vWork_AI_" + String(it.title || "report").replace(/[^A-Za-z0-9]+/g, "_").slice(0, 40) + ".xlsx"); return false; }] : null, ["🗑", "Delete", function () { api({ action: "vai-del", id: it.id }).then(function () { HIST = null; toast("Deleted"); draw(); }); }]].filter(Boolean), body);
     });
   }
 

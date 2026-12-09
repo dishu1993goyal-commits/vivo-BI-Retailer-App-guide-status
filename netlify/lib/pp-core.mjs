@@ -11,6 +11,7 @@ const num = (v) => Math.max(0, Math.min(99999, Math.round(+v || 0)));
 export async function ppAction(b, ctx) {
   const { store, t, app, rec, pool } = ctx;
   if (app !== "admin") return J(403, { ok: false, error: "Only HO can use this tool" });
+  if (/^pp-log-/.test(b.action)) { const { plogAction } = await import("./plog-core.mjs"); return plogAction(b, ctx); }   // 📜 API logs
   if (b.action === "pp-get") {
     const cfg = (await store.get("pp:cfg")) || {};
     const runs = (await pool(await store.list("pp:run:"), 30, (k) => store.get(k))).filter(Boolean).sort((x, y) => y.at - x.at).slice(0, 40)

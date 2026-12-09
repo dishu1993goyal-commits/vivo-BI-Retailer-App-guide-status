@@ -265,7 +265,7 @@ async function ask(ctx, who, b) {
     const old = !b.pv ? "> ⚠️ **Your vivo BI helper (Chrome / Edge) is out of date** — this old panel can read only the rows shown on screen, not all pages. Update it once: BI → ✨ vWork AI → **Use in vWork** → ⬇ Download helper 2.6, unzip over the old folder, then chrome://extensions → ⟳ Reload. From 2.6 the panel updates itself.\n\n" : "";
     return J(200, { ok: true, id, answer: old + r0.text, model: r0.model, left: DAILY - used - 1 });
   }
-  const wantCalc = ["calc", "kpi", "status"].includes(mode) || (mode === "ask" && CALC_RX.test(q)) || (["top", "owner", "pend", "cmp"].includes(mode) && (page.images.length > 0 || !page.tables.length));
+  const wantCalc = ["calc", "kpi", "status"].includes(mode) || (mode === "ask" && !b.deep && CALC_RX.test(q)) || (["top", "owner", "pend", "cmp"].includes(mode) && (page.images.length > 0 || !page.tables.length));
   if (wantCalc) {   // 🧮 exact maths: screens → tables → calculation steps worked out in code
     try {
       const sm = await smartAsk({ store, env, aiFetch, routerChat, askAI, sha }, page, q, true);
@@ -342,6 +342,12 @@ export async function vaiOwner(b, ctx) {
     await store.set("vaitok:" + h, { app, key, name: rec.fullName || rec.username || "", exp: t + TOK_MS });
     await store.set(`vaitokof:${app}:${key}`, { h, at: t });
     return J(200, { ok: true, tok, exp: t + TOK_MS });
+  }
+  if (b.action === "vai-ask" && b.fromId) {   // 🔬 analyse a table kept earlier (📥 Table → BI app) — only the person's own
+    const H = (await store.get(`vai:h:${app}:${key}`)) || [], id = s(b.fromId, 30), it = H.find((x) => x.id === id);
+    if (!it) return J(404, { ok: false, error: "That table is no longer in History" });
+    const d = (await store.get("vai:s:" + id)) || {};
+    b.page = { title: it.title || "", url: it.url || "", crumbs: it.crumbs || it.title || "", text: d.text || "", tables: (d.tables || []).slice(0, 3) };
   }
   if (b.action === "vai-ask") return ask(ctx, who, b);
   if (b.action === "vai-act") return act(ctx, who, b);   // 🤖 Do it (phone bubble)
