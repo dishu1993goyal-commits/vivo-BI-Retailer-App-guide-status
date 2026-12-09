@@ -3111,6 +3111,7 @@ public class MainActivity extends FragmentActivity {
     private boolean uOnLogin, uAsked;
     private String uCredId() { return uVw ? "vwork_login" : "vivo_unblock|" + uHost; }
     private boolean uVw = false;   // the portal window is vWork (robot): its login can be remembered too
+    private boolean uIlog = false;   // the robot reads the vivo portal's IMEI Opera Logs: its login is remembered like the unblock / permission windows
     /** vWork login is filled only on the vivo host where it was typed (or any vivo.xyz host when that is unknown). */
     private boolean uVwHostOk() {
         try { String h = vivoWeb == null ? null : Uri.parse(vivoWeb.getUrl()).getHost(); if (h == null || uCred == null) return false; h = h.toLowerCase();
@@ -3634,8 +3635,10 @@ public class MainActivity extends FragmentActivity {
         inPerm = true; pDone = false; pStop = false; pTick = 0; pLast = "";
         pJob = job; unblockFrom = from;
         uHost = String.valueOf(Uri.parse(job.optString("url")).getHost()).toLowerCase();
-        uVw = "bot".equals(pKind) && ("vw".equals(job.optString("mode")) || "ai".equals(job.optString("mode")));   // ✨ vWork AI uses the same remembered vWork login
-        uCred = "bot".equals(pKind) && !uVw ? null : portalLoad(uCredId()); uTypedU = ""; uTypedP = ""; uTypedH = ""; uOnLogin = false; uAsked = "bot".equals(pKind) && !uVw;
+        String bmd = job.optString("mode");
+        uVw = "bot".equals(pKind) && ("vw".equals(bmd) || "ai".equals(bmd) || "elog".equals(bmd));   // ✨ vWork AI and 📜 EMI log use the same remembered vWork login
+        uIlog = "bot".equals(pKind) && "ilog".equals(bmd);   // 📜 IMEI Opera Logs: the same remembered vivo-portal login as permissions / unblock
+        uCred = "bot".equals(pKind) && !uVw && !uIlog ? null : portalLoad(uCredId()); uTypedU = ""; uTypedP = ""; uTypedH = ""; uOnLogin = false; uAsked = "bot".equals(pKind) && !uVw && !uIlog;
         ViewGroup content = findViewById(android.R.id.content);
         unblockPrev = content.getChildCount() > 0 ? content.getChildAt(0) : null;
         if (unblockPrev != null) content.removeView(unblockPrev);
@@ -3713,7 +3716,7 @@ public class MainActivity extends FragmentActivity {
             c.remove("url");
             if (pStop) c.put("stop", true);
             boolean bot = "bot".equals(pKind);
-            if (uCred != null && (bot ? uVw && uVwHostOk() : uSameHost())) c.put("fill", new JSONObject().put("u", uCred.optString("u")).put("p", uCred.optString("p")));
+            if (uCred != null && (bot ? (uVw && uVwHostOk()) || (uIlog && uSameHost()) : uSameHost())) c.put("fill", new JSONObject().put("u", uCred.optString("u")).put("p", uCred.optString("p")));
             String bm = bot ? pJob.optString("mode") : "";
             String fn = !bot ? "__biPermRun" : extMode(bm) ? extFn(bm) : "__biBotRun";
             String src = !bot ? permScript() : extMode(bm) ? assetJs(extName(bm)) : botScript();
@@ -3729,12 +3732,12 @@ public class MainActivity extends FragmentActivity {
                         if (!r.optString("u").isEmpty() && !r.optString("p").isEmpty()) { uTypedU = r.optString("u"); uTypedP = r.optString("p"); try { uTypedH = String.valueOf(Uri.parse(vivoWeb.getUrl()).getHost()).toLowerCase(); } catch (Throwable ignored) { } }
                         if (uVw && uCred != null) unblockBanner(r.optBoolean("cap") ? "🔑 vWork login filled in from this phone — type the captcha and tap Log in. The app takes over after that.  (Tap here to forget the saved login.)" : "🔑 Logging in to vWork with the login saved on this phone…  (Tap here to forget it.)", "#FFF4E5");
                         else if (uVw) unblockBanner("🔑 Log in to vWork yourself this once. After you are in, the app offers to remember the login on this phone so next time it logs in by itself.", "#FFF4E5");
-                        else if ("bot".equals(pKind)) unblockBanner("🔑 Log in to the vivo portal yourself: user ID, password and captcha, then tap Log In. " + ("rec".equals(pJob.optString("mode")) ? "Recording starts after you are in." : "The run starts after you are in."), "#FFF4E5");
+                        else if ("bot".equals(pKind) && !uIlog) unblockBanner("🔑 Log in to the vivo portal yourself: user ID, password and captcha, then tap Log In. " + ("rec".equals(pJob.optString("mode")) ? "Recording starts after you are in." : "The run starts after you are in."), "#FFF4E5");
                         else if (uCred != null) unblockBanner("🔑 User ID and password filled in — just type the captcha and tap Log In. The app takes over after that.  (Tap here to forget the saved login.)", "#FFF4E5");
                         else unblockBanner("🔑 Log in to the vivo portal: type the user ID, password and the captcha, then tap Log In. The app can remember the user ID and password for next time.", "#FFF4E5");
                         return;
                     }
-                    if (uOnLogin) { uOnLogin = false; unblockKeepCookies(); if (!"bot".equals(pKind) || uVw) unblockAskSave(); }
+                    if (uOnLogin) { uOnLogin = false; unblockKeepCookies(); if (!"bot".equals(pKind) || uVw || uIlog) unblockAskSave(); }
                     if ("wait".equals(s)) return;
                     if ("grab".equals(s)) { botGrab(r.optString("url"), r.optString("fname")); return; }
                     if (pGrab) return;
