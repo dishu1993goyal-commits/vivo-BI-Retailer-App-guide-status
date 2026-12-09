@@ -639,36 +639,73 @@
     var startP = cur() === 1 || !one ? Promise.resolve() : (tap(one), waitNew());
     return startP.then(function step() { if (k >= n) return true; var b = nextBtn(doc); if (disabled(b)) return false; s0 = sig(mainEl(doc)); tap(b); k++; say("Going to page " + n + " (" + k + ")…"); return waitNew().then(step); });
   }
+  // 📡 pages from–to straight from vWork's own data: the same request with page = from…to (every row, full text — nothing cut)
+  function netRange(from, to, say) {
+    var rec = bestCap(); if (!rec) return Promise.resolve(null);
+    var P = planOf(rec); if (!P || (!P.k.pg && !P.k.of)) return Promise.resolve(null);
+    var size = (P.k.sz && P.k.sz.v) || rec.n || rec.rows.length, base = P.k.pg ? (P.k.pg.v === 0 ? 0 : 1) : 1, lab = labelsFor(rec);
+    var n = to - from + 1, got = new Array(n), left = n, fails = 0, next = 0;
+    return new Promise(function (res) {
+      var fin = function () {
+        var rows = [], seen = {}, pages = 0;
+        got.forEach(function (L) { if (!L) return; pages++; L.forEach(function (o) { var k = JSON.stringify(o); if (seen[k]) return; seen[k] = 1; rows.push(lab.keys.map(function (c) { var v = o[c]; return v == null ? "" : String(v); })); }); });
+        if (fails) { NETWHY = "vWork refused " + fails + " repeat requests — turning the pages instead"; return res(null); }
+        res(pages ? { head: lab.head, rows: rows, pages: pages, fails: fails, last: got.reduce(function (m, L, i) { return L ? i : m; }, -1) + from, total: rec.total || domTotal() || 0 } : null);
+      };
+      var pump = function () {
+        while (next < n && (n - left) + 4 > next) (function (i) {
+          ask1(rec, reqFor(rec, P, base + from - 1 + i, size)).then(function (L) { got[i] = L; }, function () { fails++; }).then(function () {
+            left--; say("📡 Reading pages " + from + "–" + to + " from vWork… " + (n - left) + " of " + n + " pages"); if (!left) return fin(); pump(); });
+        })(next++);
+      };
+      pump();
+    });
+  }
   function readRange(o, toBI) {
     if (BUSY) return; busyOn(true);
     var w = msg("n", "", true), say = function (m) { w.innerHTML = '<span class="dots"><i></i><i></i><i></i></span> ' + esc(m); };
-    var doc = sameDocs(D, 0).filter(function (d2) { return mainEl(d2); })[0];
-    if (!doc) { busyOn(false); w.remove(); return msg("e", "No table on this screen yet — press Query first."); }
-    var from = o.mode === "rng" ? Math.min(o.from, o.to) : 0, to = o.mode === "rng" ? Math.max(o.from, o.to) : 0, title = (readMeta(doc).crumbs || D.title || "vWork").slice(0, 80);
-    var head = null, rows = [], seen = {}, pg = 0;
-    var start = o.mode === "rng" ? gotoPage(doc, from, say) : Promise.resolve(true);
-    start.then(function (ok) {
+    var from = o.mode === "rng" ? Math.min(o.from, o.to) : 0, to = o.mode === "rng" ? Math.max(o.from, o.to) : 0;
+    if (o.mode === "rng" && to - from > 499) { to = from + 499; }
+    var doc = sameDocs(D, 0).filter(function (d2) { return mainEl(d2); })[0], title = ((doc ? readMeta(doc).crumbs : "") || D.title || "vWork").slice(0, 80);
+    var head = null, rows = [], seen = {}, pg = 0, how = "screen", note = "", capLab, capAt;
+    // 1) vWork's own data (all rows of every page asked, full text). 2) else turn the pages on screen.
+    var first = (o.mode === "rng" || o.mode === "one") ? (o.mode === "rng" ? ensureCap(say) : Promise.resolve()).then(function () {
+      if (o.mode === "one") { var rc = bestCap(), dn = doc ? readOne(mainEl(doc)).rows.length : 0; if (rc && rc.rows.length >= dn) { var lb = labelsFor(rc); return { head: lb.head, rows: rc.rows.map(function (x) { return lb.keys.map(function (c) { var v = x[c]; return v == null ? "" : String(v); }); }), pages: 1, last: 1 }; } return null; }
+      return netRange(from, to, say);
+    }) : Promise.resolve(null);
+    first.then(function (nr) {
+      if (nr && nr.rows.length) { head = nr.head; rows = nr.rows; pg = nr.pages; how = "api"; if (o.mode === "rng" && nr.last < to) note = " · vWork has only " + nr.last + " pages"; if (nr.fails) note += " · " + nr.fails + " pages didn't load"; return "net"; }
+      if (!doc) return "none";
+      return (o.mode === "rng" ? gotoPage(doc, from, say) : Promise.resolve(true));
+    }).then(function (ok) {
+      if (ok === "net" || ok === "none") return;
+      if (!ok) say("Couldn't jump to page " + from + " — reading from the current page");
       if (!ok) say("Couldn't jump to page " + from + " — reading from the current page");
       return (function one() {
-        var t = mainEl(doc); if (!t) return null; var r = readOne(t); head = head || r.head;
-        r.rows.forEach(function (x) { var k = JSON.stringify(x); if (!seen[k]) { seen[k] = 1; rows.push(x); } }); pg++;
+        var t = mainEl(doc); if (!t) return null; var r = readOne(t), cp = CAPS[0];
+        if (capLab === undefined) capLab = cp && cp.rows && cp.rows.length >= r.rows.length ? labelsFor(cp) : null;   // vWork's own data for this page (full text), else the screen
+        if (capLab && cp && cp.rows && cp.at !== capAt) { capAt = cp.at; head = head || capLab.head; cp.rows.forEach(function (o) { var x = capLab.keys.map(function (c) { var v = o[c]; return v == null ? "" : String(v); }), k = JSON.stringify(x); if (!seen[k]) { seen[k] = 1; rows.push(x); } }); }
+        else { head = head || r.head; r.rows.forEach(function (x) { var k = JSON.stringify(x); if (!seen[k]) { seen[k] = 1; rows.push(x); } }); }
+        pg++;
         say("Read page " + (o.mode === "rng" ? from + pg - 1 : pg) + (o.mode === "rng" ? " (" + pg + " of " + (to - from + 1) + ")" : "") + " · " + rows.length + " rows");
         if (o.mode !== "rng" || from + pg - 1 >= to) return null;
-        var b = nextBtn(doc); if (disabled(b)) return null;
-        var s0 = sig(t); tap(b);
-        var wt = 0; return (function wait() { return sleep(400).then(function () { wt += 400; var t2 = mainEl(doc); if (t2 && sig(t2) !== s0 && !busy(doc)) return one(); if (wt > 12000) return null; return wait(); }); })();
+        var b = nextBtn(doc); if (disabled(b)) { note = " · no more pages after page " + (from + pg - 1); return null; }
+        try { b.scrollIntoView({ block: "center" }); } catch (e) { }
+        var s0 = sig(t), c0 = CAPS[0] && CAPS[0].at; tap(b);
+        var wt = 0, tries = 0; return (function wait() { return sleep(400).then(function () { wt += 400; var t2 = mainEl(doc); if ((t2 && sig(t2) !== s0 || CAPS[0] && CAPS[0].at !== c0) && !busy(doc)) return sleep(300).then(one); if (wt > 6000 && !tries) { tries = 1; tap(nextBtn(doc) || b); } if (wt > 15000) { note = " · stopped at page " + (from + pg - 1) + " — vWork's › button didn't respond"; return null; } return wait(); }); })();
       })();
     }).then(function () {
-      if (!rows.length) { busyOn(false); w.remove(); return msg("e", "Nothing to read."); }
+      if (!rows.length) { busyOn(false); w.remove(); return msg("e", doc || bestCap() ? "Nothing to read." : "No table on this screen yet — press Query first."); }
       var lab = o.mode === "rng" ? "pages " + from + "–" + (from + pg - 1) : "this page", name = title + " · " + lab;
+      if (how === "api") NETWHY = "📡 vWork data · " + rows.length + " rows · " + lab;
       var xl = function () { var bl = xlsxLocal([{ name: "Data", rows: [head || []].concat(rows) }]), url = URL.createObjectURL(bl), a = D.createElement("a"); a.href = url; a.download = title.replace(/[^A-Za-z0-9]+/g, "_").slice(0, 50) + "_" + lab.replace(/[^0-9a-z]+/gi, "_") + ".xlsx"; a.setAttribute("data-biai-own", "1"); a.dispatchEvent(new MouseEvent("click", { bubbles: false, cancelable: true, view: W })); setTimeout(function () { URL.revokeObjectURL(url); }, 60000); };
-      if (!toBI) { busyOn(false); w.remove(); xl(); return msg("n", "⬇ Excel downloaded — " + rows.length + " rows, " + lab + ".", true); }
+      if (!toBI) { busyOn(false); w.remove(); xl(); return msg("n", "⬇ Excel downloaded — " + rows.length + " rows, " + lab + esc(note) + ".", true); }
       say("Sending " + rows.length + " rows to the BI app…");
       var p = { title: D.title, url: location.href, crumbs: name, total: rows.length, tables: [{ name: name, head: head || [], rows: rows }], text: "" };
       return upBig(p, w).then(function () { return call({ action: "vai-p-keep", page: { title: p.title, url: p.url, crumbs: name, total: rows.length, tables: [p.tables[0]], text: "" }, name: name }); }).then(function (r) {
         busyOn(false); w.remove();
         if (!r.ok) return msg("e", r.error || "Couldn't send");
-        var d = msg("n", "📥 Sent <b>" + r.rows + " rows</b> (" + esc(lab) + ") to the BI app → ✨ vWork AI → History: view the table, ⬇ Excel, 🔬 detailed analysis and 📊 dashboard — on the web and the app. ", true);
+        var d = msg("n", "📥 Sent <b>" + r.rows + " rows</b> (" + esc(lab + note) + ") to the BI app → ✨ vWork AI → History: view the table, ⬇ Excel, 🔬 detailed analysis and 📊 dashboard — on the web and the app. ", true);
         var bt = D.createElement("button"); bt.className = "fx"; bt.textContent = "⬇ Excel"; bt.onclick = function () { xl(); }; d.appendChild(bt);
       });
     }, function (e) { busyOn(false); w.remove(); msg("e", "Couldn't read: " + (e && e.message || e)); });

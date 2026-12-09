@@ -84,8 +84,19 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
   function tabs() {
     var T = [["askbi", "💬 Ask BI"], ["auto", "🌅 Autopilot"], ["use", "✨ Use in vWork"], ["ask", "📋 Ask about a report"], ["hist", "🕘 History"], ["pr", "⭐ My prompts"], ["vchat", "💬 vChat"], ["sites", "🌐 Apps & websites"], ["mcp", "🔌 Claude / ChatGPT"]];
     $("tabs").innerHTML = T.map(function (x) { return '<button data-t="' + x[0] + '" class="' + (TAB === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join("");
-    [].forEach.call($("tabs").querySelectorAll("button"), function (b) { b.onclick = function () { TAB = b.dataset.t; draw(); }; });
+    [].forEach.call($("tabs").querySelectorAll("button"), function (b) { b.onclick = function () { TAB = b.dataset.t; if (TAB === "hist") HIST = null; draw(); }; });
   }
+  // 🕘 History stays live: new tables/answers sent from the ✨ panel show up without closing the tool
+  var HSIG = "";
+  function hsig(L) { return (L || []).length + "|" + ((L || [])[0] || {}).id; }
+  function histFresh() {
+    if (TAB !== "hist" || document.hidden || document.querySelector(".sheet, .sh, .modal.on")) return;
+    api({ action: "vai-hist" }).then(function (r) { if (!r || !r.ok) return; var sg = hsig(r.items); if (sg === hsig(HIST)) return; HIST = r.items; USED = r.used; LIMIT = r.limit; PROMPTS = r.prompts || PROMPTS; if (TAB === "hist") { dHist(); toast("🕘 History updated"); } }, function () { });
+  }
+  setInterval(histFresh, 5000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) histFresh(); });
+  window.addEventListener("focus", histFresh); window.addEventListener("pageshow", histFresh);
+  window.addEventListener("message", function (e) { if (e.data && (e.data.biAi === "kept" || e.data.biAiKept)) histFresh(); });
   var LOGIC = [];
   function load() { return Promise.all([api({ action: "vai-hist" }), api({ action: "vai-meta" })]).then(function (rr) { var r = rr[0]; if (r.ok) { HIST = r.items; USED = r.used; LIMIT = r.limit; PROMPTS = r.prompts || []; } else HIST = HIST || []; if (rr[1].ok) { MODES = rr[1].modes; LOGIC = rr[1].logic; } }); }
   function draw() { tabs(); if (TAB === "use") return dUse(); if (TAB === "ask") return dAsk(); if (TAB === "hist") return dHist(); if (TAB === "vchat") return dVchat(); if (TAB === "auto") return dAuto(); if (TAB === "askbi") return dAskBI(); if (TAB === "mcp") return dMcp(); if (TAB === "sites") return dSites(); return dPr(); }
