@@ -5812,6 +5812,125 @@ export const LINK_CATALOG = {
 ]
 ]
 },
+"soapapi.html": {
+"id": "soapapi",
+"icon": "🧼",
+"name": "Old API tester (SOAP)",
+"ho": false,
+"acts": [
+"eapi-imei-pw",
+"eapi-imei-save",
+"sapi-call",
+"sapi-cfg",
+"sapi-imei-del",
+"sapi-imei-list",
+"sapi-imei-mark",
+"sapi-imei-save",
+"sapi-log",
+"sapi-log-clear",
+"sapi-pw"
+],
+"tabs": [
+[
+"test",
+"🧪 Send a request"
+],
+[
+"imei",
+"📱 IMEIs"
+],
+[
+"logins",
+"🔑 Logins"
+],
+[
+"log",
+"📜 History"
+],
+[
+"ref",
+"📘 API reference"
+]
+],
+"feats": [
+[
+"go",
+"▶ Send"
+],
+[
+"cx",
+"📋 SOAP request"
+],
+[
+"cc",
+"📋 cURL"
+],
+[
+"crs",
+"📋 Copy response"
+],
+[
+"csum",
+"📋 Copy result summary"
+],
+[
+"imp",
+"⬆ Import IMEI Excel"
+],
+[
+"xall",
+"⬇ Export all"
+],
+[
+"use",
+"▶ Use in request"
+],
+[
+"bt",
+"🧪 Test selected"
+],
+[
+"cp",
+"📋 Copy — after “🧪 Test selected”"
+],
+[
+"xs",
+"⬇ Export selected"
+],
+[
+"bx",
+"⬇ Export results"
+],
+[
+"bcpy",
+"📋 Copy — after “⬇ Export results”"
+],
+[
+"pimp",
+"⬆ Import company / password file"
+],
+[
+"padd",
+"＋ Add one"
+],
+[
+"usv",
+"💾 Save"
+],
+[
+"udf",
+"↺ Default"
+],
+[
+"lx",
+"⬇ Export"
+],
+[
+"lc",
+"🗑 Clear"
+]
+]
+},
 "partnerhub.html": {
 "id": "partnerhub",
 "icon": "🤝",

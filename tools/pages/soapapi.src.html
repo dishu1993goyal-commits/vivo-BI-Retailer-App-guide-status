@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Old API tester (SOAP)</title>
+<style>
+/*@@CSS@@*/
+.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:9px 0 4px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media(max-width:560px){.g2{grid-template-columns:1fr}}
+.tb{width:100%;border-collapse:collapse;font-size:12.5px}.tb th{background:#F3F4FA;color:var(--mut);font-size:11px;text-align:left;padding:7px 6px;white-space:nowrap}.tb td{border-top:1px solid #EEF0F6;padding:7px 6px;vertical-align:top}
+.tbw{overflow-x:auto;background:var(--card);border-radius:14px;margin-top:9px;box-shadow:0 2px 10px rgba(20,24,51,.06)}
+.pill{display:inline-block;font-size:10.5px;font-weight:800;border-radius:99px;padding:2px 8px;background:#EEF0FF;color:#3346C9;white-space:nowrap}.pill.g{background:#E6F4EA;color:#13693F}.pill.o{background:#FFF4E5;color:#8A5300}.pill.r{background:#FDECEC;color:#B42318}.pill.m{background:#F1F2F6;color:#555}
+.fx{font-family:ui-monospace,Menlo,Consolas,monospace}
+.code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;background:#0F1530;color:#DDE3FF;border-radius:12px;padding:10px 12px;white-space:pre-wrap;word-break:break-all;max-height:360px;overflow:auto;margin-top:6px}
+textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;box-sizing:border-box}
+.help{background:#F7F8FC;border-radius:12px;padding:10px 12px;font-size:12px;margin-top:8px;line-height:1.55}
+.fxim{border:2px dashed #C7CCF5;border-radius:14px;padding:10px 12px;margin-top:10px;background:#FAFAFF}.fxim.on{background:#EEF0FF}.fxth{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.fxth span{position:relative}.fxth img{height:84px;border-radius:8px;border:1px solid #DDE1EE}.fxth button{position:absolute;top:-6px;right:-6px;border:0;border-radius:99px;background:#B42318;color:#fff;width:20px;height:20px;font-size:11px;cursor:pointer}
+.pmbox{background:#FFF7ED;border:1px solid #FED7AA;border-radius:12px;padding:10px 12px;margin-top:12px}
+.ft{width:100%;border-collapse:collapse;font-size:12px}.ft th{background:#F3F4FA;color:var(--mut);text-align:left;padding:6px;font-size:11px}.ft td{border-top:1px solid #EEF0F6;padding:6px;vertical-align:top}.tbw{overflow-x:auto}
+.warn{background:#FFF4E5;color:#6B4100;border-radius:12px;padding:10px 12px;font-size:12.5px;margin-top:8px;line-height:1.5}
+.envs{display:flex;gap:6px}.envs button{flex:1;border:1px solid #DADDF0;background:#fff;border-radius:12px;padding:9px;font-weight:800;font-size:13px;cursor:pointer}.envs button.on.prod{background:#FDECEC;border-color:#E9A5A5;color:#8E1C1C}.envs button.on.uat{background:#E6F4EA;border-color:#9BD3B0;color:#13693F}
+.fr{display:grid;grid-template-columns:22px 118px 1fr;gap:6px;align-items:center;margin-top:6px}.fr label{font-size:12.5px;font-weight:700}.fr .tx{padding:8px 10px;font-size:13px}
+.fr.off .tx,.fr.off label{opacity:.4}
+.chip{font-size:11.5px;color:#3346C9;background:#EEF0FF;border-radius:8px;padding:6px 9px;display:flex;justify-content:space-between;gap:6px;align-items:center}
+.chip a{color:#3346C9;font-weight:700;cursor:pointer}
+.res{border-left:5px solid #9AA3C7}.res.ok{border-left-color:#13693F}.res.bad{border-left-color:#B42318}
+.big{font-size:20px;font-weight:900}
+.kv{display:grid;grid-template-columns:140px 1fr;gap:3px 8px;font-size:12.5px;margin-top:8px}.kv b{color:var(--mut);font-weight:700}
+.case td:first-child{width:22px}
+.sec{font-size:13px;font-weight:800;margin:14px 2px 4px;display:flex;gap:6px;align-items:center}.sec span{flex:1}
+.opg{font-size:11px;font-weight:800;color:var(--mut);margin:10px 0 2px;text-transform:uppercase;letter-spacing:.4px}
+.hit{display:flex;gap:8px;align-items:center;padding:7px 8px;border-top:1px solid #EEF0F6;cursor:pointer;font-size:12.5px}.hit:hover{background:#F7F8FC}
+.tag{font-size:10px;font-weight:800;border-radius:6px;padding:1px 6px}.tag.block{background:#FDECEC;color:#B42318}.tag.unblock{background:#FFF4E5;color:#8A5300}.tag.check{background:#E6F4EA;color:#13693F}.tag.other{background:#EEF0FF;color:#3346C9}
+</style>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🧼</span></div>
+  <h1>Old API tester (SOAP)</h1><p>Test vivo's old IMEI APIs (ImeiService.asmx) — every operation, saved partner logins and test IMEIs — and read the answer with the SOAP rules</p></div>
+<div class="wrap" id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var VIEW = $("view"), TAB = (location.hash || "#test").slice(1), C = null, ROWS = null, Q = "", SEL = {}, F = { op: "", company: "", vals: {}, pw: "saved" }, LAST = null;
+  var GRP = [["block", "Validate & block IMEI", "Blocks the IMEI on success"], ["check", "Check only — no block", "Safe to test"], ["unblock", "Unblock IMEI", "Unblocks the IMEI on success"], ["other", "Other", ""]];
+  var GN = { block: "Blocks IMEI", unblock: "Unblocks IMEI", check: "No block", other: "Test" };
+  var today = function () { return new Date(Date.now() + 19800000).toISOString().slice(0, 10); };
+  var when = function (t) { return t ? new Date(t).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""; };
+  // which IMEI-list column fills which request field
+  var MAP = { strIMEINo: "imei", IMEINo: "imei", imei: "imei", imeiNO: "imei", modelName: "model", stateCode: "state", statecode: "state", dealercode: "dealer", dealerCode: "dealer" };
+  var LABEL = { strUID: "User ID (company)", userID: "User ID (company)", strPwd: "Password", password: "Password", strIMEINo: "IMEI", IMEINo: "IMEI", imei: "IMEI", imeiNO: "IMEI", modelName: "Model name", stateCode: "State code", statecode: "State code", dealercode: "Dealer code", dealerCode: "Dealer code", scheme: "Scheme", financeAmount: "Finance amount", oldPhoneBrand: "Old phone brand", oldPhoneModel: "Old phone model", plan: "Plan", planValue: "Plan value", transDateTime: "Trans. date (YYYY-MM-DD)", Status: "Status", productid: "Product ID" };
+  var PH = { strIMEINo: "863786256789653", modelName: "V11Pro(6+64G)", stateCode: "INHP01", dealercode: "KLD000031", dealerCode: "KLD000031", scheme: "10|1", financeAmount: "48990.00", transDateTime: "YYYY-MM-DD", Status: "2" };
+  var isUid = function (k) { return k === "strUID" || k === "userID"; }, isPw = function (k) { return k === "strPwd" || k === "password"; };
+  function xlsxLib() { return window.XLSX ? Promise.resolve() : new Promise(function (res, rej) { var s = document.createElement("script"); s.src = "/vendor/xlsx.full.min.js"; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
+  function copy(t, what) { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast("📋 " + (what || "Copied")); }, function () { var a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); toast("📋 " + (what || "Copied")); } catch (e) { toast("Couldn't copy"); } a.remove(); }); }
+  var xesc = function (s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
+  function envXml(op, vals, pwText) {
+    return '<?xml version="1.0" encoding="utf-8"?>\n<soap:Envelope xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">\n  <soap:Body>\n    <' + op + ' xmlns="http://tempuri.org/">\n' +
+      C.ops[op].f.map(function (k) { var v = isPw(k) ? pwText : vals[k]; return "      <" + k + ">" + xesc(v == null ? "" : v) + "</" + k + ">"; }).join("\n") + "\n    </" + op + ">\n  </soap:Body>\n</soap:Envelope>";
+  }
+  function curl(op, vals) { return "curl -X POST '" + C.url + "' \\\n  -H 'Content-Type: text/xml; charset=utf-8' \\\n  -H 'SOAPAction: \"http://tempuri.org/" + op + "\"' \\\n  --data-binary @- <<'XML'\n" + envXml(op, vals, "YOUR_PASSWORD") + "\nXML"; }
+
+  function start() {
+    if (!AUTH || !AUTH.token) { VIEW.innerHTML = '<div class="card empty"><div class="big">🔐</div><b>Please log in first</b><div class="muted" style="margin:6px 0 12px">HO admins only.</div><a class="btn pri" href="/">Log in</a></div>'; return; }
+    api({ action: "sapi-cfg" }).then(function (r) {
+      if (!r.ok) { VIEW.innerHTML = '<div class="card empty"><div class="big">🔒</div>' + esc(r.error) + "</div>"; return; }
+      C = r; if (!F.op) F.op = "GetIMEIInfo_NEW";
+      if (!C.logins.length && TAB === "test") TAB = "logins";
+      draw();
+    });
+  }
+  function loadRows() { return ROWS ? Promise.resolve() : api({ action: "sapi-imei-list" }).then(function (r) { ROWS = r.ok ? r.rows : []; ROWS.upd = r.upd; }); }
+  function draw() {
+    var tabs = [["test", "🧪 Send a request"], ["imei", "📱 IMEIs"], ["logins", "🔑 Logins"], ["log", "📜 History"], ["ref", "📘 API reference"]];
+    VIEW.innerHTML = '<div class="seg" style="overflow-x:auto;white-space:nowrap">' + tabs.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (TAB === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + '</div><div id="tp"></div>';
+    [].forEach.call(VIEW.querySelectorAll("[data-t]"), function (b) { b.onclick = function () { TAB = b.dataset.t; try { history.replaceState(null, "", "#" + TAB); } catch (e) { } draw(); }; });
+    ({ test: tTest, imei: tImei, logins: tLogins, log: tLog, ref: tRef })[TAB] ? ({ test: tTest, imei: tImei, logins: tLogins, log: tLog, ref: tRef })[TAB]() : tTest();
+  }
+
+  // ======================= 🧪 Send a request =======================
+  function useRow(x) { var o = C.ops[F.op]; o.f.forEach(function (k) { if (MAP[k] && x[MAP[k]] != null && x[MAP[k]] !== "") F.vals[k] = x[MAP[k]]; }); F.row = x.imei; if (x.partner && C.logins.some(function (l) { return l.company === x.partner; })) F.company = x.partner; }
+  function defaults() { var o = C.ops[F.op]; o.f.forEach(function (k) { if (k === "transDateTime" && !F.vals[k]) F.vals[k] = today(); if (k === "Status" && !F.vals[k] && o.grp === "unblock") F.vals[k] = "2"; }); }
+  function tTest() {
+    var o = C.ops[F.op]; defaults();
+    var opSel = '<select class="tx" id="op">' + GRP.map(function (g) { var L = Object.keys(C.ops).filter(function (k) { return C.ops[k].grp === g[0]; }); return L.length ? '<optgroup label="' + esc(g[1]) + '">' + L.map(function (k) { return '<option value="' + k + '"' + (k === F.op ? " selected" : "") + ">" + esc(k + " — " + C.ops[k].t) + "</option>"; }).join("") + "</optgroup>" : ""; }).join("") + "</select>";
+    var hasPw = o.f.some(isPw);
+    var lg = '<select class="tx" id="co"><option value="">— choose a partner login —</option>' + C.logins.map(function (l) { return '<option' + (l.company === F.company ? " selected" : "") + ">" + esc(l.company) + "</option>"; }).join("") + '<option value="__typed"' + (F.pw === "typed" ? " selected" : "") + ">✍️ Type a user ID and password…</option></select>";
+    var fields = o.f.filter(function (k) { return !isUid(k) && !isPw(k); }).map(function (k) { return '<div class="fr" style="grid-template-columns:150px 1fr"><label>' + esc(LABEL[k] || k) + ' <small class="muted fx">' + esc(k) + '</small></label><input class="tx" data-f="' + k + '" value="' + esc(F.vals[k] || "") + '" placeholder="' + esc(PH[k] || "") + '"></div>'; }).join("");
+    $("tp").innerHTML = '<div class="card"><label class="lb">API</label>' + opSel + '<div class="row" style="gap:6px;margin-top:6px;align-items:center"><span class="tag ' + o.grp + '">' + GN[o.grp] + '</span><span class="muted" style="font-size:12px">' + esc(o.t) + (o.doc ? " · 📄 " + esc(o.doc) : "") + "</span></div>" +
+      (o.grp === "block" ? '<div class="warn">⚠️ Production API — on success this <b>blocks the IMEI</b> for this partner. Use your test IMEIs. To only look, use a “Check only — no block” API.</div>' : o.grp === "unblock" ? '<div class="warn">⚠️ Production API — on success this <b>unblocks the IMEI</b>. A partner may unblock only IMEIs it blocked itself.</div>' : "") +
+      '<label class="lb">Partner login <small class="muted">user ID = company; its saved password is filled on the server, never shown</small></label>' + lg +
+      '<div id="typed" style="display:' + (F.pw === "typed" ? "" : "none") + '"><div class="g2" style="margin-top:6px"><input class="tx" id="tu" placeholder="User ID" value="' + esc(F.tu || "") + '"><input class="tx" id="tpw" type="password" placeholder="Password" autocomplete="off"></div></div>' +
+      (o.f.some(function (k) { return MAP[k] === "imei"; }) ? '<label class="lb">📱 Test IMEI <small class="muted">search your IMEI list — fills IMEI, model, state and dealer</small></label><input class="tx" id="iq" placeholder="🔎 Type IMEI, model, state or dealer…" autocomplete="off"><div id="ihits"></div>' + (F.row ? '<div class="chip" style="margin-top:6px"><span>Using IMEI <b class="fx">' + esc(F.row) + "</b></span><a id=\"iclr\">✕</a></div>" : "") : "") +
+      '<div class="sec"><span>Request parameters</span></div>' + fields +
+      '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:12px"><button class="btn pri" id="go" style="flex:1">▶ Send</button><button class="btn ghost sm" id="cx">📋 SOAP request</button><button class="btn ghost sm" id="cc">📋 cURL</button></div>' +
+      '<div class="muted" style="font-size:11.5px;margin-top:6px">POST ' + esc(C.url) + " · SOAPAction http://tempuri.org/" + esc(F.op) + (hasPw ? " · copied requests carry YOUR_PASSWORD, not the real one" : "") + '</div></div><div id="out"></div>';
+    $("op").onchange = function () { var keep = F.vals; F.op = this.value; F.vals = {}; Object.keys(keep).forEach(function (k) { F.vals[k] = keep[k]; }); var row = F.row && ROWS ? ROWS.filter(function (x) { return x.imei === F.row; })[0] : null; if (row) useRow(row); tTest(); };
+    $("co").onchange = function () { if (this.value === "__typed") { F.pw = "typed"; F.company = ""; } else { F.pw = "saved"; F.company = this.value; } $("typed").style.display = F.pw === "typed" ? "" : "none"; };
+    [].forEach.call($("tp").querySelectorAll("[data-f]"), function (i) { i.oninput = function () { F.vals[i.dataset.f] = i.value.trim(); }; });
+    if ($("tu")) $("tu").oninput = function () { F.tu = this.value.trim(); };
+    if ($("iclr")) $("iclr").onclick = function () { F.row = ""; o.f.forEach(function (k) { if (MAP[k]) F.vals[k] = ""; }); tTest(); };
+    if ($("iq")) { var tm; $("iq").oninput = function () { var q = this.value.trim().toLowerCase(); clearTimeout(tm); tm = setTimeout(function () { loadRows().then(function () { if (!q) { $("ihits").innerHTML = ""; return; } var H = []; for (var i = 0; i < ROWS.length && H.length < 12; i++) { var x = ROWS[i]; if ((x.imei + " " + x.imei2 + " " + x.model + " " + x.state + " " + x.dealer).toLowerCase().indexOf(q) >= 0) H.push(x); }
+      $("ihits").innerHTML = '<div style="border:1px solid #E3E6F2;border-radius:10px;margin-top:4px;overflow:hidden">' + (H.length ? H.map(function (x) { return '<div class="hit" data-im="' + esc(x.imei) + '"><b class="fx">' + esc(x.imei) + '</b><span class="muted">' + esc([x.model, x.state, x.dealer].filter(Boolean).join(" · ")) + "</span>" + (x.last ? '<span class="pill ' + (x.last.ok ? "g" : "r") + '">' + (x.last.ok ? "✓" : "✗") + "</span>" : "") + "</div>"; }).join("") : '<div class="hit muted">No match in ' + ROWS.length.toLocaleString("en-IN") + " IMEIs</div>") + "</div>";
+      [].forEach.call($("ihits").querySelectorAll("[data-im]"), function (h) { h.onclick = function () { var x = ROWS.filter(function (y) { return y.imei === h.dataset.im; })[0]; if (x) { useRow(x); tTest(); } }; }); }); }, 200); }; }
+    var cur = function () { var v = {}; o.f.forEach(function (k) { v[k] = F.vals[k] || ""; }); var u = F.pw === "typed" ? F.tu || "" : F.company; o.f.forEach(function (k) { if (isUid(k)) v[k] = u; }); return v; };
+    $("cx").onclick = function () { copy(envXml(F.op, cur(), "YOUR_PASSWORD"), "SOAP request copied (password left as YOUR_PASSWORD)"); };
+    $("cc").onclick = function () { copy(curl(F.op, cur()), "cURL copied (password left as YOUR_PASSWORD)"); };
+    $("go").onclick = function () {
+      var v = cur(); if (o.f.some(isUid) && !(F.pw === "typed" ? F.tu : F.company)) return toast("Choose a partner login");
+      if (F.pw === "typed" && hasPw && !$("tpw").value) return toast("Type the password");
+      var imei = v.strIMEINo || v.IMEINo || v.imei || v.imeiNO || "";
+      var send = function () { call(F.op, v, F.pw === "typed" ? { pw: "typed", pwv: $("tpw").value } : {}, $("go")).then(function (r) { if (r) { LAST = r; $("out").innerHTML = resultCard(r); wireResult(r); markImei(imei, F.op, r); } }); };
+      if (o.grp === "block" || o.grp === "unblock") sheet((o.grp === "block" ? "Block" : "Unblock") + " this IMEI on production?", F.op + " · " + (imei || "no IMEI") + " · " + (F.pw === "typed" ? F.tu : F.company), [["▶", "Yes, send", function () { send(); }, "pri"]], '<div class="warn">' + (o.grp === "block" ? "If the answer is success, the IMEI is <b>blocked</b> for this partner (EMI / offer can't be used again by others)." : "If the answer is success, the IMEI is <b>unblocked</b>. Only unblock IMEIs this partner blocked.") + "</div>");
+      else send();
+    };
+  }
+  function call(op, v, extra, btn) {
+    var body = { action: "sapi-call", op: op, vals: Object.assign({}, v), company: v.strUID || v.userID || "" };
+    if (extra.pw === "typed") { body.pw = "typed"; C.ops[op].f.forEach(function (k) { if (isPw(k)) body.vals[k] = extra.pwv; }); }
+    if (btn) { btn.disabled = true; btn.textContent = "Sending…"; }
+    return api(body).then(function (r) { if (btn) { btn.disabled = false; btn.textContent = "▶ Send"; } if (!r.ok) { toast(r.error || "Couldn't send"); return null; } r.op = op; return r; }, function () { if (btn) { btn.disabled = false; btn.textContent = "▶ Send"; } toast("No connection"); return null; });
+  }
+  function markImei(imei, op, r) { if (!imei) return; api({ action: "sapi-imei-mark", imei: imei, op: op, ok: r.verdict.ok, msg: r.verdict.t + (r.verdict.why ? " — " + r.verdict.why : "") }); if (ROWS) ROWS.forEach(function (x) { if (x.imei === imei) x.last = { op: op, ok: r.verdict.ok, msg: r.verdict.t, at: Date.now() }; }); }
+  function resultCard(r) {
+    var V = r.verdict, ic = V.ok ? "✅" : V.kind === "cred" ? "🔑" : V.kind === "net" || V.kind === "http" ? "📡" : "❌";
+    var rule = C.ops[r.op].res === "unflag" ? "Unblock APIs: ResponseCode 0 = success, 1 / 2 = failed, -1 = wrong user ID / password" : C.ops[r.op].res === "flag" || C.ops[r.op].res === "flag2" ? "Block APIs: ResponseCode 1 = success, 0 = failed, -1 = wrong user ID / password" : "Status 1 = success, 0 = failed (Message says why), -1 = wrong user ID / password";
+    var F2 = r.fields || {};
+    return '<div class="card res ' + (V.ok ? "ok" : "bad") + '" style="margin-top:10px"><div class="big">' + ic + " " + esc(V.t) + '</div><div class="muted" style="font-size:12px">' + esc(r.op) + (V.code !== "" && V.code != null ? " · code " + esc(V.code) : "") + " · HTTP " + r.status + " · " + r.ms + " ms</div>" +
+      (V.why ? '<div style="margin-top:6px;font-size:13.5px"><b>' + esc(V.why) + "</b></div>" : "") + (V.fix ? '<div class="help"><b>Meaning:</b> ' + esc(V.fix) + "</div>" : "") +
+      (Object.keys(F2).length ? '<div class="kv">' + Object.keys(F2).map(function (k) { return "<b>" + esc(k) + '</b><span class="fx">' + esc(F2[k] || "—") + "</span>"; }).join("") + "</div>" : "") +
+      '<div class="muted" style="font-size:11.5px;margin-top:8px">' + esc(rule) + "</div>" +
+      '<details style="margin-top:8px"><summary class="muted" style="cursor:pointer">Request sent (password hidden)</summary><div class="code">' + esc(r.request) + '</div></details><details style="margin-top:6px"><summary class="muted" style="cursor:pointer">Full response from vivo</summary><div class="code">' + esc(r.response || "(empty)") + "</div></details>" +
+      '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn ghost sm" id="crs">📋 Copy response</button><button class="btn ghost sm" id="csum">📋 Copy result summary</button></div></div>';
+  }
+  function wireResult(r) {
+    if ($("crs")) $("crs").onclick = function () { copy(r.response || "", "Response copied"); };
+    if ($("csum")) $("csum").onclick = function () { var V = r.verdict; copy(["API: " + r.op, "Result: " + V.t + (V.code ? " (code " + V.code + ")" : ""), V.why ? "Message: " + V.why : "", V.fix ? "Meaning: " + V.fix : ""].concat(Object.keys(r.fields || {}).map(function (k) { return k + ": " + r.fields[k]; })).filter(Boolean).join("\n"), "Result copied"); };
+  }
+
+  // ======================= 📱 IMEIs =======================
+  var COLS = [["imei", "IMEI"], ["imei2", "IMEI2"], ["model", "Model Name"], ["state", "State Code"], ["dealer", "Dealer Code"], ["partner", "Company"], ["note", "Note"]];
+  function colOf(h) { h = String(h || "").toLowerCase().replace(/[^a-z0-9]/g, ""); if (/imei2|secondimei/.test(h)) return "imei2"; if (/imei/.test(h)) return "imei"; if (/model/.test(h)) return "model"; if (/state/.test(h)) return "state"; if (/dealer|store|retailer/.test(h)) return "dealer"; if (/company|partner|userid/.test(h)) return "partner"; if (/note|remark/.test(h)) return "note"; return ""; }
+  function shown() { var q = Q.toLowerCase(); return q ? ROWS.filter(function (x) { return (x.imei + " " + x.imei2 + " " + x.model + " " + x.state + " " + x.dealer + " " + x.partner).toLowerCase().indexOf(q) >= 0; }) : ROWS; }
+  function sel() { return ROWS.filter(function (x) { return SEL[x.id]; }); }
+  function tImei() {
+    if (!ROWS) { $("tp").innerHTML = '<div class="loading"><div class="spin"></div>Loading the IMEI list…</div>'; return loadRows().then(tImei); }
+    var V = shown(), S = sel();
+    $("tp").innerHTML = '<div class="card"><b>📱 Test IMEIs · ' + ROWS.length.toLocaleString("en-IN") + "</b>" + (ROWS.upd ? ' <span class="muted" style="font-size:12px">updated ' + when(ROWS.upd) + "</span>" : "") + '<div class="muted" style="font-size:12px;margin-top:3px">IMEI, IMEI2, model, state code and dealer code — picked in 🧪 Send a request to fill the request parameters.</div>' +
+      '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn pri sm" id="imp">⬆ Import IMEI Excel</button><button class="btn ghost sm" id="xall">⬇ Export all</button></div><input type="file" id="fi" accept=".xlsx,.xls,.csv" style="display:none"></div>' +
+      (ROWS.length ? '<div class="card" style="margin-top:10px"><input class="tx" id="q" placeholder="🔎 Search IMEI, model, state, dealer…" value="' + esc(Q) + '">' +
+        '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center"><label class="tg" style="font-size:12.5px"><input type="checkbox" id="all"' + (V.length && V.length <= 5000 && V.every(function (x) { return SEL[x.id]; }) ? " checked" : "") + '><i></i><span>Select all ' + (Q ? "found (" : "(") + V.length.toLocaleString("en-IN") + ')</span></label><span class="sp"></span><span class="pill m">' + S.length.toLocaleString("en-IN") + ' selected</span></div>' +
+        '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn pri sm" id="use"' + (S.length === 1 ? "" : " disabled") + '>▶ Use in request</button><button class="btn sec sm" id="bt"' + (S.length ? "" : " disabled") + '>🧪 Test selected</button><button class="btn ghost sm" id="cp"' + (S.length ? "" : " disabled") + '>📋 Copy</button><button class="btn ghost sm" id="xs"' + (S.length ? "" : " disabled") + '>⬇ Export selected</button><button class="btn ghost sm" id="del"' + (S.length ? "" : " disabled") + '>🗑</button></div>' +
+        '<div class="tbw" style="margin-top:8px;max-height:480px;overflow:auto"><table class="tb"><tr><th></th>' + COLS.slice(0, 5).map(function (c) { return "<th>" + c[1] + "</th>"; }).join("") + "<th>Last test</th></tr>" +
+        V.slice(0, 300).map(function (x) { return '<tr><td><input type="checkbox" data-s="' + x.id + '"' + (SEL[x.id] ? " checked" : "") + '></td><td class="fx" style="white-space:nowrap">' + esc(x.imei) + '</td><td class="fx" style="white-space:nowrap">' + esc(x.imei2 || "") + "</td><td>" + esc(x.model) + "</td><td>" + esc(x.state) + "</td><td>" + esc(x.dealer || "") + "</td><td>" + (x.last ? '<span class="pill ' + (x.last.ok ? "g" : "r") + '" title="' + esc(x.last.msg || "") + '">' + esc((x.last.ok ? "✓ " : "✗ ") + x.last.op) + "</span>" : "") + "</td></tr>"; }).join("") + "</table></div>" +
+        (V.length > 300 ? '<div class="muted" style="font-size:12px;margin-top:6px">Showing 300 of ' + V.length.toLocaleString("en-IN") + " — search to find any IMEI.</div>" : "") + "</div>"
+        : '<div class="card empty" style="margin-top:10px"><div class="big">📱</div>No IMEIs yet — tap ⬆ Import IMEI Excel (columns IMEI, IMEI2, Model Name, State Code, Dealer Code).</div>') + '<div id="bres"></div>';
+    $("imp").onclick = function () { $("fi").value = ""; $("fi").click(); };
+    $("fi").onchange = function () { var f = this.files[0]; if (!f) return; readBook(f).then(importImeis, function () { toast("Couldn't read that file"); }); };
+    $("xall").onclick = function () { exportRows(ROWS, "Old_API_test_IMEIs"); };
+    if (!ROWS.length) return;
+    var tm; $("q").oninput = function () { var v = this.value; clearTimeout(tm); tm = setTimeout(function () { Q = v; tImei(); var q = $("q"); q.focus(); q.setSelectionRange(v.length, v.length); }, 250); };
+    $("all").onchange = function () { var on = this.checked; if (on && V.length > 5000) { toast("Search first — at most 5,000 at a time"); this.checked = false; return; } V.forEach(function (x) { if (on) SEL[x.id] = 1; else delete SEL[x.id]; }); tImei(); };
+    [].forEach.call($("tp").querySelectorAll("[data-s]"), function (c) { c.onchange = function () { if (c.checked) SEL[c.dataset.s] = 1; else delete SEL[c.dataset.s]; tImei(); }; });
+    $("use").onclick = function () { var x = sel()[0]; if (!x) return; useRow(x); TAB = "test"; draw(); };
+    $("cp").onclick = function () { var L = sel(); copy([COLS.map(function (c) { return c[1]; }).join("\t")].concat(L.map(function (x) { return COLS.map(function (c) { return x[c[0]] || ""; }).join("\t"); })).join("\n"), L.length + " rows copied — paste into Excel"); };
+    $("xs").onclick = function () { exportRows(sel(), "Selected_IMEIs"); };
+    $("del").onclick = function () { var L = sel(); sheet("Remove " + L.length + " IMEIs from the list?", "Only from this tester's list.", [["🗑", "Remove", function () { api({ action: "sapi-imei-del", ids: L.map(function (x) { return x.id; }) }).then(function (r) { if (!r.ok) return toast(r.error); var ids = {}; L.forEach(function (x) { ids[x.id] = 1; }); ROWS = ROWS.filter(function (x) { return !ids[x.id]; }); SEL = {}; tImei(); }); }, "pri"]], ""); };
+    $("bt").onclick = bulk;
+  }
+  function exportRows(L, name) { download(xlsx([{ name: "IMEIs", rows: [COLS.map(function (c) { return c[1]; }).concat(["Last test", "Result"])].concat(L.map(function (x) { return COLS.map(function (c) { return x[c[0]] || ""; }).concat([x.last ? x.last.op : "", x.last ? x.last.msg : ""]); })) }]), name + "_" + today() + ".xlsx"); }
+  function readBook(f) { return xlsxLib().then(function () { return f.arrayBuffer(); }).then(function (buf) { var wb = XLSX.read(buf, { type: "array" }); return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "", raw: false }); }); }
+  function importImeis(A) {
+    var hi = A.findIndex(function (r) { return r.some(function (c) { return colOf(c) === "imei"; }); }); if (hi < 0) return toast("No IMEI column found");
+    var map = A[hi].map(colOf), rows = A.slice(hi + 1).map(function (r) { var o = {}; map.forEach(function (k, i) { if (k && r[i] != null && String(r[i]).trim()) o[k] = String(r[i]).trim().replace(/\.0$/, ""); }); return o; }).filter(function (o) { return /^[A-Za-z0-9]{8,25}$/.test(o.imei || ""); });
+    if (!rows.length) return toast("No IMEIs found");
+    var ser = rows.filter(function (o) { return !/^\d{15}$/.test(o.imei); }).length;
+    sheet("Import " + rows.length.toLocaleString("en-IN") + " IMEIs?", (ser ? ser.toLocaleString("en-IN") + " of them are serial numbers (not 15-digit IMEIs) · " : "") + "Columns found: " + map.filter(Boolean).map(function (k) { return COLS.filter(function (c) { return c[0] === k; })[0][1]; }).join(", "),
+      [["⬆", "Import", function (ov) {
+        var rep = ov.querySelector("#rep").checked, both = ov.querySelector("#both").checked; toast("Importing…");
+        var chunks = []; for (var i = 0; i < rows.length; i += 4000) chunks.push(rows.slice(i, i + 4000));
+        var k = 0, step = function () { if (k >= chunks.length) return Promise.resolve(); return api({ action: "sapi-imei-save", rows: chunks[k], replace: rep && k === 0 }).then(function (r) { if (!r.ok) throw new Error(r.error); k++; return step(); }); };
+        var k2 = 0, step2 = function () { if (!both || k2 >= chunks.length) return Promise.resolve(); return api({ action: "eapi-imei-save", env: "prod", rows: chunks[k2].map(function (x) { return { imei: x.imei, imei2: x.imei2 || "", model: x.model || "", state: x.state || "", dealer: x.dealer || "", partner: x.partner || "" }; }), replace: rep && k2 === 0 }).then(function (r) { if (!r.ok) throw new Error("New API tester: " + r.error); k2++; return step2(); }); };
+        step().then(step2).then(function () { ROWS = null; toast("✅ " + rows.length.toLocaleString("en-IN") + " IMEIs saved" + (both ? " — also in the new EMI API tester (Production)" : "")); tImei(); }, function (e) { toast(e.message || "Import failed"); });
+      }, "pri"]],
+      '<label class="tg" style="display:flex;gap:8px;margin-top:6px"><input type="checkbox" id="rep" checked><i></i><span>Replace the current list (else add / update)</span></label><label class="tg" style="display:flex;gap:8px;margin-top:6px"><input type="checkbox" id="both" checked><i></i><span>Also put them in the <b>new EMI API tester</b> (Production IMEI list)</span></label><div class="muted" style="font-size:12px;margin-top:6px">First rows: ' + esc(rows.slice(0, 3).map(function (x) { return x.imei + " " + (x.model || ""); }).join(" · ")) + "</div>");
+  }
+  function bulk() {
+    var L = sel(); if (L.length > 50) return toast("Test at most 50 IMEIs at a time");
+    var ops = Object.keys(C.ops).filter(function (k) { return C.ops[k].f.some(function (f) { return MAP[f] === "imei"; }); });
+    sheet("Test " + L.length + " IMEI" + (L.length > 1 ? "s" : ""), "One request per IMEI, one after another", [["▶", "Start", function (ov) {
+      var op = ov.querySelector("#bop").value, co = ov.querySelector("#bco").value, o = C.ops[op], fixed = {}; [].forEach.call(ov.querySelectorAll("[data-bf]"), function (i) { fixed[i.dataset.bf] = i.value.trim(); });
+      if (!co) { toast("Choose a partner login"); return false; }
+      if ((o.grp === "block" || o.grp === "unblock") && !confirm("This will " + (o.grp === "block" ? "BLOCK" : "UNBLOCK") + " up to " + L.length + " IMEIs on production for " + co + ". Continue?")) return false;
+      runBulk(op, co, fixed, L);
+    }, "pri"]], '<label class="lb">API</label><select class="tx" id="bop">' + ops.map(function (k) { return '<option value="' + k + '"' + (k === "GetIMEIInfoWithNoBlock_NEW" ? " selected" : "") + ">" + esc(k + " — " + GN[C.ops[k].grp]) + "</option>"; }).join("") + '</select><label class="lb">Partner login</label><select class="tx" id="bco"><option value="">— choose —</option>' + C.logins.map(function (l) { return "<option" + (l.company === F.company ? " selected" : "") + ">" + esc(l.company) + "</option>"; }).join("") + '</select><div id="bfx"></div>');
+    var draw2 = function () { var op = document.getElementById("bop").value, o = C.ops[op]; document.getElementById("bfx").innerHTML = o.f.filter(function (k) { return !isUid(k) && !isPw(k) && !MAP[k]; }).map(function (k) { return '<label class="lb">' + esc(LABEL[k] || k) + ' <small class="muted">same for every IMEI</small></label><input class="tx" data-bf="' + k + '" value="' + esc(k === "transDateTime" ? today() : k === "Status" && o.grp === "unblock" ? "2" : F.vals[k] || "") + '" placeholder="' + esc(PH[k] || "") + '">'; }).join(""); };
+    document.getElementById("bop").onchange = draw2; draw2();
+  }
+  function runBulk(op, co, fixed, L) {
+    var out = [], i = 0, box = $("bres");
+    var paint = function () { box.innerHTML = '<div class="card" style="margin-top:10px"><b>🧪 ' + esc(op) + " · " + esc(co) + " · " + out.length + " / " + L.length + '</b><div class="tbw"><table class="tb"><tr><th>IMEI</th><th>Result</th><th>Message</th></tr>' + out.map(function (x) { return '<tr><td class="fx">' + esc(x.imei) + '</td><td><span class="pill ' + (x.ok ? "g" : "r") + '">' + esc(x.t) + "</span></td><td>" + esc(x.why || "") + "</td></tr>"; }).join("") + "</table></div>" + (out.length === L.length ? '<div class="row" style="gap:6px;margin-top:8px"><button class="btn ghost sm" id="bx">⬇ Export results</button><button class="btn ghost sm" id="bcpy">📋 Copy</button></div>' : "") + "</div>";
+      if ($("bx")) { $("bx").onclick = function () { download(xlsx([{ name: "Results", rows: [["IMEI", "Model", "State", "Dealer", "API", "Company", "Result", "Code", "Message"]].concat(out.map(function (x) { return [x.imei, x.model, x.state, x.dealer, op, co, x.t, x.code, x.why]; })) }]), "Old_API_" + op + "_" + today() + ".xlsx"); }; $("bcpy").onclick = function () { copy(["IMEI\tResult\tCode\tMessage"].concat(out.map(function (x) { return [x.imei, x.t, x.code, x.why].join("\t"); })).join("\n"), "Results copied"); }; } };
+    (function next() {
+      if (i >= L.length) { paint(); tImeiSoft(); return; }
+      var x = L[i++], v = Object.assign({}, fixed); C.ops[op].f.forEach(function (k) { if (MAP[k]) v[k] = x[MAP[k]] || ""; if (isUid(k)) v[k] = co; });
+      call(op, v, {}).then(function (r) { if (r) { markImei(x.imei, op, r); out.push({ imei: x.imei, model: x.model, state: x.state, dealer: x.dealer, ok: r.verdict.ok, t: r.verdict.t, code: r.verdict.code, why: r.verdict.why }); } else out.push({ imei: x.imei, ok: false, t: "Not sent", why: "" }); paint(); next(); });
+    })();
+  }
+  function tImeiSoft() { /* keep the results on screen; the table refreshes next time the tab opens */ }
+
+  // ======================= 🔑 Logins =======================
+  function tLogins() {
+    $("tp").innerHTML = '<div class="card"><b>🔑 Partner logins · ' + C.logins.length + '</b><div class="muted" style="font-size:12px;margin-top:3px">User ID (company) → password. Passwords are kept on the server and never shown again; the tester fills them into strPwd / password when it sends.</div>' +
+      '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn pri sm" id="pimp">⬆ Import company / password file</button><button class="btn ghost sm" id="padd">＋ Add one</button></div><input type="file" id="pfi" accept=".xls,.xlsx,.csv" style="display:none">' +
+      '<div class="help">From the company / password Excel: <b>UserID</b> is the user ID (company), <b>Remarks</b> is the real API password. The “password” column (encrypted) is ignored, and rows with an empty Remarks are skipped.</div></div>' +
+      (C.logins.length ? '<div class="tbw"><table class="tb"><tr><th>User ID / company</th><th>Password</th><th></th></tr>' + C.logins.map(function (l) { return "<tr><td><b>" + esc(l.company) + '</b></td><td class="fx">' + "•".repeat(Math.min(12, l.len)) + ' <small class="muted">' + l.len + ' chars</small></td><td style="white-space:nowrap"><a data-pe="' + esc(l.company) + '">✏️</a> <a data-pd="' + esc(l.company) + '" style="margin-left:6px">🗑</a></td></tr>'; }).join("") + "</table></div>" : "") +
+      '<div class="card" style="margin-top:10px"><b>API address</b><input class="tx" id="url" value="' + esc(C.url) + '" style="margin-top:6px"><div class="row" style="gap:6px;margin-top:6px"><button class="btn ghost sm" id="usv">💾 Save</button><button class="btn ghost sm" id="udf">↺ Default</button></div></div>';
+    $("pimp").onclick = function () { $("pfi").value = ""; $("pfi").click(); };
+    $("pfi").onchange = function () { var f = this.files[0]; if (!f) return; readBook(f).then(importLogins, function () { toast("Couldn't read that file"); }); };
+    $("padd").onclick = function () { pwSheet(""); };
+    [].forEach.call($("tp").querySelectorAll("[data-pe]"), function (a) { a.onclick = function () { pwSheet(a.dataset.pe); }; });
+    [].forEach.call($("tp").querySelectorAll("[data-pd]"), function (a) { a.onclick = function () { var c = a.dataset.pd; sheet("Remove the login “" + c + "”?", "Only from this tester.", [["🗑", "Remove", function () { api({ action: "sapi-pw", del: c }).then(function (r) { if (r.ok) { C.logins = r.logins; tLogins(); } }); }, "pri"]], ""); }; });
+    var su = function (u) { api({ action: "sapi-cfg", url: u }).then(function (r) { if (!r.ok) return toast(r.error); C.url = r.url; toast("Saved"); tLogins(); }); };
+    $("usv").onclick = function () { su($("url").value.trim()); }; $("udf").onclick = function () { su(""); };
+  }
+  function pwSheet(c) {
+    sheet(c ? "Change the password of “" + c + "”" : "Add a partner login", "Saved on the server — never shown again", [["💾", "Save", function (ov) {
+      var co = ov.querySelector("#pc").value.trim(), pw = ov.querySelector("#pp").value, both = ov.querySelector("#pb").checked; if (!co || !pw) { toast("Type the user ID and password"); return false; }
+      api({ action: "sapi-pw", creds: [{ company: co, password: pw }] }).then(function (r) { if (!r.ok) return toast(r.error); C.logins = r.logins; if (both) api({ action: "eapi-imei-pw", env: "prod", creds: [{ company: co, password: pw }] }); toast("Saved for " + co); tLogins(); });
+    }, "pri"]], '<label class="lb">User ID (company)</label><input class="tx" id="pc" value="' + esc(c) + '"' + (c ? " readonly" : "") + '><label class="lb">Password</label><input class="tx" id="pp" type="password" autocomplete="new-password"><label class="tg" style="display:flex;gap:8px;margin-top:8px"><input type="checkbox" id="pb" checked><i></i><span>Also for the new EMI API tester (Production)</span></label>');
+  }
+  function importLogins(A) {
+    var hi = A.findIndex(function (r) { return r.some(function (c) { return /^user\s*id$|^userid$/i.test(String(c).trim()); }) && r.some(function (c) { return /^remarks?$/i.test(String(c).trim()); }); });
+    if (hi < 0) return toast("Need the columns UserID and Remarks");
+    var H = A[hi].map(function (c) { return String(c).trim().toLowerCase().replace(/\s+/g, ""); }), iu = H.indexOf("userid"), ip = H.indexOf("remarks") >= 0 ? H.indexOf("remarks") : H.indexOf("remark");
+    var all = A.slice(hi + 1).filter(function (r) { return String(r[iu] || "").trim(); }), C2 = all.map(function (r) { return { company: String(r[iu]).trim(), password: String(r[ip] == null ? "" : r[ip]).trim() }; }).filter(function (x) { return x.password; });
+    if (!C2.length) return toast("No passwords found in the Remarks column");
+    sheet("Save " + C2.length + " partner logins?", (all.length - C2.length) + " rows skipped (empty Remarks)", [["💾", "Save", function (ov) {
+      var both = ov.querySelector("#lb2").checked;
+      api({ action: "sapi-pw", creds: C2 }).then(function (r) { if (!r.ok) return toast(r.error); C.logins = r.logins; return both ? api({ action: "eapi-imei-pw", env: "prod", creds: C2 }) : { ok: true }; }).then(function (r2) { if (r2 && !r2.ok) toast("New API tester: " + r2.error); toast("✅ " + C2.length + " logins saved" + (both ? " — also in the new EMI API tester (Production)" : "")); tLogins(); });
+    }, "pri"]], '<div class="muted" style="font-size:12.5px">' + esc(C2.map(function (x) { return x.company; }).join(", ")) + '</div><label class="tg" style="display:flex;gap:8px;margin-top:8px"><input type="checkbox" id="lb2" checked><i></i><span>Also save them in the <b>new EMI API tester</b> (Production partner logins)</span></label>');
+  }
+
+  // ======================= 📜 History =======================
+  function tLog() {
+    $("tp").innerHTML = '<div class="loading"><div class="spin"></div>Loading…</div>';
+    api({ action: "sapi-log" }).then(function (r) {
+      var L = r.ok ? r.rows : [];
+      $("tp").innerHTML = '<div class="card"><b>📜 Last ' + L.length + ' requests</b><div class="row" style="gap:6px;margin-top:8px"><button class="btn ghost sm" id="lx"' + (L.length ? "" : " disabled") + '>⬇ Export</button><button class="btn ghost sm" id="lc"' + (L.length ? "" : " disabled") + ">🗑 Clear</button></div></div>" +
+        (L.length ? '<div class="tbw"><table class="tb"><tr><th>When</th><th>API</th><th>IMEI</th><th>Login</th><th>Result</th></tr>' + L.map(function (x, i) { return '<tr data-l="' + i + '" style="cursor:pointer"><td style="white-space:nowrap">' + when(x.at) + '</td><td class="fx">' + esc(x.op) + '</td><td class="fx">' + esc(x.imei) + "</td><td>" + esc(x.company) + '</td><td><span class="pill ' + (x.ok ? "g" : "r") + '">' + esc(x.t) + "</span> " + esc(x.why || "") + "</td></tr>"; }).join("") + "</table></div>" : "");
+      [].forEach.call($("tp").querySelectorAll("[data-l]"), function (tr) { tr.onclick = function () { var x = L[+tr.dataset.l]; sheet(x.op + " · " + x.t, when(x.at) + " · " + x.company + " · " + x.ms + " ms · by " + (x.by || ""), [["📋", "Copy response", function () { copy(x.res || "", "Response copied"); return false; }]], (x.why ? "<p><b>" + esc(x.why) + "</b></p>" : "") + '<div class="lb">Request (password hidden)</div><div class="code">' + esc(x.req) + '</div><div class="lb">Response</div><div class="code">' + esc(x.res || "(empty)") + "</div>"); }; });
+      if ($("lx")) $("lx").onclick = function () { download(xlsx([{ name: "History", rows: [["When", "By", "API", "IMEI", "Login", "Result", "Code", "Message", "ms"]].concat(L.map(function (x) { return [new Date(x.at).toLocaleString("en-IN"), x.by, x.op, x.imei, x.company, x.t, x.code, x.why, x.ms]; })) }]), "Old_API_history_" + today() + ".xlsx"); };
+      if ($("lc")) $("lc").onclick = function () { api({ action: "sapi-log-clear" }).then(tLog); };
+    });
+  }
+
+  // ======================= 📘 API reference =======================
+  function tRef() {
+    var sample = function (op) { var v = {}; C.ops[op].f.forEach(function (k) { v[k] = isUid(k) ? "YOUR_USER_ID" : PH[k] || "string"; }); return envXml(op, v, "YOUR_PASSWORD"); };
+    var resX = function (op) { var o = C.ops[op], R = C.res[o.res]; if (o.res === "text") return "<" + op + "Result>string</" + op + "Result>"; if (o.res === "item") return "<" + op + "Result>\n  <Status>int</Status>\n  <Item>\n" + R.slice(1).map(function (k) { return "    <" + k + ">string</" + k + ">"; }).join("\n") + "\n  </Item>\n</" + op + "Result>"; return "<" + op + "Result>\n" + R.map(function (k) { return "  <" + k + ">" + (/Code|Status/.test(k) ? "int" : k === "DateandTime" ? "dateTime" : k === "FinanceAmount" ? "decimal" : "string") + "</" + k + ">"; }).join("\n") + "\n</" + op + "Result>"; };
+    $("tp").innerHTML = '<div class="card"><b>📘 ImeiService.asmx · ' + Object.keys(C.ops).length + ' operations</b><div class="muted" style="font-size:12px;margin-top:3px">SOAP 1.1 · POST ' + esc(C.url) + ' · Content-Type text/xml; charset=utf-8 · SOAPAction "http://tempuri.org/&lt;operation&gt;"</div>' +
+      '<div class="help"><b>How the answer is read (SOAP rules):</b><br>Validate / block APIs — Status or ResponseCode <b>1 = success</b>, <b>0 = failed</b> (Message gives the reason), <b>-1 = wrong user ID / password</b>.<br>Unblock APIs (UpdateImeiInfo, UnFlag04, UpdateImeiflag02 / 03) — ResponseCode <b>0 = success</b>, <b>1 / 2 = failed</b>, <b>-1 = wrong user ID / password</b>. Send Status = 2 and transDateTime as YYYY-MM-DD; a partner may unblock only IMEIs it blocked.</div></div>' +
+      GRP.map(function (g) { var L = Object.keys(C.ops).filter(function (k) { return C.ops[k].grp === g[0]; }); return L.length ? '<div class="opg">' + esc(g[1]) + "</div>" + L.map(function (k) { var o = C.ops[k]; return '<details class="card" style="margin-top:6px"><summary style="cursor:pointer"><b class="fx">' + k + '</b> <span class="tag ' + o.grp + '">' + GN[o.grp] + '</span><div class="muted" style="font-size:12px">' + esc(o.t) + '</div></summary><table class="ft" style="margin-top:8px"><tr><th>Parameter</th><th>Meaning</th><th>Example</th></tr>' + o.f.map(function (f) { return '<tr><td class="fx">' + f + "</td><td>" + esc(LABEL[f] || f) + '</td><td class="fx">' + esc(isPw(f) ? "••••" : PH[f] || "") + "</td></tr>"; }).join("") + '</table><div class="lb">Request</div><div class="code">' + esc(sample(k)) + '</div><div class="lb">Response (inside soap:Body › ' + k + 'Response)</div><div class="code">' + esc(resX(k)) + '</div><div class="row" style="gap:6px;margin-top:6px"><button class="btn ghost sm" data-ts="' + k + '">🧪 Test it</button><button class="btn ghost sm" data-cs="' + k + '">📋 Copy request</button></div></details>'; }).join("") : ""; }).join("") +
+      '<div class="opg">Error messages (GetImeiInfo_New document V4.0)</div><div class="tbw"><table class="tb"><tr><th>Code</th><th>Message</th><th>Meaning</th></tr>' + C.errs.map(function (e) { return '<tr><td class="fx">' + esc(e[0]) + "</td><td><b>" + esc(e[1]) + "</b></td><td>" + esc(e[2]) + "</td></tr>"; }).join("") + "</table></div>";
+    [].forEach.call($("tp").querySelectorAll("[data-ts]"), function (b) { b.onclick = function (e) { e.preventDefault(); F.op = b.dataset.ts; TAB = "test"; draw(); }; });
+    [].forEach.call($("tp").querySelectorAll("[data-cs]"), function (b) { b.onclick = function (e) { e.preventDefault(); copy(sample(b.dataset.cs), "Sample request copied"); }; });
+  }
+  start();
+})();
+</script>
+</body>
+</html>

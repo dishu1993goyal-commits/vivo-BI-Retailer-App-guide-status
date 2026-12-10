@@ -104,7 +104,7 @@ export async function emiApiAction(b, ctx) {
   }
   if (/^eapi-imei-/.test(b.action)) {
     const e = ENVS.includes(b.env) ? b.env : "uat", key = "eapiimei:" + e, D = (await store.get(key)) || { rows: [] };
-    const IF = { imei: 20, imei2: 20, model: 80, dealer: 60, scheme: 80, amount: 20, oldBrand: 60, oldModel: 80, plan: 80, partner: 80, label: 120, note: 300 };
+    const IF = { imei: 20, imei2: 20, model: 80, state: 20, dealer: 60, scheme: 80, amount: 20, oldBrand: 60, oldModel: 80, plan: 80, partner: 80, label: 120, note: 300 };
     const clean = (x) => { const o = {}; Object.keys(IF).forEach((k) => { o[k] = str(x && x[k], IF[k]); }); o.imei = o.imei.replace(/[\s'"]/g, ""); o.imei2 = o.imei2.replace(/[\s'"]/g, ""); return o; };
     // partner logins: company name → password, per environment. Write-only: passwords are never sent back to a screen.
     const pwKey = "eapipw:" + e, PW = (await store.get(pwKey)) || {};
@@ -116,11 +116,11 @@ export async function emiApiAction(b, ctx) {
       await store.set(pwKey, PW); return json(200, { ok: true, logins: pwInfo() });
     }
     if (b.action === "eapi-imei-save") {   // add / update by IMEI (replace: true = the list becomes exactly these rows)
-      const inRows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 5000).map(clean).filter((x) => x.imei);
+      const inRows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 20000).map(clean).filter((x) => x.imei);
       if (!inRows.length) return json(400, { ok: false, error: "No IMEIs to save" });
       const old = b.replace ? [] : D.rows, byI = new Map(old.map((x) => [x.imei, x])); let added = 0, updated = 0;
       for (const x of inRows) { const o = byI.get(x.imei); if (o) { Object.assign(o, x); updated++; } else { byI.set(x.imei, Object.assign({ id: t.toString(36) + randomBytes(3).toString("hex") }, x)); added++; } }
-      D.rows = [...byI.values()].slice(0, 5000); D.upd = t; D.by = by;
+      D.rows = [...byI.values()].slice(0, 20000); D.upd = t; D.by = by;
       await store.set(key, D); return json(200, { ok: true, rows: D.rows, added, updated });
     }
     if (b.action === "eapi-imei-del") { const ids = new Set((b.ids || []).map(String)); D.rows = D.rows.filter((x) => !ids.has(x.id)); await store.set(key, D); return json(200, { ok: true, rows: D.rows }); }
