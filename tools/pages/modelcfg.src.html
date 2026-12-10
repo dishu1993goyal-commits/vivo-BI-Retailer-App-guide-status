@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>vWork model configuration</title>
+<style>
+/*@@CSS@@*/
+.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:10px 0 4px}
+.help{background:#F7F8FC;border-radius:12px;padding:10px 12px;font-size:12.5px;margin-top:8px;line-height:1.6}.help.w{background:#FFF4E5}.help.ok{background:#E6F4EA}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chips button{border:1px solid #DADDF0;background:#fff;border-radius:99px;padding:6px 11px;font:600 12.5px inherit;cursor:pointer;color:var(--ink)}.chips button.on{background:#2B33A6;color:#fff;border-color:#2B33A6}
+.tbw{overflow:auto;max-height:520px;border:1px solid #E3E6F2;border-radius:12px;margin-top:8px;background:#fff}
+table.tb{border-collapse:collapse;width:100%;font-size:12px}table.tb th{position:sticky;top:0;background:#1D1F2B;color:#fff;text-align:left;padding:6px 7px;font-weight:600;white-space:nowrap;z-index:1}table.tb td{border-top:1px solid #EEF0F6;padding:5px 7px;vertical-align:top;text-align:left}
+table.tb tr.bad td{background:#FFF6F6}table.tb tr.done td{background:#F2FBF5}
+.pill{display:inline-block;font-size:10.5px;font-weight:800;border-radius:99px;padding:2px 8px;white-space:nowrap}.pill.g{background:#E6F4EA;color:#13693F}.pill.r{background:#FDECEC;color:#B42318}.pill.m{background:#EEF0FF;color:#3346C9}.pill.y{background:#FFF4E5;color:#8A5300}
+.kp{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}.kp div{background:#fff;border:1px solid #E3E6F2;border-radius:12px;padding:8px 10px}.kp b{display:block;font-size:20px}.kp span{font-size:11.5px;color:var(--mut)}
+textarea.tx{min-height:110px;font:12px/1.45 ui-monospace,Consolas,monospace}
+.step{display:flex;gap:10px;align-items:flex-start;margin-top:8px;font-size:12.5px}.step i{font-style:normal;background:#2B33A6;color:#fff;border-radius:99px;min-width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:12px}
+</style>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🧩</span></div>
+  <h1>vWork model configuration</h1><p>Every row of your Excel → EMI Mgmt › EMI configuration › Installment product configuration › + New — filled and confirmed for you</p></div>
+<div class="wrap" id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
+<script src="/bihelper.js?v=2"></script>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var VIEW = $("view"), VWURL = "https://in-vwork.vivo.xyz/vwork/index.html#/home", BB = window.BIBot && window.BIBot.version ? window.BIBot : null;
+  var LS = "mcfg-v1", ST = { rows: [], name: "", batch: 10, check: true, from: 1, to: 0, runs: [] };
+  try { var o = JSON.parse(localStorage.getItem(LS) || "null"); if (o && o.rows) ST = Object.assign(ST, o); } catch (e) { }
+  var keep = function () { try { localStorage.setItem(LS, JSON.stringify(ST)); } catch (e) { } };
+  var COLS = [["c", "Category", /^category/i], ["m", "Model Version/SPU", /model\s*version|spu|^model/i], ["r1", "Installment products are referred to as 1", /referred.*\b1\b|as\s*1$/i], ["r2", "Installment product abbreviation 2", /abbreviation|\b2$/i], ["r3", "Installment products are referred to as 3", /referred.*\b3\b|as\s*3$/i]];
+  var CATS = { "mobilephone": "Mobile Phone", "smartterminal": "Smart terminal" };
+  var nz = function (v) { return String(v == null ? "" : v).replace(/\s+/g, " ").trim(); };
+  function check(R) {   // what vWork needs: a known category, a model, “referred to as 1”; same model twice is done once
+    var seen = {};
+    R.forEach(function (r) { r.err = ""; var k = String(r.c).toLowerCase().replace(/[^a-z]/g, "");
+      if (!CATS[k]) r.err = "Category must be Mobile Phone or Smart terminal"; else r.c = CATS[k];
+      if (!r.err && !r.m) r.err = "Model Version/SPU is empty"; if (!r.err && !r.r1) r.err = "“referred to as 1” is empty (vWork needs it)";
+      var key = (r.c + "|" + r.m).toLowerCase(); if (!r.err && seen[key]) r.err = "Same model as Excel row " + seen[key]; if (!r.err) seen[key] = r.n; });
+    return R;
+  }
+  function fromTable(A, name) {
+    A = A.filter(function (r) { return r.some(function (c) { return nz(c); }); }); if (!A.length) return toast("No rows");
+    var hi = A.findIndex(function (r) { return r.some(function (c) { return /^category$/i.test(nz(c)); }); }), map = [0, 1, 2, 3, 4], start = 0, base = 2;
+    if (hi >= 0 && hi < 6) { var H = A[hi].map(nz); map = COLS.map(function (c, j) { var i = H.findIndex(function (h) { return c[2].test(h); }); return i >= 0 ? i : j; }); start = hi + 1; base = hi + 2; } else base = 1;
+    var R = A.slice(start).map(function (r, i) { var o = { n: base + i }; COLS.forEach(function (c, j) { o[c[0]] = nz(r[map[j]]); }); return o; }).filter(function (o) { return o.c || o.m; });
+    ST.rows = check(R); ST.name = name || "Pasted rows"; ST.from = 1; ST.to = ST.rows.length; ST.res = {}; keep(); draw();
+    toast(R.length + " rows read");
+  }
+  function readFile(f) {
+    var go = function () { f.arrayBuffer().then(function (buf) { var wb = XLSX.read(buf, { type: "array" }); fromTable(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "", raw: false }), f.name); }).catch(function () { toast("Couldn't read that file"); }); };
+    if (window.XLSX) go(); else { var s = document.createElement("script"); s.src = "/vendor/xlsx.full.min.js"; s.onload = go; s.onerror = function () { toast("Couldn't load the Excel reader"); }; document.head.appendChild(s); }
+  }
+  function todo() { var R = ST.rows, res = ST.res || {}; return R.filter(function (r, i) { return !r.err && i + 1 >= ST.from && i + 1 <= (ST.to || R.length) && !(res[r.n] && res[r.n].ok); }); }
+
+  function draw() {
+    var R = ST.rows, res = ST.res || {}, okN = R.filter(function (r) { return res[r.n] && res[r.n].ok; }).length, badN = R.filter(function (r) { return res[r.n] && res[r.n].ok === false; }).length, inv = R.filter(function (r) { return r.err; }).length, T = todo();
+    VIEW.innerHTML = '<div class="card"><b>1 · Your rows</b><div class="muted" style="font-size:12.5px;margin-top:3px">In Excel select the rows <b>with the heading row</b> (Category · Model Version/SPU · referred to as 1 · abbreviation 2 · referred to as 3) → <b>Ctrl+C</b> → paste below. Or choose the Excel file.</div>' +
+      '<textarea class="tx" id="pz" placeholder="Paste the rows copied from Excel here (Ctrl+V)…"></textarea><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn pri sm" id="pgo">📋 Use the pasted rows</button><button class="btn ghost sm" id="fbt">📂 Choose the Excel file</button>' + (R.length ? '<button class="btn ghost sm" id="clr">🗑 Clear</button>' : "") + '</div><input type="file" id="fi" accept=".xlsx,.xls,.csv" style="display:none"></div>' +
+      (R.length ? '<div class="kp"><div><b>' + R.length + '</b><span>rows · ' + esc(ST.name) + '</span></div><div><b style="color:#13693F">' + okN + '</b><span>created in vWork</span></div><div><b style="color:#B42318">' + badN + '</b><span>failed</span></div><div><b style="color:#8A5300">' + inv + "</b><span>need fixing in Excel</span></div></div>" +
+        '<div class="card" style="margin-top:10px"><b>2 · Create them in vWork</b><div class="g2" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div><label class="lb">Rows from</label><input class="tx" id="rf" type="number" min="1" value="' + ST.from + '"></div><div><label class="lb">to</label><input class="tx" id="rt" type="number" min="1" value="' + (ST.to || R.length) + '"></div></div>' +
+        '<label class="lb">Rows per form <small class="muted">(the form’s “+” adds rows; if vWork refuses a form its rows are retried one by one)</small></label><div class="chips" id="bs">' + [1, 5, 10, 20].map(function (k) { return '<button data-b="' + k + '" class="' + (ST.batch === k ? "on" : "") + '">' + k + "</button>"; }).join("") + "</div>" +
+        '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:12.5px"><input type="checkbox" id="ck"' + (ST.check ? " checked" : "") + '><span><b>Let me check the first form</b> — the helper fills it and waits; you look and press Confirm in vWork yourself, then it does the rest alone.</span></label>' +
+        '<button class="btn pri" id="go" style="width:100%;margin-top:12px"' + (T.length ? "" : " disabled") + '>▶ Create ' + T.length + " configuration" + (T.length === 1 ? "" : "s") + " in vWork</button>" +
+        '<div class="muted" style="font-size:12px;margin-top:6px">vWork opens in a new tab — log in if asked (you type the captcha). Keep that tab open and don’t click in it while the helper works; a bar at the top shows progress and has Stop. Rows already created are skipped next time.</div>' +
+        (BB ? "" : (window.BIHelper ? BIHelper.card("creating the configurations") : "")) + "</div>" +
+        '<div class="card" style="margin-top:10px"><div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><b style="flex:1">3 · Rows</b>' + (badN ? '<button class="btn ghost sm" id="rf2">↻ Retry the failed rows</button>' : "") + '<button class="btn ghost sm" id="xl">⬇ Excel with results</button></div>' +
+        '<div class="tbw"><table class="tb"><tr><th>Row</th><th>Status</th><th>Category</th><th>Model Version/SPU</th><th>Referred to as 1</th><th>Abbrev. 2</th><th>Referred to as 3</th></tr>' +
+        R.map(function (r) { var x = res[r.n], st = r.err ? '<span class="pill y">Fix: ' + esc(r.err) + "</span>" : x ? (x.ok ? '<span class="pill g">✅ Created</span>' : '<span class="pill r">❌ ' + esc(x.msg || "Failed") + "</span>") : '<span class="pill m">To do</span>'; return '<tr class="' + (r.err || (x && !x.ok) ? "bad" : x && x.ok ? "done" : "") + '"><td>' + r.n + "</td><td>" + st + "</td><td>" + esc(r.c) + "</td><td>" + esc(r.m) + "</td><td>" + esc(r.r1) + "</td><td>" + esc(r.r2) + "</td><td>" + esc(r.r3) + "</td></tr>"; }).join("") + "</table></div></div>" +
+        (ST.runs.length ? '<div class="card" style="margin-top:10px"><b>Runs</b>' + ST.runs.slice(-6).reverse().map(function (u) { return '<div class="muted" style="font-size:12px;margin-top:4px">' + new Date(u.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) + " · " + esc(u.msg) + "</div>"; }).join("") + "</div>" : "")
+        : '<div class="card" style="margin-top:10px"><b>How it works</b>' + [["Copy the rows from your Excel (with the heading row) and paste them here — or choose the file."], ["Check the list: rows needing a fix are marked (unknown category, empty model or “referred to as 1”, same model twice)."], ["Tap ▶ Create — vWork opens: EMI Mgmt › EMI configuration › Installment product configuration › + New."], ["For each row the helper picks the Category, searches and picks the Model Version/SPU, types the three “referred to as” boxes and presses Confirm."], ["Results come back here: ✅ created / ❌ the reason vWork gave (e.g. model not in vWork’s list, already configured). Retry the failed rows or download the Excel with results."]].map(function (s, i) { return '<div class="step"><i>' + (i + 1) + "</i><span>" + s[0] + "</span></div>"; }).join("") + "</div>");
+    $("pgo").onclick = function () { var t = $("pz").value; if (!t.trim()) return toast("Paste the rows first"); fromTable(t.replace(/\r/g, "").split("\n").map(function (l) { return l.split("\t"); }), "Pasted rows"); };
+    $("pz").onpaste = function () { setTimeout(function () { if ($("pz").value.split("\n").length > 1) $("pgo").click(); }, 50); };
+    $("fbt").onclick = function () { $("fi").value = ""; $("fi").click(); }; $("fi").onchange = function () { if (this.files[0]) readFile(this.files[0]); };
+    if ($("clr")) $("clr").onclick = function () { if (!confirm("Clear the rows and results?")) return; ST.rows = []; ST.res = {}; ST.runs = []; keep(); draw(); };
+    if (!R.length) return;
+    $("rf").onchange = function () { ST.from = Math.max(1, +this.value || 1); keep(); draw(); }; $("rt").onchange = function () { ST.to = Math.max(1, +this.value || R.length); keep(); draw(); };
+    [].forEach.call(VIEW.querySelectorAll("[data-b]"), function (b) { b.onclick = function () { ST.batch = +b.dataset.b; keep(); draw(); }; });
+    $("ck").onchange = function () { ST.check = this.checked; keep(); };
+    $("go").onclick = start;
+    if ($("rf2")) $("rf2").onclick = function () { R.forEach(function (r) { if (res[r.n] && !res[r.n].ok) delete res[r.n]; }); ST.res = res; keep(); start(); };
+    $("xl").onclick = function () { download(xlsx([{ name: "Model configuration", rows: [["Excel row", "Result", "Message"].concat(COLS.map(function (c) { return c[1]; }))].concat(R.map(function (r) { var x = res[r.n]; return [r.n, r.err ? "Fix in Excel" : x ? (x.ok ? "Created" : "Failed") : "Not done", r.err || (x ? x.msg : "")].concat(COLS.map(function (c) { return r[c[0]]; })); })) }]), "vWork_model_configuration_results.xlsx"); };
+  }
+  function start() {
+    var T = todo(); if (!T.length) return toast("Nothing to create");
+    if (!BB) return sheet("🧩 Needs the vivo BI helper", "On a computer (Chrome / Edge) — or open this tool in the vivo BI Admin app", [], window.BIHelper ? BIHelper.card("creating the configurations") : "");
+    var part = T.slice(0, 300);
+    sheet("Create " + part.length + " configuration" + (part.length === 1 ? "" : "s") + " in vWork?", "EMI Mgmt › EMI configuration › Installment product configuration", [["▶", "Start", function () {
+      var job = { id: "mc" + Date.now().toString(36), mode: "mcfg", rows: part.map(function (r) { return { n: r.n, c: r.c, m: r.m, r1: r.r1, r2: r.r2, r3: r.r3 }; }), batch: ST.batch, check: ST.check };
+      try { localStorage.setItem("mcfg-job-" + job.id, JSON.stringify(job.rows.map(function (r) { return r.n; }))); } catch (e) { }
+      var r = BB.run(JSON.stringify(job), VWURL);
+      if (r !== "ok") return toast(r === "busy" ? "Another portal job is running — finish it first" : r === "bad" ? "Update the vivo BI app / helper" : "Couldn't open vWork (" + r + ")");
+      toast("Opening vWork — log in if asked; the helper does the rest");
+    }, "pri"]], '<div class="help">The helper will press <b>Confirm</b> in vWork for these rows' + (ST.check ? " — after you check and confirm the first form yourself" : "") + ". " + ST.batch + " row" + (ST.batch > 1 ? "s" : "") + " per form." + (T.length > part.length ? "<br>" + (T.length - part.length) + " more rows go in the next run (tap ▶ again when this one finishes)." : "") + "</div>");
+  }
+  function pending() {
+    if (!BB || !BB.pending) return;
+    var L = []; try { L = JSON.parse(BB.pending() || "[]"); } catch (e) { }
+    L.filter(function (p) { return /^mc/.test(p.id); }).forEach(function (p) {
+      var st = null; try { st = JSON.parse(p.status || "null"); } catch (e) { } BB.ack(p.id); try { localStorage.removeItem("mcfg-job-" + p.id); } catch (e) { }
+      if (!st) return; ST.res = ST.res || {};
+      (st.res || []).forEach(function (x) { if (x.ok === true || x.ok === false) ST.res[x.n] = { ok: x.ok, msg: x.msg || "" }; });
+      ST.runs.push({ at: Date.now(), msg: (st.s === "done" ? "✅ " : st.s === "stopped" ? "⏹ " : "⚠ ") + (st.msg || "") }); ST.runs = ST.runs.slice(-20); keep(); draw();
+      toast(st.msg || "Finished");
+    });
+  }
+  var prev = window.__biBotDone; window.__biBotDone = function () { setTimeout(pending, 300); if (prev) try { prev(); } catch (e) { } };
+  draw(); pending();
+})();
+</script>
+</body>
+</html>

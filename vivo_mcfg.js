@@ -1,0 +1,213 @@
+/* vivo BI · 🧩 vWork model configuration — EMI Mgmt → EMI configuration → Installment product configuration → + New.
+   For every row of the person's Excel: Category (drop-down) · Model Version/SPU (searchable list) · Installment products are
+   referred to as 1 · abbreviation 2 · referred to as 3 → Confirm. Several rows go in one form (the “+” row button); if vWork
+   refuses a form, its rows are tried again one by one so the bad row is found. A row whose model is not in vWork's list is
+   reported, never guessed. On the login page it only fills the vWork login saved on this device; a captcha is the person's.
+   With job.check the first form waits for the person to press Confirm themselves.
+   window.__biMcfgRun(job), job = { id, mode: "mcfg", rows: [{ n, c, m, r1, r2, r3 }], batch: 10, check: true }
+   Returns JSON { s: login|run|you|done|err|stopped, msg, pct, res: [{ n, ok, msg }], ok, fail } */
+(function () {
+  var W = window, D0 = document, KEY = "__bimcfg";
+  function docs() { var out = [D0]; for (var i = 0; i < out.length && i < 20; i++) { [].forEach.call(out[i].querySelectorAll("iframe,frame"), function (f) { try { var d = f.contentDocument; if (d && d.body && out.indexOf(d) < 0) out.push(d); } catch (x) { } }); } return out; }
+  function qa(sel) { var a = []; docs().forEach(function (d) { try { a.push.apply(a, d.querySelectorAll(sel)); } catch (x) { } }); return a; }
+  function vis(e) { try { var r = e.getBoundingClientRect(); if (!(r.width > 1 && r.height > 1)) return false; var s = (e.ownerDocument.defaultView || W).getComputedStyle(e); return s.visibility !== "hidden" && s.display !== "none" && +s.opacity !== 0; } catch (x) { return false; } }
+  function txt(e) { return String((e && (e.innerText != null ? e.innerText : e.textContent)) || "").replace(/\s+/g, " ").trim(); }
+  function tap(e) { try { e.scrollIntoView({ block: "center" }); } catch (x) { } ["pointerdown", "mousedown", "pointerup", "mouseup"].forEach(function (t) { try { e.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: e.ownerDocument.defaultView })); } catch (x) { } }); try { e.click(); } catch (x) { } }
+  function setInput(el, v) { var w = el.ownerDocument.defaultView || W, P = el.tagName === "TEXTAREA" ? w.HTMLTextAreaElement.prototype : w.HTMLInputElement.prototype; try { el.focus(); } catch (x) { } try { Object.getOwnPropertyDescriptor(P, "value").set.call(el, v); } catch (x) { el.value = v; } el.dispatchEvent(new w.Event("input", { bubbles: true })); el.dispatchEvent(new w.Event("change", { bubbles: true })); }
+  function enter(el) { var w = el.ownerDocument.defaultView || W; ["keydown", "keypress", "keyup"].forEach(function (t) { try { el.dispatchEvent(new w.KeyboardEvent(t, { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true })); } catch (x) { } }); }
+  function leaf(re, max) { var a = [].filter.call(qa("a,span,div,li,button,p,label"), function (e) { var t = txt(e); return t.length <= (max || 40) && re.test(t) && vis(e); }); return a.filter(function (e) { return !a.some(function (o) { return o !== e && e.contains(o); }); }); }
+  function load() { try { return JSON.parse(sessionStorage.getItem(KEY) || "null"); } catch (e) { return null; } }
+  function save(S) { try { sessionStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
+  function out(o) { return JSON.stringify(o); }
+  function busy() { return [].some.call(qa(".el-loading-mask,.ant-spin-spinning,.vxe-loading.is--visible,.ant-spin-container.ant-spin-blur"), vis); }
+
+  function loginPage(job) {
+    var pw = [].filter.call(qa("input[type=password]"), vis)[0]; if (!pw) return null;
+    var d = pw.ownerDocument, ins = [].filter.call(d.querySelectorAll("input"), function (i) { return vis(i) && /^(text|email|tel|number|)$/i.test(i.type || "") && !i.readOnly && !i.disabled; });
+    var cap = ins.filter(function (i) { return /captcha|verif|code|验证码/i.test((i.placeholder || "") + " " + (i.name || "") + " " + (i.id || "")); })[0] || null;
+    var us = ins.filter(function (i) { return i !== cap && (i.compareDocumentPosition(pw) & 4); }); us = us[us.length - 1] || ins.filter(function (i) { return i !== cap; })[0] || null;
+    var f = job && job.fill;
+    if (f && f.p && !pw.value) { if (us && f.u && !us.value) setInput(us, f.u); setInput(pw, f.p); }
+    if (f && f.p && !cap && pw.value && !W.__biAutoLogin) { W.__biAutoLogin = 1; setTimeout(function () { var b = [].filter.call(d.querySelectorAll("button,input[type=submit],[role=button],a"), function (x) { return vis(x) && /^(log ?in|sign ?in|login|登录|submit)$/i.test((x.innerText || x.value || "").trim()); })[0]; if (b) tap(b); }, 600); }
+    return { s: "login", u: us ? us.value : "", p: pw.value, cap: !!cap };
+  }
+  function esc0() { docs().forEach(function (d) { try { d.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true })); } catch (x) { } }); }
+  // ---------- drop-downs (Element / Ant / vxe): the list that opened, its options, its search box ----------
+  function nrm(v) { return String(v || "").toLowerCase().replace(/[✓✔]/g, "").replace(/[^a-z0-9一-鿿]+/g, ""); }
+  function esc0() { docs().forEach(function (d) { try { d.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true })); } catch (x) { } }); }
+  function pops() { return [].filter.call(qa(".el-select-dropdown,.el-cascader__dropdown,.el-popper,.ant-select-dropdown,.ant-cascader-dropdown,.ant-cascader-menus,.vxe-select--panel,.ivu-select-dropdown,.arco-trigger-popup,[role=listbox],[class*=dropdown],[class*=popper],[class*=popover]"), function (d) { return vis(d) && !/hidden/.test(typeof d.className === "string" ? d.className : "") && d.getBoundingClientRect().height > 20; }); }
+  function popNear(el) {   // the open list closest under the box that was tapped
+    var L = pops(); if (!L.length) return null; var r = el.getBoundingClientRect();
+    L = L.filter(function (d) { return !L.some(function (o) { return o !== d && d.contains(o) && vis(o); }) || d.querySelector("input,li,[role=option]"); });
+    L.sort(function (a, b) { var A = a.getBoundingClientRect(), B = b.getBoundingClientRect(); return Math.abs(A.left - r.left) + Math.abs(A.top - r.bottom) - (Math.abs(B.left - r.left) + Math.abs(B.top - r.bottom)); });
+    return L[0];
+  }
+  function optionsIn(p) { var o = [].filter.call(p.querySelectorAll(".el-select-dropdown__item,.el-cascader-node,.el-cascader__suggestion-item,.ant-select-item-option,.ant-cascader-menu-item,.vxe-select-option,[role=option],[role=menuitem],li"), vis); if (!o.length) o = [].filter.call(p.querySelectorAll("div,span"), function (e) { return vis(e) && !e.children.length && txt(e); }); return o.filter(function (e) { return !o.some(function (x) { return x !== e && e.contains(x); }); }); }
+  function pick(p, want, loose) {
+    var O = optionsIn(p), w = nrm(want), T = O.map(function (o) { return nrm(o.getAttribute("title") || txt(o)); });
+    var i = T.indexOf(w); if (i < 0 && loose) i = T.findIndex(function (t) { return t && t.length >= w.length && t.slice(-w.length) === w; });   // "Smart terminal / vivo …" in a search result
+    return i < 0 ? null : (O[i].closest("li,[role=option],.el-cascader-node,.ant-cascader-menu-item,.el-select-dropdown__item,.ant-select-item-option") || O[i]);
+  }
+  function shown(c) { if (!c) return ""; var t = c.querySelector(".el-select__selected-item:not(.is-transparent),.el-cascader__tags,.ant-select-selection-item,.ant-cascader-picker-label,.vxe-select-label,[class*=selected-item],[class*=label]"); if (t && txt(t)) return t.getAttribute("title") || txt(t); var i = c.tagName === "INPUT" ? c : c.querySelector("input"); if (i && i.value) return i.value; var x = txt(c); return /^pls\.?\s*(select|enter)$|^please/i.test(x) ? "" : x; }
+  function same(a, b) { var A = nrm(String(a).replace(/(\.\.\.|…)\s*$/, "")), B = nrm(b); return !!A && (A === B || (A.length >= 6 && B.indexOf(A) === 0)); }
+  // ---------- the "New installment products" form ----------
+  function title() { var a = [].filter.call(qa("h1,h2,h3,h4,h5,header,div,span,p,label"), function (e) { var t = txt(e); return t.length <= 40 && /^(new|add|edit)\s+installment products?$/i.test(t) && vis(e); }); return a.filter(function (e) { return !a.some(function (o) { return o !== e && e.contains(o); }); })[0] || null; }
+  function dlg() {   // the drawer / pop-up that holds the form
+    var t = title(); if (!t) return null; var e = t;
+    while (e && e.parentElement) { e = e.parentElement; if (e.querySelector && /category/i.test(txt(e).slice(0, 3000)) && /model\s*version/i.test(txt(e).slice(0, 3000)) && e.querySelector("input")) return e; }
+    return null;
+  }
+  var HEADS = { c: /^category\s*\*?$/i, m: /^model\s*version\s*\/?\s*spu\s*\*?$/i, r1: /referred\s*to\s*as\s*1\s*\*?$/i, r2: /abbreviation\s*2\s*\*?$/i, r3: /referred\s*to\s*as\s*3\s*\*?$/i };
+  function heads(D) {
+    var H = {}; Object.keys(HEADS).forEach(function (k) {
+      var c = [].filter.call(D.querySelectorAll("th,[class*=header] div,[class*=header] span,div,span,label"), function (e) { var x = txt(e); return vis(e) && x.length < 70 && HEADS[k].test(x); });
+      c = c.filter(function (e) { return !c.some(function (o) { return o !== e && e.contains(o); }); }); var e = c[0]; if (e) H[k] = (e.closest("th,[class*=header-cell],[class*=column]") || e).getBoundingClientRect();
+    }); return H;
+  }
+  function rowsOf(D, H) {   // the numbered rows (1, 2, 3 …) of the form, top to bottom
+    if (!H.c) return []; var hb = H.c.bottom;
+    var N = [].filter.call(D.querySelectorAll("td,div,span"), function (e) { var r = e.getBoundingClientRect(); return vis(e) && /^\d{1,3}$/.test(txt(e)) && !e.querySelector("input") && r.top >= hb - 2 && r.right <= H.c.left + 6 && r.width < 90; });
+    N = N.filter(function (e) { return !N.some(function (o) { return o !== e && e.contains(o); }); });
+    var seen = {}; return N.map(function (e) { var tr = e.closest("tr,[class*=row]"), r = (tr && tr.getBoundingClientRect().height < 140 ? tr : e).getBoundingClientRect(); return { n: +txt(e), top: r.top, bottom: Math.max(r.bottom, e.getBoundingClientRect().bottom), cy: (r.top + r.bottom) / 2 }; })
+      .filter(function (r) { if (seen[r.n]) return false; seen[r.n] = 1; return true; }).sort(function (a, b) { return a.top - b.top; });
+  }
+  function ctrl(D, h, row, kind) {   // the box in this row under this heading
+    if (!h || !row) return null;
+    var sel = kind === "text" ? "input:not([type=hidden]):not([type=checkbox]),textarea" : ".el-select,.el-cascader,.el-select-v2,.ant-select,.ant-cascader-picker,.vxe-select,.ivu-select,.ivu-cascader,[class*=cascader],[class*=select]:not([class*=select-]):not([class*=selection]),input";
+    var best = null, bd = 1e9;
+    [].forEach.call(D.querySelectorAll(sel), function (e) { if (!vis(e)) return; var r = e.getBoundingClientRect(), cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+      if (cx < h.left - 4 || cx > h.right + 4 || cy < row.top - 6 || cy > row.bottom + 6) return; var d = Math.abs(cy - row.cy) + (e.tagName === "INPUT" && kind !== "text" ? 3 : 0); if (d < bd) { bd = d; best = e; } });
+    if (best && kind !== "text") best = best.closest(".el-select,.el-cascader,.el-select-v2,.ant-select,.ant-cascader-picker,.vxe-select,.ivu-select,.ivu-cascader") || best;
+    return best;
+  }
+  function addBtn(D, rows) {   // the wide "+" under the rows (else the small "+" beside the last row)
+    var last = rows[rows.length - 1]; var c = [].filter.call(D.querySelectorAll("button,div,span,a,i,svg"), function (e) { var r = e.getBoundingClientRect(); return vis(e) && (txt(e) === "+" || /plus|add/i.test((typeof e.className === "string" ? e.className : "") + " " + (e.getAttribute("aria-label") || ""))) && (!last || r.top >= last.top - 4); });
+    c = c.filter(function (e) { return !c.some(function (o) { return o !== e && e.contains(o); }); });
+    c.sort(function (a, b) { return b.getBoundingClientRect().width - a.getBoundingClientRect().width; }); return c[0] || null;
+  }
+  function confirmBtn() { var D = dlg(), wrap = D; for (var i = 0; i < 4 && wrap && wrap.parentElement; i++) wrap = wrap.parentElement; var L = [].filter.call(qa("button,[role=button],a"), function (b) { return vis(b) && /^(confirm|ok|submit|save|确定|确认|提交|保存)$/i.test(txt(b)) && !b.disabled; }); var inW = L.filter(function (b) { return wrap && wrap.contains(b); }); return inW[0] || L[0] || null; }
+  function closeBtn() { var D = dlg(), wrap = D; for (var i = 0; i < 4 && wrap && wrap.parentElement; i++) wrap = wrap.parentElement; var L = [].filter.call(qa(".el-drawer__close-btn,.ant-drawer-close,.el-dialog__headerbtn,.ant-modal-close,[aria-label=Close],[aria-label=close],button,span,i"), function (b) { return vis(b) && (/close/i.test((typeof b.className === "string" ? b.className : "") + " " + (b.getAttribute("aria-label") || "")) || /^(×|✕|cancel|取消)$/i.test(txt(b))); }); var inW = L.filter(function (b) { return wrap && wrap.contains(b); }); return inW[0] || null; }
+  function msgs() {   // vWork's pop-up messages after Confirm
+    return [].filter.call(qa(".el-message,.ant-message-notice,.ant-message-custom-content,.el-notification,.ant-notification-notice,.el-message-box,.ant-modal-confirm,[class*=message][class*=error],[class*=message][class*=success],[role=alert]"), vis).map(function (e) {
+      var c = (typeof e.className === "string" ? e.className : "") + " " + [].map.call(e.querySelectorAll("*"), function (x) { return typeof x.className === "string" ? x.className : ""; }).join(" "), t = txt(e);
+      return { t: t.slice(0, 300), ok: /success/.test(c) || /success|成功|created|saved/i.test(t), bad: /error|warning|danger/.test(c) || /fail|error|exist|duplicate|repeat|already|invalid|not\s*allowed|失败|重复|已存在/i.test(t) };
+    }).filter(function (m) { return m.t; });
+  }
+  function formErrs(D) { return D ? [].filter.call(D.querySelectorAll(".el-form-item__error,.ant-form-item-explain-error,[class*=error-msg],[class*=error-tip],.is-error"), vis).map(txt).filter(Boolean) : []; }
+  function newBtn() { return leaf(/^\+?\s*new$/i, 12).filter(function (e) { return !dlg(); })[0] || null; }
+  function onList() {   // + New on the Installment product configuration page (its menu item is the active one)
+    if (!newBtn()) return false;
+    var a = leaf(/^installment product c/i, 60).filter(function (e) { return !/serial/i.test(txt(e)); }).some(function (e) { var p = e.closest("li,a,[class*=menu-item],[class*=item]") || e; return /active|selected|current/i.test((typeof p.className === "string" ? p.className : "") + " " + (typeof e.className === "string" ? e.className : "")) || p.getAttribute("aria-current") === "page"; });
+    return a || /model\s*version/i.test(qa("th,[class*=header]").map(txt).join(" "));
+  }
+
+  W.__biMcfgRun = function (job) {
+    try {
+      var M = W.__biMcfgDone; if (M && (!job || !job.mode || job.id === M.id)) return out(M);
+      var S = load();
+      if (job && job.mode === "mcfg" && (!S || S.id !== job.id)) { S = { id: job.id, rows: (job.rows || []).slice(0, 400), bs: Math.max(1, Math.min(20, job.batch || 10)), check: !!job.check, res: {}, st: "open", tick: 0, t0: 0, batch: [], k: 0, sub: "", one: 0 }; save(S); }
+      if (!S) return out({ s: "err", msg: "No job" });
+      if (S.done) return out(S.done);
+      var R = S.rows, n = R.length, okN = function () { return Object.keys(S.res).filter(function (k) { return S.res[k].ok; }).length; }, badN = function () { return Object.keys(S.res).filter(function (k) { return !S.res[k].ok; }).length; };
+      var fin = function (s, msg) { S.done = { s: s, mode: "mcfg", id: S.id, msg: msg, res: R.map(function (r, i) { var x = S.res[i]; return { n: r.n, ok: x ? !!x.ok : null, msg: x ? x.msg : "Not done" }; }), ok: okN(), fail: badN() }; W.__biMcfgDone = S.done; save(S); return out(S.done); };
+      if (job && job.stop) return fin("stopped", "Stopped — " + okN() + " created, " + badN() + " failed");
+      var lg = loginPage(job); if (lg) return out(lg);
+      S.tick++; save(S);
+      var since = function () { return S.tick - S.t0; }, step = function (st) { S.st = st; S.t0 = S.tick; save(S); };
+      var pct = function () { return Math.round(5 + 93 * Object.keys(S.res).length / Math.max(1, n)); };
+      var pend = function () { var L = []; for (var i = 0; i < n && L.length < (S.one > 0 ? 1 : S.bs); i++) if (!S.res[i]) L.push(i); return L; };
+      var mark = function (L, ok, msg) { L.forEach(function (i) { S.res[i] = { ok: ok, msg: msg }; }); save(S); };
+      if (S.tick > 3800) return fin(okN() ? "done" : "err", "Time limit — " + okN() + " created, " + badN() + " failed. Run again for the rest.");
+      if (busy()) return out({ s: "run", pct: pct(), msg: "vWork is loading…" });
+
+      if (S.st === "open") {   // EMI Mgmt → EMI configuration → Installment product configuration
+        if (dlg()) { step("fill"); S.batch = pend(); S.k = 0; S.sub = ""; save(S); return out({ s: "run", pct: 4, msg: "The form is open" }); }
+        if (onList()) { step("new"); return out({ s: "run", pct: 4, msg: "Installment product configuration open" }); }
+        var lk = leaf(/^installment product c(onf|…|\.\.\.)?/i, 60).filter(function (e) { return !/serial/i.test(txt(e)); })[0];
+        if (lk && since() % 4 === 0) { tap(lk); return out({ s: "run", pct: 3, msg: "Opening Installment product configuration…" }); }
+        var cf = leaf(/^emi\s*configuration$/i)[0]; if (cf && !lk && since() % 5 === 1) { tap(cf); return out({ s: "run", pct: 2, msg: "Opening EMI configuration…" }); }
+        var app = leaf(/^emi\s*mgmt$/i)[0]; if (app && !cf && !lk && since() % 6 === 2) { tap(app); return out({ s: "run", pct: 2, msg: "Opening EMI Mgmt…" }); }
+        var srch = [].filter.call(qa("input"), function (i) { return vis(i) && /search for an app|search/i.test(i.placeholder || ""); })[0];
+        if (srch && !app && !cf && !lk && since() > 4 && !S.typed) { setInput(srch, "EMI Mgmt"); S.typed = 1; save(S); }
+        if (since() > 70) return fin("err", "Couldn't open EMI Mgmt → EMI configuration → Installment product configuration (does this vWork login have it?)");
+        return out({ s: "run", pct: 1, msg: "Looking for EMI Mgmt in vWork…" });
+      }
+      if (S.st === "new") {   // + New → the form
+        var L0 = pend(); if (!L0.length) return fin(badN() ? "done" : "done", okN() + " created" + (badN() ? ", " + badN() + " failed — see the list" : " — all rows done ✅"));
+        if (dlg()) { step("fill"); S.batch = L0; S.k = 0; S.sub = ""; save(S); return out({ s: "run", pct: pct(), msg: "Form open · rows " + (L0[0] + 1) + "–" + (L0[L0.length - 1] + 1) + " of " + n }); }
+        var nb = newBtn(); if (nb && since() % 4 === 1) { tap(nb); return out({ s: "run", pct: pct(), msg: "Pressing + New…" }); }
+        if (since() > 30) return fin(okN() ? "done" : "err", "The “+ New” button didn't open the form" + (okN() ? " — " + okN() + " created" : ""));
+        return out({ s: "run", pct: pct(), msg: "Waiting for the form…" });
+      }
+      var D = dlg();
+      if (S.st === "fill") {
+        if (!D) { if (since() > 12) { step("new"); } return out({ s: "run", pct: pct(), msg: "Waiting for the form…" }); }
+        var H = heads(D); if (!H.c || !H.m || !H.r1) { if (since() > 15) return fin("err", "The form's columns weren't found (Category / Model Version/SPU / referred to as 1)"); return out({ s: "run", pct: pct(), msg: "Reading the form…" }); }
+        var B = S.batch; if (S.k >= B.length) { step("confirm"); return out({ s: "run", pct: pct(), msg: "All " + B.length + " row(s) filled" }); }
+        var i = B[S.k], x = R[i], rows = rowsOf(D, H), row = rows[S.k], lab = "Row " + (i + 1) + "/" + n + " · ";
+        if (!row) {   // add a row with “+”
+          if (!S.addT || S.tick - S.addT > 3) { var ab = addBtn(D, rows); if (!ab) return fin("err", "The “+” (add a row) button wasn't found"); tap(ab); S.addT = S.tick; save(S); }
+          if (since() > 40) return fin("err", "Couldn't add a row to the form"); return out({ s: "run", pct: pct(), msg: lab + "adding a row…" });
+        }
+        var cc = ctrl(D, H.c, row, "sel"), mc = ctrl(D, H.m, row, "sel");
+        if (!S.sub) { S.sub = "cat"; S.t1 = S.tick; S.tap = 0; save(S); }
+        if (S.sub === "cat") {
+          if (cc && same(shown(cc), x.c)) { S.sub = "mdl"; S.t1 = S.tick; S.tap = 0; S.typed = 0; save(S); esc0(); return out({ s: "run", pct: pct(), msg: lab + "Category: " + x.c }); }
+          var p = cc && popNear(cc);
+          if (p) { var o = pick(p, x.c); if (o) { tap(o); return out({ s: "run", pct: pct(), msg: lab + "choosing " + x.c + "…" }); } }
+          if (cc && (!p || S.tick - S.tap > 3) && S.tick - S.tap > 2) { tap(cc.querySelector(".el-select__wrapper,.el-input__inner,.ant-select-selector,input") || cc); S.tap = S.tick; save(S); }
+          if (S.tick - S.t1 > 14) { mark([i], false, "Category “" + x.c + "” couldn't be chosen in vWork"); S.batch.splice(S.k, 1); S.sub = ""; save(S); esc0(); if (!S.batch.length) { step("close"); } return out({ s: "run", pct: pct(), msg: lab + "category not found" }); }
+          return out({ s: "run", pct: pct(), msg: lab + "Category…" });
+        }
+        if (S.sub === "mdl") {
+          if (mc && same(shown(mc), x.m)) { S.sub = "txt"; save(S); esc0(); return out({ s: "run", pct: pct(), msg: lab + "Model chosen" }); }
+          var p2 = mc && popNear(mc);
+          if (p2) {
+            var si = [].filter.call(p2.querySelectorAll("input"), function (q) { return vis(q) && !q.readOnly; })[0] || (mc.querySelector("input:not([readonly])"));
+            if (si && S.typed !== 1) { setInput(si, x.m); S.typed = 1; S.t2 = S.tick; save(S); return out({ s: "run", pct: pct(), msg: lab + "searching “" + x.m.slice(0, 40) + "”…" }); }
+            var o2 = pick(p2, x.m, true); if (o2) { tap(o2); return out({ s: "run", pct: pct(), msg: lab + "choosing the model…" }); }
+            if (S.typed === 1 && S.tick - S.t2 > 5) { mark([i], false, "Model “" + x.m + "” is not in vWork's Model Version/SPU list for " + x.c); step("close"); S.redo = 1; save(S); return out({ s: "run", pct: pct(), msg: lab + "model not found in vWork" }); }
+          } else if (S.tick - S.tap > 3) { tap(mc ? (mc.querySelector(".el-input__inner,.ant-select-selector,.el-cascader__wrapper,input") || mc) : D); S.tap = S.tick; S.typed = 0; save(S); }
+          if (S.tick - S.t1 > 22) { mark([i], false, "Couldn't choose the model “" + x.m + "”"); step("close"); S.redo = 1; save(S); return out({ s: "run", pct: pct(), msg: lab + "model not chosen" }); }
+          return out({ s: "run", pct: pct(), msg: lab + "Model Version/SPU…" });
+        }
+        if (S.sub === "txt") {   // the three “referred to as” boxes
+          [["r1", x.r1], ["r2", x.r2], ["r3", x.r3]].forEach(function (p) { if (!p[1]) return; var e = ctrl(D, H[p[0]], row, "text"); if (e && e.value !== p[1]) setInput(e, p[1]); });
+          var e1 = ctrl(D, H.r1, row, "text"); if (e1 && x.r1 && e1.value !== x.r1) return out({ s: "run", pct: pct(), msg: lab + "typing…" });
+          S.k++; S.sub = ""; save(S); return out({ s: "run", pct: pct(), msg: lab + "done" });
+        }
+      }
+      if (S.st === "close") {   // leave the form without saving (a row couldn't be filled) → start the batch again without it
+        if (!D) { step("new"); S.redo = 0; save(S); return out({ s: "run", pct: pct(), msg: "Form closed — carrying on" }); }
+        var box = [].filter.call(qa(".el-message-box,.ant-modal-confirm,[class*=message-box]"), vis)[0];
+        if (box) { var yb = [].filter.call(box.querySelectorAll("button"), function (b) { return vis(b) && /^(ok|confirm|yes|确定|确认)$/i.test(txt(b)); })[0]; if (yb) { tap(yb); return out({ s: "run", pct: pct(), msg: "Closing the form…" }); } }
+        if (since() % 3 === 1) { var cb = closeBtn(); if (cb) tap(cb); else esc0(); }
+        if (since() > 25) return fin("err", "Couldn't close the form — close it yourself and run again (finished rows are kept)");
+        return out({ s: "run", pct: pct(), msg: "Closing the form without saving…" });
+      }
+      if (S.st === "confirm") {
+        if (S.check && !S.checked) {   // first time: the person checks the rows and presses Confirm in vWork
+          if (!D) { S.checked = 1; step("wait"); S.gone = S.tick; save(S); return out({ s: "run", pct: pct(), msg: "Saved by you — checking…" }); }
+          return out({ s: "you", msg: "Check the " + S.batch.length + " filled row(s), then press Confirm in vWork yourself — the helper carries on with the rest" });
+        }
+        var cb2 = confirmBtn(); if (!cb2) { if (since() > 10) return fin("err", "The Confirm button wasn't found"); return out({ s: "run", pct: pct(), msg: "Looking for Confirm…" }); }
+        tap(cb2); step("wait"); S.gone = 0; save(S); return out({ s: "run", pct: pct(), msg: "Confirm pressed — waiting for vWork…" });
+      }
+      if (S.st === "wait") {
+        var Mg = msgs(), bad = Mg.filter(function (m) { return m.bad && !m.ok; })[0], good = Mg.filter(function (m) { return m.ok; })[0], fe = formErrs(D);
+        if (bad || (D && fe.length && since() > 2)) {
+          var why = bad ? bad.t : fe.join(" · ");
+          if (S.batch.length > 1) { S.one = S.batch.length; save(S); step("close"); return out({ s: "run", pct: pct(), msg: "vWork refused the batch (" + why.slice(0, 80) + ") — retrying these rows one by one" }); }
+          mark(S.batch, false, why); step(D ? "close" : "new"); if (S.one > 0) { S.one--; save(S); } return out({ s: "run", pct: pct(), msg: "Row failed: " + why.slice(0, 100) });
+        }
+        if (good || (!D && S.gone && S.tick - S.gone > 2) || (!D && !S.gone && (S.gone = S.tick) && false)) {
+          mark(S.batch, true, good ? good.t : "Created"); if (S.one > 0) { S.one--; } S.batch = []; save(S); step("new"); return out({ s: "run", pct: pct(), msg: okN() + " created so far" });
+        }
+        if (!D && !S.gone) { S.gone = S.tick; save(S); }
+        if (since() > 30) { if (D) { if (S.batch.length > 1) { S.one = S.batch.length; save(S); } else mark(S.batch, false, "No reply from vWork after Confirm"); step("close"); } else { mark(S.batch, true, "Created (no message shown)"); step("new"); } return out({ s: "run", pct: pct(), msg: "Carrying on…" }); }
+        return out({ s: "run", pct: pct(), msg: "Waiting for vWork to save…" });
+      }
+      return out({ s: "run", pct: pct(), msg: "…" });
+    } catch (e) { return out({ s: "wait", msg: String(e && e.message || e) }); }
+  };
+})();

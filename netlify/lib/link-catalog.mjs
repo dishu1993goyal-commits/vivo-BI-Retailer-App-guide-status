@@ -5931,6 +5931,40 @@ export const LINK_CATALOG = {
 ]
 ]
 },
+"modelcfg.html": {
+"id": "modelcfg",
+"icon": "🧩",
+"name": "vWork model configuration",
+"ho": false,
+"acts": [],
+"tabs": [],
+"feats": [
+[
+"pgo",
+"📋 Use the pasted rows"
+],
+[
+"fbt",
+"📂 Choose the Excel file"
+],
+[
+"clr",
+"🗑 Clear"
+],
+[
+"go",
+"▶ Create"
+],
+[
+"rf2",
+"↻ Retry the failed rows"
+],
+[
+"xl",
+"⬇ Excel with results"
+]
+]
+},
 "partnerhub.html": {
 "id": "partnerhub",
 "icon": "🤝",
