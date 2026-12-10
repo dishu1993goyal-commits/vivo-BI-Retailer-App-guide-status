@@ -687,8 +687,10 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
   function loadBank(e) { return api({ action: "eapi-imei-list", env: e }).then(function (r) { BANK[e] = r.ok ? r.rows : []; LOGINS[e] = r.ok ? r.logins || [] : []; }); }
   function rowVals(row) { var v = baseVals(); Object.keys(BMAP).forEach(function (k) { if (row[k]) v[BMAP[k]] = row[k]; }); return v; }
   function useRow(row) {
-    FORM.vals = Object.assign(FORM.vals || {}, rowVals(row)); FORM.raw = null; FORM.row = row.id; FORM.cred = row.partner || "";
-    FORM.vals.companyName = "{{companyName}}"; FORM.vals.password = "{{password}}";
+    var keepC = FORM.cred, keepV = { c: (FORM.vals || {}).companyName, p: (FORM.vals || {}).password };
+    FORM.vals = Object.assign(FORM.vals || {}, rowVals(row)); FORM.raw = null; FORM.row = row.id;
+    if (row.partner && hasLogin(row.partner)) { FORM.cred = row.partner; FORM.cmode = "login"; } else FORM.cred = keepC || "";
+    if (FORM.cmode === "manual" || FORM.cmode === "pick") { FORM.vals.companyName = keepV.c || ""; FORM.vals.password = keepV.p || ""; } else { FORM.vals.companyName = "{{companyName}}"; FORM.vals.password = "{{password}}"; }
     (EPS[EP].fields || []).forEach(function (f) { if ((EPS[EP].opt || []).includes(f)) FORM.on[f] = !!FORM.vals[f]; });
   }
   function imeiPicker() {
@@ -896,19 +898,40 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
   function lib(src, test) { return test() ? Promise.resolve() : new Promise(function (res, rej) { var sc = document.createElement("script"); sc.src = src; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); }); }
 
   // ======================= single request =======================
+  function coMode() { var L = LOGINS[ENV] || [], v = (FORM.vals || {}).companyName || ""; if (FORM.cmode) return FORM.cmode; if (FORM.cred) return "login"; if (/^\{\{/.test(v)) return L.length ? "pick" : "setup"; return v ? "manual" : L.length ? "pick" : "setup"; }
+  function coCtl() {
+    var L = LOGINS[ENV] || [], m = coMode(), E = CFG.envs[ENV];
+    return '<div><select class="tx" id="cosel"><option value="">' + (L.length ? "— choose the company (" + L.length + " saved) —" : "— no saved companies —") + "</option>" +
+      L.map(function (x) { return "<option" + (m === "login" && FORM.cred === x.company ? " selected" : "") + ">" + esc(x.company) + "</option>"; }).join("") +
+      (E.company ? '<option value="__setup"' + (m === "setup" ? " selected" : "") + ">Set-up login · " + esc(E.company) + "</option>" : "") + '<option value="__manual"' + (m === "manual" ? " selected" : "") + '>✍️ Type a company and password</option><option value="__add">＋ Save a new company login…</option></select>' +
+      (m === "manual" ? '<input class="tx" data-v="companyName" value="' + esc(FORM.vals.companyName || "") + '" placeholder="Company name" style="margin-top:6px">' : "") + "</div>";
+  }
+  function pwCtl() {
+    var m = coMode();
+    if (m === "manual") return '<input class="tx" data-v="password" value="' + esc(FORM.vals.password || "") + '" type="text" autocomplete="off" placeholder="Password">';
+    if (m === "login") return '<div class="chip"><span>🔒 ' + (hasLogin(FORM.cred) ? "Auto-filled: saved password of <b>" + esc(FORM.cred) + "</b>" : '<span style="color:#B42318">No password saved for ' + esc(FORM.cred) + "</span>") + "</span>" + (hasLogin(FORM.cred) ? "" : '<a data-addpw="1">add</a>') + "</div>";
+    if (m === "setup") return '<div class="chip"><span>🔒 Auto-filled from Set-up' + (KEYS[ENV].password ? "" : ' — <span style="color:#B42318">not saved!</span>') + "</span></div>";
+    return '<div class="chip"><span class="muted">Choose the company above — its password is filled automatically</span></div>';
+  }
+  function imCtl() {
+    var L = BANK[ENV] || [];
+    return '<div><input class="tx fx" data-v="imei" id="imq" value="' + esc(FORM.vals.imei || "") + '" placeholder="' + (L.length ? "Type 3+ digits to search " + L.length.toLocaleString("en-IN") + " saved IMEIs" : "IMEI") + '" autocomplete="off" inputmode="numeric">' +
+      (FORM.row && L.some(function (x) { return x.id === FORM.row && x.imei === FORM.vals.imei; }) ? '<div class="muted" style="font-size:11.5px;margin-top:3px">✓ From the IMEI list — model, dealer code' + (L.filter(function (x) { return x.id === FORM.row; })[0].partner ? " and company" : "") + " filled</div>" : !L.length ? '<div class="muted" style="font-size:11.5px;margin-top:3px"><a id="imadd" style="color:#3346C9;font-weight:700;cursor:pointer">＋ Import IMEIs</a> to pick them here</div>' : "") + "</div>";
+  }
+  function mdlList() { var M = {}, L = BANK[ENV] || []; for (var i = 0; i < L.length; i++) if (L[i].model) M[L[i].model] = 1; return '<datalist id="mdl">' + Object.keys(M).sort().slice(0, 1500).map(function (m) { return '<option value="' + esc(m) + '">'; }).join("") + "</datalist>"; }
   function tTest() {
     if (BANK[ENV] == null) { $("tp").innerHTML = '<div class="loading"><div class="spin"></div>Loading…</div>'; loadBank(ENV).then(tTest); return; }
     var E = CFG.envs[ENV], fields = EPS[EP].fields;
-    if (!FORM.ep || FORM.ep !== EP) { var bv = baseVals(); FORM = { ep: EP, vals: bv, on: {}, sig: FORM.sig || "ok", raw: null }; fields.forEach(function (f) { FORM.on[f] = !((EPS[EP].opt || []).includes(f) && !bv[f]); }); }
+    if (!FORM.ep || FORM.ep !== EP) { var bv = baseVals(); FORM = { ep: EP, vals: bv, on: {}, sig: FORM.sig || "ok", raw: null, cred: FORM.cred || "", cmode: FORM.cmode || "" }; if (FORM.cred || FORM.cmode === "setup") { bv.companyName = "{{companyName}}"; bv.password = "{{password}}"; } fields.forEach(function (f) { FORM.on[f] = !((EPS[EP].opt || []).includes(f) && !bv[f]); }); }
     $("tp").innerHTML = '<div class="card"><label class="lb" style="margin-top:0">API</label><select class="tx" id="ep">' + bizList().map(function (g) { return '<optgroup label="' + esc(g) + '">' + Object.keys(EPS).filter(function (k) { return EPS[k].biz === g; }).map(function (k) { return '<option value="' + k + '"' + (k === EP ? " selected" : "") + ">" + esc(EPS[k].name) + "</option>"; }).join("") + "</optgroup>"; }).join("") + "</select>" + '<div class="muted" style="font-size:12px;margin-top:5px">' + esc(EPS[EP].desc || "") + "</div>" +
       '<div class="fx" style="font-size:11.5px;color:var(--mut);margin-top:6px;word-break:break-all">POST ' + esc((E.url || "(URL not set)") + "/retail-emi/business/" + EP) + "</div>" +
       (EPS[EP].changes ? '<div class="warn">⚠️ This API <b>changes the IMEI’s status</b> in vivo’s system' + (ENV === "prod" ? " <b>on Production</b>" : "") + ". Use a test IMEI.</div>" : "") +
-      imeiPicker() +
       '<div class="sec"><span>Request parameters</span><small class="muted">untick = leave the field out</small></div>' +
       fields.map(function (f) {
         var v = FORM.vals[f], ph = /^\{\{/.test(v);
         return '<div class="fr' + (FORM.on[f] ? "" : " off") + '"><input type="checkbox" data-on="' + f + '"' + (FORM.on[f] ? " checked" : "") + '><label>' + esc(FLD[f] || f) + ((EPS[EP].opt || []).includes(f) ? ' <small class="muted">optional</small>' : "") + "</label>" +
-          ((EPS[EP].bool || []).includes(f) ? '<select class="tx" data-v="' + f + '"><option' + (v === "true" ? " selected" : "") + '>true</option><option' + (v === "false" ? " selected" : "") + ">false</option></select>" : ph ? credChip(f) : '<input class="tx" data-v="' + f + '" value="' + esc(v) + '"' + (f === "password" ? ' type="text" autocomplete="off"' : "") + ">") + "</div>";
+          (f === "companyName" ? coCtl() : f === "password" ? pwCtl() : f === "imei" ? imCtl() : f === "modelName" ? '<input class="tx" data-v="modelName" list="mdl" value="' + esc(v) + '" placeholder="Pick or type a model" autocomplete="off">' + mdlList() :
+          (EPS[EP].bool || []).includes(f) ? '<select class="tx" data-v="' + f + '"><option' + (v === "true" ? " selected" : "") + '>true</option><option' + (v === "false" ? " selected" : "") + ">false</option></select>" : ph ? credChip(f) : '<input class="tx" data-v="' + f + '" value="' + esc(v) + '"' + (f === "password" ? ' type="text" autocomplete="off"' : "") + ">") + "</div>" + (f === "imei" ? '<div id="imh"></div>' : "");
       }).join("") +
       '<label class="lb">Signature (gwSignature header)</label><select class="tx" id="sig">' + SIGS.map(function (s) { return '<option value="' + s[0] + '"' + (FORM.sig === s[0] ? " selected" : "") + ">" + s[1] + "</option>"; }).join("") + "</select>" +
       '<div class="sec"><span>Body (JSON)</span><button class="btn ghost sm" id="rawb">' + (FORM.raw != null ? "↺ Back to the fields" : "✏️ Edit raw JSON") + "</button></div>" +
@@ -924,11 +947,30 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
     if ($("usu")) $("usu").onclick = function () { FORM.cred = ""; tTest(); };
     if ($("usu2")) $("usu2").onclick = function () { FORM.cred = ""; tTest(); };
     [].forEach.call($("tp").querySelectorAll("[data-addpw]"), function (a) { a.onclick = function () { pwSheet(FORM.cred, tTest); }; });
+    if ($("cosel")) $("cosel").onchange = function () {   // company from the saved logins → its password is filled on the server
+      var v = this.value; FORM.raw = null;
+      if (v === "__setup") { FORM.cred = ""; FORM.cmode = "setup"; FORM.vals.companyName = "{{companyName}}"; FORM.vals.password = "{{password}}"; }
+      else if (v === "__manual") { FORM.cred = ""; FORM.cmode = "manual"; FORM.vals.companyName = ""; FORM.vals.password = ""; }
+      else if (v === "__add") { pwSheet("", tTest); return; }
+      else if (v) { FORM.cred = v; FORM.cmode = "login"; FORM.vals.companyName = "{{companyName}}"; FORM.vals.password = "{{password}}"; }
+      else { FORM.cred = ""; FORM.cmode = "pick"; FORM.vals.companyName = ""; FORM.vals.password = ""; }
+      tTest();
+    };
+    if ($("imq")) {   // IMEI: search the uploaded IMEIs; picking one fills model name, dealer code and the rest
+      var L0 = BANK[ENV] || [], pick = function (row) { useRow(row); tTest(); }, tmi;
+      var hits = function (q) { q = q.trim().toLowerCase(); if (q.length < 3) { $("imh").innerHTML = ""; return; } var H = []; for (var i = 0; i < L0.length && H.length < 10; i++) { var x = L0[i]; if ((x.imei + " " + (x.imei2 || "") + " " + (x.model || "") + " " + (x.dealer || "")).toLowerCase().indexOf(q) >= 0) H.push(x); }
+        $("imh").innerHTML = '<div style="border:1px solid #E3E6F2;border-radius:10px;margin:4px 0 2px 28px;overflow:hidden;background:#fff">' + (H.length ? H.map(function (x) { return '<div class="imhit" data-ih="' + x.id + '" style="padding:7px 9px;border-top:1px solid #EEF0F6;cursor:pointer;font-size:12.5px"><b class="fx">' + esc(x.imei) + '</b> <span class="muted">' + esc([x.model, x.dealer, x.partner].filter(Boolean).join(" · ")) + "</span></div>"; }).join("") : '<div class="muted" style="padding:7px 9px;font-size:12px">Not in the ' + L0.length.toLocaleString("en-IN") + " saved IMEIs — it will be sent as typed</div>") + "</div>";
+        [].forEach.call($("imh").querySelectorAll("[data-ih]"), function (h) { h.onclick = function () { var r = L0.filter(function (y) { return y.id === h.dataset.ih; })[0]; if (r) pick(r); }; }); };
+      $("imq").addEventListener("input", function () { var q = this.value.trim(), ex = L0.filter(function (y) { return y.imei === q; })[0]; clearTimeout(tmi); if (ex && FORM.row !== ex.id) { pick(ex); var e2 = $("imq"); e2.focus(); e2.setSelectionRange(q.length, q.length); return; } tmi = setTimeout(function () { hits(q); }, 150); });
+      $("imq").addEventListener("focus", function () { if (this.value.trim().length >= 3 && !FORM.row) hits(this.value); });
+    }
+    if ($("imadd")) $("imadd").onclick = function () { TAB = "imei"; draw(); };
     if ($("imsel")) $("imsel").onchange = function () { var v = $("imsel").value; if (v === "__add") { TAB = "imei"; draw(); return; } var row = (BANK[ENV] || []).filter(function (x) { return x.id === v; })[0]; if (row) { useRow(row); tTest(); } };
     if ($("raw")) $("raw").oninput = function () { FORM.raw = $("raw").value; };
     $("pm").onclick = postman;
     $("routes").onclick = routeCheck;
     $("send").onclick = function () {
+      if (FORM.on.companyName && coMode() === "pick" && FORM.raw == null) { toast("Choose the company name first"); var cs = $("cosel"); if (cs) cs.focus(); return; }
       var go = function () { send(EP, currentRaw(), FORM.sig, "Manual", $("send"), FORM.cred).then(function (r) { if (r) { LAST = r; showOut(r); markBank(FORM.vals.imei, EP, r.call); } }); };
       if (EPS[EP].changes && ENV === "prod") sheet("Send to Production?", EPS[EP].name.split(" (")[0] + " changes this IMEI’s status on vivo’s live system.", [["▶", "Yes, send", go, "danger"], ["", "Cancel", function () { }]]);
       else go();
