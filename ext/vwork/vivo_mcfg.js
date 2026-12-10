@@ -90,12 +90,15 @@
   }
   function hasIn(text, want) { var w = nrm(want); return !!w && text.split(" | ").some(function (t) { var a = nrm(String(t).replace(/(\.\.\.|…)\s*$/, "")); return a && (a === w || (a.length >= 8 && w.indexOf(a) === 0) || (w.length >= 8 && a.indexOf(w) >= 0)); }); }
   function anyOption(want, near, D, loose) {   // the option with this text in any open list (vWork may draw lists anywhere on the page)
-    var w = nrm(want), r0 = near ? near.getBoundingClientRect() : null, best = null, bd = 1e9;
+    var w = nrm(want), r0 = near ? near.getBoundingClientRect() : null, best = null, bd = 1e9, M = [];
     qa(".el-select-dropdown__item,.el-option,.el-cascader-node,.el-cascader__suggestion-item,.ant-select-item-option,.ant-cascader-menu-item,.vxe-select-option,.ivu-select-item,.arco-select-option,[role=option],[role=menuitem],li,.el-select-dropdown li span,div,span").forEach(function (e) {
       if (!vis(e) || (near && (near.contains(e) || e.contains(near)))) return; var t = nrm(e.getAttribute("title") || txt(e)); if (!t || t.length > w.length + 40) return;
       if (!(t === w || (loose && t.length > w.length && t.slice(-w.length) === w))) return;
-      if (D && D.contains(e) && !e.closest("[class*=popper],[class*=dropdown],[class*=popup],[class*=panel],[role=listbox],ul")) return;   // not the table's own cells
-      var r = e.getBoundingClientRect(), d = r0 ? Math.abs(r.left - r0.left) + Math.abs(r.top - r0.bottom) : 0; if (d < bd || (d === bd && best && best.contains(e))) { bd = d; best = e; } });
+      var inPop = e.closest("[class*=popper],[class*=dropdown],[class*=popup],[class*=cascader],[class*=panel],[class*=option],[role=listbox],[role=menu],ul");
+      if (!inPop && (e.closest("td,th,tbody,thead,.el-table,.vxe-table,.ant-table,table,aside,nav,[class*=menu],[class*=sidebar],header") || (D && D.contains(e)))) return;   // never the form's cells, the list behind it or the menus
+      M.push(e); });
+    M = M.filter(function (e) { return !M.some(function (o) { return o !== e && e.contains(o); }); });   // the item itself, not the list around it
+    M.forEach(function (e) { var r = e.getBoundingClientRect(), d = r0 ? Math.abs(r.left - r0.left) + Math.abs(r.top - r0.bottom) : 0; if (d < bd) { bd = d; best = e; } });
     return best ? (best.closest("li,[role=option],.el-select-dropdown__item,.ant-select-item-option,.el-cascader-node,.el-cascader__suggestion-item,.vxe-select-option") || best) : null;
   }
   function nativeSel(c) { return c ? (c.tagName === "SELECT" ? c : c.querySelector("select")) : null; }
@@ -105,6 +108,18 @@
     try { var c = []; if (D && h && row) [].forEach.call(D.querySelectorAll("*"), function (e) { var r = e.getBoundingClientRect(), cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2; if (vis(e) && cx >= h.left && cx <= h.right && cy >= row.top && cy <= row.bottom && c.length < 25) c.push(e.tagName.toLowerCase() + "." + String(typeof e.className === "string" ? e.className : "").trim().split(/\s+/).slice(0, 3).join(".") + (e.children.length ? "" : "=" + txt(e).slice(0, 30))); });
       var P = pops().slice(0, 4).map(function (p) { return String(typeof p.className === "string" ? p.className : p.tagName).split(/\s+/).slice(0, 3).join(".") + " [" + optionsIn(p).slice(0, 6).map(function (o) { return txt(o).slice(0, 30); }).join(" / ") + "]"; });
       return what + " · cell: " + c.join(" ; ") + " · lists: " + (P.join(" ; ") || "none open"); } catch (e) { return what + " · " + e.message; }
+  }
+  function newBox(mc) {   // the search box that appeared after the click (not one of the form's own boxes)
+    var r0 = mc ? mc.getBoundingClientRect() : null, best = null, bd = 1e9, D = dlg(), cells = D ? [].slice.call(D.querySelectorAll("td input, [class*=cell] input")) : [];
+    qa("input").forEach(function (q) { if (!vis(q) || q.readOnly || q.disabled || /hidden|checkbox|radio/.test(q.type)) return; var own = mc && mc.contains(q);
+      if (!own && (q.__bimcOld || cells.indexOf(q) >= 0)) return; var r = q.getBoundingClientRect(), d = r0 ? Math.abs(r.left - r0.left) + Math.abs(r.top - r0.bottom) : 0; if (own) d += 300; if (d < bd) { bd = d; best = q; } });
+    return best;
+  }
+  function typeIn(el, v) { setInput(el, v); var w = el.ownerDocument.defaultView || W; try { el.dispatchEvent(new w.CompositionEvent("compositionend", { bubbles: true, data: v })); } catch (x) { } ["keydown", "keyup"].forEach(function (t) { try { el.dispatchEvent(new w.KeyboardEvent(t, { key: "a", bubbles: true })); } catch (x) { } }); try { el.dispatchEvent(new w.Event("change", { bubbles: true })); } catch (x) { } }
+  function minusBtn(D, row) {   // the small “–” beside a form row
+    var c = [].filter.call(D.querySelectorAll("button,span,i,div,a,svg"), function (e) { if (!vis(e)) return false; var r = e.getBoundingClientRect(), cy = (r.top + r.bottom) / 2, t = txt(e), k = (typeof e.className === "string" ? e.className : "") + " " + (e.getAttribute("aria-label") || "");
+      return cy >= row.top - 2 && cy <= row.bottom + 2 && r.width < 40 && (/^[−\-–—]$/.test(t) || /minus|remove|delete/i.test(k)); });
+    c = c.filter(function (e) { return !c.some(function (o) { return o !== e && e.contains(o); }); }); return c[0] || null;
   }
   function addBtn(D, rows) {   // the wide "+" under the rows (else the small "+" beside the last row)
     var last = rows[rows.length - 1]; var c = [].filter.call(D.querySelectorAll("button,div,span,a,i,svg"), function (e) { var r = e.getBoundingClientRect(); return vis(e) && (txt(e) === "+" || /plus|add/i.test((typeof e.className === "string" ? e.className : "") + " " + (e.getAttribute("aria-label") || ""))) && (!last || r.top >= last.top - 4); });
@@ -177,10 +192,10 @@
           if (S.tick - S.add0 > 14) { if (S.k > 0) { S.batch = S.batch.slice(0, S.k); save(S); step("confirm"); return out({ s: "run", pct: pct(), msg: "Couldn't add more rows — saving the " + S.k + " filled" }); } return fin("err", "Couldn't add a row to the form"); } return out({ s: "run", pct: pct(), msg: lab + "adding a row…" });
         }
         var cc = ctrl(D, H.c, row, "sel"), mc = ctrl(D, H.m, row, "sel");
-        if (!S.sub) { S.sub = "cat"; S.t1 = S.tick; S.tap = 0; save(S); }
+        if (!S.sub) { S.sub = "cat"; S.t1 = S.tick; S.tap = 0; S.mo = 0; S.mtry = 0; S.cnode = 0; S.typed = 0; save(S); }
         if (S.sub === "cat") {   // Category: open the drop-down → tap Mobile Phone / Smart terminal → the cell shows it
           var ct = cellText(D, H.c, row);
-          if (hasIn(ct, x.c) || (cc && same(shown(cc), x.c))) { S.sub = "mdl"; S.t1 = S.tick; S.tap = 0; S.typed = 0; S.ktry = 0; save(S); esc0(); return out({ s: "run", pct: pct(), msg: lab + "Category: " + x.c }); }
+          if (hasIn(ct, x.c) || (cc && same(shown(cc), x.c))) { S.sub = "mdl"; S.t1 = S.tick; S.tap = 0; S.typed = 0; S.ktry = 0; S.mo = 0; S.mtry = 0; S.cnode = 0; save(S); return out({ s: "run", pct: pct(), msg: lab + "Category: " + x.c }); }
           var ns = nativeSel(cc); if (ns && setNative(ns, x.c)) return out({ s: "run", pct: pct(), msg: lab + "choosing " + x.c + "…" });
           var o = anyOption(x.c, cc, D); if (o) { tap(o); S.picked = (S.picked || 0) + 1; save(S); return out({ s: "run", pct: pct(), msg: lab + "choosing " + x.c + "…" }); }
           var age = S.tick - S.tap;
@@ -196,16 +211,32 @@
           if (S.tick - S.t1 > 24) { var dg = diag(D, H.c, row, "Category"); mark([i], false, "Category “" + x.c + "” couldn't be chosen in vWork"); S.diag = S.diag || dg; S.batch.splice(S.k, 1); S.sub = ""; save(S); esc0(); if (!S.batch.length) { step("close"); } return out({ s: "run", pct: pct(), msg: lab + "category not chosen" }); }
           return out({ s: "run", pct: pct(), msg: lab + "Category…" });
         }
-        if (S.sub === "mdl") {
-          if ((mc && same(shown(mc), x.m)) || hasIn(cellText(D, H.m, row), x.m)) { S.sub = "txt"; save(S); esc0(); return out({ s: "run", pct: pct(), msg: lab + "Model chosen" }); }
-          var p2 = mc && popNear(mc);
-          if (p2) {
-            var si = [].filter.call(p2.querySelectorAll("input"), function (q) { return vis(q) && !q.readOnly; })[0] || (mc.querySelector("input:not([readonly])"));
-            if (si && S.typed !== 1) { setInput(si, x.m); S.typed = 1; S.t2 = S.tick; save(S); return out({ s: "run", pct: pct(), msg: lab + "searching “" + x.m.slice(0, 40) + "”…" }); }
-            var o2 = pick(p2, x.m, true) || (S.typed === 1 ? anyOption(x.m, mc, D, true) : null); if (o2) { tap(o2); return out({ s: "run", pct: pct(), msg: lab + "choosing the model…" }); }
-            if (S.typed === 1 && S.tick - S.t2 > 6) { S.diag = S.diag || diag(D, H.m, row, "Model"); mark([i], false, "Model “" + x.m + "” is not in vWork's Model Version/SPU list for " + x.c); step("close"); S.redo = 1; save(S); return out({ s: "run", pct: pct(), msg: lab + "model not found in vWork" }); }
-          } else if (S.tick - S.tap > 3) { tap(mc ? (mc.querySelector(".el-input__inner,.ant-select-selector,.el-cascader__wrapper,input") || mc) : D); S.tap = S.tick; S.typed = 0; save(S); }
-          if (S.tick - S.t1 > 26) { S.diag = S.diag || diag(D, H.m, row, "Model"); mark([i], false, "Couldn't choose the model “" + x.m + "”"); step("close"); S.redo = 1; save(S); return out({ s: "run", pct: pct(), msg: lab + "model not chosen" }); }
+        if (S.sub === "mdl") {   // Model Version/SPU: click the box → type the model into the search box that opens → click the match below it
+          if ((mc && same(shown(mc), x.m)) || hasIn(cellText(D, H.m, row), x.m)) { S.sub = "txt"; S.mo = 0; save(S); return out({ s: "run", pct: pct(), msg: lab + "Model chosen" }); }
+          var skipRow = function (why) {   // leave this Excel row, carry on with the next one in the same form row
+            S.diag = S.diag || diag(D, H.m, row, "Model"); mark([i], false, why); S.batch.splice(S.k, 1); S.sub = ""; S.mo = 0; S.cnode = 0; S.typed = 0;
+            var tt = title(); if (tt) tap(tt);   // closes the open list (not Escape — that can close vWork's form)
+            if (S.k >= S.batch.length) { var mb = S.k > 0 ? minusBtn(D, row) : null; if (mb) tap(mb); if (S.k > 0) step("confirm"); else step("close"); }
+            save(S); return out({ s: "run", pct: pct(), msg: lab + "model not found — row skipped, carrying on" });
+          };
+          var sb = newBox(mc);
+          if (!S.mo || (!sb && S.tick - S.mo > 3 && S.typed !== 1)) {   // open it (box, then its input, then the arrow)
+            qa("input").forEach(function (q) { q.__bimcOld = 1; }); var mt = S.mtry || 0;
+            var tgt = mt % 3 === 0 ? (mc && (mc.querySelector(".el-select__wrapper,.el-input__wrapper,.ant-select-selector,.el-cascader,.vxe-input") || mc)) : mt % 3 === 1 ? (mc && mc.querySelector("input")) || mc : (mc && mc.querySelector("i,svg,[class*=arrow],[class*=caret],[class*=suffix]")) || mc;
+            if (tgt) tap(tgt); S.mtry = mt + 1; S.mo = S.tick; S.typed = 0; save(S);
+            return out({ s: "run", pct: pct(), msg: lab + "opening Model Version/SPU…" });
+          }
+          if (sb && S.typed !== 1 && S.typed !== 2) { typeIn(sb, x.m); S.typed = 1; S.t2 = S.tick; save(S); return out({ s: "run", pct: pct(), msg: lab + "searching “" + x.m.slice(0, 40) + "”…" }); }
+          var o2 = anyOption(x.m, mc, D, true);
+          if (o2) { tap(o2); S.pk = (S.pk || 0) + 1; save(S); return out({ s: "run", pct: pct(), msg: lab + "choosing the model…" }); }
+          if (S.typed === 1 && S.tick - S.t2 > 4 && sb) {   // nothing listed: open the category level first (Smart terminal ›), then search again
+            var cn = anyOption(x.c, mc, D); if (cn && !S.cnode) { tap(cn); S.cnode = 1; save(S); return out({ s: "run", pct: pct(), msg: lab + "opening " + x.c + " ›…" }); }
+            typeIn(sb, x.m.slice(0, 30)); S.typed = 2; S.t2 = S.tick; save(S); return out({ s: "run", pct: pct(), msg: lab + "searching again…" });
+          }
+          if (S.typed === 2 && S.tick - S.t2 > 5) return skipRow("Model “" + x.m + "” is not in vWork's Model Version/SPU list for " + x.c + " — skipped");
+          if (S.tick - S.t1 > 34) { S.diag = S.diag || diag(D, H.m, row, "Model"); mark([i], false, "Couldn't choose the model “" + x.m + "”"); S.mo = 0; S.cnode = 0; save(S);
+            if (okN() === 0 && badN() <= 1) return fin("err", "The Model Version/SPU list didn't open or take the model — stopped so the other rows aren't marked failed. Tap “📋 Copy details for support” in the tool and paste it in the chat.");
+            return skipRow("Couldn't choose the model “" + x.m + "” — skipped"); }
           return out({ s: "run", pct: pct(), msg: lab + "Model Version/SPU…" });
         }
         if (S.sub === "txt") {   // the three “referred to as” boxes
