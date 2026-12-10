@@ -81,6 +81,7 @@ textarea.tx{min-height:110px;font:12px/1.45 ui-monospace,Consolas,monospace}
     [].forEach.call(VIEW.querySelectorAll("[data-b]"), function (b) { b.onclick = function () { ST.batch = +b.dataset.b; keep(); draw(); }; });
     $("ck").onchange = function () { ST.check = this.checked; keep(); };
     $("go").onclick = start;
+    try { if (sessionStorage.getItem("mcfg-go")) { sessionStorage.removeItem("mcfg-go"); setTimeout(start, 400); } } catch (e) { }
     [].forEach.call(VIEW.querySelectorAll("[data-dg]"), function (a) { a.onclick = function () { var u = ST.runs.slice(-6).reverse()[+a.dataset.dg], t = "vWork model configuration · " + u.msg + "\n" + u.diag; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast("📋 Copied — paste it in the chat"); }, function () { prompt("Copy this:", t); }); }; });
     if ($("rf2")) $("rf2").onclick = function () { R.forEach(function (r) { if (res[r.n] && !res[r.n].ok) delete res[r.n]; }); ST.res = res; keep(); start(); };
     $("xl").onclick = function () { download(xlsx([{ name: "Model configuration", rows: [["Excel row", "Result", "Message"].concat(COLS.map(function (c) { return c[1]; }))].concat(R.map(function (r) { var x = res[r.n]; return [r.n, r.err ? "Fix in Excel" : x ? (x.ok ? "Created" : "Failed") : "Not done", r.err || (x ? x.msg : "")].concat(COLS.map(function (c) { return r[c[0]]; })); })) }]), "vWork_model_configuration_results.xlsx"); };
@@ -93,7 +94,11 @@ textarea.tx{min-height:110px;font:12px/1.45 ui-monospace,Consolas,monospace}
       var job = { id: "mc" + Date.now().toString(36), mode: "mcfg", rows: part.map(function (r) { return { n: r.n, c: r.c, m: r.m, r1: r.r1, r2: r.r2, r3: r.r3 }; }), batch: ST.batch, check: ST.check };
       try { localStorage.setItem("mcfg-job-" + job.id, JSON.stringify(job.rows.map(function (r) { return r.n; }))); } catch (e) { }
       var r = BB.run(JSON.stringify(job), VWURL);
-      if (r !== "ok") return toast(r === "busy" ? "Another portal job is running — finish it first" : r === "bad" ? "Update the vivo BI app / helper" : "Couldn't open vWork (" + r + ")");
+      if (r === "blocked" && !/^\/portalbot/.test(location.pathname)) {   // the Android app only lets its portal pages open vWork: reopen this tool as one (rows are kept) and carry on
+        try { sessionStorage.setItem("mcfg-go", "1"); } catch (e) { }
+        toast("Opening the app's vWork page…"); return location.replace("/portalbot-modelcfg.html");
+      }
+      if (r !== "ok") return toast(r === "busy" ? "Another portal job is running — finish it first" : r === "bad" ? "Update the vivo BI app / helper" : r === "blocked" ? "Open this tool from the vivo BI Admin app (the state app can't run vWork jobs)" : "Couldn't open vWork (" + r + ")");
       toast("Opening vWork — log in if asked; the helper does the rest");
     }, "pri"]], '<div class="help">The helper will press <b>Confirm</b> in vWork for these rows' + (ST.check ? " — after you check and confirm the first form yourself" : "") + ". " + ST.batch + " row" + (ST.batch > 1 ? "s" : "") + " per form." + (T.length > part.length ? "<br>" + (T.length - part.length) + " more rows go in the next run (tap ▶ again when this one finishes)." : "") + "</div>");
   }

@@ -5931,7 +5931,7 @@ export const LINK_CATALOG = {
 ]
 ]
 },
-"modelcfg.html": {
+"portalbot-modelcfg.html": {
 "id": "modelcfg",
 "icon": "🧩",
 "name": "vWork model configuration",
