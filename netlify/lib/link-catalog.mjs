@@ -5952,6 +5952,26 @@ export const LINK_CATALOG = {
 "🗑 Clear"
 ],
 [
+"sall",
+"☑ Tick all to-do rows"
+],
+[
+"snone",
+"☐ Clear ticks"
+],
+[
+"muse",
+"✔ Use these models"
+],
+[
+"mclr",
+"🗑 Clear the list"
+],
+[
+"mxl",
+"⬇ Model list with status"
+],
+[
 "go",
 "▶ Create"
 ],
