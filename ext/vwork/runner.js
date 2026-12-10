@@ -30,16 +30,33 @@ async function xInject(tabId, R) {
 }
 async function xBanner(tabId, text, color, stop) {
   await chrome.scripting.executeScript({ target: { tabId }, func: (t, c, st) => {
+    // Small card at the bottom-left (never over vWork's Confirm/Save buttons). It fades into a tiny chip after a few
+    // seconds and lets clicks pass through; tap the chip to see the message again.
     let b = document.getElementById("__bix_bar");
-    if (!t) { if (b) b.remove(); return; }
+    if (!t) { if (b) { clearTimeout(b.__tm); b.remove(); } return; }
+    const key = t + "|" + c + "|" + st;
+    if (b && b.__key === key) return;            // same message as last tick: leave it as it is (keeps it faded)
     if (!b) {
-      b = document.createElement("div"); b.id = "__bix_bar";
-      b.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);top:8px;z-index:2147483647;max-width:min(680px,94vw);padding:10px 14px;border-radius:12px;font:600 13px/1.45 Arial,sans-serif;color:#12163A;box-shadow:0 6px 24px rgba(0,0,0,.25);display:flex;gap:10px;align-items:center;white-space:pre-line";
+      b = document.createElement("div"); b.id = "__bix_bar"; b.setAttribute("data-bix", "2");
       document.documentElement.appendChild(b);
     }
-    b.style.background = c || "#E8F0FE";
-    b.innerHTML = ""; const s = document.createElement("span"); s.textContent = "vivo BI helper · " + t; s.style.flex = "1"; b.appendChild(s);
-    if (st) { const k = document.createElement("button"); k.textContent = st; k.style.cssText = "border:0;border-radius:8px;padding:6px 10px;background:#12163A;color:#fff;font:700 12px Arial;cursor:pointer"; k.onclick = () => chrome.runtime.sendMessage({ t: "xstop" }); b.appendChild(k); }
+    b.__key = key;
+    const full = () => {
+      b.style.cssText = "position:fixed;left:12px;bottom:12px;z-index:2147483647;max-width:min(420px,88vw);padding:9px 12px;border-radius:12px;font:600 12.5px/1.4 Arial,sans-serif;color:#12163A;box-shadow:0 6px 24px rgba(0,0,0,.25);display:flex;gap:8px;align-items:center;white-space:pre-line;opacity:1;transition:opacity .4s;cursor:default";
+      b.style.background = c || "#E8F0FE";
+      b.innerHTML = ""; const s = document.createElement("span"); s.textContent = "vivo BI helper · " + t; s.style.flex = "1"; b.appendChild(s);
+      if (st) { const k = document.createElement("button"); k.textContent = st; k.style.cssText = "border:0;border-radius:8px;padding:6px 10px;background:#12163A;color:#fff;font:700 12px Arial;cursor:pointer"; k.onclick = e => { e.stopPropagation(); chrome.runtime.sendMessage({ t: "xstop" }); }; b.appendChild(k); }
+      const h = document.createElement("button"); h.textContent = "–"; h.title = "Hide"; h.style.cssText = "border:0;border-radius:8px;padding:4px 9px;background:rgba(0,0,0,.08);font:700 13px Arial;cursor:pointer"; h.onclick = e => { e.stopPropagation(); mini(); }; b.appendChild(h);
+      b.onclick = null;
+      clearTimeout(b.__tm); b.__tm = setTimeout(mini, 6000);
+    };
+    const mini = () => {
+      clearTimeout(b.__tm);
+      b.style.cssText = "position:fixed;left:12px;bottom:12px;z-index:2147483647;padding:6px 10px;border-radius:999px;font:700 12px Arial,sans-serif;color:#fff;background:#4D5BF9;box-shadow:0 3px 12px rgba(0,0,0,.25);opacity:.75;cursor:pointer";
+      b.innerHTML = ""; b.textContent = "🤖 BI helper";
+      b.title = t; b.onclick = full;
+    };
+    full();
   }, args: [text, color, stop || ""] }).catch(() => { });
 }
 async function xSend(r, final) {

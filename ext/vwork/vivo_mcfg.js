@@ -146,8 +146,25 @@
     return a || /model\s*version/i.test(qa("th,[class*=header]").map(txt).join(" "));
   }
 
+  // Keeps the helper's message card out of the way (bottom-left, fades to a small chip) — works with older helpers too.
+  function barFix() {
+    try {
+      var b = document.getElementById("__bix_bar"); if (!b || b.getAttribute("data-bix")) return;   // newer helper handles this itself
+      var t = b.textContent || "";
+      if (!b.__bimc) {
+        b.__bimc = 1;
+        b.addEventListener("mouseenter", function () { b.__hov = 1; show(); });
+        b.addEventListener("mouseleave", function () { b.__hov = 0; b.__same = 0; });
+      }
+      function show() { var st = b.style; st.left = "12px"; st.top = "auto"; st.bottom = "12px"; st.transform = "none"; st.maxWidth = "min(420px,88vw)"; st.fontSize = "12.5px"; st.padding = "9px 12px"; st.opacity = "1"; st.whiteSpace = "pre-line"; st.overflow = ""; st.transition = "opacity .4s"; }
+      if (t !== b.__last) { b.__last = t; b.__same = 0; show(); return; }
+      if (b.__hov) return;
+      if (++b.__same >= 5) { var st = b.style; st.maxWidth = "150px"; st.whiteSpace = "nowrap"; st.overflow = "hidden"; st.opacity = ".45"; st.padding = "5px 9px"; }
+    } catch (e) { }
+  }
   W.__biMcfgRun = function (job) {
     try {
+      barFix();
       var M = W.__biMcfgDone; if (M && (!job || !job.mode || job.id === M.id)) return out(M);
       var S = load();
       if (job && job.mode === "mcfg" && (!S || S.id !== job.id)) { S = { id: job.id, rows: (job.rows || []).slice(0, 400), bs: Math.max(1, Math.min(20, job.batch || 10)), check: !!job.check, res: {}, st: "open", tick: 0, t0: 0, batch: [], k: 0, sub: "", one: 0 }; save(S); }
