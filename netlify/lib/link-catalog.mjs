@@ -5581,6 +5581,10 @@ export const LINK_CATALOG = {
 "✅ Test cases"
 ],
 [
+"win",
+"⏳ Unblock window"
+],
+[
 "log",
 "📜 History"
 ],
@@ -5617,6 +5621,18 @@ export const LINK_CATALOG = {
 [
 "dup",
 "⬆ Save document"
+],
+[
+"wsv",
+"💾 Save the window"
+],
+[
+"wadd",
+"＋ Add block dates"
+],
+[
+"wclr",
+"🗑 Clear all — after “＋ Add block dates”"
 ],
 [
 "fxread",
@@ -5796,7 +5812,7 @@ export const LINK_CATALOG = {
 ],
 [
 "lc",
-"🗑 Clear all"
+"🗑 Clear all — after “⬇ Excel”"
 ],
 [
 "sc_go",
@@ -5840,6 +5856,10 @@ export const LINK_CATALOG = {
 "📱 IMEIs"
 ],
 [
+"win",
+"⏳ Unblock window"
+],
+[
 "logins",
 "🔑 Logins"
 ],
@@ -5853,6 +5873,18 @@ export const LINK_CATALOG = {
 ]
 ],
 "feats": [
+[
+"wsv",
+"💾 Save the window"
+],
+[
+"wadd",
+"＋ Add block dates"
+],
+[
+"wclr",
+"🗑 Clear all"
+],
 [
 "go",
 "▶ Send"

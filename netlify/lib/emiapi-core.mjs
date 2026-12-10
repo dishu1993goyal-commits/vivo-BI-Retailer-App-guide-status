@@ -130,6 +130,7 @@ export async function emiApiAction(b, ctx) {
     }
     return json(400, { ok: false, error: "Unknown action" });
   }
+  if (/^eapi-win/.test(b.action)) { const W = await import("./ubwin-core.mjs"); return W.winAction(b, store, "new", t, by); }
   if (b.action === "eapi-call") {
     const e = ENVS.includes(b.env) ? b.env : "prod", E = cfg.envs[e], K = keys[e] || {};
     const ep = EAPI_ENDPOINTS[b.ep] ? b.ep : null;
@@ -162,6 +163,16 @@ export async function emiApiAction(b, ctx) {
     const headers = { "Content-Type": "application/json" };
     if (sig !== "none") headers.gwSignature = sig === "garbage" ? "not-a-signature" : gw;
     const url = E.url + "/retail-emi/business/" + ep;
+    let imeiV = ""; try { const jo = JSON.parse(raw); imeiV = String((jo && (jo.imei || jo.IMEI)) || "").trim(); } catch (x) { }
+    const UW = await import("./ubwin-core.mjs");
+    if (ep === "releaseInstallment") {   // ⏳ unblock window: refused here, the vivo gateway is not called
+      const no = await UW.winCheck(store, "new", e, imeiV, t);
+      if (no) {
+        const log0 = { id: t.toString(36) + randomBytes(2).toString("hex"), at: t, by, env: e, ep, label: str(b.label, 120), sig, url, status: 0, ms: 0, err: "", req: "(not sent — unblock window)", resp: "", code: "window", errorCode: "UNBLOCK_WINDOW_CLOSED", message: no.t, success: false, processStatus: false, errorMessage: no.why, traceId: "", window: true };
+        await store.set("eapilog:" + log0.id, log0);
+        return json(200, { ok: true, call: log0, headers: {}, rawFull: raw, window: no, sent: { url, headers: { note: "Not sent — the unblock window has closed" } } });
+      }
+    }
     const t0 = Date.now(); let status = 0, text = "", err = "", rh = {};
     try {
       const ac = new AbortController(), to = setTimeout(() => ac.abort(), 9000);
@@ -184,6 +195,8 @@ export async function emiApiAction(b, ctx) {
       code: res && (res.code != null && /^\d+$/.test(String(res.code)) ? +res.code : res.code), errorCode: res && (res.errorCode || (res.result && res.result.errorCode)) || "", message: res && (res.message || res.msg) || "", success: res ? !!res.success : null,
       processStatus: d.processStatus === undefined ? null : d.processStatus === true || d.processStatus === "true", errorMessage: d.errorMessage || "", traceId: res && (res.traceId || (res.result && res.result.traceId)) || "" };
     await store.set("eapilog:" + log.id, log);
+    if (log.processStatus === true && ep === "processInstallment") await UW.winBlocked(store, "new", e, imeiV, b.cred || coName, ep, t);
+    if (log.processStatus === true && ep === "releaseInstallment") await UW.winReleased(store, "new", e, imeiV);
     return json(200, { ok: true, call: log, headers: rh, rawFull: raw, sent: { url, headers: { "Content-Type": "application/json", gwSignature: headers.gwSignature ? log.sigShown : "(not sent)" } } });
   }
 

@@ -108,6 +108,7 @@ export async function soapApiAction(b, ctx) {
     if (a === "sapi-imei-mark") { const r = D.rows.find((x) => x.imei === str(b.imei, 20)); if (r) { r.last = { op: str(b.op, 40), ok: !!b.ok, msg: str(b.msg, 160), at: t }; await store.set("sapiimei", D); } return json(200, { ok: true }); }
     return json(400, { ok: false, error: "Unknown action" });
   }
+  if (/^sapi-win/.test(a)) { const W = await import("./ubwin-core.mjs"); return W.winAction(b, store, "old", t, by); }
   if (a === "sapi-log") return json(200, { ok: true, rows: (await store.get("sapilog")) || [] });
   if (a === "sapi-log-clear") { await store.set("sapilog", []); return json(200, { ok: true }); }
   if (a === "sapi-call") {
@@ -120,6 +121,14 @@ export async function soapApiAction(b, ctx) {
       if (b.pw === "typed") v[pwK] = str(inV[pwK], 200);
       else { const k = Object.keys(PW).find((c) => c.toLowerCase() === company.toLowerCase()); if (!k) return json(400, { ok: false, error: "No password saved for “" + company + "”. Add it in ⚙️ Logins (or import the company / password file)." }); v[pwK] = PW[k]; }
     }
+    const imeiV = str(v.strIMEINo || v.IMEINo || v.imei || v.imeiNO, 25), UW = await import("./ubwin-core.mjs");
+    if (o.grp === "unblock") {   // ⏳ unblock window: refused here, vivo is not called
+      const no = await UW.winCheck(store, "old", "prod", imeiV, t);
+      if (no) {
+        const L0 = (await store.get("sapilog")) || []; L0.unshift({ at: t, by, op, imei: imeiV, company, ok: false, code: "window", t: no.t, why: str(no.why, 300), ms: 0, req: "(not sent — unblock window)", res: "", status: 0 }); await store.set("sapilog", L0.slice(0, 300));
+        return json(200, { ok: true, verdict: { ok: false, kind: "window", code: "window", t: no.t, why: no.why }, fields: {}, status: 0, ms: 0, request: "(not sent to vivo — the unblock window has closed)", response: "", url });
+      }
+    }
     const body = envelope(op, v), masked = envelope(op, Object.assign({}, v, pwK ? { [pwK]: "••••••" } : {}));
     const t0 = Date.now(); let status = 0, text = "", err = "";
     try {
@@ -128,6 +137,8 @@ export async function soapApiAction(b, ctx) {
       clearTimeout(tm); status = r.status; text = (await r.text()).slice(0, 200000);
     } catch (e) { err = e && e.name === "AbortError" ? "No answer from the API in 20 seconds" : "Couldn't reach the API: " + (e && e.message || e); }
     const ms = Date.now() - t0, R = err ? { fields: {} } : readSoap(op, text), V = err ? { ok: false, kind: "net", code: "", t: "Not reached", why: err } : status >= 500 && !R.fault ? { ok: false, kind: "http", code: String(status), t: "HTTP " + status, why: text.slice(0, 300) } : verdict(op, R);
+    if (V.ok && o.grp === "block" && o.res !== "act") await UW.winBlocked(store, "old", "prod", imeiV, company, op, t);
+    if (V.ok && o.grp === "unblock") await UW.winReleased(store, "old", "prod", imeiV);
     const L = (await store.get("sapilog")) || [];
     L.unshift({ at: t, by, op, imei: str(v.strIMEINo || v.IMEINo || v.imei || v.imeiNO, 20), company, ok: V.ok, code: V.code, t: V.t, why: str(V.why, 300), ms, req: masked.slice(0, 6000), res: text.slice(0, 12000), status });
     await store.set("sapilog", L.slice(0, 300));

@@ -191,6 +191,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .muted{color:var(--mut)}
 .foot{font-size:11px;color:var(--mut);text-align:center;margin-top:20px}
 
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chips button{border:1px solid #DADDF0;background:#fff;border-radius:99px;padding:6px 11px;font:600 12.5px inherit;cursor:pointer;color:var(--ink)}.chips button.on{background:#2B33A6;color:#fff;border-color:#2B33A6}
 .lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:9px 0 4px}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 @media(max-width:560px){.g2{grid-template-columns:1fr}}
@@ -447,6 +448,7 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
   function verdict(c) {
     if (!c) return { k: "m", t: "—" };
     if (c.err) return { k: "r", t: "Not reached", fail: true, net: true };
+    if (c.window) return { k: "r", t: "⏳ Unblock window closed — not sent to vivo", fail: true };
     // vivo's rule: success = code 200 AND data.processStatus true. code 200 with processStatus false (or missing) is a failure.
     var ok = c.processStatus === true && (c.code == null || String(c.code) === "200");
     if (ok) return { k: "g", t: "Success · processStatus true", ok: true };
@@ -551,14 +553,49 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
     });
   }
   function draw() {
-    var tabs = [["fix", "🩺 Fix an error"], ["test", "🧪 Send a request"], ["imei", "📱 IMEI data"], ["cases", "✅ Test cases"], ["log", "📜 History"], ["ref", "📘 API reference"], ["docs", "📂 Documents"], ["codes", "📚 Error codes"], ["cfg", "⚙️ Set-up"]];
+    var tabs = [["fix", "🩺 Fix an error"], ["test", "🧪 Send a request"], ["imei", "📱 IMEI data"], ["cases", "✅ Test cases"], ["win", "⏳ Unblock window"], ["log", "📜 History"], ["ref", "📘 API reference"], ["docs", "📂 Documents"], ["codes", "📚 Error codes"], ["cfg", "⚙️ Set-up"]];
     VIEW.innerHTML = '<div class="seg" style="overflow-x:auto;white-space:nowrap">' + tabs.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (TAB === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + '</div>' +
       (TAB !== "cfg" && TAB !== "codes" && TAB !== "ref" && TAB !== "docs" && TAB !== "fix" ? '<div class="envs" style="margin-top:10px"><button data-env="uat" class="uat ' + (ENV === "uat" ? "on" : "") + '">🧪 UAT' + (KEYS.uat.secret ? "" : " · not set up") + '</button><button data-env="prod" class="prod ' + (ENV === "prod" ? "on" : "") + '">🔴 Production' + (KEYS.prod.secret ? "" : " · not set up") + "</button></div>" : "") + '<div id="tp"></div>';
     [].forEach.call(VIEW.querySelectorAll("[data-t]"), function (b) { b.onclick = function () { TAB = b.dataset.t; try { history.replaceState(null, "", "#" + TAB); } catch (e) { } draw(); }; });
     [].forEach.call(VIEW.querySelectorAll("[data-env]"), function (b) { b.onclick = function () { ENV = b.dataset.env; FORM = {}; try { localStorage.setItem("eapi-env", ENV); } catch (e) { } draw(); }; });
+    if (TAB === "win") return tWin("eapi", ENV, false);
     ({ fix: tFix, test: tTest, imei: tImei, cases: tCases, log: tLog, codes: tCodes, ref: tRef, docs: tDocs, cfg: tCfg })[TAB]();
   }
 
+  // ======================= ⏳ Unblock window (shared by the old and new API testers) =======================
+  var UWQ = "";
+  function tWin(P, env, isOld) {
+    $("tp").innerHTML = '<div class="card"><div class="loading"><div class="spin"></div>Loading…</div></div>';
+    var load = function (body) { return api(Object.assign({ action: P + "-win", env: env }, body || {})).then(function (r) { if (!r.ok) { toast(r.error || "Couldn't load"); return; } draw1(r); }); };
+    var fmt = function (t) { var d = new Date(t); return ("0" + d.getDate()).slice(-2) + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + d.getFullYear(); };
+    function draw1(r) {
+      var W = r.win, q = UWQ.toLowerCase(), R = r.rows.filter(function (x) { return !q || (x.imei + " " + (x.co || "")).toLowerCase().indexOf(q) >= 0; });
+      var open = r.rows.filter(function (x) { return x.left != null && x.left > 0; }).length, closed = r.rows.filter(function (x) { return x.left != null && x.left <= 0; }).length;
+      $("tp").innerHTML = '<div class="card"><b>⏳ Unblock window · ' + (isOld ? "old SOAP APIs (UpdateImeiInfo, UnFlag04, UpdateImeiflag02 / 03)" : "new EMI API (releaseInstallment) · " + (env === "prod" ? "Production" : "UAT")) + "</b>" +
+        '<div class="help"><b>What vivo’s documents say:</b> nothing — ' + (isOld ? "the Unblocking API Document V1.0 (UpdateImeiInfo, Status 2) only says a partner may unblock IMEIs it blocked itself" : "the EMI Business API document only lists release errors (BUSINESS_NOT_EXIST, BUSINESS_ALREADY_RELEASED…); ACTIVATION_TIME_EXPIRED is about blocking a phone activated too long ago, not about unblocking") + ". No time limit for unblocking is written, so vivo’s API itself doesn’t stop a late unblock.<br><b>This window is the tester’s own rule:</b> every successful block sent from this tester is recorded; an unblock sent after the window is <b>refused here and never sent to vivo</b>. Partners calling vivo’s API directly are only stopped once vivo IT adds the same check on the server.</div>" +
+        '<label class="lb">Unblock allowed for (days after the block) <small class="muted">0 = no limit</small></label><div class="chips">' + [0, 1, 3, 5, 7, 15, 30].map(function (d) { return '<button data-wd="' + d + '" class="' + (W.days === d ? "on" : "") + '">' + (d ? d + " day" + (d > 1 ? "s" : "") : "No limit") + "</button>"; }).join("") + '</div><div class="row" style="gap:6px;margin-top:6px;align-items:center"><input class="tx" id="wdx" type="number" min="0" max="365" value="' + W.days + '" style="max-width:110px"><span class="muted" style="font-size:12px">days</span></div>' +
+        '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:12.5px"><input type="checkbox" id="wst"' + (W.strict ? " checked" : "") + '><span><b>Also refuse when the block date isn’t known</b> — IMEIs blocked outside this tester (add their block dates below, or they can’t be unblocked here).</span></label>' +
+        '<button class="btn pri" id="wsv" style="margin-top:10px">💾 Save the window</button>' + (r.upd ? '<span class="muted" style="font-size:11.5px;margin-left:8px">Last saved ' + fmt(r.upd) + (r.by ? " by " + esc(r.by) : "") + "</span>" : "") + "</div>" +
+        '<div class="card" style="margin-top:10px"><div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><b style="flex:1">🔒 Blocked IMEIs on record · ' + r.total + "</b>" + (W.days ? '<span class="pill g">' + open + ' can still be unblocked</span><span class="pill r">' + closed + " window closed</span>" : "") + "</div>" +
+        '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><input class="tx" id="wq" placeholder="🔎 IMEI or partner…" value="' + esc(UWQ) + '" style="flex:1;min-width:160px"><button class="btn ghost sm" id="wadd">＋ Add block dates</button>' + (r.total ? '<button class="btn ghost sm" id="wclr">🗑 Clear all</button>' : "") + "</div>" +
+        (R.length ? '<div class="tbw" style="max-height:420px"><table class="tb"><tr><th>IMEI</th><th>Blocked on</th><th>Partner</th><th>Unblock until</th><th>Status</th><th></th></tr>' + R.slice(0, 500).map(function (x) {
+          var st = x.left == null ? '<span class="pill m">No limit</span>' : x.left > 0 ? '<span class="pill g">' + x.left + " day" + (x.left > 1 ? "s" : "") + " left</span>" : '<span class="pill r">Window closed</span>';
+          return '<tr><td class="fx">' + esc(x.imei) + "</td><td>" + fmt(x.at) + (x.src === "added" ? ' <small class="muted">added</small>' : "") + "</td><td>" + esc(x.co || "—") + "</td><td>" + (x.end ? fmt(x.end) : "—") + "</td><td>" + st + '</td><td><a data-wdel="' + esc(x.imei) + '" style="cursor:pointer">🗑</a></td></tr>'; }).join("") + "</table></div>" : '<div class="muted" style="font-size:12.5px;margin-top:8px">' + (r.total ? "No match." : "None yet — a successful block from this tester adds the IMEI here. Unblocking it removes it.") + "</div>") + "</div>";
+      [].forEach.call($("tp").querySelectorAll("[data-wd]"), function (b) { b.onclick = function () { $("wdx").value = b.dataset.wd; [].forEach.call($("tp").querySelectorAll("[data-wd]"), function (c) { c.className = c === b ? "on" : ""; }); }; });
+      $("wsv").onclick = function () { load({ save: true, days: +$("wdx").value || 0, strict: $("wst").checked }).then(function () { toast("Saved"); }); };
+      var tm; $("wq").oninput = function () { var v = this.value; clearTimeout(tm); tm = setTimeout(function () { UWQ = v; draw1(r); var i = $("wq"); i.focus(); i.setSelectionRange(v.length, v.length); }, 250); };
+      [].forEach.call($("tp").querySelectorAll("[data-wdel]"), function (a) { a.onclick = function () { api({ action: P + "-win-del", env: env, imeis: [a.dataset.wdel] }).then(function (x) { if (x.ok) draw1(x); }); }; });
+      if ($("wclr")) $("wclr").onclick = function () { sheet("Clear all the block records?", "The window then can't be checked for these IMEIs", [["🗑", "Clear", function () { api({ action: P + "-win-del", env: env, all: true }).then(function (x) { if (x.ok) draw1(x); }); }, "pri"]], ""); };
+      $("wadd").onclick = function () {
+        sheet("Add block dates", "For IMEIs blocked outside this tester — paste from Excel: IMEI · block date · partner", [["＋", "Add", function (ov) {
+          var L = ov.querySelector("#wtx").value.replace(/\r/g, "").split("\n").map(function (l) { var c = l.split(/\t|,/); return { imei: (c[0] || "").trim(), date: (c[1] || "").trim(), co: (c[2] || "").trim() }; }).filter(function (x) { return /^[A-Za-z0-9]{8,25}$/.test(x.imei); });
+          if (!L.length) { toast("No IMEIs found"); return false; }
+          api({ action: P + "-win-add", env: env, rows: L }).then(function (x) { if (!x.ok) return toast(x.error); toast(x.added + " added"); draw1(x); });
+        }, "pri"]], '<textarea class="tx" id="wtx" style="min-height:140px" placeholder="861234567890123\t09-12-2026\tBajaj Finance&#10;861234567890124\t2026-12-08\tHDB"></textarea><div class="muted" style="font-size:11.5px;margin-top:4px">Date as DD-MM-YYYY or YYYY-MM-DD. An IMEI already on record gets the new date.</div>');
+      };
+    }
+    load();
+  }
   // ======================= 🩺 Fix an error — partner's cURL / request / response → exact root cause + corrected request =======================
   var FIX = { req: "", res: "", partner: "", env: "", ep: "", out: null, view: "new" };
   function tFix() {
