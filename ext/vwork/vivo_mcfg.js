@@ -162,9 +162,30 @@
       if (++b.__same >= 5) { var st = b.style; st.maxWidth = "150px"; st.whiteSpace = "nowrap"; st.overflow = "hidden"; st.opacity = ".45"; st.padding = "5px 9px"; }
     } catch (e) { }
   }
+  // Speed: the helper only calls in every ~1.3 s, so while the form is being filled the robot drives itself every 150 ms
+  // (timeouts stay the same in real time: each fast step counts as a fraction of a tick).
+  var FAST = { new: 1, fill: 1, confirm: 1, wait: 1, close: 1 }, PUMP_MS = 150;
+  function pumpOn(job) {
+    W.__bimcJob = job;
+    if (W.__bimcPump && Date.now() - (W.__bimcBeat || 0) < 3000) return;
+    clearInterval(W.__bimcPump);
+    W.__bimcPump = setInterval(function () {
+      W.__bimcBeat = Date.now();
+      var S = load(); if (!S || S.done || W.__biMcfgDone || !FAST[S.st]) { if (!S || S.done || W.__biMcfgDone) { clearInterval(W.__bimcPump); W.__bimcPump = 0; } return; }
+      if (W.__bimcIn) return; W.__bimcIn = 1;
+      try { W.__bimcLast = core(W.__bimcJob, PUMP_MS / 1300); } catch (e) { } W.__bimcIn = 0;
+    }, PUMP_MS);
+    W.__bimcBeat = Date.now();
+  }
   W.__biMcfgRun = function (job) {
+    barFix();
+    if (job && job.stop) { clearInterval(W.__bimcPump); W.__bimcPump = 0; return core(job, 1); }
+    var S0 = load();
+    if (S0 && !S0.done && FAST[S0.st] && W.__bimcPump && Date.now() - (W.__bimcBeat || 0) < 3000 && W.__bimcLast && (!job || S0.id === job.id)) return W.__bimcLast;
+    var r = core(job, 1); W.__bimcLast = r; pumpOn(job); return r;
+  };
+  function core(job, inc) {
     try {
-      barFix();
       var M = W.__biMcfgDone; if (M && (!job || !job.mode || job.id === M.id)) return out(M);
       var S = load();
       if (job && job.mode === "mcfg" && (!S || S.id !== job.id)) { S = { id: job.id, rows: (job.rows || []).slice(0, 400), bs: Math.max(1, Math.min(20, job.batch || 10)), check: !!job.check, res: {}, st: "open", tick: 0, t0: 0, batch: [], k: 0, sub: "", one: 0 }; save(S); }
@@ -174,8 +195,8 @@
       var fin = function (s, msg) { S.done = { s: s, mode: "mcfg", id: S.id, msg: msg, res: R.map(function (r, i) { var x = S.res[i]; return { n: r.n, ok: x ? !!x.ok : null, msg: x ? x.msg : "Not done" }; }), ok: okN(), fail: badN(), diag: S.diag || "" }; W.__biMcfgDone = S.done; save(S); return out(S.done); };
       if (job && job.stop) return fin("stopped", "Stopped — " + okN() + " created, " + badN() + " failed");
       var lg = loginPage(job); if (lg) return out(lg);
-      S.tick++; save(S);
-      var since = function () { return S.tick - S.t0; }, step = function (st) { S.st = st; S.t0 = S.tick; save(S); };
+      S.tick = Math.round((S.tick + inc) * 1000) / 1000; save(S);
+      var since = function () { return Math.floor(S.tick - S.t0); }, step = function (st) { S.st = st; S.t0 = S.tick; save(S); };
       var pct = function () { return Math.round(5 + 93 * Object.keys(S.res).length / Math.max(1, n)); };
       var pend = function () { var L = []; for (var i = 0; i < n && L.length < (S.one > 0 ? 1 : S.bs); i++) if (!S.res[i]) L.push(i); return L; };
       var mark = function (L, ok, msg) { L.forEach(function (i) { S.res[i] = { ok: ok, msg: msg }; }); save(S); };
@@ -197,7 +218,7 @@
       if (S.st === "new") {   // + New → the form
         var L0 = pend(); if (!L0.length) return fin(badN() ? "done" : "done", okN() + " created" + (badN() ? ", " + badN() + " failed — see the list" : " — all rows done ✅"));
         if (dlg()) { step("fill"); S.batch = L0; S.k = 0; S.sub = ""; save(S); return out({ s: "run", pct: pct(), msg: "Form open · rows " + (L0[0] + 1) + "–" + (L0[L0.length - 1] + 1) + " of " + n }); }
-        var nb = newBtn(); if (nb && since() % 4 === 1) { tap(nb); return out({ s: "run", pct: pct(), msg: "Pressing + New…" }); }
+        var nb = newBtn(); if (nb && (!S.nbT || S.tick - S.nbT > 3 || S.tick < S.nbT)) { S.nbT = S.tick; save(S); tap(nb); return out({ s: "run", pct: pct(), msg: "Pressing + New…" }); }
         if (since() > 30) return fin(okN() ? "done" : "err", "The “+ New” button didn't open the form" + (okN() ? " — " + okN() + " created" : ""));
         return out({ s: "run", pct: pct(), msg: "Waiting for the form…" });
       }
@@ -209,7 +230,7 @@
         var i = B[S.k], x = R[i], rows = rowsOf(D, H), row = rows[S.k], lab = "Row " + (i + 1) + "/" + n + " · ";
         if (!row) {   // add a row with “+”
           if (S.addFor !== S.k) { S.addFor = S.k; S.add0 = S.tick; S.addT = 0; save(S); }
-          if (!S.addT || S.tick - S.addT > 3) { var ab = addBtn(D, rows); if (!ab) return fin("err", "The “+” (add a row) button wasn't found"); tap(ab); S.addT = S.tick; save(S); }
+          if (!S.addT || S.tick - S.addT > 1.5) { var ab = addBtn(D, rows); if (!ab) return fin("err", "The “+” (add a row) button wasn't found"); tap(ab); S.addT = S.tick; save(S); }
           if (S.tick - S.add0 > 14) { if (S.k > 0) { S.batch = S.batch.slice(0, S.k); save(S); step("confirm"); return out({ s: "run", pct: pct(), msg: "Couldn't add more rows — saving the " + S.k + " filled" }); } return fin("err", "Couldn't add a row to the form"); } return out({ s: "run", pct: pct(), msg: lab + "adding a row…" });
         }
         var cc = ctrl(D, H.c, row, "sel"), mc = ctrl(D, H.m, row, "sel");
@@ -220,7 +241,7 @@
           var ns = nativeSel(cc); if (ns && setNative(ns, x.c)) return out({ s: "run", pct: pct(), msg: lab + "choosing " + x.c + "…" });
           var o = anyOption(x.c, cc, D); if (o) { tap(o); S.picked = (S.picked || 0) + 1; save(S); return out({ s: "run", pct: pct(), msg: lab + "choosing " + x.c + "…" }); }
           var age = S.tick - S.tap;
-          if (cc && (!S.tap || age > 3)) {   // open it: the box, then its input, then the keyboard, then typing (searchable lists)
+          if (cc && (!S.tap || age > 1.5)) {   // open it: the box, then its input, then the keyboard, then typing (searchable lists)
             var tr = S.ktry || 0, inp = cc.querySelector("input");
             if (tr % 4 === 0) tap(cc.querySelector(".el-select__wrapper,.el-input__wrapper,.el-input__inner,.ant-select-selector,.vxe-input,.vxe-select") || cc);
             else if (tr % 4 === 1) tap(inp || cc);
@@ -241,7 +262,7 @@
             save(S); return out({ s: "run", pct: pct(), msg: lab + "model not found — row skipped, carrying on" });
           };
           var sb = newBox(mc);
-          if (!S.mo || (!sb && S.tick - S.mo > 3 && S.typed !== 1)) {   // open it (box, then its input, then the arrow)
+          if (!S.mo || (!sb && S.tick - S.mo > 1.5 && S.typed !== 1)) {   // open it (box, then its input, then the arrow)
             qa("input").forEach(function (q) { q.__bimcOld = 1; }); var mt = S.mtry || 0;
             var tgt = mt % 3 === 0 ? (mc && (mc.querySelector(".el-select__wrapper,.el-input__wrapper,.ant-select-selector,.el-cascader,.vxe-input") || mc)) : mt % 3 === 1 ? (mc && mc.querySelector("input")) || mc : (mc && mc.querySelector("i,svg,[class*=arrow],[class*=caret],[class*=suffix]")) || mc;
             if (tgt) tap(tgt); S.mtry = mt + 1; S.mo = S.tick; S.typed = 0; save(S);
@@ -250,11 +271,11 @@
           if (sb && S.typed !== 1 && S.typed !== 2) { tap(sb); typeIn(sb, x.m); S.typed = 1; S.t2 = S.tick; save(S); return out({ s: "run", pct: pct(), msg: lab + "searching “" + x.m.slice(0, 40) + "”…" }); }
           var o2 = anyOption(x.m, mc, D, true);
           if (o2) { tap(o2); S.pk = (S.pk || 0) + 1; save(S); return out({ s: "run", pct: pct(), msg: lab + "choosing the model…" }); }
-          if (S.typed === 1 && S.tick - S.t2 > 4 && sb) {   // nothing listed: open the category level first (Smart terminal ›), then search again
+          if (S.typed === 1 && S.tick - S.t2 > 2.5 && sb) {   // nothing listed: open the category level first (Smart terminal ›), then search again
             var cn = anyOption(x.c, mc, D); if (cn && !S.cnode) { tap(cn); S.cnode = 1; save(S); return out({ s: "run", pct: pct(), msg: lab + "opening " + x.c + " ›…" }); }
             typeIn(sb, x.m.slice(0, 30)); S.typed = 2; S.t2 = S.tick; save(S); return out({ s: "run", pct: pct(), msg: lab + "searching again…" });
           }
-          if (S.typed === 2 && S.tick - S.t2 > 5) return skipRow("Model “" + x.m + "” is not in vWork's Model Version/SPU list for " + x.c + " — skipped");
+          if (S.typed === 2 && S.tick - S.t2 > 3.5) return skipRow("Model “" + x.m + "” is not in vWork's Model Version/SPU list for " + x.c + " — skipped");
           if (S.tick - S.t1 > 34) { S.diag = S.diag || diag(D, H.m, row, "Model"); mark([i], false, "Couldn't choose the model “" + x.m + "”"); S.mo = 0; S.cnode = 0; save(S);
             if (okN() === 0 && badN() <= 1) return fin("err", "The Model Version/SPU list didn't open or take the model — stopped so the other rows aren't marked failed. Tap “📋 Copy details for support” in the tool and paste it in the chat.");
             return skipRow("Couldn't choose the model “" + x.m + "” — skipped"); }
@@ -270,7 +291,7 @@
         if (!D) { step("new"); S.redo = 0; save(S); return out({ s: "run", pct: pct(), msg: "Form closed — carrying on" }); }
         var box = [].filter.call(qa(".el-message-box,.ant-modal-confirm,[class*=message-box]"), vis)[0];
         if (box) { var yb = [].filter.call(box.querySelectorAll("button"), function (b) { return vis(b) && /^(ok|confirm|yes|确定|确认)$/i.test(txt(b)); })[0]; if (yb) { tap(yb); return out({ s: "run", pct: pct(), msg: "Closing the form…" }); } }
-        if (since() % 3 === 1) { var cb = closeBtn(); if (cb) tap(cb); else esc0(); }
+        if (!S.clT || S.tick - S.clT > 2 || S.tick < S.clT) { S.clT = S.tick; save(S); var cb = closeBtn(); if (cb) tap(cb); else esc0(); }
         if (since() > 25) return fin("err", "Couldn't close the form — close it yourself and run again (finished rows are kept)");
         return out({ s: "run", pct: pct(), msg: "Closing the form without saving…" });
       }
@@ -289,7 +310,7 @@
           if (S.batch.length > 1) { S.one = S.batch.length; save(S); step("close"); return out({ s: "run", pct: pct(), msg: "vWork refused the batch (" + why.slice(0, 80) + ") — retrying these rows one by one" }); }
           mark(S.batch, false, why); step(D ? "close" : "new"); if (S.one > 0) { S.one--; save(S); } return out({ s: "run", pct: pct(), msg: "Row failed: " + why.slice(0, 100) });
         }
-        if (good || (!D && S.gone && S.tick - S.gone > 2) || (!D && !S.gone && (S.gone = S.tick) && false)) {
+        if (good || (!D && S.gone && S.tick - S.gone > 1) || (!D && !S.gone && (S.gone = S.tick) && false)) {
           mark(S.batch, true, good ? good.t : "Created"); if (S.one > 0) { S.one--; } S.batch = []; save(S); step("new"); return out({ s: "run", pct: pct(), msg: okN() + " created so far" });
         }
         if (!D && !S.gone) { S.gone = S.tick; save(S); }
@@ -298,5 +319,5 @@
       }
       return out({ s: "run", pct: pct(), msg: "…" });
     } catch (e) { return out({ s: "wait", msg: String(e && e.message || e) }); }
-  };
+  }
 })();
