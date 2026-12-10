@@ -3359,7 +3359,7 @@ public class MainActivity extends FragmentActivity {
     }
     private SharedPreferences permPrefs() { return getSharedPreferences("bot".equals(pKind) ? "bot_runs" : "perm_runs", MODE_PRIVATE); }
     private boolean botPageOk(WebView w) {
-        try { String u = w == null ? null : w.getUrl(); return !STATE_APP && smsPageOk(w) && u != null && Uri.parse(u).getPath() != null && (Uri.parse(u).getPath().startsWith("/portalbot") || Uri.parse(u).getPath().startsWith("/imeiunblock") || Uri.parse(u).getPath().startsWith("/dashupdate") || Uri.parse(u).getPath().startsWith("/prodperm")); }
+        try { String u = w == null ? null : w.getUrl(); return !STATE_APP && smsPageOk(w) && u != null && Uri.parse(u).getPath() != null && (Uri.parse(u).getPath().startsWith("/portalbot") || Uri.parse(u).getPath().startsWith("/imeiunblock") || Uri.parse(u).getPath().startsWith("/dashupdate") || Uri.parse(u).getPath().startsWith("/prodperm") || Uri.parse(u).getPath().startsWith("/modelcfg")); }
         catch (Throwable t) { return false; }
     }
     private static boolean botHostOk(String u) {
