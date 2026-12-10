@@ -109,10 +109,14 @@
       var P = pops().slice(0, 4).map(function (p) { return String(typeof p.className === "string" ? p.className : p.tagName).split(/\s+/).slice(0, 3).join(".") + " [" + optionsIn(p).slice(0, 6).map(function (o) { return txt(o).slice(0, 30); }).join(" / ") + "]"; });
       return what + " · cell: " + c.join(" ; ") + " · lists: " + (P.join(" ; ") || "none open"); } catch (e) { return what + " · " + e.message; }
   }
-  function newBox(mc) {   // the search box that appeared after the click (not one of the form's own boxes)
+  function newBox(mc) {   // the search box of the list that opened under the Model box (vWork may keep it on the page while hidden)
     var r0 = mc ? mc.getBoundingClientRect() : null, best = null, bd = 1e9, D = dlg(), cells = D ? [].slice.call(D.querySelectorAll("td input, [class*=cell] input")) : [];
-    qa("input").forEach(function (q) { if (!vis(q) || q.readOnly || q.disabled || /hidden|checkbox|radio/.test(q.type)) return; var own = mc && mc.contains(q);
-      if (!own && (q.__bimcOld || cells.indexOf(q) >= 0)) return; var r = q.getBoundingClientRect(), d = r0 ? Math.abs(r.left - r0.left) + Math.abs(r.top - r0.bottom) : 0; if (own) d += 300; if (d < bd) { bd = d; best = q; } });
+    qa("input").forEach(function (q) { if (!vis(q) || q.readOnly || q.disabled || /hidden|checkbox|radio|file/.test(q.type)) return; var own = mc && mc.contains(q);
+      var inPop = !!q.closest("[class*=popper],[class*=dropdown],[class*=popup],[class*=popover],[class*=cascader],[class*=panel],[class*=picker],[role=listbox],[role=dialog] [class*=select]");
+      if (!own && cells.indexOf(q) >= 0) return;
+      if (!own && !inPop && q.__bimcOld) return;
+      var r = q.getBoundingClientRect(); if (r0 && !own && (r.top < r0.top - 10 || r.top - r0.bottom > 420 || Math.abs(r.left - r0.left) > 500)) return;   // just under the Model box
+      var d = r0 ? Math.abs(r.left - r0.left) + Math.abs(r.top - r0.bottom) : 0; if (own) d += 300; if (!inPop && !own) d += 150; if (d < bd) { bd = d; best = q; } });
     return best;
   }
   function typeIn(el, v) { setInput(el, v); var w = el.ownerDocument.defaultView || W; try { el.dispatchEvent(new w.CompositionEvent("compositionend", { bubbles: true, data: v })); } catch (x) { } ["keydown", "keyup"].forEach(function (t) { try { el.dispatchEvent(new w.KeyboardEvent(t, { key: "a", bubbles: true })); } catch (x) { } }); try { el.dispatchEvent(new w.Event("change", { bubbles: true })); } catch (x) { } }
@@ -226,7 +230,7 @@
             if (tgt) tap(tgt); S.mtry = mt + 1; S.mo = S.tick; S.typed = 0; save(S);
             return out({ s: "run", pct: pct(), msg: lab + "opening Model Version/SPU…" });
           }
-          if (sb && S.typed !== 1 && S.typed !== 2) { typeIn(sb, x.m); S.typed = 1; S.t2 = S.tick; save(S); return out({ s: "run", pct: pct(), msg: lab + "searching “" + x.m.slice(0, 40) + "”…" }); }
+          if (sb && S.typed !== 1 && S.typed !== 2) { tap(sb); typeIn(sb, x.m); S.typed = 1; S.t2 = S.tick; save(S); return out({ s: "run", pct: pct(), msg: lab + "searching “" + x.m.slice(0, 40) + "”…" }); }
           var o2 = anyOption(x.m, mc, D, true);
           if (o2) { tap(o2); S.pk = (S.pk || 0) + 1; save(S); return out({ s: "run", pct: pct(), msg: lab + "choosing the model…" }); }
           if (S.typed === 1 && S.tick - S.t2 > 4 && sb) {   // nothing listed: open the category level first (Smart terminal ›), then search again
