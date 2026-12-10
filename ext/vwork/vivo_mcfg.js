@@ -217,8 +217,8 @@
       }
       if (S.st === "new") {   // + New → the form
         var L0 = pend(); if (!L0.length) return fin(badN() ? "done" : "done", okN() + " created" + (badN() ? ", " + badN() + " failed — see the list" : " — all rows done ✅"));
-        if (dlg()) { step("fill"); S.batch = L0; S.k = 0; S.sub = ""; save(S); return out({ s: "run", pct: pct(), msg: "Form open · rows " + (L0[0] + 1) + "–" + (L0[L0.length - 1] + 1) + " of " + n }); }
-        var nb = newBtn(); if (nb && (!S.nbT || S.tick - S.nbT > 3 || S.tick < S.nbT)) { S.nbT = S.tick; save(S); tap(nb); return out({ s: "run", pct: pct(), msg: "Pressing + New…" }); }
+        if (dlg()) { step("fill"); S.batch = L0; S.k = 0; S.sub = ""; S.nbT = 0; save(S); return out({ s: "run", pct: pct(), msg: "Form open · rows " + (L0[0] + 1) + "–" + (L0[L0.length - 1] + 1) + " of " + n }); }
+        var nb = newBtn(); if (nb && !busy() && (!S.nbT || S.tick - S.nbT > 1.2 || S.tick < S.nbT)) { S.nbT = S.tick; save(S); tap(nb); return out({ s: "run", pct: pct(), msg: "Pressing + New…" }); }
         if (since() > 30) return fin(okN() ? "done" : "err", "The “+ New” button didn't open the form" + (okN() ? " — " + okN() + " created" : ""));
         return out({ s: "run", pct: pct(), msg: "Waiting for the form…" });
       }
