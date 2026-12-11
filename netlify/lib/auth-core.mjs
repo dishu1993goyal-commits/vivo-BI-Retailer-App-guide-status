@@ -30,7 +30,7 @@ import { productsAction } from "./products-core.mjs";
 import { schemeaiAction } from "./schemeai-core.mjs";
 import { rpayAction } from "./rpay-core.mjs";
 import { khAdmin, khPublic } from "./kh-core.mjs";
-import { kstPublic, kstImage, kstManifest } from "./kst-core.mjs";
+import { kstPublic, kstImage, kstManifest, kstFeed } from "./kst-core.mjs";
 import { plannerAction } from "./planner-core.mjs";
 import { spolAction } from "./spol-core.mjs";
 import { rtpAction, rtpPublic } from "./rtp-core.mjs";
@@ -539,7 +539,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
     }
   } catch (e) { }
   if (req.method === "OPTIONS") return corsPreflight(vaiCorsOrigin(req));   // ✨ vWork AI panel calls from vivo pages
-  if (req.method === "GET") { try { const sp = new URL(req.url).searchParams, im = sp.get("img"); const kpi = sp.get("kpi"); if (kpi) return await kstImage(kpi, store); if (sp.get("kman")) return await kstManifest(sp.get("kman"), store, "man"); if (sp.get("kicon")) return await kstManifest(sp.get("kicon"), store, "icon"); if (im) return await servePublicImage(im, store); const av = sp.get("agvid"); if (av) return await serveAgVideo(av, store, env, aiFetch); } catch (e) { } }
+  if (req.method === "GET") { try { const sp = new URL(req.url).searchParams, im = sp.get("img"); const kpi = sp.get("kpi"); if (kpi) return await kstImage(kpi, store); if (sp.get("kman")) return await kstManifest(sp.get("kman"), store, "man"); if (sp.get("kfeed")) return await kstFeed(sp.get("kfeed"), store, new URL(req.url).origin); if (sp.get("kicon")) return await kstManifest(sp.get("kicon"), store, "icon"); if (im) return await servePublicImage(im, store); const av = sp.get("agvid"); if (av) return await serveAgVideo(av, store, env, aiFetch); } catch (e) { } }
   if (req.method !== "POST") return json(405, { ok: false, error: "Use POST" });
   if (!env.GROQ_API_KEY) {   // key saved by an admin in Affordability Corner → Data → AI keys
     if (Date.now() - KEYCACHE.at > 60000) { try { KEYCACHE = { at: Date.now(), groq: ((await store.get("config:aikeys")) || {}).groq || "" }; } catch (e) { } }

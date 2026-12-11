@@ -13,7 +13,7 @@
 .oc{background:#fff;border-radius:14px;border:1px solid #E5E7EB;padding:12px;margin-top:8px}.oc.new{border:2px solid #F59E0B;background:#FFFBEB}
 .pl{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:700;background:#F3F4F6}.pl.g{background:#DCFCE7;color:#166534}.pl.o{background:#FEF3C7;color:#92400E}.pl.r{background:#FEE2E2;color:#991B1B}.pl.b{background:#DBEAFE;color:#1E40AF}
 .lb{display:block;font-size:12px;font-weight:700;color:#374151;margin:10px 0 4px}.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
-.help{background:#F7F8FC;border-radius:12px;padding:10px 12px;font-size:12.5px;margin-top:8px;line-height:1.6}.help.w{background:#FFF4E5}.help.g{background:#E7F6EE}
+.sub{border-top:1px solid #EEF0F4;padding-top:10px}.help{background:#F7F8FC;border-radius:12px;padding:10px 12px;font-size:12.5px;margin-top:8px;line-height:1.6}.help.w{background:#FFF4E5}.help.g{background:#E7F6EE}
 .tgl{display:flex;gap:8px;align-items:center;font-size:13.5px;margin-top:8px}
 .mini{width:100%;border-collapse:collapse;font-size:12.5px}.mini td,.mini th{padding:6px 4px;border-top:1px solid #EEF0F4;text-align:left;vertical-align:top}
 </style>
@@ -42,6 +42,18 @@
   var SN = { placed: "New", accepted: "Accepted", packed: "Packed", ready: "Ready", out: "Out for delivery", delivered: "Delivered", cancelled: "Cancelled" }, SC = { placed: "o", accepted: "b", packed: "b", ready: "b", out: "b", delivered: "g", cancelled: "r" };
   var when = function (t) { return new Date(t).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
   var shopUrl = function () { return location.origin + "/s/" + (C.slug || ""); };
+  var feedUrl = function () { return location.origin + "/api/auth?kfeed=" + (C.slug || ""); };
+  // pack text from Khata ("500 g", "1 kg", "1 L", "12 pc") → Mystore unit_count, unit_count_type, weight in grams
+  function msPack(u) {
+    var m = /^\s*(\d+(?:\.\d+)?)\s*([a-z]+)\.?\s*$/i.exec(String(u || "")), n = m ? +m[1] : 1, w = (m ? m[2] : String(u || "")).toLowerCase();
+    if (/^(g|gm|gms|gram|grams|gr)$/.test(w)) return [n, "gram", n];
+    if (/^(kg|kgs|kilo|kilogram|kilograms)$/.test(w)) return [n, "kilogram", Math.round(n * 1000)];
+    if (/^(ml|mls|millilitre|milliliter)$/.test(w)) return [n, "millilitre", ""];
+    if (/^(l|ltr|ltrs|litre|liter|litres|liters)$/.test(w)) return [n, "litre", ""];
+    if (/^(pkt|pack|packet|box|bag)$/.test(w)) return [m ? n : 1, "pack", ""];
+    if (/^dozen$/.test(w)) return [m ? n * 12 : 12, "unit", ""];
+    return [m ? n : 1, "unit", ""];
+  }
   function load() { K("st-get").then(function (r) { if (!r.ok) { V.innerHTML = '<div class="err">' + esc(r.error) + "</div>"; return; } C = r.cfg; SHOPI = r.shop; STATS = r.stats; RIDERS = r.riders || []; $("h1").textContent = "🛒 " + SHOPI.name; draw(); }); }
   load();
   setInterval(function () { if (TAB === "orders" && document.visibilityState === "visible") K("st-get").then(function (r) { if (r.ok) { var nn = r.stats.newN; if (nn > (STATS.newN || 0)) { toast("🛒 New order!"); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) { } } STATS = r.stats; drawOrders(); } }); }, 45000);
@@ -386,12 +398,18 @@
     var A = C.mp.amz, O = C.mp.ondc;
     $("tb").innerHTML = '<div class="card"><b>🇮🇳 ONDC — sell on Paytm, Magicpin, PhonePe Pincode, Ola &amp; more</b><div class="help">ONDC is the government network: one listing shows your shop in many buyer apps, with low commission. A kirana joins through a <b>seller app</b> (e.g. <b>Mystore</b>, <b>Paytm for Business</b>, <b>eSamudaay</b>, <b>Shiprocket ONDC</b>). Steps: 1) sign up on one seller app with your GSTIN / PAN and bank account; 2) upload the catalogue file below; 3) orders from all buyer apps arrive in that seller app — add them to the inbox below (or I connect the seller app\'s API once you have it), pack and deliver with your own boys.</div>' +
       '<div class="tgl"><input type="checkbox" id="oo"' + (O.on ? " checked" : "") + '> I sell on ONDC</div><div class="g2"><div><label class="lb">Seller app</label><input class="tx" id="osn" value="' + esc(O.snp) + '" placeholder="e.g. Mystore"></div><div><label class="lb">My ONDC seller / store ID</label><input class="tx" id="oid" value="' + esc(O.id) + '"></div></div>' +
-      '<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn ghost sm" id="ex1">⬇ Catalogue file for ONDC (CSV)</button></div></div>' +
+      '<div class="sub" style="margin-top:10px"><b>📄 One-sheet catalogue → Mystore</b><div class="help">Change a price, MRP, photo or stock once in Khata. Then download the Mystore file and upload it in Mystore with <b>Update products using SKU</b> — the SKU is the item\'s Khata ID, so Mystore updates the same product instead of adding a copy. The first time, upload <b>All items</b>; after that <b>Only changed items</b> is enough.</div>' +
+      '<div class="g2" style="grid-template-columns:1fr 1fr 1fr"><div><label class="lb">Hours to ship</label><input class="tx" id="otts" type="number" min="1" max="72" value="' + (O.tts || 2) + '"></div><div><label class="lb">Return days</label><input class="tx" id="oret" type="number" min="0" max="30" value="' + (O.ret != null ? O.ret : 1) + '"></div><div><label class="lb">Stock to show if not counted</label><input class="tx" id="oqty" type="number" min="0" max="999" value="' + (O.qty != null ? O.qty : 50) + '"></div></div>' +
+      '<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn pri sm" id="ms1">⬇ Mystore file — all items</button><button class="btn ghost sm" id="ms2">⬇ Mystore file — only changed items</button><button class="btn ghost sm" id="ex1">⬇ Plain file for other seller apps (CSV)</button></div><div class="muted" id="msi" style="font-size:12px;margin-top:4px"></div></div></div>' +
       '<div class="card"><b>🅰 Amazon (Seller Central · Local Shops on Amazon)</b><div class="help">“Local Shops on Amazon” lets a kirana sell to nearby customers and deliver itself (Easy Ship / Self Ship). 1) Register at <b>sell.amazon.in</b> with GSTIN, PAN, bank account. 2) Upload the Amazon inventory file below. 3) To get orders here automatically: Seller Central → Apps &amp; Services → Develop apps → create a <b>private SP-API app</b> → authorise it → paste the LWA Client ID, Client secret and Refresh token. Customer phone and full address stay in Seller Central (Amazon rule) — open the order there to print the label.</div>' +
       '<div class="tgl"><input type="checkbox" id="ao"' + (A.on ? " checked" : "") + '> I sell on Amazon</div><div class="g2"><div><label class="lb">Seller ID</label><input class="tx" id="as" value="' + esc(A.seller) + '"></div><div><label class="lb">LWA Client ID</label><input class="tx" id="ac" value="' + esc(A.cid) + '"></div></div><div class="g2"><div><label class="lb">Client secret ' + (A.hasKeys ? "(saved)" : "") + '</label><input class="tx" id="ak" type="password"></div><div><label class="lb">Refresh token ' + (A.hasKeys ? "(saved)" : "") + '</label><input class="tx" id="ar" type="password"></div></div>' +
       '<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn ghost sm" id="msv">💾 Save marketplace set-up</button><button class="btn pri sm" id="af"' + (A.hasKeys ? "" : " disabled") + '>🔄 Get Amazon orders</button><button class="btn ghost sm" id="ex2">⬇ Inventory file for Amazon (CSV)</button></div></div>' +
       '<div class="card"><b>📍 Google Maps &amp; 💬 WhatsApp Business</b><div class="help g">Not marketplaces — no GST condition. Customers find you, then order on your shop link.</div>' +
-      '<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn pri sm" id="gbp">📍 Google Business Profile details</button><button class="btn ghost sm" id="ex3">⬇ WhatsApp / Facebook catalogue file</button></div></div>' +
+      '<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn pri sm" id="gbp">📍 Google Business Profile details</button><button class="btn ghost sm" id="ex3">⬇ WhatsApp / Facebook catalogue file</button></div>' +
+      '<div class="sub" style="margin-top:10px"><b>🔄 Keep the WhatsApp catalogue updated by itself</b>' + (C.on && C.slug ? '<div class="help">Give Meta this feed link once. Meta reads it every hour, so a price, stock or photo change in Khata reaches your WhatsApp catalogue without uploading anything. Only items with a photo are included.</div>' +
+        '<div class="row" style="gap:6px;margin-top:6px"><input class="tx" id="wfu" readonly value="' + esc(feedUrl()) + '" style="flex:1;font-size:12px"><button class="btn ghost sm" id="wfc">📋 Copy</button></div>' +
+        '<div class="help">Steps, one time: 1) <b>business.facebook.com/commerce</b> → your catalogue (or Add catalogue → E-commerce) → <b>Data sources</b> → Add items → <b>Data feed</b> → <b>Scheduled feed</b>. 2) Paste the link, choose <b>Every hour</b> and <b>Replace</b>, currency INR. 3) In the <b>WhatsApp Business</b> app: Business tools → Catalogue → connect this catalogue. If you uploaded the catalogue file before, use the same catalogue: item IDs match, so nothing is added twice.</div>'
+        : '<div class="help w">Turn the online shop on in ⚙️ Set-up first — the feed link uses your shop\'s web name.</div>') + "</div></div>" +
       '<div class="card"><b>Flipkart · Blinkit · Zepto · Swiggy Instamart · Zomato</b><div class="help w"><b>Flipkart</b> (Flipkart Seller Hub / Flipkart Minutes): register at seller.flipkart.com; their API can be connected the same way as Amazon later. <b>Blinkit, Zepto, Swiggy Instamart</b> sell from their own dark stores — they don\'t pass orders to outside kiranas by API; you can become their <b>supplier</b> (they buy stock from you). <b>Swiggy / Zomato</b> food delivery is for restaurants. Orders you get from any of them can be added to the inbox below so everything is in one place.</div></div>' +
       '<div class="card"><div class="row"><b>📥 Marketplace orders</b><button class="btn ghost sm" id="madd" style="margin-left:auto">+ Add order</button></div><div id="ml"><div class="loading"><div class="spin"></div></div></div></div>';
     var exp = function (kind) { K("st-cat").then(function (r) {
@@ -400,6 +418,34 @@
       var csv = "﻿" + rows.map(function (rw) { return rw.map(function (v) { return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"'; }).join(","); }).join("\n");
       download(new Blob([csv], { type: "text/csv" }), kind + "_catalogue_" + (C.slug || "shop") + ".csv"); toast("⬇ " + r.items.length + " items"); }); };
     $("ex1").onclick = function () { exp("ondc"); };
+    var MSK = "kst-ms-h:" + (C.slug || "shop"), msHash = function (rw) { var h = 5381, t = rw.join("\u0001"); for (var i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+    var msGet = function () { try { return JSON.parse(localStorage.getItem(MSK) || "null") || null; } catch (e) { return null; } };
+    var msInfo = function () { var m = msGet(); $("msi").textContent = m && m.at ? "Last Mystore file: " + when(m.at) + " · " + Object.keys(m.h || {}).length + " items" : "No Mystore file downloaded on this phone yet."; };
+    msInfo();
+    var ms = function (onlyChanged) {
+      var save = { tts: $("otts").value, ret: $("oret").value, qty: $("oqty").value };
+      K("st-save", { cfg: { mp: { ondc: Object.assign({ on: $("oo").checked, snp: $("osn").value, id: $("oid").value }, save) } } }).then(function (sv) { if (sv && sv.ok) C = sv.cfg; return K("st-ondc"); }).then(function (r) {
+        if (!r.ok) return toast(r.error);
+        var O2 = r.ondc || {}, H = ["sku", "name", "alias", "description", "price", "compare_price", "publish", "inventory_quantity", "category", "brand", "unit_count", "unit_count_type", "weight", "hsn", "image1", "image2", "ondc.time_to_ship", "ondc.return_window", "country_of_origin", "manufacturer_or_packer_name", "manufacturer_or_packer_address"];
+        var old = onlyChanged ? (msGet() || {}).h || null : null, now = {}, rows = [], left = 0;
+        if (onlyChanged && !old) return toast("Download “All items” once first — after that this gives only what changed");
+        r.items.forEach(function (x) {
+          var pk = msPack(x.u), img = x.i === "k" ? location.origin + "/api/auth?kpi=" + r.sid + "." + x.id : x.i || "";
+          var qty = x.o ? 0 : x.trk ? x.stk : O2.qty != null ? O2.qty : 50;
+          var rw = [x.id, (x.n + (x.u && !/^(pc|pcs)$/i.test(x.u) && x.n.toLowerCase().indexOf(String(x.u).toLowerCase()) < 0 ? " " + x.u : "")).slice(0, 120), "", (x.n + (x.u && !/^(pc|pcs)$/i.test(x.u) ? ", " + x.u : "") + (x.b ? ", " + x.b : "")).slice(0, 500), x.p, x.m || x.p, "TRUE", qty, x.c, x.b || "", pk[0], pk[1], pk[2], x.hsn || "", img, "", "PT" + (O2.tts || 2) + "H", "P" + (O2.ret != null ? O2.ret : 1) + "D", "India", "", ""];
+          var h = msHash(rw); now[x.id] = h; if (!img) left++;
+          if (!old || old[x.id] !== h) rows.push(rw);
+        });
+        var gone = old ? Object.keys(old).filter(function (id) { return !now[id]; }).length : 0;   // switched off / hidden since last time: Mystore keeps them, so say so
+        if (onlyChanged && !rows.length) return toast(gone ? gone + (gone === 1 ? " item" : " items") + " left your online shop — turn them off in Mystore by hand" : "Nothing changed since your last Mystore file");
+        var csv = "\ufeff" + [H].concat(rows).map(function (rw) { return rw.map(function (v) { return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"'; }).join(","); }).join("\n");
+        download(new Blob([csv], { type: "text/csv" }), "mystore_" + (onlyChanged ? "changes_" : "all_") + (C.slug || "shop") + "_" + new Date().toISOString().slice(0, 10) + ".csv");
+        try { localStorage.setItem(MSK, JSON.stringify({ at: Date.now(), h: now })); } catch (e) { }
+        msInfo(); toast("⬇ " + rows.length + " items" + (left ? " · " + left + " have no photo yet" : "") + (gone ? " · " + gone + " left your online shop: turn them off in Mystore" : ""));
+      });
+    };
+    $("ms1").onclick = function () { ms(false); }; $("ms2").onclick = function () { ms(true); };
+    if ($("wfc")) $("wfc").onclick = function () { try { navigator.clipboard.writeText(feedUrl()); } catch (e) { } $("wfu").select(); toast("Feed link copied"); };
     $("ex3").onclick = function () { K("st-cat").then(function (r) {   // Meta Commerce Manager data feed → WhatsApp Business catalogue
       var u = shopUrl(), rows = [["id", "title", "description", "availability", "condition", "price", "sale_price", "link", "image_link", "brand", "google_product_category", "custom_label_0"]].concat(r.items.filter(function (x) { return x.i; }).map(function (x) {
         var img = x.i === "k" ? location.origin + "/api/auth?kpi=" + r.sid + "." + x.id : x.i, mrp = x.m || x.p;
@@ -416,7 +462,7 @@
         '<div class="help">WhatsApp catalogue: 1) Meta <b>Commerce Manager</b> (business.facebook.com/commerce) → Add catalogue → E-commerce → Upload product info → <b>Data feed</b> → upload the catalogue file. 2) In the <b>WhatsApp Business</b> app: Business tools → Catalogue → connect that catalogue (or add items by hand). 3) Settings → Business tools → Short link / Greeting message: put your shop link.</div>');
       setTimeout(function () { [].forEach.call(document.querySelectorAll("[data-cpy]"), function (a) { a.onclick = function () { try { navigator.clipboard.writeText(F[+a.dataset.cpy][1]); } catch (e) { } toast("Copied"); }; }); }, 100);
     }; $("ex2").onclick = function () { exp("amazon"); };
-    $("msv").onclick = function () { var mp = { ondc: { on: $("oo").checked, snp: $("osn").value, id: $("oid").value }, amz: { on: $("ao").checked, seller: $("as").value, cid: $("ac").value } }; if ($("ak").value) mp.amz.csec = $("ak").value; if ($("ar").value) mp.amz.rt = $("ar").value; K("st-save", { cfg: { mp: mp } }).then(function (r) { if (!r.ok) return toast(r.error); C = r.cfg; toast("Saved"); drawMp(); }); };
+    $("msv").onclick = function () { var mp = { ondc: { on: $("oo").checked, snp: $("osn").value, id: $("oid").value, tts: $("otts").value, ret: $("oret").value, qty: $("oqty").value }, amz: { on: $("ao").checked, seller: $("as").value, cid: $("ac").value } }; if ($("ak").value) mp.amz.csec = $("ak").value; if ($("ar").value) mp.amz.rt = $("ar").value; K("st-save", { cfg: { mp: mp } }).then(function (r) { if (!r.ok) return toast(r.error); C = r.cfg; toast("Saved"); drawMp(); }); };
     $("af").onclick = function () { $("af").disabled = true; K("st-amz").then(function (r) { $("af").disabled = false; toast(r.ok ? "📥 " + r.added + " new Amazon orders" : r.error); if (r.ok) mlist(r.items); }); };
     var mlist = function (L) {
       $("ml").innerHTML = L.length ? L.map(function (m) { return '<div class="oc"><div class="row"><b>' + esc(m.src) + "</b> " + esc(m.ref || "") + ' <span class="pl ' + (m.st === "delivered" ? "g" : m.st === "cancelled" ? "r" : "o") + '">' + esc(m.st) + '</span><span class="muted" style="margin-left:auto;font-size:12px">' + when(m.at) + '</span></div><div class="muted" style="font-size:12.5px;margin-top:4px">' + m.items.map(function (i) { return i.q + " × " + esc(i.n); }).join(" · ") + "</div><div style=\"font-size:13px;margin-top:4px\">" + rsx(m.total) + " · " + (m.by === "us" ? "we deliver" : "they deliver") + (m.name ? " · " + esc(m.name) : "") + (m.addr ? " · " + esc(m.addr) : "") + (m.posted ? ' · <span class="pl g">in Khata</span>' : "") + "</div>" +

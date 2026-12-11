@@ -60,11 +60,13 @@ function cleanCpns(a) {
     first: !!c.first, till: /^\d{4}-\d{2}-\d{2}$/.test(c.till || "") ? c.till : "", on: c.on !== false, per: Math.max(0, Math.min(100, Math.round(num(c.per)))), note: str(c.note, 80) })).filter((c) => c.code && c.v > 0);
 }
 function cleanDeals(o) { const out = {}; Object.keys(o || {}).slice(0, 500).forEach((k) => { const v = num(o[k]); if (cid(k) && v > 0) out[cid(k)] = v; }); return out; }
+const mpN = (x, o, k, d, lo, hi) => { const v = x[k] !== undefined && x[k] !== "" ? Math.round(num(x[k])) : o[k] != null ? o[k] : d; return Math.max(lo, Math.min(hi, v)); };
 function cleanMp(x, o) {
   x = x || {}; o = o || {}; const xa = x.amz || {}, oa = o.amz || {}, xo = x.ondc || {}, oo = o.ondc || {};
   const g = (xx, oo2, k, n) => (xx[k] !== undefined ? str(xx[k], n) : oo2[k] || "");
   return { amz: { on: xa.on !== undefined ? !!xa.on : !!oa.on, seller: g(xa, oa, "seller", 30), cid: g(xa, oa, "cid", 120), csec: xa.csec ? str(xa.csec, 200) : xa.clear ? "" : oa.csec || "", rt: xa.rt ? str(xa.rt, 1000) : xa.clear ? "" : oa.rt || "", last: oa.last || 0 },
-    ondc: { on: xo.on !== undefined ? !!xo.on : !!oo.on, snp: g(xo, oo, "snp", 60), id: g(xo, oo, "id", 80), note: g(xo, oo, "note", 200) } };
+    ondc: { on: xo.on !== undefined ? !!xo.on : !!oo.on, snp: g(xo, oo, "snp", 60), id: g(xo, oo, "id", 80), note: g(xo, oo, "note", 200),
+      tts: mpN(xo, oo, "tts", 2, 1, 72), ret: mpN(xo, oo, "ret", 1, 0, 30), qty: mpN(xo, oo, "qty", 50, 0, 999) } };   // Mystore file: hours to ship, return days, stock shown for items you don't count
 }
 const pubCfg = (C, shop) => ({ name: shop.name, owner: shop.owner || "", ph: shop.ph || "", wa: shop.wa || shop.ph || "", addr: C.loc.addr || shop.addr || "", city: shop.city || "", state: shop.state || "", pin: C.loc.pin,
   lat: C.loc.lat, lng: C.loc.lng, tag: C.tag, notice: C.notice, color: C.color, hours: C.hours, open: isOpen(C, Date.now()), gst: shop.gstin || "", banners: C.banners,
@@ -464,6 +466,11 @@ export async function kstOwner(op, b, ctx) {
     return json(200, { ok: true, add: r.add, upd: r.upd, stock: cnt.length, hidden: hide.length });
   }
   if (op === "st-cat") { const c = await catalogue(store, sid, C); return json(200, { ok: true, items: c.items, cats: c.cats, sid }); }
+  if (op === "st-ondc") {   // Mystore (ONDC seller app) file: the online items plus HSN, GST, barcode and stock, which only the owner sees
+    const c = await catalogue(store, sid, C), B2 = await khBooks(store, sid, false), P = {}; B2.prods.forEach((p) => { P[p.id] = p; });
+    const items = c.items.map((x) => { const p = P[x.id] || {}; return Object.assign({}, x, { hsn: p.hsn || "", gst: p.gst || 0, bc: p.bc || "", stk: Math.max(0, Math.floor(Number(p.stk) || 0)), trk: (p.lots || []).length > 0 ? 1 : 0 }); });
+    return json(200, { ok: true, items, sid, ondc: C.mp.ondc, shop: { name: shop.name || "", city: shop.city || "", state: shop.state || "" } });
+  }
   // ---- marketplaces: ONDC buyer apps (Paytm, Magicpin…) through a seller app, Amazon via SP-API; one inbox for all ----
   if (op === "st-mp") {
     const M = (await store.get(K.mp(sid))) || { list: [] };
@@ -498,6 +505,24 @@ export async function kstOwner(op, b, ctx) {
     } catch (e) { return json(502, { ok: false, error: "Couldn't reach Amazon: " + String(e.message || e).slice(0, 80) }); }
   }
   return json(400, { ok: false, error: "Unknown action" });
+}
+
+// 💬 WhatsApp / Facebook catalogue as a scheduled data feed: GET ?kfeed=<slug> → Meta product CSV. Paste the link once in
+// Commerce Manager (Data sources → Data feed → Scheduled feed, every hour) and price, stock and photo changes reach WhatsApp by themselves.
+// Same public items as the shop page (no cost, no stock numbers); only items with a photo, because Meta needs one.
+const fcell = (v) => { const s = String(v == null ? "" : v).replace(/[\r\n]+/g, " "); return /[",]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+export async function kstFeed(slug, store, origin) {
+  slug = String(slug || "").toLowerCase(); const sid = SLUG_RE.test(slug) ? await store.get(K.slug(slug)) : null, raw = sid ? await store.get(K.cfg(sid)) : null;
+  if (!raw || !raw.on) return new Response("Shop not online", { status: 404, headers: { "content-type": "text/plain" } });
+  const shop = ((await khBooks(store, sid, true)).shop) || null; if (!shop || shop.off) return new Response("Shop not online", { status: 404, headers: { "content-type": "text/plain" } });
+  const C = cleanCfg({}, raw), cat = await catalogue(store, sid, C), base = /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(String(origin || "")) ? String(origin) : "";
+  const rows = [["id", "title", "description", "availability", "condition", "price", "sale_price", "link", "image_link", "brand", "google_product_category", "product_type", "custom_label_0"]];
+  cat.items.forEach((x) => {
+    if (!x.i) return; const img = x.i === "k" ? base + "/api/auth?kpi=" + sid + "." + x.id : x.i, mrp = x.m || x.p;
+    rows.push([x.id, String(x.n).slice(0, 150), (x.n + (x.u ? " · " + x.u : "") + (x.b ? " · " + x.b : "") + " — order online from " + shop.name + ", home delivery").slice(0, 500), x.o ? "out of stock" : "in stock", "new",
+      mrp.toFixed(2) + " INR", x.m && x.m > x.p ? x.p.toFixed(2) + " INR" : "", base + "/s/" + slug + "?q=" + encodeURIComponent(x.n), img, x.b || shop.name, "Food, Beverages & Tobacco", x.c, x.c]);
+  });
+  return new Response(rows.map((r) => r.map(fcell).join(",")).join("\n") + "\n", { status: 200, headers: { "content-type": "text/csv; charset=utf-8", "cache-control": "public, max-age=600", "x-items": String(rows.length - 1) } });
 }
 
 // installable app: GET ?kman=<slug> (manifest) and ?kicon=<slug> (round icon with the shop's first letter)
