@@ -1345,6 +1345,39 @@ export const LINK_CATALOG = {
 ]
 ]
 },
+"lateact.html": {
+"id": "lateact",
+"icon": "🕵️",
+"name": "Late activation & fake EMI (Reliance)",
+"ho": false,
+"acts": [
+"lact-get",
+"lact-save"
+],
+"tabs": [],
+"feats": [
+[
+"xl",
+"⬇ Export Excel"
+],
+[
+"up",
+"⬆ Upload new data"
+],
+[
+"setb",
+"⚙ Risk rules"
+],
+[
+"naxl",
+"⬇ Excel"
+],
+[
+"up0",
+"⬆ Upload the Excel"
+]
+]
+},
 "vbmmis.html": {
 "id": "vbmmis",
 "icon": "🧑‍💼",

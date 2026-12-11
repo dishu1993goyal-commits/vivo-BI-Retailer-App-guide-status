@@ -1,0 +1,733 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Late activation & fake EMI analysis</title>
+<style>
+
+:root{
+  --ink:#141833;--ink2:#4A4F6A;--mut:#7A7F99;--line:#E6E8F0;--bg:#F3F4F9;--card:#fff;
+  --brand:#4D5BF9;--brand2:#9152E0;--navy:#1B1F5E;--ok:#1E9E61;--warn:#E69A00;--bad:#D93B3B;--gold:#C9A227;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font-family:inherit}
+.hero{background:linear-gradient(135deg,var(--navy) 0%,#3A3FB8 55%,var(--brand2) 100%);color:#fff;padding:14px 16px 52px;position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.07)}
+.hero .top{display:flex;align-items:center;gap:10px;position:relative;z-index:1}
+.hero .logo{background:#fff;border-radius:12px;padding:5px 9px;height:40px;display:flex;align-items:center;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.hero .logo img{height:30px;width:auto;display:block}
+.hero .sp{flex:1}
+.hero .hic{width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;font-size:21px}
+.hero h1{margin:14px 0 2px;font-size:22px;position:relative;z-index:1;letter-spacing:.2px}
+.hero p{margin:0;opacity:.86;font-size:13px;position:relative;z-index:1}
+.wrap{max-width:860px;margin:-36px auto 0;padding:0 12px 60px;position:relative;z-index:2}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media(min-width:620px){.tiles{grid-template-columns:repeat(4,1fr)}}
+.tile{background:var(--card);border-radius:14px;padding:12px;box-shadow:0 2px 10px rgba(20,24,51,.06)}
+.tile .ic{width:32px;height:32px;border-radius:10px;display:flex;align-items:center;justify-content:center;margin-bottom:6px;font-size:16px}
+.tile b{display:block;font-size:22px;letter-spacing:-.3px}.tile span{font-size:12px;color:var(--mut)}.tile small{display:block;font-size:11px;color:var(--ink2);margin-top:2px}
+.card{background:var(--card);border-radius:16px;padding:14px;margin-top:12px;box-shadow:0 2px 10px rgba(20,24,51,.05)}
+.card h3{margin:0 0 2px;font-size:15px;display:flex;align-items:center;gap:8px}
+.card .sub{font-size:12px;color:var(--mut);margin-bottom:10px}
+.btn{border:0;border-radius:11px;padding:11px 15px;font:600 14px inherit;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;text-decoration:none}
+.btn.pri{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff;box-shadow:0 4px 12px rgba(77,91,249,.3)}
+.btn.sec{background:var(--card);color:var(--brand);border:1px solid #C9CDF7}
+.btn.ghost{background:#F1F2FA;color:var(--ink2)}
+.btn.ok{background:var(--ok);color:#fff}.btn.danger{background:#fff;color:var(--bad);border:1px solid #F2C4C4}
+.btn.sm{padding:7px 11px;font-size:13px;border-radius:9px}
+.btn.block{width:100%}
+.btn:disabled{opacity:.55;cursor:default}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grow{flex:1}
+.seg{display:flex;gap:6px;background:var(--card);border-radius:14px;padding:5px;box-shadow:0 6px 20px rgba(20,24,51,.08);margin-bottom:4px}
+.seg button{flex:1;border:0;background:none;padding:10px 6px;border-radius:10px;font:600 13.5px inherit;color:var(--ink2);cursor:pointer;white-space:nowrap}
+.seg button.on{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff}
+.seg button .n{display:inline-block;min-width:18px;border-radius:99px;background:rgba(0,0,0,.08);font-size:11px;padding:1px 5px;margin-left:4px}
+.seg button.on .n{background:rgba(255,255,255,.25)}
+.sv{display:flex;background:var(--card);border-radius:14px;margin-top:10px;overflow:hidden;box-shadow:0 2px 10px rgba(20,24,51,.05);cursor:pointer;border:1px solid transparent}
+.sv:hover{border-color:#D6D9F7}
+.sv .strip{width:5px;flex:none}
+.sv .in{padding:12px 14px;flex:1;min-width:0}
+.sv .t{font-size:16px;font-weight:700;margin:6px 0 3px}
+.sv .d{font-size:13px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.sv .meta{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:8px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:4px;border-radius:99px;padding:2px 9px;font-size:11px;font-weight:700;background:#EEF0FF;color:#3D47C8}
+.chip.live{background:#E6F4EA;color:var(--ok)}.chip.draft{background:#EEE;color:#616161}.chip.closed{background:#FDECEC;color:#B3402F}
+.chip.new{background:#E53935;color:#fff}.chip.done{background:#E6F4EA;color:var(--ok)}.chip.warn{background:#FFF4E5;color:#B26A00}
+.prog{height:7px;background:#EEF0F6;border-radius:99px;overflow:hidden;margin-top:8px}
+.prog i{display:block;height:100%;background:linear-gradient(90deg,var(--brand),var(--brand2));border-radius:99px}
+.empty{padding:36px 10px;text-align:center;color:var(--mut)}
+.empty .big{font-size:44px;margin-bottom:6px}
+.err{background:#FDECEC;color:var(--bad);border-radius:12px;padding:12px;margin-top:12px;font-size:14px}
+.loading{padding:40px 10px;text-align:center;color:var(--mut)}
+.spin{width:28px;height:28px;border:3px solid #DADCF5;border-top-color:var(--brand);border-radius:50%;margin:0 auto 10px;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.back{display:inline-flex;align-items:center;gap:6px;border:0;background:var(--card);color:var(--brand);font:600 13px inherit;border-radius:99px;padding:7px 12px;box-shadow:0 2px 10px rgba(20,24,51,.08);cursor:pointer;margin-bottom:6px}
+/* form */
+.q{background:var(--card);border-radius:16px;padding:16px;margin-top:12px;box-shadow:0 2px 10px rgba(20,24,51,.05);border:2px solid transparent;transition:border-color .2s}
+.q.bad{border-color:#F1A9A9}
+.q .qt{font-size:16px;font-weight:700;line-height:1.35}
+.q .qt .no{color:var(--brand);margin-right:4px}
+.q .req{color:var(--bad)}
+.q .qh{font-size:13px;color:var(--mut);margin:4px 0 0}
+.q .qe{color:var(--bad);font-size:13px;margin-top:8px;display:none}.q.bad .qe{display:block}
+.q .ans{margin-top:12px}
+.sec{margin:22px 4px 0;padding-bottom:6px;border-bottom:2px solid #DCDFF5}
+.sec b{font-size:17px}.sec p{margin:3px 0 0;font-size:13px;color:var(--mut)}
+input.tx,textarea.tx,select.tx{width:100%;border:1px solid #D8DAE5;background:#F7F8FC;border-radius:11px;padding:12px;font-size:15px;color:var(--ink)}
+input.tx:focus,textarea.tx:focus,select.tx:focus{outline:2px solid #BFC5FA;background:#fff}
+textarea.tx{min-height:110px;resize:vertical}
+.opt{display:flex;align-items:center;gap:10px;border:1px solid #E1E3EE;background:#FAFBFE;border-radius:11px;padding:11px 12px;margin-top:7px;cursor:pointer;font-size:15px}
+.opt:hover{background:#F3F4FD}
+.opt.on{border:2px solid var(--brand);background:#EEF0FF;padding:10px 11px}
+.opt .bx{width:20px;height:20px;border:2px solid #B5B9D6;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px}
+.opt.multi .bx{border-radius:6px}
+.opt.on .bx{background:var(--brand);border-color:var(--brand)}
+.opt input.other{flex:1;border:0;border-bottom:1px solid #C9CDF7;background:transparent;font-size:14px;padding:3px 2px;min-width:60px}
+.yn{display:flex;gap:10px}.yn .opt{flex:1;justify-content:center;font-weight:700}
+.stars{display:flex;gap:6px}
+.stars button{border:0;background:none;font-size:38px;line-height:1;color:#D5D8E8;cursor:pointer;padding:0}
+.stars button.on{color:#F5A623}
+.scale{display:flex;gap:5px;flex-wrap:wrap}
+.scale button{flex:1;min-width:34px;border:1px solid #D8DAE5;background:#F7F8FC;border-radius:9px;padding:10px 0;font:700 14px inherit;cursor:pointer;color:var(--ink2)}
+.scale button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.scale.nps button.d.on{background:#E05757;border-color:#E05757}.scale.nps button.p.on{background:#E6A100;border-color:#E6A100}.scale.nps button.g.on{background:var(--ok);border-color:var(--ok)}
+.lohi{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:6px}
+.unit{display:flex;align-items:center;gap:8px}.unit span{color:var(--mut);font-size:14px}
+.att{display:flex;align-items:center;gap:8px;background:#F5F6FA;border-radius:9px;padding:9px 11px;margin-top:6px;font-size:13.5px}
+.att span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.att button{border:0;background:none;color:#C62828;font-size:17px;cursor:pointer}
+.attbtn{width:100%;border:1.5px dashed #9AA1F5;background:#F7F8FF;color:var(--brand);border-radius:11px;padding:13px;font:600 14px inherit;cursor:pointer}
+.stick{position:sticky;bottom:0;background:linear-gradient(180deg,rgba(243,244,249,0),var(--bg) 30%);padding:18px 0 10px;margin-top:6px;z-index:5}
+.fillhead{background:var(--card);border-radius:16px;padding:16px;box-shadow:0 6px 20px rgba(20,24,51,.08);border-top:5px solid var(--brand)}
+.fillhead h2{margin:4px 0 4px;font-size:20px}
+.fillhead .d{font-size:14px;color:var(--ink2);white-space:pre-wrap;line-height:1.45}
+.progtxt{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:10px}
+.done{text-align:center;padding:30px 16px}
+.done .ck{width:76px;height:76px;border-radius:50%;background:linear-gradient(135deg,#27C281,#1E9E61);color:#fff;font-size:40px;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;box-shadow:0 10px 24px rgba(30,158,97,.35);animation:pop .4s ease-out}
+@keyframes pop{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
+.ro{background:#F7F8FC;border-radius:10px;padding:10px 12px;font-size:15px;white-space:pre-wrap;word-wrap:break-word}
+.ro.none{color:var(--mut);font-style:italic}
+/* builder */
+.bq{background:var(--card);border-radius:14px;margin-top:10px;box-shadow:0 2px 10px rgba(20,24,51,.05);border-left:4px solid var(--brand);overflow:hidden}
+.bq.secq{border-left-color:var(--gold)}
+.bq .bh{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#FAFBFE;border-bottom:1px solid #F0F1F6}
+.bq .bh .num{font-weight:800;color:var(--brand);font-size:13px}
+.bq .bh select{border:1px solid #D8DAE5;border-radius:8px;padding:6px 8px;font-size:13px;background:#fff;max-width:190px}
+.bq .bh .tools{margin-left:auto;display:flex;gap:2px}
+.bq .bh .tools button{border:0;background:none;width:32px;height:32px;border-radius:8px;cursor:pointer;font-size:15px;color:var(--ink2)}
+.bq .bh .tools button:hover{background:#EEF0FF}
+.bq .bb{padding:12px}
+.bq label.l{display:block;font-size:12px;color:var(--mut);margin:10px 2px 4px;font-weight:600}
+.bq input.tx,.bq textarea.tx,.bq select.tx{font-size:14px;padding:10px 11px}
+.bq textarea.tx{min-height:60px}
+.oprow{display:flex;gap:6px;align-items:center;margin-top:6px}
+.oprow .dot{width:16px;height:16px;border:2px solid #B5B9D6;border-radius:50%;flex:none}
+.oprow .dot.sq{border-radius:4px}
+.oprow input{flex:1}
+.oprow button{border:0;background:none;color:#9A9EB5;font-size:17px;cursor:pointer;width:30px}
+.tg{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;user-select:none}
+.tg input{display:none}
+.tg i{width:38px;height:22px;border-radius:99px;background:#D3D6E4;position:relative;flex:none;transition:.2s}
+.tg i:after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;background:#fff;top:2px;left:2px;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.tg input:checked+i{background:var(--ok)}.tg input:checked+i:after{left:18px}
+.opts2{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}
+.palette{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+@media(min-width:560px){.palette{grid-template-columns:repeat(3,1fr)}}
+.palette button{border:1px solid #E1E3EE;background:#FAFBFE;border-radius:12px;padding:12px 10px;text-align:left;cursor:pointer;font:600 13.5px inherit;color:var(--ink);display:flex;gap:9px;align-items:center}
+.palette button:hover{border-color:var(--brand);background:#EEF0FF}
+.palette button .e{font-size:19px}
+.palette button small{display:block;font-weight:400;color:var(--mut);font-size:11.5px}
+.tpl{display:grid;grid-template-columns:1fr;gap:9px}
+@media(min-width:560px){.tpl{grid-template-columns:1fr 1fr}}
+.tpl button{border:1px solid #E1E3EE;background:var(--card);border-radius:14px;padding:14px;text-align:left;cursor:pointer;font:inherit;display:flex;gap:12px;align-items:flex-start;box-shadow:0 2px 8px rgba(20,24,51,.04)}
+.tpl button:hover{border-color:var(--brand)}
+.tpl .e{font-size:26px;width:44px;height:44px;border-radius:12px;background:#EEF0FF;display:flex;align-items:center;justify-content:center;flex:none}
+.tpl b{display:block;font-size:14.5px}.tpl small{color:var(--mut);font-size:12px;line-height:1.35;display:block;margin-top:2px}
+.colors{display:flex;gap:8px}.colors button{width:28px;height:28px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #D8DAE5;cursor:pointer}
+.colors button.on{box-shadow:0 0 0 2px var(--ink)}
+.stchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.stchips label{border:1px solid #D8DAE5;border-radius:99px;padding:6px 11px;font-size:13px;cursor:pointer;background:#fff;user-select:none}
+.stchips label.on{background:#EEF0FF;border-color:var(--brand);color:#2B33A6;font-weight:700}
+.stchips input{display:none}
+.notice{background:#FFF7E0;border:1px solid #F0DCA0;border-radius:12px;padding:10px 12px;font-size:13px;color:#5C4300;margin-top:10px;line-height:1.45}
+.notice.info{background:#EEF0FF;border-color:#C9CDF7;color:#2B33A6}
+/* results */
+svg.chart{width:100%;height:auto;display:block;overflow:visible}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--ink2);margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.gauge{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.bigstat{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px}
+.bigstat div{background:#F7F8FC;border-radius:12px;padding:10px 14px;min-width:90px}
+.bigstat b{display:block;font-size:22px}.bigstat span{font-size:12px;color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--mut);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;padding:6px;border-bottom:1px solid var(--line)}
+td{padding:8px 6px;border-bottom:1px solid #F0F1F6;vertical-align:top}
+td.n,th.n{text-align:right;white-space:nowrap}
+.tscroll{overflow-x:auto;margin:0 -4px}
+.txtans{border-left:3px solid #C9CDF7;background:#FAFBFE;border-radius:0 10px 10px 0;padding:8px 11px;margin-top:7px;font-size:14px;white-space:pre-wrap;word-wrap:break-word}
+.txtans small{display:block;color:var(--mut);font-size:11.5px;margin-top:3px;white-space:normal}
+.words{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}
+.words span{background:#EEF0FF;color:#2B33A6;border-radius:99px;padding:3px 9px;font-size:12px;font-weight:600}
+.qlabel{font-size:11px;font-weight:800;color:var(--brand);text-transform:uppercase;letter-spacing:.06em}
+.filebtn{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #DADCF5;border-radius:9px;padding:8px 10px;margin-top:6px;color:#2B33A6;font-size:13.5px;cursor:pointer;width:100%;text-align:left}
+.ai{background:linear-gradient(135deg,#F4F1FF,#EEF6FF);border:1px solid #D9D3FA}
+.ai .out{white-space:pre-wrap;font-size:14px;line-height:1.5;margin-top:8px}
+.searchin{width:100%;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:14px;margin:6px 0}
+/* modal */
+.ov{position:fixed;inset:0;background:rgba(15,17,40,.5);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+@media(min-width:620px){.ov{align-items:center}}
+.sheet{background:#fff;width:100%;max-width:520px;max-height:88vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 16px 22px;animation:up .2s ease-out}
+@media(min-width:620px){.sheet{border-radius:20px}}
+@keyframes up{from{transform:translateY(30px);opacity:.5}to{transform:none;opacity:1}}
+.sheet h3{margin:0 0 4px;font-size:18px}
+.sheet .acts{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.sheet .act{display:flex;align-items:center;gap:12px;border:0;background:#F7F8FC;border-radius:12px;padding:13px 14px;font:600 15px inherit;cursor:pointer;text-align:left;color:var(--ink)}
+.sheet .act:hover{background:#EEF0FF}.sheet .act.red{color:var(--bad)}
+.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);background:#141833;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:60;opacity:0;transition:.25s;max-width:90vw;text-align:center}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.muted{color:var(--mut)}
+.foot{font-size:11px;color:var(--mut);text-align:center;margin-top:20px}
+
+.wrap{max-width:1180px}
+.fbar{position:sticky;top:0;z-index:20;background:rgba(243,244,249,.96);backdrop-filter:blur(6px);padding:8px 0 6px;margin:-4px 0 6px}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px}
+.fgrid select{width:100%;border:1px solid #D7DAEA;border-radius:10px;padding:8px 9px;font:600 12.5px inherit;background:#fff;color:var(--ink)}
+.fgrid select.on{border-color:#4D5BF9;background:#EEF0FF;color:#2B33A6}
+.nav{display:flex;gap:6px;overflow-x:auto;padding:6px 0 2px;scrollbar-width:none}.nav::-webkit-scrollbar{display:none}
+.nav a{flex:none;font:700 12px inherit;color:#2B33A6;background:#fff;border:1px solid #DADDF0;border-radius:99px;padding:5px 11px;text-decoration:none;cursor:pointer}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:8px}
+.kpi{background:#fff;border-radius:14px;padding:11px 12px;border-top:4px solid var(--navy);box-shadow:0 1px 3px rgba(20,24,51,.06)}
+.kpi .l{font-size:11.5px;font-weight:700;color:var(--mut)}.kpi .v{font-size:23px;font-weight:800;margin-top:2px;letter-spacing:-.5px}.kpi .s{font-size:11px;color:var(--mut);margin-top:2px}
+.kpi.r{border-top-color:#D64545}.kpi.r .v{color:#C62828}.kpi.a{border-top-color:#F2A93B}.kpi.a .v{color:#9A5B00}.kpi.g{border-top-color:#2E9E6B}
+.h2{font-size:16px;font-weight:800;color:var(--navy);margin:0 0 2px;display:flex;align-items:center;gap:8px}.h2 small{font-size:11.5px;font-weight:600;color:var(--mut)}
+.sub2{font-size:12px;color:var(--mut);margin-bottom:8px}
+.tbw{overflow:auto;border:1px solid #E3E6F2;border-radius:12px;background:#fff}
+table.tb{border-collapse:collapse;width:100%;font-size:12px}table.tb th{position:sticky;top:0;background:#1B1F5E;color:#fff;text-align:center;padding:7px 7px;font-weight:700;white-space:nowrap;z-index:1}
+table.tb td{border-top:1px solid #EEF0F6;padding:6px 7px;text-align:center;white-space:nowrap}table.tb td.l,table.tb th.l{text-align:left}
+table.tb tr.cl{cursor:pointer}table.tb tr.cl:hover td{background:#F5F6FF}
+.vs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.vsbox{border-radius:14px;padding:12px;color:#fff}.vsbox .t{font-size:12px;font-weight:700;opacity:.9}.vsbox .big{font-size:30px;font-weight:800}.vsbox .m{font-size:11.5px;opacity:.92;line-height:1.5}
+.verdict{border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.55;margin-top:10px;background:#FFF4E5;border-left:5px solid #E69A00}.verdict.r{background:#FDECEC;border-left-color:#D64545}
+.hb{display:grid;grid-template-columns:minmax(110px,190px) 1fr 62px;gap:8px;align-items:center;font-size:12px;margin:5px 0}.hb .n{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hb .bar{height:16px;background:#F0F1F7;border-radius:6px;position:relative;overflow:hidden}.hb .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:6px}.hb .bar b{position:absolute;left:0;top:0;bottom:0;background:#7A1C1C;border-radius:6px 0 0 6px}
+.hb .v{font-weight:800;text-align:right}
+.stack{display:flex;height:22px;border-radius:7px;overflow:hidden;background:#eee}.stack i{display:block;height:100%}
+.legend2{display:flex;flex-wrap:wrap;gap:10px;font-size:11px;color:var(--ink2);margin:6px 0}.legend2 span:before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--c);margin-right:4px;vertical-align:-1px}
+.heat td{font-size:11.5px;font-weight:700}.heat td.l{font-weight:700}
+.band{display:inline-block;font-size:10.5px;font-weight:800;border-radius:99px;padding:2px 9px}.band.High{background:#FDECEC;color:#B42318}.band.Medium{background:#FFF4E5;color:#8A5300}.band.Low{background:#E6F4EA;color:#13693F}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.chips button{border:1px solid #DADDF0;background:#fff;border-radius:99px;padding:6px 11px;font:700 12px inherit;cursor:pointer;color:var(--ink)}.chips button.on{background:#2B33A6;color:#fff;border-color:#2B33A6}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:760px){.g2{grid-template-columns:1fr}.vs{grid-template-columns:1fr}.fgrid{display:flex;overflow-x:auto;scrollbar-width:none}.fgrid::-webkit-scrollbar{display:none}.fgrid select{flex:none;width:auto;min-width:128px;max-width:170px;padding:7px 8px;font-size:12px}.nav a{padding:4px 10px;font-size:11.5px}}
+.find{display:grid;grid-template-columns:28px 1fr;gap:8px;padding:8px 0;border-top:1px solid #EEF0F6;font-size:12.8px;line-height:1.55}.find:first-of-type{border-top:0}.find .no{width:24px;height:24px;border-radius:50%;background:#FDECEC;color:#B42318;font-weight:800;display:grid;place-items:center;font-size:12px}
+.find.c .no{background:#FFF4E5;color:#8A5300}
+.tools2{display:flex;flex-wrap:wrap;gap:6px}
+.pager{display:flex;gap:6px;align-items:center;justify-content:flex-end;margin-top:6px;font-size:12px}
+.mini{font-size:11px;color:var(--mut)}
+.tg2{display:inline-flex;background:#EEF0FF;border-radius:99px;padding:3px}.tg2 button{border:0;background:none;padding:5px 10px;border-radius:99px;font:700 11.5px inherit;color:#2B33A6;cursor:pointer}.tg2 button.on{background:#2B33A6;color:#fff}
+svg text{font-family:inherit}
+</style>
+<script src="theme.js?v=8"></script>
+<script src="lang.js?v=3" defer></script>
+<script src="access.js?v=6"></script>
+<script src="cust.js?v=65"></script>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🕵️</span></div>
+  <h1>Late activation & fake EMI analysis</h1><p>Reliance (NKA) · Digital vs Jio stores · state, store type and store-level root cause with action plan</p></div>
+<div class="wrap" id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  var fmtN = function (n) { return (n == null || isNaN(n)) ? "—" : Number(n).toLocaleString("en-IN", { maximumFractionDigits: 1 }); };
+  var pct = function (a, b) { return b ? Math.round(a / b * 1000) / 10 : 0; };
+  var IST = "Asia/Kolkata";
+  var dfmt = function (t, o) { return t ? new Date(t).toLocaleString("en-IN", Object.assign({ timeZone: IST }, o)) : "—"; };
+  var dt = function (t) { return dfmt(t, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); };
+  var dOnly = function (t) { return dfmt(t, { day: "numeric", month: "short", year: "numeric" }); };
+  var istDay = function (t) { return new Date(t + 5.5 * 3600000).toISOString().slice(0, 10); };
+  var dayLabel = function (d) { var x = new Date(d + "T00:00:00Z"); return x.getUTCDate() + " " + x.toLocaleString("en", { month: "short", timeZone: "UTC" }); };
+  function addDays(d, n) { return new Date(Date.parse(d + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10); }
+  function mins(ms) { if (!ms) return "—"; var m = ms / 60000; return m < 1 ? Math.max(1, Math.round(ms / 1000)) + " sec" : m < 90 ? Math.round(m) + " min" : (Math.round(m / 6) / 10) + " h"; }
+  function ls(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || "null"); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } }
+  function toast(m) { var t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t); setTimeout(function () { t.classList.add("on"); }, 10); setTimeout(function () { t.classList.remove("on"); setTimeout(function () { t.remove(); }, 300); }, 3000); }
+  function uid() { return "q" + Math.random().toString(36).slice(2, 9); }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+  // ---------- auth + API (app bridge, or the web dashboard's login) ----------
+  var AUTH = null;
+  try { AUTH = window.BIApp ? JSON.parse(window.BIApp.getAuth()) : null; } catch (e) { AUTH = null; }
+  if (!AUTH || !AUTH.token) { var w = ls("biw-auth"); if (w && w.token) AUTH = { app: w.app, username: w.username, token: w.token }; }
+  var ADMIN = !!(AUTH && AUTH.app === "admin");
+  var VIA = window.BIApp ? "app" : "web";
+  function api(body) {
+    if (!AUTH || !AUTH.token) return Promise.resolve({ ok: false, error: "Please log in to the BI app or dashboard first." });
+    return fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json", "X-BI-App": "1" },
+      body: JSON.stringify(Object.assign({ app: AUTH.app, username: AUTH.username, token: AUTH.token }, body)) })
+      .then(function (r) { return r.json().catch(function () { return { ok: false, error: "Server error " + r.status }; }); })
+      .catch(function () { return { ok: false, error: "No internet connection. Please try again." }; });
+  }
+  function changed() { try { if (window.BIApp && window.BIApp.surveysChanged) window.BIApp.surveysChanged(); } catch (e) { } try { parent !== window && parent.postMessage({ biSurvey: "changed" }, location.origin); } catch (e) { } }
+
+  // ---------- charts (inline SVG) ----------
+  function colBars(labels, series, opts) {
+    // series: [{name, color, values[]}] stacked
+    opts = opts || {};
+    var W = 360, H = opts.h || 170, pl = 30, pb = 26, pt = 10, n = labels.length;
+    var tot = labels.map(function (_, i) { return series.reduce(function (s, x) { return s + (x.values[i] || 0); }, 0); });
+    var max = Math.max(1, Math.max.apply(null, tot)); var step = Math.pow(10, Math.floor(Math.log10(max))); var top = Math.max(4, Math.ceil(max / step) * step);
+    var bw = (W - pl - 6) / n, g = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img">';
+    for (var k = 0; k <= 4; k++) { var y = pt + (H - pt - pb) * k / 4, val = Math.round(top * (1 - k / 4));
+      g += '<line x1="' + pl + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="#EEF0F6"/><text x="' + (pl - 4) + '" y="' + (y + 3) + '" font-size="9" fill="#9A9EB5" text-anchor="end">' + val + "</text>"; }
+    var every = Math.ceil(n / (opts.maxLabels || 10));
+    labels.forEach(function (lab, i) {
+      var x = pl + i * bw + bw * 0.15, w = Math.max(2, bw * 0.7), base = H - pb;
+      series.forEach(function (s) {
+        var v = s.values[i] || 0, h = (H - pt - pb) * v / top;
+        if (v > 0) g += '<rect x="' + x.toFixed(1) + '" y="' + (base - h).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="' + Math.min(3, w / 3) + '" fill="' + s.color + '"><title>' + esc(lab + " · " + s.name + ": " + v) + "</title></rect>";
+        base -= h;
+      });
+      if (i % every === 0) g += '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (H - 9) + '" font-size="9" fill="#7A7F99" text-anchor="middle">' + esc(lab) + "</text>";
+    });
+    g += "</svg>";
+    if (series.length > 1) g += '<div class="legend">' + series.map(function (s) { return '<span><i style="background:' + s.color + '"></i>' + esc(s.name) + "</span>"; }).join("") + "</div>";
+    return g;
+  }
+  function hBars(items, color, opts) {
+    opts = opts || {};
+    if (!items.length) return '<div class="empty">No data for this period</div>';
+    var max = Math.max.apply(null, items.map(function (x) { return x[1]; })) || 1, rowH = 26, W = 360, lw = opts.lw || 120, rw = opts.rw || 44;
+    var H = items.length * rowH + 4, g = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '">';
+    items.forEach(function (it, i) {
+      var y = i * rowH + 4, w = (W - lw - rw) * it[1] / max;
+      g += '<text x="' + (lw - 6) + '" y="' + (y + 14) + '" font-size="11" fill="#4A4F6A" text-anchor="end">' + esc(String(it[0]).length > 22 ? String(it[0]).slice(0, 21) + "…" : it[0]) + "</text>" +
+        '<rect x="' + lw + '" y="' + (y + 3) + '" width="' + Math.max(2, w).toFixed(1) + '" height="16" rx="4" fill="' + (it[2] || color) + '"/>' +
+        '<text x="' + (lw + Math.max(2, w) + 5).toFixed(1) + '" y="' + (y + 15) + '" font-size="11" font-weight="700" fill="#141833">' + esc(opts.fmt ? opts.fmt(it[1], it) : fmtN(it[1])) + "</text>";
+    });
+    return g + "</svg>";
+  }
+  function donut(parts, center, sub) {
+    var tot = parts.reduce(function (s, p) { return s + p[1]; }, 0), R = 52, r = 34, cx = 70, cy = 66, a0 = -Math.PI / 2;
+    var g = '<div class="gauge"><svg viewBox="0 0 140 132" style="width:140px;flex:none">';
+    if (!tot) g += '<circle cx="' + cx + '" cy="' + cy + '" r="' + ((R + r) / 2) + '" fill="none" stroke="#EEF0F6" stroke-width="' + (R - r) + '"/>';
+    parts.forEach(function (p) {
+      if (!p[1]) return;
+      if (p[1] === tot) { g += '<circle cx="' + cx + '" cy="' + cy + '" r="' + ((R + r) / 2) + '" fill="none" stroke="' + p[2] + '" stroke-width="' + (R - r) + '"><title>' + esc(p[0] + ": " + p[1]) + "</title></circle>"; return; }
+      var a1 = a0 + 2 * Math.PI * p[1] / tot, large = a1 - a0 > Math.PI ? 1 : 0;
+      var pts = [cx + R * Math.cos(a0), cy + R * Math.sin(a0), cx + R * Math.cos(a1), cy + R * Math.sin(a1), cx + r * Math.cos(a1), cy + r * Math.sin(a1), cx + r * Math.cos(a0), cy + r * Math.sin(a0)].map(function (v) { return v.toFixed(2); });
+      g += '<path d="M' + pts[0] + " " + pts[1] + " A" + R + " " + R + " 0 " + large + " 1 " + pts[2] + " " + pts[3] + " L" + pts[4] + " " + pts[5] + " A" + r + " " + r + " 0 " + large + " 0 " + pts[6] + " " + pts[7] + 'Z" fill="' + p[2] + '"><title>' + esc(p[0] + ": " + p[1]) + "</title></path>";
+      a0 = a1;
+    });
+    g += '<text x="' + cx + '" y="' + (cy + 2) + '" font-size="20" font-weight="800" text-anchor="middle" fill="#141833">' + esc(center) + '</text><text x="' + cx + '" y="' + (cy + 17) + '" font-size="9" text-anchor="middle" fill="#7A7F99">' + esc(sub || "") + "</text></svg>";
+    g += '<div class="legend" style="flex-direction:column;gap:6px">' + parts.map(function (p) { return '<span><i style="background:' + p[2] + '"></i>' + esc(p[0]) + " · <b>" + fmtN(p[1]) + "</b> (" + pct(p[1], tot) + "%)</span>"; }).join("") + "</div></div>";
+    return g;
+  }
+  function tile(icon, color, bg, value, label, note) {
+    return '<div class="tile"><div class="ic" style="background:' + bg + ';color:' + color + '">' + ic(icon) + "</div><b>" + value + "</b><span>" + esc(label) + "</span>" + (note ? "<small>" + note + "</small>" : "") + "</div>";
+  }
+  function card(icon, title, sub, body) { return '<div class="card"><h3>' + ic(icon) + esc(title) + "</h3>" + (sub ? '<div class="sub">' + esc(sub) + "</div>" : "") + body + "</div>"; }
+  function table(head, rows, numCols) {
+    numCols = numCols || [];
+    if (!rows.length) return '<div class="empty">Nothing to show</div>';
+    return '<div class="tscroll"><table><thead><tr>' + head.map(function (h, i) { return "<th" + (numCols.indexOf(i) >= 0 ? ' class="n"' : "") + ">" + esc(h) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      rows.map(function (r) { return "<tr>" + r.map(function (c, i) { return "<td" + (numCols.indexOf(i) >= 0 ? ' class="n"' : "") + ">" + c + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table></div>";
+  }
+  function count(arr, fn) { var m = {}; arr.forEach(function (x) { var k = fn(x); if (k == null || k === "") return; m[k] = (m[k] || 0) + 1; }); return m; }
+  function topN(m, n) { return Object.keys(m).map(function (k) { return [k, m[k]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, n || 10); }
+
+  // ---------- Excel (.xlsx) writer, no libraries ----------
+  var CRC = (function () { var t = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(b) { var c = 0xFFFFFFFF; for (var i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function zip(files) {
+    var enc = new TextEncoder(), parts = [], central = [], off = 0;
+    files.forEach(function (f) {
+      var name = enc.encode(f.name), data = enc.encode(f.data), crc = crc32(data);
+      var h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(8, 0, true); h.setUint32(14, crc, true);
+      h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+      parts.push(new Uint8Array(h.buffer), name, data);
+      var c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint32(16, crc, true);
+      c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+      central.push(new Uint8Array(c.buffer), name);
+      off += 30 + name.length + data.length;
+    });
+    var csize = central.reduce(function (s, a) { return s + a.length; }, 0);
+    var e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, csize, true); e.setUint32(16, off, true);
+    return new Blob(parts.concat(central, [new Uint8Array(e.buffer)]), { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  }
+  function xesc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, ""); }
+  function colName(i) { var s = ""; i++; while (i) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+  function sheetXml(rows) {
+    var widths = []; rows.forEach(function (r) { r.forEach(function (v, i) { widths[i] = Math.min(60, Math.max(widths[i] || 8, String(v == null ? "" : v).length + 2)); }); });
+    var x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>' +
+      widths.map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join("") + "</cols><sheetData>";
+    rows.forEach(function (r, ri) {
+      x += '<row r="' + (ri + 1) + '">';
+      r.forEach(function (v, ci) {
+        var ref = colName(ci) + (ri + 1), st = ri === 0 ? ' s="1"' : "";
+        if (typeof v === "number" && isFinite(v)) x += '<c r="' + ref + '"' + st + "><v>" + v + "</v></c>";
+        else if (v != null && v !== "") x += '<c r="' + ref + '" t="inlineStr"' + st + "><is><t xml:space=\"preserve\">" + xesc(v) + "</t></is></c>";
+      });
+      x += "</row>";
+    });
+    return x + "</sheetData></worksheet>";
+  }
+  function xlsx(sheets) {
+    var files = [
+      { name: "[Content_Types].xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+        sheets.map(function (_, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join("") + "</Types>" },
+      { name: "_rels/.rels", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+      { name: "xl/workbook.xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
+        sheets.map(function (s, i) { return '<sheet name="' + xesc(s.name.slice(0, 31)) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join("") + "</sheets></workbook>" },
+      { name: "xl/_rels/workbook.xml.rels", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        sheets.map(function (_, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join("") +
+        '<Relationship Id="rId' + (sheets.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+      { name: "xl/styles.xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF4D5BF9"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/></cellXfs></styleSheet>' }
+    ];
+    sheets.forEach(function (s, i) { files.push({ name: "xl/worksheets/sheet" + (i + 1) + ".xml", data: sheetXml(s.rows) }); });
+    return zip(files);
+  }
+
+  function download(blob, name) {
+    if (window.AndroidDL && window.AndroidDL.save) {
+      var fr = new FileReader();
+      fr.onload = function () { window.AndroidDL.save(String(fr.result).split(",")[1], name, blob.type || ""); };
+      fr.readAsDataURL(blob); return;
+    }
+    var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+  }
+  function b64ToBlob(b64, mime) { var bin = atob(b64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: mime || "application/octet-stream" }); }
+  function tileS(e, bg, v, l, note) { return '<div class="tile"><div class="ic" style="background:' + bg + '">' + e + "</div><b>" + v + "</b><span>" + esc(l) + "</span>" + (note ? "<small>" + note + "</small>" : "") + "</div>"; }
+  // ---------- modal sheet ----------
+  function sheet(title, sub, acts, body) {
+    var ov = document.createElement("div"); ov.className = "ov";
+    ov.innerHTML = '<div class="sheet"><h3>' + esc(title) + "</h3>" + (sub ? '<div class="muted" style="font-size:13px">' + esc(sub) + "</div>" : "") + (body || "") +
+      '<div class="acts">' + acts.map(function (a, i) { return '<button class="act ' + (a[3] || "") + '" data-i="' + i + '"><span>' + a[0] + "</span>" + esc(a[1]) + "</button>"; }).join("") +
+      '<button class="act" data-x="1" style="justify-content:center;background:none;color:var(--mut)">Cancel</button></div></div>';
+    document.body.appendChild(ov);
+    var close = function () { ov.remove(); };
+    ov.onclick = function (e) { if (e.target === ov) close(); };
+    [].forEach.call(ov.querySelectorAll(".act"), function (b) { b.onclick = function () { if (b.dataset.x) return close(); var a = acts[+b.dataset.i]; if (a[2](ov) !== false) close(); }; });
+    return ov;
+  }
+  var VIEW = $("view"), DATA = null, F = { state: "", month: "", pcat: "", type: "", fmt: "" };
+  var SET = Object.assign({ wNA: 5, w6: 3, w45: 1, wPre: 1, highPct: 30, highNA: 10, medPct: 15, minEMI: 20 }, ls("lact-set") || {});
+  var ST = { sq: "", band: "", page: 0, sort: "score", heat: "pct", nq: "", npage: 0 };
+  var EMBED = window.__LA_DATA || null;
+  var TYPES = ["Digital Store", "Jio Store", "Unmapped"], TCOL = { "Digital Store": "#3346C9", "Jio Store": "#0A8F86", "Unmapped": "#7A1C1C" };
+  var FMTS = ["Reliance Digital", "Digital Xpress", "Digital Xpress Mini", "My Jio Store", "Jio Mart Digital", "Jio Store (other)", "Not mapped to a store", "Virtual / sales upload", "Other / unclear"];
+  var heatC = function (p, lo, hi) { if (p == null || isNaN(p)) return "#fff"; var t = Math.max(0, Math.min(1, (p - lo) / (hi - lo))); var a = [255, 255, 255], b = [255, 213, 128], c = [214, 69, 69], x = t < .5 ? a : b, y = t < .5 ? b : c, u = t < .5 ? t * 2 : (t - .5) * 2; return "rgb(" + x.map(function (v, i) { return Math.round(v + (y[i] - v) * u); }).join(",") + ")"; };
+  var P = function (a, b) { return b ? a / b : 0; }, pf = function (x, d) { return (x * 100).toFixed(d == null ? 1 : d) + "%"; }, nf = function (n) { return Number(n || 0).toLocaleString("en-IN"); };
+
+  // ============ store classification (same rules as the Excel) ============
+  function fmtOf(n) {
+    var s = String(n || "").toLowerCase().trim();
+    if (!s || /^not mapped/.test(s)) return "Not mapped to a store";
+    if (/\bjmd\b|jio mart|jiomart/.test(s)) return "Jio Mart Digital";
+    if (s.indexOf("jio") >= 0) return /my\s*-?jio/.test(s) ? "My Jio Store" : "Jio Store (other)";
+    if (/dx[\s-]*min|rdxm|rdx min|digital xpress mini|dxmini/.test(s)) return "Digital Xpress Mini";
+    if (s.indexOf("digital xpress") >= 0) return "Digital Xpress";
+    if (/virtual|sales_upload|sales upload/.test(s)) return "Virtual / sales upload";
+    if (/digital/.test(s) || /^rd /.test(s) || /reliance|\brrl\b|^rr-|cdit/.test(s)) return "Reliance Digital";
+    return "Other / unclear";
+  }
+  var typeOf = function (f) { return /^(Jio Mart Digital|My Jio Store|Jio Store \(other\))$/.test(f) ? "Jio Store" : /^(Reliance Digital|Digital Xpress|Digital Xpress Mini)$/.test(f) ? "Digital Store" : "Unmapped"; };
+
+  // ============ build the cube from the raw Excel (upload) ============
+  function buildCube(rows, name) {
+    var hi = -1; for (var i = 0; i < Math.min(rows.length, 8); i++) { var r = rows[i].map(function (x) { return String(x).trim().toLowerCase(); }); if (r.indexOf("imei") >= 0 && r.indexOf("late activation ageing") >= 0) { hi = i; break; } }
+    if (hi < 0) throw new Error("Couldn't find the header row (needs IMEI and Late Activation Ageing columns)");
+    var H = rows[hi].map(function (x) { return String(x).trim().toLowerCase(); }), c = function (n) { var k = H.indexOf(n.toLowerCase()); return k; };
+    var C = { st: c("company"), imei: c("imei"), sn: c("store name"), sc: c("store code"), se: c("product series"), mo: c("model series"), pa: c("partner"), pc: c("partner category"), amt: c("finance amount"), cbk: c("cashback rs. (vivo)"), ed: c("emi sales date"), et: c("emi sale time"), ag: c("late activation ageing"), pre: c("pre activation"), bs: c("business status") };
+    ["st", "imei", "sn", "pa", "ed", "ag"].forEach(function (k) { if (C[k] < 0) throw new Error("Missing column: " + k); });
+    var ix = function () { var m = {}, l = []; return { id: function (v) { v = String(v == null ? "" : v).trim(); if (!(v in m)) { m[v] = l.length; l.push(v); } return m[v]; }, l: l }; };
+    var S = {}, SL = [], dM = ix(), dP = ix(), dSe = ix(), dB = ix(), dA = ix(), pcat = {}, mods = ix(), cube = {}, na = { i: [], s: [], m: [], p: [], a: [], c: [], d: [], k: [] }, n = 0, mn = "9", mx = "0", base = Date.parse("2026-01-01");
+    var band = function (h) { return h < 10 ? "Before 10 AM" : h <= 12 ? "10 AM-1 PM" : h <= 16 ? "1-5 PM" : h <= 20 ? "5-9 PM" : h <= 21 ? "9-10 PM" : "After 10 PM"; };
+    var dstr = function (v) { v = String(v || "").trim(); var m = v.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[0]; m = v.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})/); if (m) { var y = m[3].length === 2 ? "20" + m[3] : m[3]; return y + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[1]).slice(-2); } return ""; };
+    for (var r = hi + 1; r < rows.length; r++) {
+      var R = rows[r]; if (!R || !String(R[C.imei] || "").trim()) continue;
+      var stt = String(R[C.st]).trim(), sn = String(R[C.sn] || "").trim(), key = sn || "Not mapped (IMEI in Reliance stock) - " + stt;
+      if (!(key in S)) { var fm = fmtOf(sn); S[key] = SL.length; SL.push([key, stt, String(R[C.sc] || ""), fm, typeOf(fm)]); }
+      var ed = dstr(R[C.ed]); if (!ed) continue; if (ed < mn) mn = ed; if (ed > mx) mx = ed;
+      var pa = String(R[C.pa] || "").trim(), pi = dP.id(pa); pcat[pi] = String(R[C.pc] || "").trim();
+      var ag = String(R[C.ag] || "").trim(), ai = dA.id(ag), pre = /^yes$/i.test(String(R[C.pre] || "").trim()) ? 1 : 0, stk = /in stock/i.test(String(R[C.bs] || "")) ? 1 : 0;
+      var cbv = parseFloat(String(R[C.cbk] || "0").replace(/,/g, "")) || 0, hh = parseInt(String(R[C.et] || "12").slice(0, 2), 10); if (isNaN(hh)) hh = 12;
+      var k = [S[key], dM.id(ed.slice(0, 7)), pi, ai, pre, dSe.id(R[C.se]), dB.id(band(hh)), stk, cbv > 0 ? 1 : 0].join(",");
+      cube[k] = (cube[k] || 0) + 1; n++;
+      if (ag === "Not activated") { na.i.push(String(R[C.imei]).trim()); na.s.push(S[key]); na.m.push(mods.id(R[C.mo])); na.p.push(pi); na.a.push(Math.round(parseFloat(String(R[C.amt] || "0").replace(/,/g, "")) || 0)); na.c.push(Math.round(cbv)); na.d.push(Math.round((Date.parse(ed) - base) / 864e5)); na.k.push(stk); }
+    }
+    if (!n) throw new Error("No EMI rows found");
+    var cu = { si: [], month_i: [], partner_i: [], age_i: [], pre: [], series_i: [], band_i: [], stk: [], cb: [], n: [] }, ks = Object.keys(cube), names = ["si", "month_i", "partner_i", "age_i", "pre", "series_i", "band_i", "stk", "cb"];
+    ks.forEach(function (k) { var v = k.split(","); names.forEach(function (nm, j) { cu[nm].push(+v[j]); }); cu.n.push(cube[k]); });
+    // stores' state = most common is the first seen; fine for one-retailer files
+    return { v: 1, name: name, asof: mx, from: mn, rows: n, base: "2026-01-01", stores: SL, dims: { month: dM.l, partner: dP.l, series: dSe.l, band: dB.l, age: dA.l, state: [] }, pcat: dP.l.map(function (_, i) { return pcat[i] || ""; }), cube: cu, na: na, models: mods.l };
+  }
+
+  // ============ aggregation ============
+  var X = {};
+  function prep() {
+    var d = DATA, A = d.dims.age;
+    X.aNA = A.indexOf("Not activated"); X.a6 = A.indexOf(">=6Days"); X.a45 = A.indexOf("4-5Days"); X.a3 = A.indexOf("<=3Days"); X.aW = A.indexOf("Waiting for activation");
+    X.states = []; X.sState = d.stores.map(function (s) { if (X.states.indexOf(s[1]) < 0) X.states.push(s[1]); return s[1]; }); X.states.sort();
+    X.sType = d.stores.map(function (s) { return s[4]; }); X.sFmt = d.stores.map(function (s) { return s[3]; });
+    X.N = d.cube.n.length;
+  }
+  function pass(i, ign) {
+    var c = DATA.cube, s = c.si[i]; ign = ign || {};
+    if (F.state && !ign.state && X.sState[s] !== F.state) return false;
+    if (F.month && !ign.month && DATA.dims.month[c.month_i[i]] !== F.month) return false;
+    if (F.pcat && !ign.pcat && DATA.pcat[c.partner_i[i]] !== F.pcat) return false;
+    if (F.type && !ign.type && X.sType[s] !== F.type) return false;
+    if (F.fmt && !ign.fmt && X.sFmt[s] !== F.fmt) return false;
+    return true;
+  }
+  function agg(keyFn, ign) {
+    var c = DATA.cube, M = {};
+    for (var i = 0; i < X.N; i++) {
+      if (!pass(i, ign)) continue;
+      var k = keyFn(i); if (k == null) continue;
+      var o = M[k] || (M[k] = { n: 0, late: 0, na: 0, g6: 0, g45: 0, w: 0, pre: 0, stk: 0, pos: 0, cb: 0 }), n = c.n[i], a = c.age_i[i];
+      o.n += n; if (a === X.aNA) { o.na += n; o.late += n; } else if (a === X.a6) { o.g6 += n; o.late += n; } else if (a === X.a45) { o.g45 += n; o.late += n; } else if (a === X.aW) o.w += n;
+      if (c.pre[i]) o.pre += n; if (c.stk[i]) o.stk += n; if (c.cb[i]) o.cb += n; if (/pos/i.test(DATA.pcat[c.partner_i[i]])) o.pos += n;
+    }
+    return M;
+  }
+  var Z = function () { return { n: 0, late: 0, na: 0, g6: 0, g45: 0, w: 0, pre: 0, stk: 0, pos: 0, cb: 0 }; };
+  function band(o) { var p = P(o.late, o.n); return !o.n ? "" : ((o.n >= SET.minEMI && p * 100 >= SET.highPct) || o.na >= SET.highNA) ? "High" : (o.n >= SET.minEMI && p * 100 >= SET.medPct) ? "Medium" : "Low"; }
+  var score = function (o) { return o.na * SET.wNA + o.g6 * SET.w6 + o.g45 * SET.w45 + o.pre * SET.wPre; };
+  function storeRows(ign) {
+    var M = agg(function (i) { return DATA.cube.si[i]; }, ign), L = [];
+    Object.keys(M).forEach(function (k) { var o = M[k], s = DATA.stores[k]; o.k = +k; o.name = s[0]; o.state = s[1]; o.code = s[2]; o.fmt = s[3]; o.type = s[4]; o.score = score(o); o.band = band(o); o.p = P(o.late, o.n); o.pn = P(o.na, o.n); L.push(o); });
+    return L;
+  }
+
+  // ============ UI helpers ============
+  function hbars(items, opt) {
+    opt = opt || {}; var mx = Math.max.apply(null, items.map(function (x) { return x.v; }).concat([opt.max || 0.0001]));
+    return items.map(function (x) {
+      return '<div class="hb"' + (x.click ? ' data-click="' + esc(x.click) + '" style="cursor:pointer"' : "") + '><span class="n" title="' + esc(x.label) + '">' + esc(x.label) + (x.sub ? ' <span class="mini">' + esc(x.sub) + "</span>" : "") + '</span><span class="bar"><i style="width:' + (x.v / mx * 100) + "%;background:" + (x.c || heatC(x.v, 0.05, 0.45)) + '"></i>' + (x.v2 != null ? '<b style="width:' + (x.v2 / mx * 100) + '%"></b>' : "") + '</span><span class="v">' + (opt.num ? nf(x.v) : pf(x.v)) + "</span></div>";
+    }).join("");
+  }
+  function line(labels, series, h) {
+    var W = 560, H = h || 190, pl = 38, pb = 26, pt = 12, pr = 12, mx = 0; series.forEach(function (s) { s.v.forEach(function (v) { mx = Math.max(mx, v); }); }); mx = Math.ceil(mx * 10 + 0.5) / 10 || 0.1;
+    var x = function (i) { return pl + (labels.length < 2 ? 0 : i * (W - pl - pr) / (labels.length - 1)); }, y = function (v) { return pt + (1 - v / mx) * (H - pt - pb); };
+    var g = ""; for (var t = 0; t <= 4; t++) { var v = mx * t / 4; g += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#ECEEF5"/><text x="' + (pl - 5) + '" y="' + (y(v) + 4) + '" font-size="10" text-anchor="end" fill="#7A7F99">' + Math.round(v * 100) + "%</text>"; }
+    labels.forEach(function (l, i) { g += '<text x="' + x(i) + '" y="' + (H - 8) + '" font-size="10.5" text-anchor="middle" fill="#4A4F6A">' + esc(l) + "</text>"; });
+    series.forEach(function (s) { g += '<polyline fill="none" stroke="' + s.c + '" stroke-width="3" points="' + s.v.map(function (v, i) { return x(i) + "," + y(v); }).join(" ") + '"/>' + s.v.map(function (v, i) { return '<circle cx="' + x(i) + '" cy="' + y(v) + '" r="4" fill="' + s.c + '"/><text x="' + x(i) + '" y="' + (y(v) - 8) + '" font-size="10" text-anchor="middle" font-weight="700" fill="' + s.c + '">' + (v * 100).toFixed(1) + "%</text>"; }).join(""); });
+    return '<svg viewBox="0 0 ' + W + " " + H + '" style="width:100%;height:auto">' + g + "</svg>" + '<div class="legend2">' + series.map(function (s) { return '<span style="--c:' + s.c + '">' + esc(s.name) + "</span>"; }).join("") + "</div>";
+  }
+  function selHtml(id, label, list, cur) { return '<select id="' + id + '" class="' + (cur ? "on" : "") + '"><option value="">' + label + ": All</option>" + list.map(function (v) { return '<option' + (v === cur ? " selected" : "") + ">" + esc(v) + "</option>"; }).join("") + "</select>"; }
+
+  // ============ main render ============
+  function draw() {
+    var d = DATA, ign = {}, all = agg(function () { return 0; })[0] || Z(), stores = storeRows();
+    var high = stores.filter(function (o) { return o.band === "High"; });
+    var fl = F.state || F.month || F.pcat || F.type || F.fmt;
+    var h = '<div class="fbar"><div class="fgrid">' + selHtml("fs", "State", X.states, F.state) + selHtml("fm", "Month", d.dims.month, F.month) + selHtml("fp", "Partner type", uniq(d.pcat), F.pcat) + selHtml("ft", "Store type", TYPES, F.type) + selHtml("ff", "Format", FMTS, F.fmt) + "</div>" +
+      '<div class="nav">' + [["s-ov", "📊 Overview"], ["s-vs", "⚖️ Digital vs Jio"], ["s-fm", "🏬 Formats"], ["s-st", "🗺️ States"], ["s-hm", "🔥 Heatmap"], ["s-sto", "🏪 Stores"], ["s-dr", "🔍 Drivers"], ["s-na", "🚫 Never activated"], ["s-ap", "✅ Findings & actions"]].map(function (x) { return '<a data-go="' + x[0] + '">' + x[1] + "</a>"; }).join("") +
+      (fl ? '<a id="clr" style="background:#FDECEC;color:#B42318;border-color:#F5C2C2">✕ Clear filters</a>' : "") + "</div></div>";
+    // data line
+    h += '<div class="card" style="padding:10px 12px"><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:200px;font-size:12px;color:var(--ink2)">📁 <b>' + esc(d.name) + "</b> · EMI " + esc(fd(d.from)) + " → " + esc(fd(d.asof)) + " · " + nf(d.rows) + " IMEIs · " + nf(d.stores.length) + ' stores<br><span class="mini">Suspected fake EMI = phone activated after 3 days or never activated (late activation).</span></div><div class="tools2"><button class="btn pri sm" id="xl">⬇ Export Excel</button>' + (EMBED ? "" : '<button class="btn ghost sm" id="up">⬆ Upload new data</button>') + '<button class="btn ghost sm" id="setb">⚙ Risk rules</button></div></div></div>';
+    // KPIs
+    var kp = [["Stores with EMI", nf(stores.length), "in the filter", ""], ["EMI transactions", nf(all.n), "Bank POS " + pf(P(all.pos, all.n), 0), ""], ["Suspected fake EMI", nf(all.late), "late activation (> 3 days)", "r"], ["Suspected fake %", pf(P(all.late, all.n)), "of EMI phones", "r"],
+      ["Never activated", nf(all.na), pf(P(all.na, all.n)) + " · clearest fake cases", "r"], ["Activated after 6+ days", nf(all.g6), pf(P(all.g6, all.n)) + " of EMIs", "a"], ["Pre-activated", nf(all.pre), "switched on before EMI · " + pf(P(all.pre, all.n)), "a"], ["High-risk stores", nf(high.length), pf(P(high.reduce(function (a, o) { return a + o.late; }, 0), all.late), 0) + " of suspected", "r"]];
+    h += '<div id="s-ov" class="kpis" style="margin-top:10px">' + kp.map(function (k) { return '<div class="kpi ' + k[3] + '"><div class="l">' + k[0] + '</div><div class="v">' + k[1] + '</div><div class="s">' + k[2] + "</div></div>"; }).join("") + "</div>";
+    // ---- A. Digital vs Jio ----
+    var T = agg(function (i) { return X.sType[DATA.cube.si[i]]; }, { type: 1, fmt: 1 }), TS = {};
+    storeRows({ type: 1, fmt: 1 }).forEach(function (o) { var t = TS[o.type] || (TS[o.type] = { s: 0, hi: 0 }); t.s++; if (o.band === "High") t.hi++; });
+    var tAll = Z(); TYPES.forEach(function (t) { var o = T[t] || Z(); Object.keys(tAll).forEach(function (k) { tAll[k] += o[k]; }); });
+    var cols = TYPES.concat(["All"]), get = function (t) { return t === "All" ? tAll : (T[t] || Z()); }, gs = function (t) { if (t === "All") return { s: TYPES.reduce(function (a, x) { return a + ((TS[x] || {}).s || 0); }, 0), hi: TYPES.reduce(function (a, x) { return a + ((TS[x] || {}).hi || 0); }, 0) }; return TS[t] || { s: 0, hi: 0 }; };
+    var mrows = [["1 · Total stores", function (t) { return nf(gs(t).s); }], ["2 · Total EMI transactions", function (t) { return nf(get(t).n); }], ["3 · Suspected fake EMI", function (t) { return "<b>" + nf(get(t).late) + "</b>"; }], ["4 · Suspected fake %", function (t) { var p = P(get(t).late, get(t).n); return '<b style="color:#C62828">' + pf(p) + "</b>"; }],
+      ["Never activated", function (t) { return nf(get(t).na); }], ["Never activated %", function (t) { return pf(P(get(t).na, get(t).n)); }], ["Activated after 6+ days", function (t) { return nf(get(t).g6); }], ["Activated after 4-5 days", function (t) { return nf(get(t).g45); }], ["Pre-activated %", function (t) { return pf(P(get(t).pre, get(t).n)); }],
+      ["EMIs per store", function (t) { return nf(Math.round(P(get(t).n, gs(t).s))); }], ["Suspected per store", function (t) { return P(get(t).late, gs(t).s).toFixed(1); }], ["High-risk stores", function (t) { return nf(gs(t).hi) + ' <span class="mini">(' + pf(P(gs(t).hi, gs(t).s), 0) + ")</span>"; }], ["Bank POS share", function (t) { return pf(P(get(t).pos, get(t).n), 0); }], ["5 · Store-wise breakdown", function (t) { return t === "All" ? '<a data-go="s-sto" style="cursor:pointer;color:#3346C9">all stores ›</a>' : '<a data-tt="' + t + '" style="cursor:pointer;color:#3346C9">see ' + esc(t) + "s ›</a>"; }]];
+    var dg = get("Digital Store"), jo = get("Jio Store"), pd = P(dg.late, dg.n), pj = P(jo.late, jo.n), pp = P(dg.late + jo.late, dg.n + jo.n), z = (dg.n && jo.n) ? (pj - pd) / Math.sqrt(pp * (1 - pp) * (1 / dg.n + 1 / jo.n)) : 0;
+    var F2 = agg(function (i) { return X.sFmt[DATA.cube.si[i]]; }, { type: 1, fmt: 1 }), dx = F2["Digital Xpress Mini"] || Z(), rd = F2["Reliance Digital"] || Z(), un = get("Unmapped");
+    h += '<div class="card" id="s-vs" style="margin-top:12px"><div class="h2">⚖️ A · Digital Stores vs Jio Stores <small>points 1–5 of the brief</small></div><div class="sub2">Compared inside the state / month / partner you picked (store-type filter ignored here).</div>' +
+      '<div class="vs">' + [["Digital Store", dg, "#3346C9"], ["Jio Store", jo, "#0A8F86"]].map(function (x) { return '<div class="vsbox" style="background:linear-gradient(135deg,' + x[2] + ',#1B1F5E)"><div class="t">' + x[0] + "s · " + nf(gs(x[0]).s) + ' stores</div><div class="big">' + pf(P(x[1].late, x[1].n)) + '</div><div class="m">suspected fake · ' + nf(x[1].late) + " of " + nf(x[1].n) + " EMIs<br>never activated " + pf(P(x[1].na, x[1].n)) + " · 6+ days " + pf(P(x[1].g6, x[1].n)) + "</div></div>"; }).join("") + "</div>" +
+      '<div class="verdict ' + (Math.abs(z) >= 1.96 ? "r" : "") + '"><b>' + (dg.n && jo.n ? (Math.abs(z) >= 1.96 ? "Yes — the difference is significant. " : "No significant difference. ") + (pj > pd ? "Jio stores are worse" : "Digital stores are worse") + " by " + Math.abs((pj - pd) * 100).toFixed(1) + " pp" : "Pick a filter with both store types") + "</b> (2-proportion z = " + z.toFixed(1) + ", ≥ 1.96 means significant at 95%).<br>" +
+      (dx.n ? "Inside Digital, <b>DX Mini stores run at " + pf(P(dx.late, dx.n)) + "</b> vs big Reliance Digital at " + pf(P(rd.late, rd.n)) + " — the store <b>format</b> matters more than Digital vs Jio. " : "") + (un.n ? "Unmapped / in-stock EMIs: <b>" + pf(P(un.late, un.n)) + " suspected, " + pf(P(un.na, un.n)) + " never activated</b> — the riskiest bucket." : "") + "</div>" +
+      '<div class="tbw" style="margin-top:10px"><table class="tb"><tr><th class="l">Metric</th>' + cols.map(function (t) { return "<th>" + (t === "All" ? "All Reliance" : esc(t)) + "</th>"; }).join("") + "<th>Jio − Digital</th></tr>" +
+      mrows.map(function (m, i) { var gap = ""; if (i === 3) gap = ((pj - pd) * 100).toFixed(1) + " pp"; if (i === 5) gap = ((P(jo.na, jo.n) - P(dg.na, dg.n)) * 100).toFixed(1) + " pp"; if (i === 2) gap = nf(jo.late - dg.late); return "<tr><td class=\"l\">" + m[0] + "</td>" + cols.map(function (t) { return "<td>" + m[1](t) + "</td>"; }).join("") + '<td class="mini">' + gap + "</td></tr>"; }).join("") + "</table></div></div>";
+    // ---- B. formats ----
+    var Fm = agg(function (i) { return X.sFmt[DATA.cube.si[i]]; }), fst = {}; stores.forEach(function (o) { fst[o.fmt] = (fst[o.fmt] || 0) + 1; });
+    h += '<div class="card" id="s-fm"><div class="h2">🏬 B · By store format <small>where inside Digital / Jio the problem sits</small></div><div class="sub2">Bar = suspected %, dark part = never activated %. Tap a format to filter.</div>' +
+      hbars(FMTS.filter(function (f) { return Fm[f]; }).map(function (f) { var o = Fm[f]; return { label: f, sub: nf(fst[f] || 0) + " stores · " + nf(o.n) + " EMIs", v: P(o.late, o.n), v2: P(o.na, o.n), click: "fmt|" + f }; }).sort(function (a, b) { return b.v - a.v; })) + "</div>";
+    // ---- C. ageing mix ----
+    var ages = [["a3", "Within 3 days", "#2E9E6B"], ["aW", "Waiting (≤ 3 days old)", "#A7D7BE"], ["a45", "4-5 days", "#F2A93B"], ["a6", "6+ days", "#E07B24"], ["aNA", "Never activated", "#C62828"]];
+    var Ag = agg(function (i) { return X.sType[DATA.cube.si[i]] + "|" + DATA.cube.age_i[i]; }, { type: 1 }), Tn = {};
+    Object.keys(Ag).forEach(function (k) { var t = k.split("|")[0]; Tn[t] = (Tn[t] || 0) + Ag[k].n; });
+    h += '<div class="card"><div class="h2">⏳ C · Activation ageing by store type</div><div class="legend2">' + ages.map(function (a) { return '<span style="--c:' + a[2] + '">' + a[1] + "</span>"; }).join("") + "</div>" +
+      TYPES.filter(function (t) { return Tn[t]; }).map(function (t) { return '<div style="margin:8px 0"><div style="font-size:12px;font-weight:700;margin-bottom:3px">' + t + ' <span class="mini">' + nf(Tn[t]) + ' EMIs</span></div><div class="stack">' + ages.map(function (a) { var o = Ag[t + "|" + X[a[0]]]; var v = o ? o.n / Tn[t] : 0; return v ? '<i title="' + a[1] + " " + pf(v) + '" style="width:' + v * 100 + "%;background:" + a[2] + '"></i>' : ""; }).join("") + '</div><div class="mini" style="margin-top:2px">' + ages.slice(2).map(function (a) { var o = Ag[t + "|" + X[a[0]]]; return a[1] + " " + pf(o ? o.n / Tn[t] : 0); }).join(" · ") + "</div></div>"; }).join("") + "</div>";
+    // ---- D. states ----
+    var Sa = agg(function (i) { return X.sState[DATA.cube.si[i]]; }, { state: 1 }), Sd = agg(function (i) { var t = X.sType[DATA.cube.si[i]]; return t === "Unmapped" ? null : X.sState[DATA.cube.si[i]] + "|" + t; }, { state: 1, type: 1 }), shi = {};
+    storeRows({ state: 1 }).forEach(function (o) { if (o.band === "High") shi[o.state] = (shi[o.state] || 0) + 1; });
+    var sl = Object.keys(Sa).map(function (s) { var o = Sa[s]; return { s: s, o: o, p: P(o.late, o.n) }; }).sort(function (a, b) { return b.p - a.p; });
+    h += '<div class="card" id="s-st"><div class="h2">🗺️ D · States ranked by suspected fake % <small>tap a state to filter</small></div>' +
+      '<div class="tbw" style="max-height:560px"><table class="tb"><tr><th>#</th><th class="l">State</th><th>EMI</th><th>Suspected</th><th>Suspected %</th><th>Never act.</th><th>Never %</th><th>Digital %</th><th>Jio %</th><th>High-risk stores</th></tr>' +
+      sl.map(function (x, i) { var dd = Sd[x.s + "|Digital Store"], jj = Sd[x.s + "|Jio Store"], pdd = dd ? P(dd.late, dd.n) : null, pjj = jj ? P(jj.late, jj.n) : null; return '<tr class="cl" data-state="' + esc(x.s) + '"' + (F.state === x.s ? ' style="outline:2px solid #4D5BF9"' : "") + "><td>" + (i + 1) + '</td><td class="l"><b>' + esc(x.s) + "</b></td><td>" + nf(x.o.n) + "</td><td>" + nf(x.o.late) + '</td><td style="background:' + heatC(x.p, .05, .45) + '"><b>' + pf(x.p) + "</b></td><td>" + nf(x.o.na) + '</td><td style="background:' + heatC(P(x.o.na, x.o.n), 0, .15) + '">' + pf(P(x.o.na, x.o.n)) + '</td><td style="background:' + heatC(pdd, .05, .45) + '">' + (pdd == null ? "—" : pf(pdd)) + '</td><td style="background:' + heatC(pjj, .05, .45) + '">' + (pjj == null ? "—" : pf(pjj)) + "</td><td>" + nf(shi[x.s] || 0) + "</td></tr>"; }).join("") + "</table></div></div>";
+    // ---- E. heatmap ----
+    var Hm = agg(function (i) { var s = DATA.cube.si[i]; return X.sState[s] + "|" + X.sFmt[s]; }, { state: 1, fmt: 1, type: 1 }), fUsed = FMTS.filter(function (f) { return Object.keys(Hm).some(function (k) { return k.split("|")[1] === f; }); });
+    var hv = function (o) { return !o ? null : ST.heat === "pct" ? P(o.late, o.n) : ST.heat === "na" ? P(o.na, o.n) : o.late; }, hmax = 0; Object.keys(Hm).forEach(function (k) { if (ST.heat === "n") hmax = Math.max(hmax, Hm[k].late); });
+    h += '<div class="card" id="s-hm"><div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><div class="h2" style="flex:1">🔥 E · Heatmap — state × store format</div><div class="tg2">' + [["pct", "Suspected %"], ["na", "Never act. %"], ["n", "Suspected count"]].map(function (x) { return '<button data-heat="' + x[0] + '" class="' + (ST.heat === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join("") + "</div></div>" +
+      '<div class="tbw heat" style="max-height:560px;margin-top:8px"><table class="tb"><tr><th class="l">State</th>' + fUsed.map(function (f) { return '<th style="white-space:normal;min-width:74px">' + esc(f) + "</th>"; }).join("") + "</tr>" +
+      X.states.filter(function (s) { return !F.state || s === F.state; }).map(function (s) { return '<tr><td class="l">' + esc(s) + "</td>" + fUsed.map(function (f) { var o = Hm[s + "|" + f], v = hv(o); return '<td style="background:' + (v == null ? "#fff" : ST.heat === "n" ? heatC(v, 0, hmax || 1) : ST.heat === "na" ? heatC(v, 0, .3) : heatC(v, .05, .5)) + '" title="' + (o ? nf(o.n) + " EMIs" : "") + '">' + (v == null ? "" : ST.heat === "n" ? nf(v) : pf(v, 0)) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div></div>";
+    // ---- F. stores ----
+    var q = ST.sq.toLowerCase(), SL = stores.filter(function (o) { return (!ST.band || o.band === ST.band) && (!q || (o.name + " " + o.state + " " + o.code).toLowerCase().indexOf(q) >= 0); });
+    var sk = { score: function (o) { return o.score; }, late: function (o) { return o.late; }, p: function (o) { return o.n >= SET.minEMI ? o.p : o.p / 10; }, na: function (o) { return o.na; }, n: function (o) { return o.n; } }[ST.sort];
+    SL.sort(function (a, b) { return sk(b) - sk(a); }); var bc = { High: 0, Medium: 0, Low: 0 }; stores.forEach(function (o) { bc[o.band]++; });
+    var tl = stores.reduce(function (a, o) { return a + o.late; }, 0), top = stores.slice().sort(function (a, b) { return b.late - a.late; }), cum = 0, k80 = 0; for (var i = 0; i < top.length; i++) { cum += top[i].late; if (cum >= tl * .5) { k80 = i + 1; break; } }
+    var pg = 40, pages = Math.max(1, Math.ceil(SL.length / pg)); if (ST.page >= pages) ST.page = 0;
+    h += '<div class="card" id="s-sto"><div class="h2">🏪 F · Store-wise breakdown <small>' + nf(stores.length) + " stores · tap one for details</small></div>" +
+      '<div class="sub2">Just <b>' + nf(k80) + " stores</b> hold half of all suspected cases. Risk score = never activated × " + SET.wNA + " + 6+ days × " + SET.w6 + " + 4-5 days × " + SET.w45 + " + pre-activated × " + SET.wPre + ".</div>" +
+      '<div class="chips">' + [["", "All"], ["High", "🔴 High " + bc.High], ["Medium", "🟠 Medium " + bc.Medium], ["Low", "🟢 Low " + bc.Low]].map(function (x) { return '<button data-band="' + x[0] + '" class="' + (ST.band === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join("") + "</div>" +
+      '<div class="row" style="gap:6px;flex-wrap:wrap"><input class="tx" id="sq" placeholder="🔎 Store, state or code…" value="' + esc(ST.sq) + '" style="flex:1;min-width:170px"><select class="tx" id="ssort" style="max-width:190px">' + [["score", "Sort: risk score"], ["late", "Sort: suspected count"], ["p", "Sort: suspected %"], ["na", "Sort: never activated"], ["n", "Sort: EMI count"]].map(function (x) { return '<option value="' + x[0] + '"' + (ST.sort === x[0] ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + "</select></div>" +
+      '<div class="tbw" style="margin-top:8px;max-height:620px"><table class="tb"><tr><th>#</th><th class="l">Store</th><th>State</th><th>Format</th><th>EMI</th><th>Suspected</th><th>Susp. %</th><th>Never act.</th><th>6+ days</th><th>Pre-act.</th><th>Score</th><th>Band</th></tr>' +
+      SL.slice(ST.page * pg, ST.page * pg + pg).map(function (o, i) { return '<tr class="cl" data-store="' + o.k + '"><td>' + (ST.page * pg + i + 1) + '</td><td class="l" style="max-width:280px;overflow:hidden;text-overflow:ellipsis"><b>' + esc(o.name) + "</b></td><td>" + esc(o.state) + '</td><td class="mini">' + esc(o.fmt) + "</td><td>" + nf(o.n) + "</td><td>" + nf(o.late) + '</td><td style="background:' + heatC(o.p, .05, .6) + '"><b>' + pf(o.p) + "</b></td><td" + (o.na ? ' style="color:#B42318;font-weight:800"' : "") + ">" + nf(o.na) + "</td><td>" + nf(o.g6) + "</td><td>" + nf(o.pre) + "</td><td>" + nf(o.score) + '</td><td><span class="band ' + o.band + '">' + o.band + "</span></td></tr>"; }).join("") + "</table></div>" +
+      '<div class="pager"><span class="mini">' + nf(SL.length) + " stores · page " + (ST.page + 1) + " / " + pages + '</span><button class="btn ghost sm" id="pp"' + (ST.page ? "" : " disabled") + '>‹</button><button class="btn ghost sm" id="pn"' + (ST.page < pages - 1 ? "" : " disabled") + ">›</button></div></div>";
+    // ---- G. drivers ----
+    var Pc = agg(function (i) { return DATA.pcat[DATA.cube.partner_i[i]]; }), Pa = agg(function (i) { return DATA.dims.partner[DATA.cube.partner_i[i]]; }), Cb = agg(function (i) { return DATA.cube.cb[i] ? "vivo cashback given" : "No cashback"; }),
+      Bd = agg(function (i) { return DATA.dims.band[DATA.cube.band_i[i]]; }), Se = agg(function (i) { return DATA.dims.series[DATA.cube.series_i[i]]; }), Mo = agg(function (i) { return DATA.dims.month[DATA.cube.month_i[i]]; }, { month: 1 }), Sk = agg(function (i) { return DATA.cube.stk[i] ? "IMEI still 'In stock'" : "Sold out to store"; });
+    var lst = function (M, ord, minN) { return (ord || Object.keys(M).sort(function (a, b) { return P(M[b].late, M[b].n) - P(M[a].late, M[a].n); })).filter(function (k) { return M[k] && M[k].n >= (minN || 1); }).map(function (k) { var o = M[k]; return { label: k, sub: nf(o.n), v: P(o.late, o.n), v2: P(o.na, o.n) }; }); };
+    var bands = ["Before 10 AM", "10 AM-1 PM", "1-5 PM", "5-9 PM", "9-10 PM", "After 10 PM"], ms = DATA.dims.month.slice().sort();
+    h += '<div class="card" id="s-dr"><div class="h2">🔍 G · What drives suspected fake EMI</div><div class="sub2">Bar = suspected %, dark part = never activated %, small number = EMIs.</div><div class="g2">' +
+      '<div><b style="font-size:12.5px">Partner category</b>' + hbars(lst(Pc)) + '<b style="font-size:12.5px;display:block;margin-top:10px">Finance partner (≥ 50 EMIs)</b>' + hbars(lst(Pa, null, 50)) + "</div>" +
+      '<div><b style="font-size:12.5px">vivo cashback</b>' + hbars(lst(Cb)) + '<b style="font-size:12.5px;display:block;margin-top:10px">IMEI stock status</b>' + hbars(lst(Sk)) + '<b style="font-size:12.5px;display:block;margin-top:10px">EMI booking time</b>' + hbars(lst(Bd, bands)) + '<b style="font-size:12.5px;display:block;margin-top:10px">Product series</b>' + hbars(lst(Se, null, 20)) + "</div></div>" +
+      '<b style="font-size:12.5px;display:block;margin-top:12px">Monthly trend (ignores the month filter)</b>' + line(ms.map(function (m) { return mLabel(m); }), [{ name: "Suspected %", c: "#D64545", v: ms.map(function (m) { var o = Mo[m]; return o ? P(o.late, o.n) : 0; }) }, { name: "Never activated %", c: "#7A1C1C", v: ms.map(function (m) { var o = Mo[m]; return o ? P(o.na, o.n) : 0; }) }]) + "</div>";
+    // ---- H. never activated ----
+    var NA = naRows(), nq = ST.nq.toLowerCase(), NL = NA.filter(function (r) { return !nq || (r.imei + " " + r.store + " " + r.state + " " + r.model + " " + r.partner).toLowerCase().indexOf(nq) >= 0; }), npg = 50, npages = Math.max(1, Math.ceil(NL.length / npg)); if (ST.npage >= npages) ST.npage = 0;
+    h += '<div class="card" id="s-na"><div class="h2">🚫 H · Never-activated EMI IMEIs <small>' + nf(NA.length) + ' cases — financed, never switched on</small></div><div class="sub2">The clearest fake-EMI cases. Call the customer within 48 h; block / recover 30+ day cases. In stock = IMEI never sold out to the store.</div>' +
+      '<div class="row" style="gap:6px;flex-wrap:wrap"><input class="tx" id="nq" placeholder="🔎 IMEI, store, model, partner…" value="' + esc(ST.nq) + '" style="flex:1;min-width:170px"><button class="btn ghost sm" id="naxl">⬇ Excel (' + nf(NL.length) + ")</button></div>" +
+      '<div class="tbw" style="margin-top:8px;max-height:560px"><table class="tb"><tr><th>IMEI</th><th class="l">Store</th><th>State</th><th>Model</th><th>Partner</th><th>Amount</th><th>EMI date</th><th>Days</th><th>Stock</th></tr>' +
+      NL.slice(ST.npage * npg, ST.npage * npg + npg).map(function (r) { return '<tr><td style="font-family:monospace">' + esc(r.imei) + '</td><td class="l" style="max-width:240px;overflow:hidden;text-overflow:ellipsis">' + esc(r.store) + "</td><td>" + esc(r.state) + "</td><td>" + esc(r.model) + "</td><td>" + esc(r.partner) + "</td><td>" + nf(r.amt) + "</td><td>" + fd(r.date) + '</td><td style="background:' + heatC(r.days, 0, 90) + '">' + r.days + "</td><td>" + (r.stk ? '<span class="band High">In stock</span>' : "Sold") + "</td></tr>"; }).join("") + "</table></div>" +
+      '<div class="pager"><span class="mini">' + nf(NL.length) + " IMEIs · page " + (ST.npage + 1) + " / " + npages + '</span><button class="btn ghost sm" id="np"' + (ST.npage ? "" : " disabled") + '>‹</button><button class="btn ghost sm" id="nn"' + (ST.npage < npages - 1 ? "" : " disabled") + ">›</button></div></div>";
+    // ---- I. findings & actions ----
+    var FI = findings(all, dg, jo, z, dx, rd, un, sl, stores, Pc, Cb, Bd, Se, Sk, k80);
+    h += '<div class="card" id="s-ap"><div class="h2">✅ I · Findings, root causes & action plan <small>live — follows the filters</small></div>' +
+      '<b style="font-size:13px;color:#B42318">Key findings</b>' + FI.f.map(function (x, i) { return '<div class="find"><span class="no">' + (i + 1) + "</span><div><b>" + x[0] + "</b> — " + x[1] + "</div></div>"; }).join("") +
+      '<b style="font-size:13px;color:#8A5300;display:block;margin-top:10px">Likely root causes</b>' + FI.c.map(function (x, i) { return '<div class="find c"><span class="no">' + (i + 1) + "</span><div><b>" + x[0] + "</b> — " + x[1] + "</div></div>"; }).join("") +
+      '<b style="font-size:13px;color:var(--navy);display:block;margin-top:10px">Action plan</b><div class="tbw" style="margin-top:6px"><table class="tb"><tr><th>#</th><th class="l">Action</th><th class="l">How</th><th>Owner</th><th>When</th><th>KPI</th></tr>' + ACTIONS.map(function (a, i) { return "<tr><td>" + (i + 1) + '</td><td class="l" style="white-space:normal;min-width:150px"><b>' + a[0] + '</b></td><td class="l" style="white-space:normal;min-width:240px">' + a[1] + '</td><td style="white-space:normal">' + a[2] + "</td><td>" + a[3] + '</td><td style="white-space:normal">' + a[4] + "</td></tr>"; }).join("") + "</table></div></div>";
+    VIEW.innerHTML = h;
+    wire();
+  }
+  function uniq(a) { return a.filter(function (v, i) { return v && a.indexOf(v) === i; }).sort(); }
+  function fd(s) { if (!s) return ""; var p = String(s).split("-"); return p.length === 3 ? p[2] + "-" + p[1] + "-" + p[0] : s; }
+  function mLabel(m) { var x = new Date(m + "-01T00:00:00Z"); return x.toLocaleString("en", { month: "short", timeZone: "UTC" }) + " " + m.slice(2, 4); }
+  function naRows() {
+    var n = DATA.na, base = Date.parse(DATA.base + "T00:00:00Z"), asof = Date.parse(DATA.asof + "T00:00:00Z"), out = [];
+    for (var i = 0; i < n.i.length; i++) {
+      var s = n.s[i], ds = new Date(base + n.d[i] * 864e5).toISOString().slice(0, 10);
+      if (F.state && X.sState[s] !== F.state) continue; if (F.month && ds.slice(0, 7) !== F.month) continue; if (F.pcat && DATA.pcat[n.p[i]] !== F.pcat) continue; if (F.type && X.sType[s] !== F.type) continue; if (F.fmt && X.sFmt[s] !== F.fmt) continue;
+      out.push({ imei: n.i[i], store: DATA.stores[s][0], state: X.sState[s], fmt: X.sFmt[s], type: X.sType[s], model: DATA.models[n.m[i]], partner: DATA.dims.partner[n.p[i]], pcat: DATA.pcat[n.p[i]], amt: n.a[i], cb: n.c[i], date: ds, days: Math.round((asof - Date.parse(ds + "T00:00:00Z")) / 864e5), stk: n.k[i] });
+    }
+    var cnt = {}; out.forEach(function (r) { cnt[r.store] = (cnt[r.store] || 0) + 1; }); out.sort(function (a, b) { return cnt[b.store] - cnt[a.store] || (a.store < b.store ? -1 : a.store > b.store ? 1 : 0) || b.days - a.days; }); return out;
+  }
+  var ACTIONS = [
+    ["Pay cashback & incentive only after activation", "Release vivo cashback and store payout only when the IMEI is activated within 3 days; claw back for never-activated IMEIs.", "HO Affordability + Finance", "Immediate", "Never-activated % < 2%"],
+    ["Close the never-activated IMEIs", "Use list H: call the customer within 48 h; block 30+ day cases with the finance partner; recover payouts.", "State BI + NKA KAM", "This week", "All listed cases closed"],
+    ["Audit High-risk stores", "Physical audit of stock, billing and EMI slips at every High-risk store (list F, band High) — start with DX Mini and the top states.", "State NKA head + Audit", "2 weeks", "High-risk stores halved"],
+    ["Tighten Bank POS card EMI at Reliance", "Cap card EMIs per card / day / store, mandate customer mobile + OTP, block EMI on online-only models (T Series) in Reliance.", "Affordability + Pine Labs / Paytm", "30 days", "Bank POS suspected % < 15%"],
+    ["Stop EMI on unmapped / in-stock IMEIs", "Reject EMI when the IMEI isn't sold out to a mapped store; fix virtual 'sales upload' stores.", "vivo IT + NKA ops", "30 days", "Unmapped EMIs = 0"],
+    ["Night-time & bulk-booking rules", "Flag EMIs booked after 10 PM and > 5 EMIs per card per hour for review before cashback.", "vivo IT (EMI API)", "30 days", "Night suspected % = day %"],
+    ["Weekly review with Reliance", "Share this dashboard weekly; store target: suspected < 10%, never activated < 2%.", "BI team", "Weekly", "4 weeks falling"],
+    ["Chargeback for repeat stores", "Agree with Reliance HO a chargeback for stores above 30% suspected two months running.", "NKA KAM + Legal", "60 days", "No store > 30% for 2 months"]
+  ];
+  function findings(all, dg, jo, z, dx, rd, un, sl, stores, Pc, Cb, Bd, Se, Sk, k50) {
+    var f = [], c = [], p = function (o) { return o && o.n ? P(o.late, o.n) : 0; };
+    if (all.n) f.push(["Suspected fake EMI is " + pf(p(all)), nf(all.late) + " of " + nf(all.n) + " EMI phones were not activated within 3 days; " + nf(all.na) + " (" + pf(P(all.na, all.n)) + ") are still not activated — the clearest fake cases."]);
+    if (dg.n && jo.n) f.push([(p(jo) > p(dg) ? "Jio stores" : "Digital stores") + " are worse" + (Math.abs(z) >= 1.96 ? " — significantly" : " — but not significantly"), "Jio " + pf(p(jo)) + " vs Digital " + pf(p(dg)) + " suspected (z = " + z.toFixed(1) + "). Never activated: Jio " + pf(P(jo.na, jo.n)) + ", Digital " + pf(P(dg.na, dg.n)) + "."]);
+    if (dx.n && rd.n) f.push(["Format matters more than Digital vs Jio", "DX Mini " + pf(p(dx)) + " suspected and " + pf(P(dx.na, dx.n)) + " never activated, vs big Reliance Digital " + pf(p(rd)) + "."]);
+    if (un.n) f.push(["Unmapped / in-stock EMIs are the riskiest", nf(un.n) + " EMIs with no store or a virtual store: " + pf(p(un)) + " suspected, " + pf(P(un.na, un.n)) + " never activated."]);
+    var big = sl.filter(function (x) { return x.o.n >= 300; }); if (big.length > 1) f.push(["Concentrated in a few states", big.slice(0, 5).map(function (x) { return x.s + " " + pf(x.p); }).join(", ") + " — vs lowest " + big.slice(-2).map(function (x) { return x.s + " " + pf(x.p); }).join(", ") + "."]);
+    if (stores.length > 20) f.push(["Concentrated in a few stores", nf(k50) + " of " + nf(stores.length) + " stores hold half of all suspected cases; " + nf(stores.filter(function (o) { return o.band === "High"; }).length) + " stores are High-risk."]);
+    var bp = Pc["Bank Pos"], bf = Pc["BFL"], lc = Pc["Low Cost Partner"]; if (bp && (bf || lc)) f.push(["Driven by card EMI on Bank POS", "Bank POS " + pf(p(bp)) + " suspected vs Bajaj " + pf(p(bf)) + " and low-cost NBFCs " + pf(p(lc)) + ". Cashback EMIs: " + pf(p(Cb["vivo cashback given"])) + " vs " + pf(p(Cb["No cashback"])) + " without."]);
+    var ts = Se["T Series"], nt = Bd["After 10 PM"], dy = Bd["1-5 PM"]; if (ts || nt) f.push(["Model & timing red flags", (ts && ts.n >= 20 ? "T Series " + pf(p(ts)) + " suspected. " : "") + (nt ? "EMIs after 10 PM " + pf(p(nt)) + " vs " + pf(p(dy)) + " in the afternoon." : "")]);
+    var ins = Sk["IMEI still 'In stock'"]; if (ins && ins.n) f.push(["EMI on IMEIs still in stock", nf(ins.n) + " EMIs were booked on IMEIs never sold out to a store — " + pf(p(ins)) + " suspected."]);
+    c.push(["Cashback / card-EMI arbitrage", "Card EMI on Bank POS earns cashback without KYC or device lock; brokers swipe cards, take sealed boxes and resell them, so a real customer never activates the phone."]);
+    c.push(["EMI booked without a real store sale", "EMIs on IMEIs still in Reliance stock or under virtual upload stores — billing to chase targets or payouts while the phone isn't with a customer."]);
+    c.push(["Weak control in small formats", "DX Mini and Jio stores have fewer checks than big Reliance Digital stores; one person can book, bill and hand over in bulk."]);
+    c.push(["Target-driven late-night bulk billing", "Late-night bookings and month-end spikes point to bulk billing rather than walk-in customers."]);
+    c.push(["Incentives paid on booking, not activation", "No cost to a fake EMI while payouts and cashback are released before activation."]);
+    return { f: f, c: c };
+  }
+  function wire() {
+    [["fs", "state"], ["fm", "month"], ["fp", "pcat"], ["ft", "type"], ["ff", "fmt"]].forEach(function (x) { $(x[0]).onchange = function () { F[x[1]] = this.value; ST.page = 0; ST.npage = 0; draw(); }; });
+    if ($("clr")) $("clr").onclick = function () { F = { state: "", month: "", pcat: "", type: "", fmt: "" }; draw(); };
+    [].forEach.call(VIEW.querySelectorAll("[data-go]"), function (a) { a.onclick = function () { var e = $(a.dataset.go); if (e) window.scrollTo({ top: e.getBoundingClientRect().top + scrollY - 120, behavior: "smooth" }); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-tt]"), function (a) { a.onclick = function () { F.type = a.dataset.tt; draw(); setTimeout(function () { var e = $("s-sto"); window.scrollTo({ top: e.getBoundingClientRect().top + scrollY - 120 }); }, 30); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-click]"), function (a) { a.onclick = function () { var p = a.dataset.click.split("|"); F[p[0]] = F[p[0]] === p[1] ? "" : p[1]; draw(); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-state]"), function (a) { a.onclick = function () { F.state = F.state === a.dataset.state ? "" : a.dataset.state; draw(); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-heat]"), function (a) { a.onclick = function () { ST.heat = a.dataset.heat; keepScroll(draw); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-band]"), function (a) { a.onclick = function () { ST.band = a.dataset.band; ST.page = 0; keepScroll(draw); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-store]"), function (a) { a.onclick = function () { storeSheet(+a.dataset.store); }; });
+    var tm; $("sq").oninput = function () { var v = this.value; clearTimeout(tm); tm = setTimeout(function () { ST.sq = v; ST.page = 0; keepScroll(draw); var i = $("sq"); i.focus(); i.setSelectionRange(v.length, v.length); }, 300); };
+    var tn; $("nq").oninput = function () { var v = this.value; clearTimeout(tn); tn = setTimeout(function () { ST.nq = v; ST.npage = 0; keepScroll(draw); var i = $("nq"); i.focus(); i.setSelectionRange(v.length, v.length); }, 300); };
+    $("ssort").onchange = function () { ST.sort = this.value; keepScroll(draw); };
+    $("pp").onclick = function () { ST.page--; keepScroll(draw); }; $("pn").onclick = function () { ST.page++; keepScroll(draw); };
+    $("np").onclick = function () { ST.npage--; keepScroll(draw); }; $("nn").onclick = function () { ST.npage++; keepScroll(draw); };
+    $("xl").onclick = exportXl; $("naxl").onclick = function () { var L = naRows(), q = ST.nq.toLowerCase(); L = L.filter(function (r) { return !q || (r.imei + " " + r.store + " " + r.state + " " + r.model + " " + r.partner).toLowerCase().indexOf(q) >= 0; }); download(xlsx([{ name: "Never activated", rows: naSheet(L) }]), "Never_activated_IMEIs.xlsx"); };
+    if ($("up")) $("up").onclick = upload;
+    $("setb").onclick = settings;
+  }
+  function keepScroll(fn) { var y = window.scrollY; fn(); window.scrollTo(0, y); }
+  function naSheet(L) { return [["IMEI", "Store", "State", "Store format", "Store type", "Model", "Partner", "Partner category", "Finance amount", "vivo cashback", "EMI date", "Days since EMI", "Stock status", "Action"]].concat(L.map(function (r) { return [r.imei, r.store, r.state, r.fmt, r.type, r.model, r.partner, r.pcat, r.amt, r.cb, fd(r.date), r.days, r.stk ? "In stock" : "Sold", r.stk ? "Stock never sold out — check EMI vs billing" : r.days > 30 ? "Recover / block — 30+ days" : "Call customer & verify within 48 h"]; })); }
+  function storeSheet(k) {
+    var s = DATA.stores[k], keep = F.fmt, o = null; storeRows().forEach(function (x) { if (x.k === k) o = x; }); if (!o) return;
+    var pa = agg(function (i) { return DATA.cube.si[i] === k ? DATA.dims.partner[DATA.cube.partner_i[i]] : null; }), mo = agg(function (i) { return DATA.cube.si[i] === k ? DATA.dims.month[DATA.cube.month_i[i]] : null; }), na = naRows().filter(function (r) { return r.store === s[0]; });
+    var html = '<div style="font-size:12.5px;line-height:1.6">' + esc(s[1]) + " · " + esc(s[3]) + " · code " + esc(s[2] || "—") + '<br><span class="band ' + o.band + '">' + o.band + " risk</span> · score " + nf(o.score) + "</div>" +
+      '<div class="kpis" style="margin-top:8px">' + [["EMI", nf(o.n), ""], ["Suspected", nf(o.late) + " · " + pf(o.p), "r"], ["Never activated", nf(o.na), "r"], ["6+ days", nf(o.g6), "a"]].map(function (x) { return '<div class="kpi ' + x[2] + '"><div class="l">' + x[0] + '</div><div class="v" style="font-size:18px">' + x[1] + "</div></div>"; }).join("") + "</div>" +
+      '<b style="font-size:12px;display:block;margin-top:8px">By partner</b>' + hbars(Object.keys(pa).map(function (p) { return { label: p, sub: nf(pa[p].n), v: P(pa[p].late, pa[p].n), v2: P(pa[p].na, pa[p].n) }; }).sort(function (a, b) { return b.v - a.v; })) +
+      '<b style="font-size:12px;display:block;margin-top:8px">By month</b>' + hbars(Object.keys(mo).sort().map(function (m) { return { label: mLabel(m), sub: nf(mo[m].n), v: P(mo[m].late, mo[m].n), v2: P(mo[m].na, mo[m].n) }; })) +
+      (na.length ? '<b style="font-size:12px;display:block;margin-top:8px">Never-activated IMEIs (' + na.length + ')</b><div class="tbw" style="max-height:220px"><table class="tb"><tr><th>IMEI</th><th>Model</th><th>Partner</th><th>EMI date</th><th>Days</th></tr>' + na.slice(0, 200).map(function (r) { return '<tr><td style="font-family:monospace">' + r.imei + "</td><td>" + esc(r.model) + "</td><td>" + esc(r.partner) + "</td><td>" + fd(r.date) + "</td><td>" + r.days + "</td></tr>"; }).join("") + "</table></div>" : "");
+    sheet(s[0], "", [["⬇", "Excel", function () { download(xlsx([{ name: "Never activated", rows: naSheet(na) }]), "Store_" + String(s[2] || k) + "_never_activated.xlsx"); return false; }, "ghost"]], html);
+  }
+  function settings() {
+    var fl = [["wNA", "Weight · never activated"], ["w6", "Weight · 6+ days"], ["w45", "Weight · 4-5 days"], ["wPre", "Weight · pre-activated"], ["highPct", "High risk · suspected % ≥"], ["highNA", "High risk · or never-activated ≥"], ["medPct", "Medium risk · suspected % ≥"], ["minEMI", "Min EMIs for the % rules"]];
+    sheet("⚙ Risk rules", "Change how stores are scored and banded — saved on this device", [["💾", "Save", function (ov) { fl.forEach(function (x) { var v = parseFloat(ov.querySelector("#st_" + x[0]).value); if (!isNaN(v) && v >= 0) SET[x[0]] = v; }); ls("lact-set", SET); draw(); }, "pri"]],
+      fl.map(function (x) { return '<label class="lb" style="display:block;font-size:12px;font-weight:700;margin:8px 0 3px">' + x[1] + '</label><input class="tx" type="number" id="st_' + x[0] + '" value="' + SET[x[0]] + '">'; }).join(""));
+  }
+  function exportXl() {
+    var stores = storeRows().sort(function (a, b) { return b.score - a.score; }), T = agg(function (i) { return X.sType[DATA.cube.si[i]]; }, { type: 1, fmt: 1 }), Fm = agg(function (i) { return X.sFmt[DATA.cube.si[i]]; }), Sa = agg(function (i) { return X.sState[DATA.cube.si[i]]; }, { state: 1 });
+    var ts = {}; storeRows({ type: 1, fmt: 1 }).forEach(function (o) { var t = ts[o.type] || (ts[o.type] = { s: 0, hi: 0 }); t.s++; if (o.band === "High") t.hi++; });
+    var flt = "Filters — State: " + (F.state || "All") + " · Month: " + (F.month || "All") + " · Partner: " + (F.pcat || "All") + " · Type: " + (F.type || "All") + " · Format: " + (F.fmt || "All");
+    var r1 = [["Reliance late activation & suspected fake EMI — " + DATA.name], [flt], [], ["Store type", "Total stores", "EMI transactions", "Suspected fake EMI", "Suspected %", "Never activated", "Never activated %", "6+ days", "4-5 days", "Pre-activated", "High-risk stores"]];
+    TYPES.forEach(function (t) { var o = T[t] || Z(); r1.push([t, (ts[t] || {}).s || 0, o.n, o.late, +(P(o.late, o.n) * 100).toFixed(2), o.na, +(P(o.na, o.n) * 100).toFixed(2), o.g6, o.g45, o.pre, (ts[t] || {}).hi || 0]); });
+    var r2 = [["Store format", "Store type", "EMI", "Suspected", "Suspected %", "Never activated", "Never %"]].concat(FMTS.filter(function (f) { return Fm[f]; }).map(function (f) { var o = Fm[f]; return [f, typeOf(f), o.n, o.late, +(P(o.late, o.n) * 100).toFixed(2), o.na, +(P(o.na, o.n) * 100).toFixed(2)]; }));
+    var r3 = [["State", "EMI", "Suspected", "Suspected %", "Never activated", "Never %", "6+ days", "Pre-activated"]].concat(Object.keys(Sa).sort(function (a, b) { return P(Sa[b].late, Sa[b].n) - P(Sa[a].late, Sa[a].n); }).map(function (s) { var o = Sa[s]; return [s, o.n, o.late, +(P(o.late, o.n) * 100).toFixed(2), o.na, +(P(o.na, o.n) * 100).toFixed(2), o.g6, o.pre]; }));
+    var r4 = [["Rank", "Store", "State", "Store code", "Format", "Type", "EMI", "Suspected", "Suspected %", "6+ days", "4-5 days", "Never activated", "Never %", "Pre-activated", "Risk score", "Risk band"]].concat(stores.map(function (o, i) { return [i + 1, o.name, o.state, o.code, o.fmt, o.type, o.n, o.late, +(o.p * 100).toFixed(2), o.g6, o.g45, o.na, +(o.pn * 100).toFixed(2), o.pre, o.score, o.band]; }));
+    var r5 = [["#", "Action", "How", "Owner", "When", "KPI"]].concat(ACTIONS.map(function (a, i) { return [i + 1].concat(a); }));
+    download(xlsx([{ name: "Digital vs Jio", rows: r1.concat([[]]).concat(r2) }, { name: "States", rows: r3 }, { name: "Stores", rows: r4 }, { name: "Never activated", rows: naSheet(naRows()) }, { name: "Action plan", rows: r5 }]), "Reliance_late_activation_analysis.xlsx");
+  }
+  function upload() {
+    sheet("⬆ Upload new data", "The same Excel export (Late activation data with IMEI, Store name, Partner, Late Activation Ageing…)", [["📂", "Choose file", function (ov) {
+      var inp = document.createElement("input"); inp.type = "file"; inp.accept = ".xlsx,.xls,.csv,.json"; inp.onchange = function () {
+        var fl = inp.files[0]; if (!fl) return;
+        if (/\.json$/i.test(fl.name)) { fl.text().then(function (t) { try { var cu = JSON.parse(t); if (!cu || cu.v !== 1 || !cu.cube) throw 0; setData(cu); if (ADMIN) api({ action: "lact-save", data: cu }).then(function (r) { toast(r.ok ? "Loaded and saved for everyone" : (r.error || "Loaded on this device")); }); } catch (e) { toast("That isn't a late-activation data pack"); } }); return; }
+        VIEW.innerHTML = '<div class="card"><div class="loading"><div class="spin"></div>Reading ' + esc(fl.name) + " — a big file takes up to a minute…</div></div>";
+        var go = function () { fl.arrayBuffer().then(function (buf) { setTimeout(function () { try { var wb = XLSX.read(buf, { type: "array", dense: true }), rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "", raw: false }); var cu = buildCube(rows, fl.name); rows = null; setData(cu); var sz = JSON.stringify(cu).length;
+          if (ADMIN && sz < 5.5e6) sheet("Save for everyone?", nf(cu.rows) + " EMIs read. Save this data so the whole team sees it in the app?", [["💾", "Save", function () { api({ action: "lact-save", data: cu }).then(function (r) { toast(r.ok ? "Saved for everyone" : (r.error || "Couldn't save")); }); }, "pri"], ["👁", "Only on this device", function () { }, "ghost"]], "");
+          else toast(nf(cu.rows) + " EMIs loaded (this device only)"); } catch (e) { toast(e.message || "Couldn't read that file"); boot(); } }, 30); }); };
+        if (window.XLSX) go(); else { var s = document.createElement("script"); s.src = "/vendor/xlsx.full.min.js"; s.onload = go; s.onerror = function () { toast("Couldn't load the Excel reader"); }; document.head.appendChild(s); }
+      }; inp.click();
+    }, "pri"]], '<div class="mini">The Excel export, or the small data pack (.json) made from it. The file is read on this device; admins can then save it for the whole team.</div>');
+  }
+  function setData(d) { DATA = d; prep(); draw(); }
+  function boot() {
+    if (EMBED) return setData(EMBED);
+    api({ action: "lact-get" }).then(function (r) {
+      if (r.ok && r.data) return setData(r.data);
+      VIEW.innerHTML = '<div class="card" style="text-align:center;padding:26px"><div style="font-size:40px">📂</div><b>No data yet</b><div class="mini" style="margin:6px 0 12px">' + esc(r.error || "Upload the Reliance late-activation Excel to start.") + '</div><button class="btn pri" id="up0">⬆ Upload the Excel</button></div>';
+      $("up0").onclick = upload;
+    });
+  }
+  boot();
+})();
+</script>
+</body>
+</html>
