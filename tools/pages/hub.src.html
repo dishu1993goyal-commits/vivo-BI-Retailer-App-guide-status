@@ -54,6 +54,7 @@ section.cat{scroll-margin-top:120px}
 .it .ic3{width:48px;height:48px;font-size:23px}
 .pill{display:inline-flex;gap:6px;align-items:center;background:rgba(255,255,255,.16);border-radius:99px;padding:4px 10px;font-size:12px;margin-top:8px}
 </style>
+<script src="toolfeats.js?v=1"></script>
 </head>
 <body>
 <div class="hero">
@@ -161,6 +162,16 @@ section.cat{scroll-margin-top:120px}
     CATS.forEach(function (c) { c.items.concat(customItems(c.id)).forEach(function (it) { if (visible(it, c)) IDX.push({ t: it[4], l: it[2], ic: it[1], cat: c.id, cn: c.name, col: c.col, b: it[5], id: it[0] }); }); });
     return IDX;
   }
+  var FEATC = null;
+  function FEATS() {   // [{ t: "t:file.html#go=Label", l: "🔥 Heatmap", f: tool name }] for the tools this person can open
+    if (FEATC && FEATC.n === IDX.length) return FEATC.L;
+    var TF = window.BITOOLFEATS || {}, L = [], seen = {};
+    IDX.forEach(function (x) {
+      if (!/^t:/.test(x.t)) return; var file = x.t.slice(2).split("#")[0]; if (seen[file] || !TF[file]) return; seen[file] = 1;
+      TF[file].forEach(function (lab) { var plain = lab.replace(/^[^A-Za-z0-9]+/, "").trim(); L.push({ t: "t:" + file + "#go=" + encodeURIComponent(plain), l: lab, ic: x.ic, cn: x.cn, cat: x.cat, col: x.col, id: x.id + "-tab", f: x.l }); });
+    });
+    FEATC = { n: IDX.length, L: L }; return L;
+  }
   var byT = function (t) { for (var i = 0; i < IDX.length; i++) if (IDX[i].t === t) return IDX[i]; return null; };
   function favList() {
     if (!FAV) FAV = QUICK.map(function (x) { return x[3]; });
@@ -215,9 +226,12 @@ section.cat{scroll-margin-top:120px}
     $("qx").style.display = q ? "" : "none";
     if (q) {
       var hits = IDX.map(function (x) { return { x: x, s: score(x, q) }; }).filter(function (h) { return h.s > 0; }).sort(function (a, b) { return b.s - a.s || a.x.l.localeCompare(b.x.l); });
+      // tabs inside the tools: open the tool straight on that tab
+      var fh = FEATS().map(function (x) { return { x: x, s: score(x, q) * 0.9 }; }).filter(function (h) { return h.s > 0; }).sort(function (a, b) { return b.s - a.s || a.x.l.localeCompare(b.x.l); }).slice(0, 40);
+      hits = hits.concat(fh);
       var seen = {}; hits = hits.filter(function (h) { if (seen[h.x.t]) return false; seen[h.x.t] = 1; return true; });
       $("chips").innerHTML = '<span class="muted" style="font-size:12px;padding:6px 2px">' + hits.length + " match" + (hits.length === 1 ? "" : "es") + (hits.length ? " · Enter opens the first" : "") + "</span>";
-      H = hits.length ? '<div class="lst">' + hits.map(function (h) { return row(h.x, h.x.cn); }).join("") + "</div>" : '<div class="empty2">No tool matches “' + esc(Q) + "”.<br><small>Try a shorter word.</small></div>";
+      H = hits.length ? '<div class="lst">' + hits.map(function (h) { return row(h.x, h.x.f ? "↳ tab in " + h.x.f : h.x.cn); }).join("") + "</div>" : '<div class="empty2">No tool matches “' + esc(Q) + "”.<br><small>Try a shorter word.</small></div>";
       $("hb").innerHTML = H; wire(); return;
     }
     var fav = favList(), need = IDX.filter(function (x) { return nB(x) > 0; }), seenN = {}; need = need.filter(function (x) { if (seenN[x.t]) return false; seenN[x.t] = 1; return true; });
