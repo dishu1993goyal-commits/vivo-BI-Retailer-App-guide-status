@@ -48,5 +48,29 @@ export async function plogAction(b, ctx) {
     if (!r || !r.ok) return J(502, { ok: false, error: r && r.notConfigured ? "AI is not set up yet — add a key in 🔀 AI Router." : "The AI is busy — try again in a minute." });
     return J(200, { ok: true, answer: r.text, model: r.model || "" });
   }
+  if (b.action === "pp-log-chat") {   // 💬 Ask AI about the logs: "plan" picks the analyses (run on ALL rows in the browser), "answer" explains the results
+    if (!askAI) return J(500, { ok: false, error: "AI not available" });
+    const plan = b.mode === "plan";
+    const sys = plan ? PLAN_SYS : CHAT_SYS;
+    const ctxt = (plan ? PLAN_TOOLS + "\n\n" : "API RULES:\nOLD APIs are SOAP: blocking / query APIs Status 1 = success, 0 = failure; unblocking APIs (UpdateImeiInfo, UnFlag04, UpdateImeiflag02/03) 0 = success, 2 = failure; -1 = wrong strUID / strPwd. NEW APIs (vWork) are JSON: success = code 200 and processStatus true.\nKnown issue: partner gateway shows \"Vivo Vendor's Service Unavailable … CircuitBreaker open\" when its own time-out / circuit breaker fires — vivo may still have blocked the IMEI (logged success), so the retry gets \"Handset already sold or EMI done\".\n\n") +
+      "LOG SUMMARY (all rows the user fetched):\n" + String(b.summary || "").slice(0, 9000) + (b.results ? "\n\nRESULTS OF THE ANALYSIS THE APP RAN ON ALL ROWS (JSON):\n" + String(b.results).slice(0, 26000) : "");
+    const r = await askAI(env, s(b.q, 1500), ctxt, Array.isArray(b.hist) ? b.hist.slice(-4) : [], aiFetch, { system: sys, label: "API LOGS", ctxMax: 42000, maxTokens: plan ? 700 : 2600, task: plan ? "fast" : "think", json: plan, raw: plan, budgetMs: 26000, callMs: 23000 });
+    if (!r || !r.ok) return J(502, { ok: false, error: r && r.notConfigured ? "AI is not set up yet — add a key in 🔀 AI Router." : "The AI is busy — try again in a minute." });
+    return J(200, { ok: true, answer: r.text, model: r.model || "" });
+  }
   return J(400, { ok: false, error: "Unknown action" });
 }
+const PLAN_TOOLS = `ANALYSES THE APP CAN RUN ON ALL ROWS (pick 1-3):
+- sequences {pattern: "fail_then_ok" | "ok_then_fail" | "repeat" , api?: text, partner?: text, within_min?: number} — per IMEI, ordered attempts: e.g. 1st failed then later succeeded; returns cases with every attempt (time, API, status, reason, response time) + stats of the 1st attempt (reasons, response time)
+- filter {status?: "ok"|"fail"|"nores", api?: text, partner?: text, contains?: text (searched in reason / request / response), imei?: text, from?: "YYYY-MM-DD HH:MM", to?: "..."} — matching rows: count, reasons, sample
+- group {by: "partner"|"api"|"reason"|"hour"|"day"|"code"|"side"|"status", status?: "ok"|"fail"} — counts, success %, response time by group
+- durations {by?: "api"|"partner"|"hour"|"status", status?} — response-time stats (only if the logs have a response time / duration)
+- imei {imeis: ["…"]} — full timeline of given IMEIs
+- errors {} — failure reasons with the app's fix and owner`;
+const PLAN_SYS = `You plan analyses of API logs for vivo's affordability partner APIs. Reply ONLY with JSON: {"steps":[{"tool":"…","args":{…}}]} using 1-3 of the listed analyses that best answer the user's question. Use exact field values only when the user gave them. No prose.`;
+const CHAT_SYS = `You are the API support engineer for vivo India's affordability partner APIs, answering questions about logs the user fetched (OLD SOAP "Imei Opera Logs" and/or NEW vWork "EMI log").
+You get a SUMMARY and the RESULTS of analyses the app ran on ALL the rows. Answer the user's exact question from those results:
+- Lead with the answer and the numbers (counts, %, times). Quote IMEIs / times from the results as examples (max 8).
+- If they ask why / how to fix: give the root cause and a concrete fix, split by owner (vivo IT developer / partner developer / business set-up) — field names, values, API behaviour, retries, time-outs.
+- If the results don't contain what is needed (e.g. no response-time column), say so plainly and say what to fetch or log instead.
+- Short: bullets and small tables (markdown), no greetings, no repetition. Never invent data.`;

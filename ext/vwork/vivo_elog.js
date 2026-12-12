@@ -196,6 +196,10 @@
       if (!a.arr.length) { F.err = "empty"; return; }
       var tot = a.total >= 0 ? a.total : rq.total; if (a.arr.length < SZ && tot > a.arr.length) SZ = a.arr.length;   // the service caps the page size
       km = keyMap(heads, screen, a.arr); if (km.filter(Boolean).length < 3 || !km.ok(/request\s*param|^request/) || !km.ok(/response\s*param|^response/)) { F.err = "map"; return; }
+      // extra fields vWork sends but doesn't show (response time, cost, status…) — kept as extra columns for the analysis
+      var used = {}; km.forEach(function (k) { if (k) used[k] = 1; });
+      Object.keys(a.arr[0] || {}).filter(function (k) { return !used[k] && /time|cost|elapsed|duration|spend|took|status|code|result|msg|message|ip/i.test(k) && a.arr.slice(0, 20).every(function (o) { return o[k] == null || typeof o[k] !== "object"; }); }).slice(0, 8).forEach(function (k) { km.push(k); heads.push(k); });
+      F.heads = heads;
       F.total = tot; pages[1] = toRows(a.arr); F.got = a.arr.length; size += JSON.stringify(pages[1]).length;
       var N = tot > 0 ? Math.ceil(tot / SZ) : 1, next = 2, live = 0;
       var finish = function () { var L = []; for (var p = 1; p <= N; p++) if (pages[p]) L = L.concat(pages[p]); F.rows = L; F.done = 1; };

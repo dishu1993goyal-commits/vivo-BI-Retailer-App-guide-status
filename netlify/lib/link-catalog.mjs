@@ -6700,6 +6700,7 @@ export const LINK_CATALOG = {
 "pp-get",
 "pp-log",
 "pp-log-ai",
+"pp-log-chat",
 "pp-log-get",
 "pp-log-list",
 "pp-log-save",
@@ -6847,12 +6848,20 @@ export const LINK_CATALOG = {
 "🔁 Double-block check"
 ],
 [
+"lgchat",
+"💬 Ask AI about these logs"
+],
+[
 "lgdb",
 "📊 Dashboard"
 ],
 [
 "lgxl",
 "⬇ Excel — after “📊 Dashboard”"
+],
+[
+"lgcs",
+"Send"
 ],
 [
 "lgdbai",
