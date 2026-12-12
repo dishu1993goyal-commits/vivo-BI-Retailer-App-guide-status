@@ -51,6 +51,10 @@
     var rows = trs.map(function (tr) { return [].map.call(tr.querySelectorAll("td"), full); }).filter(function (r) { return r.some(function (c) { return c; }); });
     return { heads: heads, rows: rows };
   }
+  function scroller(t) {   // the table's own scrolling body (vxe / Element / Ant), else none
+    var c = [].filter.call(t.querySelectorAll(".vxe-table--main-wrapper .vxe-table--body-wrapper, .vxe-table--body-wrapper, .vxe-table--body-inner-wrapper, .el-table__body-wrapper .el-scrollbar__wrap, .el-table__body-wrapper, .ant-table-body, .el-scrollbar__wrap, [class*=body-wrapper]"), function (e) { return e.scrollHeight > e.clientHeight + 20 && /auto|scroll/.test(getComputedStyle(e).overflowY); });
+    return c[0] || null;
+  }
   function pager() { return [].filter.call(qa(".el-pagination,.ant-pagination,.vxe-pager,[class*=pagination]"), vis)[0] || null; }
   function nextBtn() { var p = pager(); if (!p) return null; var b = p.querySelector(".btn-next,.ant-pagination-next,.vxe-pager--next-btn"); if (!b) b = [].filter.call(p.querySelectorAll("button,li,a"), function (x) { return /next/i.test((x.getAttribute("aria-label") || x.title || "") + " " + x.className); })[0]; if (!b || b.disabled || b.getAttribute("aria-disabled") === "true" || /disabled/.test(b.className) || !vis(b)) return null; return b; }
   function totalNum() { var m = qa("body").map(txt).join(" ").match(/total\s*:?\s*([\d,]+)\s*(items|records|条)?/i) || qa("body").map(txt).join(" ").match(/共\s*([\d,]+)\s*条/); return m ? +m[1].replace(/,/g, "") : -1; }
@@ -130,7 +134,15 @@
   function fillFull(R) {   // screen rows → the same rows from the list service: whole Request / Response Parameters
     var C = W.__biElogCap || [], H = R.heads.map(function (h) { return h.toLowerCase(); }), iI = H.findIndex(function (h) { return /^imei$/.test(h); }), iQ = H.findIndex(function (h) { return /request\s*param/.test(h); }), iS = H.findIndex(function (h) { return /response\s*param/.test(h); });
     if (iQ < 0 && iS < 0) return 0;
-    var n = 0;
+    var n = 0, iT = H.findIndex(function (h) { return /request\s*time/.test(h); }), dg = function (v) { return String(v || "").replace(/\D/g, ""); };
+    if (iI >= 0 && iT >= 0 && C.length) {   // match each screen row by IMEI + request time (works with any page size / scrolling)
+      var M = {};
+      C.forEach(function (A) { if (!A.length) return; var ks0 = Object.keys(A[0]), ki = ks0.filter(function (k) { return /imei/i.test(k); })[0], kt = ks0.filter(function (k) { return /req.*time|request.*date|createtime|create_time|reqtime/i.test(k); })[0];
+        var kq0 = ks0.filter(function (k) { return /req.*param|^request$|reqparam|requestbody|reqbody/i.test(k); })[0], kr0 = ks0.filter(function (k) { return /res.*param|^response$|resparam|responsebody|resbody/i.test(k); })[0];
+        if (!ki || !kt) return; A.forEach(function (o) { M[dg(o[ki]) + "|" + dg(o[kt]).slice(0, 14)] = { q: kq0 ? o[kq0] : null, r: kr0 ? o[kr0] : null }; }); });
+      R.rows.forEach(function (r) { var o = M[dg(r[iI]) + "|" + dg(r[iT]).slice(0, 14)]; if (!o) return; if (iQ >= 0 && o.q != null) { r[iQ] = sval(o.q); n++; } if (iS >= 0 && o.r != null) { r[iS] = sval(o.r); n++; } });
+      if (n) return n;
+    }
     for (var c = C.length - 1; c >= 0; c--) {
       var A = C[c]; if (A.length !== R.rows.length) continue;
       var im0 = iI >= 0 ? String(R.rows[0][iI] || "").replace(/\D/g, "") : "";
@@ -285,18 +297,25 @@
         var t = tableEl();
         if (!t) { if (/set more filter criteria/i.test(qa("body").map(txt).join(" "))) return fin("err", "vWork needs a filter: give a Request Time range or IMEIs"); if (since() > 30) return fin(X.rows.length ? "done" : "err", X.rows.length ? "Read " + X.rows.length + " rows" : "No EMI log list on the screen"); return out({ s: "run", pct: 40, msg: "Waiting for the list…" }); }
         if (!S.wide) { widen(); S.wide = 1; save(S); return out({ s: "run", pct: 41, msg: "Widening Request / Response Parameters…" }); }
+        if (S.pgWait) { if (since() < 2) return out({ s: "run", pct: 42, msg: "Opening page " + (S.pages + 1) + "…" }); S.pgWait = 0; var sc0 = scroller(t); if (sc0) { sc0.scrollTop = 0; try { sc0.dispatchEvent(new Event("scroll")); } catch (x) { } } save(S); return out({ s: "run", pct: 42, msg: "Reading page " + (S.pages + 1) + "…" }); }
         var R = readTable(t), full = fillFull(R); if (full) S.full = (S.full || 0) + 1;
         var cutN = R.rows.filter(function (r) { return r.some(function (c) { return /(…|\.\.\.)$/.test(c); }); }).length; S.cutN = (S.cutN || 0) + (full ? 0 : cutN);
-        var sg = R.rows.length + "|" + JSON.stringify(R.rows[0] || "") + JSON.stringify(R.rows[R.rows.length - 1] || "");
-        if (sg !== S.sig) {
-          if (!X.heads.length) X.heads = R.heads;
-          R.rows.forEach(function (r) { var k = JSON.stringify(r); if (X.seen[k]) return; X.seen[k] = 1; X.size += k.length; if (X.size > CAP) { X.trunc = true; return; } X.rows.push(r); });
-          S.sig = sg; S.pages++; save(S);
-          var nb = nextBtn();
-          if (!nb || S.pages >= S.max || X.trunc || !R.rows.length) return fin("done", "Read " + X.rows.length + " EMI log rows from " + S.pages + " page(s)" + (S.cutN ? " · ⚠ " + S.cutN + " rows still cut (…) on screen" : " · full Request / Response text") + (S.cf && S.cf.length ? " · filtered in the BI app: " + S.cf.join(", ") : "") + (X.trunc ? " (size limit — narrow the time range)" : ""));
-          tap(nb); S.t0 = S.tick; save(S);
-        }
-        if (since() > 40) return fin("done", "Read " + X.rows.length + " rows (the next page didn't open)");
+        if (!X.heads.length) X.heads = R.heads;
+        var HL = R.heads.map(function (h) { return String(h).toLowerCase(); }), skip = HL.map(function (h) { return /request\s*param|response\s*param/.test(h); });
+        var added = 0; R.rows.forEach(function (r) {   // same log row seen again while scrolling: keep one (the fuller text)
+          var k = JSON.stringify(r.filter(function (_, i) { return !skip[i]; })), j = X.seen[k];
+          if (j != null) { if (JSON.stringify(r).length > JSON.stringify(X.rows[j - 1]).length) X.rows[j - 1] = r; return; }
+          X.size += JSON.stringify(r).length; if (X.size > CAP) { X.trunc = true; return; } X.rows.push(r); X.seen[k] = X.rows.length; added++;
+        });
+        var msg0 = function (m) { return out({ s: "run", pct: Math.min(95, 42 + Math.round(50 * (S.total > 0 ? X.rows.length / S.total : S.pages / 20))), msg: m + " · " + X.rows.length + (S.total > 0 ? " of " + S.total : "") + " rows read" }); };
+        // vWork shows the rows in a scrolling box (only the visible ones are on the page): scroll it down and keep reading
+        var sc = scroller(t);
+        if (!X.trunc && sc && sc.scrollTop + sc.clientHeight < sc.scrollHeight - 4) { sc.scrollTop = Math.min(sc.scrollHeight, sc.scrollTop + Math.max(160, Math.round(sc.clientHeight * 0.8))); try { sc.dispatchEvent(new Event("scroll")); } catch (x) { } S.idle = 0; save(S); return msg0("Scrolling the list"); }
+        if (!X.trunc && (added || ((S.idle = (S.idle || 0) + 1) < 3 && S.total > 0 && X.rows.length < S.total))) { if (added) S.idle = 0; save(S); return msg0("Loading more rows"); }   // more rows may load at the end of the list
+        S.idle = 0; S.pages++; save(S);
+        var nb = nextBtn();
+        if (!nb || S.pages >= S.max || X.trunc || (S.total > 0 && X.rows.length >= S.total)) return fin("done", "Read " + X.rows.length + (S.total > 0 ? " of " + S.total : "") + " EMI log rows" + (S.pages > 1 ? " from " + S.pages + " pages" : "") + (S.cutN ? " · ⚠ " + S.cutN + " rows still cut (…) on screen" : " · full Request / Response text") + (S.cf && S.cf.length ? " · filtered in the BI app: " + S.cf.join(", ") : "") + (X.trunc ? " (size limit — narrow the time range)" : ""));
+        tap(nb); S.t0 = S.tick; S.pgWait = 1; save(S);
         return out({ s: "run", pct: Math.min(95, 42 + S.pages * 2), msg: "Reading page " + (S.pages + 1) + (S.total > 0 ? " · " + S.total + " rows in vWork" : "") + " · " + X.rows.length + " read" });
       }
       return out({ s: "run", pct: 50, msg: "Working…" });
