@@ -119,7 +119,7 @@
         var pump = function () {
           if (done) return;
           if (rows.length >= want || (next > lastPage && !inFlight)) return fin(rows.length >= MAXROWS);
-          while (inFlight < 8 && next <= lastPage) (function (pgn) {
+          while (inFlight < 4 && next <= lastPage) (function (pgn) {
             inFlight++;
             ask1(rec, reqFor(rec, P, pgn, size)).then(function (L) { inFlight--; add(L); say("📡 Reading vWork data… " + rows.length + (total ? " of " + total : "") + " rows"); pump(); },
               function () { inFlight--; fails++; if (fails > 8) return fin(true); pump(); });
@@ -749,7 +749,7 @@
     var cur = function () { var c = p.querySelector(".is-active, .number.active, .ant-pagination-item-active, .vxe-pager--num-btn.is--active, [aria-current]"); return c ? +tx(c) : 1; };
     if (cur() === n) return Promise.resolve(true);
     var t = mainEl(doc), s0 = t ? sig(t) : "";
-    var waitNew = function () { var w = 0; return (function wt() { return sleep(200).then(function () { w += 200; var t2 = mainEl(doc); if (t2 && sig(t2) !== s0 && !busy(doc)) return true; if (w > 12000) return false; return wt(); }); })(); };
+    var waitNew = function () { var w = 0; return (function wt() { return sleep(400).then(function () { w += 400; var t2 = mainEl(doc); if (t2 && sig(t2) !== s0 && !busy(doc)) return true; if (w > 12000) return false; return wt(); }); })(); };
     var jump = p.querySelector(".el-pagination__jump input, .ant-pagination-options-quick-jumper input, .vxe-pager--goto, input[type=number]");
     if (jump) { say("Going to page " + n + "…"); setVal(jump, String(n)); key(jump, "Enter"); try { jump.blur(); } catch (e) { } return waitNew().then(function () { return cur() === n; }); }
     var num = [].filter.call(p.querySelectorAll("li, button, a"), function (x) { return vis(x) && tx(x) === String(n); })[0];
@@ -772,7 +772,7 @@
         res(pages ? { head: lab.head, rows: rows, pages: pages, fails: fails, last: got.reduce(function (m, L, i) { return L ? i : m; }, -1) + from, total: rec.total || domTotal() || 0 } : null);
       };
       var pump = function () {
-        while (next < n && (n - left) + 8 > next) (function (i) {
+        while (next < n && (n - left) + 4 > next) (function (i) {
           ask1(rec, reqFor(rec, P, base + from - 1 + i, size)).then(function (L) { got[i] = L; }, function () { fails++; }).then(function () {
             left--; say("📡 Reading pages " + from + "–" + to + " from vWork… " + (n - left) + " of " + n + " pages"); if (!left) return fin(); pump(); });
         })(next++);
@@ -811,7 +811,7 @@
         var b = nextBtn(doc); if (disabled(b)) { note = " · no more pages after page " + (from + pg - 1); return null; }
         try { b.scrollIntoView({ block: "center" }); } catch (e) { }
         var s0 = sig(t), c0 = CAPS[0] && CAPS[0].at; tap(b);
-        var wt = 0, tries = 0; return (function wait() { return sleep(200).then(function () { wt += 200; var t2 = mainEl(doc); if ((t2 && sig(t2) !== s0 || CAPS[0] && CAPS[0].at !== c0) && !busy(doc)) return sleep(300).then(one); if (wt > 6000 && !tries) { tries = 1; tap(nextBtn(doc) || b); } if (wt > 15000) { note = " · stopped at page " + (from + pg - 1) + " — vWork's › button didn't respond"; return null; } return wait(); }); })();
+        var wt = 0, tries = 0; return (function wait() { return sleep(400).then(function () { wt += 400; var t2 = mainEl(doc); if ((t2 && sig(t2) !== s0 || CAPS[0] && CAPS[0].at !== c0) && !busy(doc)) return sleep(300).then(one); if (wt > 6000 && !tries) { tries = 1; tap(nextBtn(doc) || b); } if (wt > 15000) { note = " · stopped at page " + (from + pg - 1) + " — vWork's › button didn't respond"; return null; } return wait(); }); })();
       })();
     }).then(function () {
       if (!rows.length) { busyOn(false); w.remove(); return msg("e", doc || bestCap() ? "Nothing to read." : "No table on this screen yet — press Query first."); }
@@ -944,7 +944,7 @@
       if (pg >= n || STOPACT) return null;
       var b = nextBtn(doc); if (disabled(b)) return null;
       var s0 = sig(t); tap(b);
-      var w = 0; return (function wait() { return sleep(200).then(function () { w += 200; var t2 = mainEl(doc); if (t2 && sig(t2) !== s0 && !busy(doc)) return one(); if (w > 12000) return null; return wait(); }); })();
+      var w = 0; return (function wait() { return sleep(400).then(function () { w += 400; var t2 = mainEl(doc); if (t2 && sig(t2) !== s0 && !busy(doc)) return one(); if (w > 12000) return null; return wait(); }); })();
     })().then(function () {
       if (!rows.length) return "Nothing to export.";
       if (andAsk) { FULL = { name: title, head: head || [], rows: rows, how: pg + " pages" }; return "Read " + pg + " page" + (pg > 1 ? "s" : "") + " (" + rows.length + " rows) — ask your question now."; }
