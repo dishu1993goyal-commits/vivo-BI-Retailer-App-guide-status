@@ -19,7 +19,7 @@
   function save(S) { try { sessionStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
   function out(o) { return JSON.stringify(o); }
   function busy() { return [].some.call(qa(".el-loading-mask,.ant-spin-spinning,.vxe-loading.is--visible,.ant-spin-container.ant-spin-blur"), vis); }
-  var CAP = 1700000;
+  var CAP = 4500000;
 
   function loginPage(job) {
     var pw = [].filter.call(qa("input[type=password]"), vis)[0]; if (!pw) return null;
@@ -127,11 +127,81 @@
   function hookNet() {
     docs().forEach(function (d) {
       var w = d.defaultView; if (!w || w.__biElogNet) return; w.__biElogNet = 1;
-      var keep = function (t) { try { if (!t || t.length < 30 || !/req/i.test(t) || !/res/i.test(t)) return; var a = findArr(JSON.parse(t)); if (a && a.length) { var C = W.__biElogCap = W.__biElogCap || []; C.push(a); if (C.length > 60) C.shift(); } } catch (e) { } };
-      try { var of = w.fetch; if (of) w.fetch = function () { return of.apply(this, arguments).then(function (r) { try { r.clone().text().then(keep, function () { }); } catch (e) { } return r; }); }; } catch (e) { }
-      try { var XS = w.XMLHttpRequest.prototype.send; w.XMLHttpRequest.prototype.send = function () { var x = this; try { x.addEventListener("load", function () { try { if (!x.responseType || x.responseType === "text") keep(x.responseText); else if (x.responseType === "json") keep(JSON.stringify(x.response)); } catch (e) { } }); } catch (e) { } return XS.apply(this, arguments); }; } catch (e) { }
+      var keep = function (t, rq) { try { if (!t || t.length < 30 || !/req/i.test(t) || !/res/i.test(t)) return; var j = JSON.parse(t), a = findArr(j); if (a && a.length) { var C = W.__biElogCap = W.__biElogCap || []; C.push(a); if (C.length > 60) C.shift(); if (rq && rq.url) { rq.total = totalIn(j); rq.n = a.length; rq.w = w; W.__biElogReq = rq; } } } catch (e) { } };
+      try { var of = w.fetch; if (of) w.fetch = function (inp, init) { var rq = null; try { rq = { kind: "fetch", url: typeof inp === "string" ? inp : inp && inp.url, method: (init && init.method) || (inp && inp.method) || "GET", headers: hdrObj(init && init.headers), body: init && typeof init.body === "string" ? init.body : null }; } catch (e) { } return of.apply(this, arguments).then(function (r) { try { r.clone().text().then(function (t) { keep(t, rq); }, function () { }); } catch (e) { } return r; }); }; } catch (e) { }
+      try {
+        var XP = w.XMLHttpRequest.prototype, XO = XP.open, XH = XP.setRequestHeader, XS = XP.send;
+        XP.open = function (m, u) { try { this.__bq = { kind: "xhr", method: m, url: u, headers: {} }; } catch (e) { } return XO.apply(this, arguments); };
+        XP.setRequestHeader = function (k, v) { try { if (this.__bq) this.__bq.headers[k] = v; } catch (e) { } return XH.apply(this, arguments); };
+        XP.send = function (body) { var x = this; try { if (x.__bq) x.__bq.body = typeof body === "string" ? body : null; x.addEventListener("load", function () { try { if (!x.responseType || x.responseType === "text") keep(x.responseText, x.__bq); else if (x.responseType === "json") keep(JSON.stringify(x.response), x.__bq); } catch (e) { } }); } catch (e) { } return XS.apply(this, arguments); };
+      } catch (e) { }
     });
   }
+  function hdrObj(h) { var o = {}; try { if (!h) return o; if (typeof h.forEach === "function" && !Array.isArray(h)) h.forEach(function (v, k) { o[k] = v; }); else if (Array.isArray(h)) h.forEach(function (p) { o[p[0]] = p[1]; }); else Object.keys(h).forEach(function (k) { o[k] = h[k]; }); } catch (e) { } return o; }
+  function totalIn(j, d) { d = d || 0; if (!j || typeof j !== "object" || d > 5) return -1; for (var k in j) { if (/^(total|totalCount|totalNum|totalSize|totalElements|count|recordsTotal)$/i.test(k) && isFinite(+j[k]) && +j[k] >= 0) return +j[k]; } for (var k2 in j) { if (j[k2] && typeof j[k2] === "object" && !Array.isArray(j[k2])) { var t = totalIn(j[k2], d + 1); if (t >= 0) return t; } } return -1; }
+  // ===== fast read: ask vWork's own list service (same filters, same login) for big pages, several at a time =====
+  var PG_RX = /^(pageNum|pageNo|page|current|pageIndex|currentPage|pageNumber)$/i, SZ_RX = /^(pageSize|size|limit|rows|pageCount|perPage)$/i;
+  function reqWith(rq, pg, sz) {   // the captured request with page / size changed (JSON body, form body or query string)
+    var url = rq.url, body = rq.body, done = false;
+    if (body && /^\s*[{[]/.test(body)) { try { var o = JSON.parse(body), set = function (x, dd) { if (!x || typeof x !== "object" || dd > 3) return; Object.keys(x).forEach(function (k) { if (PG_RX.test(k)) { x[k] = pg; done = true; } else if (SZ_RX.test(k)) x[k] = sz; else if (x[k] && typeof x[k] === "object") set(x[k], dd + 1); }); }; set(o, 0); body = JSON.stringify(o); } catch (e) { } }
+    else if (body && /=/.test(body)) { body = body.split("&").map(function (p) { var kv = p.split("="), k = decodeURIComponent(kv[0]); if (PG_RX.test(k)) { done = true; return kv[0] + "=" + pg; } if (SZ_RX.test(k)) return kv[0] + "=" + sz; return p; }).join("&"); }
+    var qi = url.indexOf("?");
+    if (qi >= 0) { url = url.slice(0, qi + 1) + url.slice(qi + 1).split("&").map(function (p) { var kv = p.split("="), k = decodeURIComponent(kv[0]); if (PG_RX.test(k)) { done = true; return kv[0] + "=" + pg; } if (SZ_RX.test(k)) return kv[0] + "=" + sz; return p; }).join("&"); }
+    return done ? { url: url, body: body } : null;
+  }
+  function callList(rq, pg, sz) {
+    var r = reqWith(rq, pg, sz); if (!r) return Promise.reject("nopage");
+    var w = rq.w || W;
+    return new Promise(function (res, rej) {
+      try {
+        var x = new w.XMLHttpRequest(); x.open(rq.method || "GET", r.url, true); x.withCredentials = true;
+        Object.keys(rq.headers || {}).forEach(function (k) { try { x.setRequestHeader(k, rq.headers[k]); } catch (e) { } });
+        x.timeout = 60000; x.onload = function () { try { var j = JSON.parse(x.responseText); res({ arr: findArr(j) || [], total: totalIn(j) }); } catch (e) { rej("parse"); } };
+        x.onerror = x.ontimeout = function () { rej("net"); }; x.send(r.body);
+      } catch (e) { rej("send"); }
+    });
+  }
+  function keyMap(heads, screen, arr) {   // which object field fills which column — matched on the rows already on screen
+    var H = heads.map(function (h) { return String(h).toLowerCase(); }), ks = arr.length ? Object.keys(arr[0]) : [], dg = function (v) { return String(v == null ? "" : v).replace(/\s+/g, " ").trim(); };
+    var iI = H.findIndex(function (h) { return /^imei$/.test(h); }), kI = ks.filter(function (k) { return /imei/i.test(k); })[0];
+    var byIm = {}; if (kI) arr.forEach(function (o) { byIm[dg(o[kI])] = byIm[dg(o[kI])] || o; });
+    return H.map(function (h, i) {
+      if (/request\s*param/.test(h)) return ks.filter(function (k) { return /req.*param|^request$|reqparam|requestbody|reqbody/i.test(k); })[0] || null;
+      if (/response\s*param/.test(h)) return ks.filter(function (k) { return /res.*param|^response$|resparam|responsebody|resbody/i.test(k); })[0] || null;
+      if (i === iI) return kI || null;
+      var votes = {};
+      screen.forEach(function (r) { var o = iI >= 0 ? byIm[dg(r[iI])] : null; if (!o) return; var v = dg(r[i]); if (!v) return; ks.forEach(function (k) { if (dg(o[k]) === v || (/time|date/i.test(h) && String(o[k]).replace(/\D/g, "").slice(0, 12) === v.replace(/\D/g, "").slice(0, 12))) votes[k] = (votes[k] || 0) + 1; }); });
+      var best = Object.keys(votes).sort(function (a, b) { return votes[b] - votes[a]; })[0];
+      if (best) return best;
+      if (/time/.test(h)) return ks.filter(function (k) { return /req.*time|createtime|create_time|reqtime|time/i.test(k); })[0] || null;
+      if (/company/.test(h)) return ks.filter(function (k) { return /company|partner/i.test(k); })[0] || null;
+      if (/api/.test(h)) return ks.filter(function (k) { return /api|method|interface/i.test(k); })[0] || null;
+      return null;
+    });
+  }
+  function fmtT(v) { if (typeof v === "number" || /^\d{12,13}$/.test(String(v))) { var d = new Date(+v), p = function (n) { return ("0" + n).slice(-2); }; return d.getFullYear() + "/" + p(d.getMonth() + 1) + "/" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds()); } return v; }
+  function startFast(heads, screen) {
+    var rq = W.__biElogReq, F = W.__biElogFast = { on: 1, done: 0, err: "", rows: [], heads: heads, total: rq.total, got: 0 };
+    var SZ = 1000, PAR = 6, pages = {}, size = 0, km = null;
+    var toRows = function (arr) { return arr.map(function (o) { return km.map(function (k, i) { var v = k ? o[k] : ""; if (/time/i.test(heads[i]) && v != null) v = fmtT(v); return cutF(sval(v), /request\s*param/i.test(heads[i]) ? 1500 : /response\s*param/i.test(heads[i]) ? 2000 : 300); }); }); };
+    callList(rq, 1, SZ).then(function (a) {
+      if (!a.arr.length) { F.err = "empty"; return; }
+      var tot = a.total >= 0 ? a.total : rq.total; if (a.arr.length < SZ && tot > a.arr.length) SZ = a.arr.length;   // the service caps the page size
+      km = keyMap(heads, screen, a.arr); if (km.filter(Boolean).length < 3) { F.err = "map"; return; }
+      F.total = tot; pages[1] = toRows(a.arr); F.got = a.arr.length; size += JSON.stringify(pages[1]).length;
+      var N = tot > 0 ? Math.ceil(tot / SZ) : 1, next = 2, live = 0;
+      var finish = function () { var L = []; for (var p = 1; p <= N; p++) if (pages[p]) L = L.concat(pages[p]); F.rows = L; F.done = 1; };
+      if (N <= 1) return finish();
+      var pump = function () {
+        while (live < PAR && next <= N && !F.stop) {
+          (function (pg) { live++; var tryN = 0, go = function () { callList(rq, pg, SZ).then(function (b) { pages[pg] = toRows(b.arr); F.got += b.arr.length; size += JSON.stringify(pages[pg]).length; if (size > CAP) { F.trunc = 1; next = N + 1; } live--; pump(); }, function () { if (++tryN < 3) return setTimeout(go, 800 * tryN); live--; F.miss = (F.miss || 0) + 1; pump(); }); }; go(); })(next++);
+        }
+        if (!live && next > N) finish();
+      };
+      pump();
+    }, function (e) { F.err = String(e); });
+  }
+  function cutF(v, n) { return v.length > n ? v.slice(0, n) + "…" : v; }
   function sval(v) { return v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v); }
   function fillFull(R) {   // screen rows → the same rows from the list service: whole Request / Response Parameters
     var C = W.__biElogCap || [], H = R.heads.map(function (h) { return h.toLowerCase(); }), iI = H.findIndex(function (h) { return /^imei$/.test(h); }), iQ = H.findIndex(function (h) { return /request\s*param/.test(h); }), iS = H.findIndex(function (h) { return /response\s*param/.test(h); });
@@ -169,7 +239,7 @@
       var M = W.__biElogDone; if (M && (!job || !job.mode || job.id === M.id)) return out(M);
       var S = load();
       hookNet();
-      if (job && job.mode === "elog" && (!S || S.id !== job.id)) { S = { id: job.id, f: job.f || {}, max: Math.max(1, Math.min(400, job.max || 200)), st: "open", tick: 0, t0: 0, tries: 0, pages: 0 }; save(S); W.__biElogData = null; }
+      if (job && job.mode === "elog" && (!S || S.id !== job.id)) { S = { id: job.id, f: job.f || {}, max: Math.max(1, Math.min(400, job.max || 200)), st: "open", tick: 0, t0: 0, tries: 0, pages: 0 }; save(S); W.__biElogData = null; W.__biElogFast = null; W.__biElogReq = null; }
       if (!S) return out({ s: "err", msg: "No job" });
       if (S.done) return out(S.done);
       var X = W.__biElogData || (W.__biElogData = { heads: [], rows: [], seen: {}, size: 0, trunc: false });
@@ -301,6 +371,13 @@
         if (!S.wide) { widen(); S.wide = 1; save(S); return out({ s: "run", pct: 41, msg: "Widening Request / Response Parameters…" }); }
         if (S.pgWait) { if (since() < 2) return out({ s: "run", pct: 42, msg: "Opening page " + (S.pages + 1) + "…" }); S.pgWait = 0; var sc0 = scroller(t); if (sc0) { sc0.scrollTop = 0; try { sc0.dispatchEvent(new Event("scroll")); } catch (x) { } } save(S); return out({ s: "run", pct: 42, msg: "Reading page " + (S.pages + 1) + "…" }); }
         var R = readTable(t), full = fillFull(R); if (full) S.full = (S.full || 0) + 1;
+        var FS = W.__biElogFast;
+        if (FS && FS.on) {   // fast read running
+          if (FS.err) { FS.on = 0; S.slow = 1; save(S); }
+          else if (!FS.done) return out({ s: "run", pct: Math.min(95, 42 + Math.round(53 * FS.got / Math.max(1, FS.total))), msg: "⚡ Fast read · " + FS.got + (FS.total > 0 ? " of " + FS.total : "") + " rows" });
+          else { X.heads = FS.heads; X.rows = FS.rows; X.trunc = !!FS.trunc; S.total = FS.total; S.full = 1; save(S); return fin("done", "⚡ Read " + X.rows.length + (FS.total > 0 ? " of " + FS.total : "") + " EMI log rows" + (FS.miss ? " (" + FS.miss + " pages didn't answer)" : "") + (X.trunc ? " (size limit — narrow the dates)" : "") + (S.cf && S.cf.length ? " · filtered in the BI app: " + S.cf.join(", ") : "")); }
+        }
+        if (!S.slow && !S.fastTry && W.__biElogReq && R.rows.length && R.heads.length) { S.fastTry = 1; save(S); startFast(R.heads, R.rows); return out({ s: "run", pct: 43, msg: "⚡ Fast read starting…" }); }
         var cutN = R.rows.filter(function (r) { return r.some(function (c) { return /(…|\.\.\.)$/.test(c); }); }).length; S.cutN = (S.cutN || 0) + (full ? 0 : cutN);
         if (!X.heads.length) X.heads = R.heads;
         var HL = R.heads.map(function (h) { return String(h).toLowerCase(); }), skip = HL.map(function (h) { return /request\s*param|response\s*param/.test(h); });

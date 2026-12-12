@@ -614,7 +614,9 @@
     var R = lgFilter(lgRecs(run), run);
     var okN = R.filter(function (x) { return x.st === "ok"; }).length, failN = R.filter(function (x) { return x.st === "fail"; }).length;
     toast("📥 " + st.rows.length + " log rows — saving…");
-    api({ action: "pp-log-save", src: run.src, f: run.f, heads: run.heads, rows: run.rows, msg: run.msg, trunc: run.trunc, okN: okN, failN: failN, how: run.how }).then(function (x) { if (x.ok) { run.id = x.id; LGRUNS = x.runs; } else toast("Not saved: " + x.error); LG.run = run; MODE = "log"; lgDraw(); });
+    var keepRows = run.rows, lim = [3000, 1500, 800, 400], li = 0;   // the saved copy must fit one upload: shorten long Request / Response text only if needed
+    while (JSON.stringify(keepRows).length > 5000000 && li < lim.length) { var L0 = lim[li++]; keepRows = run.rows.map(function (r) { return r.map(function (c) { c = String(c == null ? "" : c); return c.length > L0 ? c.slice(0, L0) + "…" : c; }); }); }
+    api({ action: "pp-log-save", src: run.src, f: run.f, heads: run.heads, rows: keepRows, msg: run.msg, trunc: run.trunc, okN: okN, failN: failN, how: run.how }).then(function (x) { if (x.ok) { run.id = x.id; LGRUNS = x.runs; } else toast("Not saved: " + x.error); LG.run = run; MODE = "log"; lgDraw(); });
   }
   function lgPending() {
     if (!BB || !BB.pending) return;

@@ -17,7 +17,7 @@
   function save(S) { try { sessionStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
   function out(o) { return JSON.stringify(o); }
   function busy() { return docs().some(function (d) { return [].some.call(d.querySelectorAll(".datagrid-mask,.datagrid-mask-msg,.panel-loading,.loading"), vis); }); }
-  var CAP = 1700000;   // keep the answer under ~1.7 MB (the app / helper hands it back to the BI page in one piece)
+  var CAP = 4500000;   // keep the answer under ~1.7 MB (the app / helper hands it back to the BI page in one piece)
 
   // ---------- login: user ID + password saved on this phone are filled in; the captcha is always the person's ----------
   function loginPage(job) {
@@ -72,7 +72,7 @@
   function pageSig(d) { var i = d.querySelector(".pagination-num"), x = d.querySelector(".pagination-info"); return (i ? i.value : "") + "|" + (x ? txt(x) : ""); }
   function totalOf(d) { var n = -1; [].forEach.call(d.querySelectorAll(".pagination-info"), function (x) { var m = txt(x).match(/of\s+([\d,]+)/i) || txt(x).match(/([\d,]+)\s*(items|records|条)/i); if (m) n = +m[1].replace(/,/g, ""); }); return n; }
   function tips() { var hit = null; docs().forEach(function (d) { [].forEach.call(d.querySelectorAll(".messager-window,.window"), function (w) { if (hit || !vis(w)) return; var b = w.querySelector(".messager-body"); if (!b) return; var ok = [].filter.call(w.querySelectorAll("a,button,span.l-btn-text"), function (e) { return vis(e) && /^(ok|确定)$/i.test(txt(e)); })[0]; hit = { text: txt(b), ok: ok }; }); }); if (hit && hit.ok) tap(hit.ok.closest("a,button") || hit.ok); return hit; }
-  function cut(v) { v = v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v); return v.length > 4000 ? v.slice(0, 4000) + "…" : v; }
+  function cut(v) { v = v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v); return v.length > 2000 ? v.slice(0, 2000) + "…" : v; }
 
   W.__biIlogRun = function (job) {
     try {
@@ -131,20 +131,30 @@
           if (!o.url) { D.err = "noapi"; return out({ s: "run", pct: 30, msg: "Reading the screen…" }); }
           D.heads = colsOf(G); D.api = { url: o.url, method: (o.method || "post").toUpperCase(), q: Object.assign({}, o.queryParams || {}), sort: o.sortName, order: o.sortOrder }; D.page = 1; D.size = 500;
         }
-        if (!D.fetching) {
-          if (D.rows.length && (D.rows.length >= D.total && D.total > 0 || D.lastN < D.size || D.page > S.max || D.trunc)) return fin("done", "Read " + D.rows.length + " log rows" + (D.trunc ? " (stopped at the size limit — narrow the dates)" : ""));
-          D.fetching = true;
-          var data = Object.assign({}, D.api.q, { page: D.page, rows: D.size }); if (D.api.sort) { data.sort = D.api.sort; data.order = D.api.order; }
-          G.jq.ajax({ url: D.api.url, type: D.api.method, data: data, dataType: "json" }).done(function (r) {
-            var L = Array.isArray(r) ? r : (r && (r.rows || r.data || r.list)) || [];
-            if (r && r.total != null) D.total = +r.total;
-            if (!D.heads.length && L[0]) D.heads = Object.keys(L[0]).map(function (k) { return { f: k, t: k }; });
-            if (L[0]) Object.keys(L[0]).forEach(function (k) { if (!D.heads.some(function (h) { return h.f === k; }) && /resp|result|return|status|msg|error|code/i.test(k)) D.heads.push({ f: k, t: k }); });   // the response, even when the grid hides it
-            L.forEach(function (row) { var j = JSON.stringify(row); D.size2 = (D.size2 || 0) + j.length; if (D.size2 > CAP) { D.trunc = true; return; } D.rows.push(row); });
-            D.lastN = L.length; D.page++; D.fetching = false;
-            if (!L.length && D.page === 2) { D.err = "noapi"; }
-          }).fail(function () { D.fetching = false; D.err = "noapi"; });
+        if (!D.fetching && !D.fast) {   // ⚡ page 1 tells the total and the real page size, then the rest go 6 at a time
+          D.fast = 1; D.fetching = true;
+          var ask = function (pg, sz) { var data = Object.assign({}, D.api.q, { page: pg, rows: sz }); if (D.api.sort) { data.sort = D.api.sort; data.order = D.api.order; } return new Promise(function (res, rej) { G.jq.ajax({ url: D.api.url, type: D.api.method, data: data, dataType: "json", timeout: 90000 }).done(function (r) { res(r); }).fail(function () { rej(); }); }); };
+          var listOf = function (r) { return Array.isArray(r) ? r : (r && (r.rows || r.data || r.list)) || []; };
+          var addHeads = function (L) { if (!D.heads.length && L[0]) D.heads = Object.keys(L[0]).map(function (k) { return { f: k, t: k }; }); if (L[0]) Object.keys(L[0]).forEach(function (k) { if (!D.heads.some(function (h) { return h.f === k; }) && /resp|result|return|status|msg|error|code/i.test(k)) D.heads.push({ f: k, t: k }); }); };
+          var SZ = 2000, pages = {};
+          ask(1, SZ).then(function (r) {
+            var L = listOf(r); if (r && r.total != null) D.total = +r.total; addHeads(L);
+            if (!L.length) { D.err = "noapi"; D.fetching = false; return; }
+            if (L.length < SZ && D.total > L.length) SZ = L.length;   // the portal caps the page size
+            pages[1] = L; D.got = L.length;
+            var N = D.total > 0 ? Math.min(Math.ceil(D.total / SZ), S.max * 10) : 1, next = 2, live = 0, size = JSON.stringify(L).length;
+            var finish = function () { var all = []; for (var q = 1; q <= N; q++) if (pages[q]) all = all.concat(pages[q]); all.forEach(function (row) { var j = JSON.stringify(row); D.size2 = (D.size2 || 0) + j.length; if (D.size2 > CAP) { D.trunc = true; return; } D.rows.push(row); }); D.fetching = false; D.allDone = true; };
+            var pump = function () {
+              while (live < 6 && next <= N && !D.trunc) {
+                (function (pg) { live++; var tries = 0, go = function () { ask(pg, SZ).then(function (r2) { var L2 = listOf(r2); addHeads(L2); pages[pg] = L2; D.got += L2.length; size += JSON.stringify(L2).length; if (size > CAP * 1.2) { D.trunc = true; next = N + 1; } live--; pump(); }, function () { if (++tries < 3) return setTimeout(go, 800 * tries); D.miss = (D.miss || 0) + 1; live--; pump(); }); }; go(); })(next++);
+              }
+              if (!live && (next > N || D.trunc)) finish();
+            };
+            pump();
+          }, function () { D.err = "noapi"; D.fetching = false; });
         }
+        if (D.allDone) return fin("done", "⚡ Read " + D.rows.length + (D.total > 0 ? " of " + D.total : "") + " log rows" + (D.miss ? " (" + D.miss + " pages didn't answer)" : "") + (D.trunc ? " (stopped at the size limit — narrow the dates)" : ""));
+        if (D.fast) return out({ s: "run", pct: Math.min(95, 35 + Math.round(60 * (D.got || 0) / Math.max(1, D.total || 1))), msg: "⚡ Reading logs… " + (D.got || 0) + (D.total > 0 ? " of " + D.total : "") + " rows" });
         return out({ s: "run", pct: Math.min(95, 35 + Math.round(60 * D.rows.length / Math.max(1, D.total || D.rows.length + 500))), msg: "Reading logs… " + D.rows.length + (D.total > 0 ? " of " + D.total : "") + " rows" });
       }
       if (S.st === "screen") {   // fallback: screen by screen with the pager
