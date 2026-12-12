@@ -59,6 +59,36 @@
   }
   function pageSig() { var p = ""; docs().forEach(function (d) { var i = d.querySelector(".pagination-num"); if (i && vis(i)) p += i.value; var x = d.querySelector(".pagination-info"); if (x) p += txt(x); }); return p; }
 
+
+  // ⚡ fast path: after the first batch the portal's own list service is known (EasyUI grid options) — ask it directly for the rest,
+  // several batches at a time, big pages. Same login, same filters; nothing is changed on the portal.
+  function gridApi(chunk) {
+    var hit = null;
+    docs().forEach(function (d) {
+      if (hit) return; var w = d.defaultView, jq = w && (w.jQuery || w.$); if (!jq) return;
+      [].forEach.call(d.querySelectorAll("table.datagrid-f"), function (g) {
+        if (hit) return; var o; try { o = jq(g).datagrid("options"); } catch (e) { return; } if (!o || !o.url) return;
+        var q = Object.assign({}, o.queryParams || {}), key = Object.keys(q).filter(function (k) { return chunk.some(function (im) { return String(q[k] || "").indexOf(im) >= 0; }); })[0];
+        if (!key) return;
+        var cols = [].concat.apply([], [].concat(o.frozenColumns || [], o.columns || [])), col = function (re) { return cols.filter(function (c) { return c && c.field && re.test(String(c.title || "").replace(/<[^>]+>/g, "").trim()); })[0]; };
+        var cI = col(/^imei\s*1?$/i), cA = col(/^activation\s*date/i), cM = col(/^model\s*name/i); if (!cI || !cA) return;
+        var sep = /\n/.test(String(q[key])) ? "\n" : String(q[key]).indexOf(";") >= 0 ? ";" : ",";
+        hit = { jq: jq, url: o.url, method: (o.method || "post").toUpperCase(), q: q, key: key, sep: sep, cI: cI, cA: cA, cM: cM };
+      });
+    });
+    return hit;
+  }
+  function fastRest(A, S, from) {
+    var F = W.__biImqFast = { on: 1, done: 0, n: 0, res: {} }, R0 = F.res, list = S.all.slice(from), size = 300, parts = [];
+    for (var i = 0; i < list.length; i += size) parts.push(list.slice(i, i + size));
+    var val = function (c, row, i) { var v = row[c.field]; try { if (c.formatter) v = c.formatter(v, row, i); } catch (e) { } return String(v == null ? "" : v).replace(/<[^>]+>/g, "").trim(); };
+    var ask = function (part, pg) { var data = Object.assign({}, A.q); data[A.key] = part.join(A.sep); data.page = pg; data.rows = 1000; return new Promise(function (res, rej) { A.jq.ajax({ url: A.url, type: A.method, data: data, dataType: "json", timeout: 90000 }).done(res).fail(rej); }); };
+    var take = function (r) { var L = Array.isArray(r) ? r : (r && (r.rows || r.data || r.list)) || []; L.forEach(function (row, i) { var m = val(A.cI, row, i).match(/\d{15}/); if (m) R0[m[0]] = { found: true, act: val(A.cA, row, i), model: A.cM ? val(A.cM, row, i) : "" }; }); return { n: L.length, total: r && r.total != null ? +r.total : L.length }; };
+    var next = 0, live = 0;
+    var one = function (part) { var pg = 1, tries = 0; var go = function () { ask(part, pg).then(function (r) { var t = take(r); if (t.n && pg * 1000 < t.total) { pg++; return go(); } part.forEach(function (k) { if (!R0[k]) R0[k] = { found: false, act: "", model: "" }; }); F.n += part.length; live--; pump(); }, function () { if (++tries < 3) return setTimeout(go, 800 * tries); F.fail = 1; live--; pump(); }); }; go(); };
+    var pump = function () { while (live < 6 && next < parts.length && !F.fail) { live++; one(parts[next++]); } if (!live && (next >= parts.length || F.fail)) F.done = 1; };
+    pump();
+  }
   W.__biImqRun = function (job) {
     try {
       var S = load();
@@ -74,6 +104,13 @@
       var chunk = S.all.slice(S.i, S.i + S.chunk), pct = Math.round(S.i / S.all.length * 100), head = "Checking " + (S.i + 1) + "–" + (S.i + chunk.length) + " of " + S.all.length;
       if (!chunk.length) return fin("done", "Checked " + S.all.length + " IMEIs on the portal");
 
+      if (S.st === "fast") {   // the rest of the IMEIs straight from the portal's list service
+        var FQ = W.__biImqFast;
+        if (!FQ) { S.st = "open"; S.noFast = 1; save(S); return out({ s: "run", pct: pct, msg: "Next batch…" }); }   // page reloaded: carry on the normal way
+        if (!FQ.done) { save(S); return out({ s: "run", pct: Math.min(99, Math.round((S.i + FQ.n) / S.all.length * 100)), msg: "⚡ Checking IMEIs… " + Math.min(S.all.length, S.i + FQ.n) + " of " + S.all.length }); }
+        if (FQ.fail) { Object.keys(FQ.res).forEach(function (k) { if (S.all.indexOf(k) >= 0) S.res[k] = FQ.res[k]; }); S.st = "open"; S.noFast = 1; save(S); return out({ s: "run", pct: pct, msg: "Carrying on batch by batch…" }); }
+        Object.keys(FQ.res).forEach(function (k) { if (S.all.indexOf(k) >= 0) S.res[k] = FQ.res[k]; }); save(S); return fin("done", "⚡ Checked " + S.all.length + " IMEIs on the portal");
+      }
       if (S.st === "nav") {   // open "Registeration Imeis" (the screen with the imei box + Batch Search)
         var bs = find(/^batch\s*search$/i);
         if (bs) { S.st = "open"; save(S); }
@@ -112,7 +149,8 @@
         var nx = nextPage(), sig = pageSig();
         if (nx && sig !== S.sig && S.pages < Math.ceil(chunk.length / 5) + 2 && Object.keys(R).length && chunk.some(function (k) { return !S.res[k]; })) { S.sig = sig; S.pages++; tap(nx); S.t0 = S.tick; save(S); return out({ s: "run", pct: pct, msg: head + " · page " + (S.pages + 1) }); }
         chunk.forEach(function (k) { if (!S.res[k]) S.res[k] = { found: false, act: "", model: "" }; });
-        S.i += S.chunk; S.st = S.i < S.all.length ? "open" : "end"; save(S);
+        S.i += S.chunk;
+        if (S.i < S.all.length && !S.noFast) { var A = gridApi(chunk); if (A) { S.st = "fast"; save(S); fastRest(A, S, S.i); return out({ s: "run", pct: Math.round(S.i / S.all.length * 100), msg: "⚡ Fast check starting…" }); } } S.st = S.i < S.all.length ? "open" : "end"; save(S);
         if (S.st === "end") return fin("done", "Checked " + S.all.length + " IMEIs on the portal");
         return out({ s: "run", pct: Math.round(S.i / S.all.length * 100), msg: "Next batch…" });
       }
