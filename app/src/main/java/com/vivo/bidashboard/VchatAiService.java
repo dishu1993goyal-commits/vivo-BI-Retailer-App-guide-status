@@ -326,9 +326,9 @@ public class VchatAiService extends AccessibilityService {
                 still[0] = lastText.length() == before ? still[0] + 1 : 0;
                 if (n[0] >= 7 || still[0] >= 2 || lastText.length() > 60000) { if (bubble != null) bubble.setVisibility(View.VISIBLE); openSheet(true); }
                 else step[0].run();
-            }), 900);
+            }), 600);
         };
-        ui.postDelayed(step[0], 600);
+        ui.postDelayed(step[0], 400);
     }
 
 
@@ -358,11 +358,16 @@ public class VchatAiService extends AccessibilityService {
                 if (bubble != null) bubble.setText(String.valueOf(Math.min(999, tRows.size())));
                 if (page[0] >= to || still[0] >= 2 || tRows.size() >= 20000) { finishPages(md, from, page[0] - still[0], still[0] >= 2 ? "end" : "ok"); return; }
             } else { String s1 = pageSig(); still[0] = s1.equals(sig[0]) ? still[0] + 1 : 0; sig[0] = s1; if (still[0] >= 3) { finishPages(md, from, page[0], "short"); return; } }
+            final String s0 = pageSig();
             nextPage();
             page[0]++;
-            ui.postDelayed(step[0], 1300);
+            // ⚡ go on as soon as the new page is on screen (checked every 200 ms), at most 2 s
+            final int[] waited = { 0 };
+            final Runnable[] wait = new Runnable[1];
+            wait[0] = () -> { waited[0] += 200; String s2 = pageSig(); if ((!s2.equals(s0) && waited[0] >= 400) || waited[0] >= 2000) step[0].run(); else ui.postDelayed(wait[0], 200); };
+            ui.postDelayed(wait[0], 200);
         };
-        ui.postDelayed(step[0], 500);
+        ui.postDelayed(step[0], 300);
     }
     void stopPages() { pagesOn = false; }
     private void finishPages(String md, int from, int last, String why) {
