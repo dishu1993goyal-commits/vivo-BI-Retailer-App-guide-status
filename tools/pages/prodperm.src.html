@@ -638,9 +638,9 @@
     el.innerHTML = '<div class="card" style="margin-top:12px"><div class="row" style="gap:6px;flex-wrap:wrap"><b>' + (run.src === "old" ? "🟨 Old APIs · Imei Opera Logs" : "🟦 New APIs · vWork EMI log") + '</b><span class="muted" style="font-size:12px">' + esc(lgFtext(run.f, run.src)) + (run.trunc ? " · ⚠ stopped at the size limit" : "") + "</span></div>" +
       '<div class="kp"><div><b>' + A.n + '</b><span>requests</span></div><div><b style="color:#13693F">' + A.ok + '</b><span>success</span></div><div><b style="color:#B42318">' + A.fail + '</b><span>failed</span></div><div><b>' + pc(A.ok, A.ok + A.fail) + '</b><span>success rate</span></div></div>' +
       '<div class="kp"><div><b>' + A.partner.length + '</b><span>partners</span></div><div><b>' + A.api.length + '</b><span>APIs</span></div><div><b>' + A.imei.length + '</b><span>IMEIs failing</span></div><div><b>' + A.nores + '</b><span>no response logged</span></div></div>' +
-      '<div class="bar2"><button class="btn pri" id="lgai" style="flex:1">🤖 Root cause & partner fix (AI)</button><button class="btn pri" id="lgdev" style="flex:1;background:#0E7C66">🛠 Developer actions (AI)</button><button class="btn sec" id="lgdb">📊 Dashboard</button><button class="btn sec" id="lgxl">⬇ Excel</button></div>' +
+      '<div class="bar2"><button class="btn pri" id="lgai" style="flex:1">🤖 Root cause & partner fix (AI)</button><button class="btn pri" id="lgdev" style="flex:1;background:#0E7C66">🛠 Developer actions (AI)</button><button class="btn pri" id="lgdbl" style="flex:1;background:#B42318">🔁 Double-block check</button><button class="btn sec" id="lgdb">📊 Dashboard</button><button class="btn sec" id="lgxl">⬇ Excel</button></div>' +
       (run.src === "old" ? '<div class="help">ℹ Old APIs are SOAP: <b>Status 1 = success, 0 = failure</b> for blocking / query APIs · <b>0 = success, 2 = failure</b> for unblocking APIs (UpdateImeiInfo, unblockimei) · <b>-1 = wrong credentials</b>.' + (A.nores ? " " + A.nores + " rows have no response / status in the log." : "") + "</div>" : "") +
-      '<div id="lgdevo"></div><div id="lgaio">' + (LG.ai ? '<div class="card" style="margin-top:8px">' + lgMd(LG.ai) + "</div>" : "") + "</div></div>" +
+      '<div id="lgdblo"></div><div id="lgdevo"></div><div id="lgaio">' + (LG.ai ? '<div class="card" style="margin-top:8px">' + lgMd(LG.ai) + "</div>" : "") + "</div></div>" +
       tbl("❌ Failure reasons — root cause & fix", A.reason, [["Reason", function (a) { return esc(a.k); }], ["Failed", function (a) { return a.fail; }, 1], ["IMEIs", function (a) { return Object.keys(a.ims).length; }, 1], ["Fix", function (a) { var x = R.filter(function (y) { return y.reason === a.k; })[0]; return esc((x && x.fix) || "") + (x && x.side ? ' <span class="pill ' + (x.side === "partner" ? "o" : x.side === "vivo" ? "" : "r") + '">' + (x.side === "partner" ? "partner" : x.side === "vivo" ? "vivo side" : "check") + "</span>" : ""); }]]) +
       tbl("🤝 Partner × API", A.pa, [["Partner · API", function (a) { return esc(a.k); }], ["Total", function (a) { return a.n; }, 1], ["OK", function (a) { return a.ok; }, 1], ["Failed", function (a) { return a.fail ? '<b style="color:#B42318">' + a.fail + "</b>" : 0; }, 1], ["Success", function (a) { return pc(a.ok, a.ok + a.fail); }, 1]]) +
       ch("Failures by partner", A.partner.filter(function (a) { return a.fail; }), function (a) { return a.fail; }) + ch("Requests by API", A.api, function (a) { return a.n; }) +
@@ -656,6 +656,7 @@
     $("lgdb").onclick = function () { lgDash(run, R, A); };
     $("lgai").onclick = function () { lgAI(run, R, A); };
     $("lgdev").onclick = function () { lgDev(run, R, A); };
+    $("lgdbl").onclick = function () { lgDbl(run, R); };
     if (!noScroll) try { el.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { }
   }
   function lgMd(t) { return esc(t).replace(/```(?:json)?\n?([\s\S]*?)```/g, function (m, c) { return '<div class="code">' + c + "</div>"; }).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/^#{1,4}\s*(.+)$/gm, "<b>$1</b>").replace(/\n/g, "<br>"); }
@@ -688,6 +689,101 @@
       ]; } });
   }
 
+
+  // ======== 🔁 Double-block check — "Vendor service unavailable" on the 1st call, then "Handset already sold or EMI done" on the retry ========
+  // vivo logged the 1st block as SUCCESS (the IMEI is blocked) but the partner never got / accepted that answer (its own time-out /
+  // circuit breaker shows "Vivo Vendor's Service Unavailable … CircuitBreaker open"), so it retries and vivo refuses the 2nd block.
+  var BLOCK_RX = /^(getimeiinfo(_new|_retailer)?|flag(0?\d)?|getimeiactivation|processinstallment)$/i;
+  var DONE_RX = /already\s*(sold|blocked|processed|flag|used|exist)|emi\s*done|handset already|repeat|duplicate|已/i;
+  function tsec(t) { var m = String(t || "").match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})/); return m ? Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) / 1000 : NaN; }
+  function lgDblFind(run, R) {
+    var H = (run.heads || []).map(function (h) { return String(h || "").toLowerCase(); }), di = H.findIndex(function (h) { return /cost|elapsed|duration|use\s*time|usetime|spend|took|\(ms\)|response\s*time\s*\(?ms/.test(h); });
+    var by = {}; R.forEach(function (x) { if (!x.imei) return; var t = tsec(x.time); if (isNaN(t)) return; (by[x.imei] = by[x.imei] || []).push({ x: x, t: t, blk: BLOCK_RX.test(String(x.api || "").trim()), unb: UNBLOCK_RX.test(String(x.api || "").trim()) }); });
+    var cases = [], okBlocks = 0, perMin = {};
+    R.forEach(function (x) { if (x.st === "ok" && BLOCK_RX.test(String(x.api || "").trim())) { okBlocks++; var m = String(x.time).slice(0, 16); perMin[m] = (perMin[m] || 0) + 1; } });
+    Object.keys(by).forEach(function (im) {
+      var L = by[im].sort(function (a, b) { return a.t - b.t; });
+      for (var i = 0; i < L.length; i++) {
+        var a = L[i]; if (!a.blk || a.x.st !== "ok") continue;
+        for (var j = i + 1; j < L.length; j++) {
+          var b = L[j]; if (b.unb && b.x.st === "ok") break;   // released in between: fine
+          if (!b.blk || b.x.st === "ok") continue;
+          var txt = (b.x.msg || "") + " " + (b.x.reason || "") + " " + String(b.x.res || "").slice(0, 600), gap = b.t - a.t;
+          if (gap > 6 * 3600) break;
+          var dur = di >= 0 ? parseFloat(String((a.x.row || [])[di] || "").replace(/[^\d.]/g, "")) : NaN;
+          cases.push({ imei: im, partner: a.x.partner || b.x.partner, api1: a.x.api, t1: a.x.time, api2: b.x.api, t2: b.x.time, gap: gap, msg2: (b.x.msg || b.x.reason || "Failed").slice(0, 160), done: DONE_RX.test(txt), same: !a.x.partner || !b.x.partner || a.x.partner === b.x.partner, dur: dur, load: perMin[String(a.x.time).slice(0, 16)] || 0, tries: 0 });
+          var last = cases[cases.length - 1]; for (var k = j; k < L.length; k++) if (L[k].blk && L[k].x.st !== "ok") last.tries++;
+          last.rolled = L.slice(j).some(function (c) { return c.unb && c.x.st === "ok"; });
+          break;
+        }
+      }
+    });
+    var mins = Object.keys(perMin), avgLoad = mins.length ? okBlocks / mins.length : 0;
+    return { cases: cases, okBlocks: okBlocks, avgLoad: avgLoad, durCol: di >= 0 ? run.heads[di] : "" };
+  }
+  function lgDblActions(D) {
+    return [
+      ["vivo IT developer", "High", "Make the block idempotent", "If the SAME partner (strUID) sends a block for an IMEI it already blocked (not activated, not released), return Status 1 success with the first block's time — not \"Handset already sold or EMI done\". Different partner → keep the refusal."],
+      ["vivo IT developer", "High", "Answer within the partner's time-out", "Log the response time of every call in Imei Opera Logs; keep block APIs under 3 s at peak (busiest minute here: " + D.peak + " blocks). Find the slow step (DB lock / sold-in check) at the times in the case list."],
+      ["vivo IT developer", "Medium", "Give partners a safe status check", "GetIMEIInfoWithNoBlock / GetIMEISoldStatus should say \"blocked by you at <time>\" so a partner can confirm after a time-out instead of re-blocking."],
+      ["Partner developer", "High", "Time-out & circuit breaker", "Call vivo with a time-out of at least 30 s; don't open the circuit breaker on slow-but-successful calls; never show \"Vendor service unavailable\" when the call reached vivo."],
+      ["Partner developer", "High", "After a time-out, check before retrying", "On time-out / breaker, call the status check first. If the IMEI is already blocked by you, continue the loan with that block. If the loan is dropped, release it with UpdateImeiInfo (Status 2) — don't re-block."],
+      ["Ops (state BI / HO)", "Medium", "Clear today's stuck IMEIs", "For the IMEIs in the list: if the loan went through, nothing to do; if the customer left, ask the partner to release (UpdateImeiInfo) or raise an unblock request."]
+    ];
+  }
+  function lgDbl(run, R) {
+    var box = $("lgdblo"), F = lgDblFind(run, R), C = F.cases, by = {}, hr = {}, gb = [[0, 60, "< 1 min"], [60, 300, "1–5 min"], [300, 1800, "5–30 min"], [1800, 1e9, "> 30 min"]], gc = [0, 0, 0, 0];
+    C.forEach(function (c) { by[c.partner || "—"] = (by[c.partner || "—"] || 0) + 1; var h = String(c.t1).slice(11, 13); hr[h] = (hr[h] || 0) + 1; gb.forEach(function (g, i) { if (c.gap >= g[0] && c.gap < g[1]) gc[i]++; }); });
+    var peak = 0; C.forEach(function (c) { if (c.load > peak) peak = c.load; });
+    var dur = C.map(function (c) { return c.dur; }).filter(function (v) { return !isNaN(v); }).sort(function (a, b) { return a - b; }), med = dur.length ? dur[Math.floor(dur.length / 2)] : null;
+    var hiLoad = C.filter(function (c) { return F.avgLoad && c.load >= F.avgLoad * 2; }).length, done = C.filter(function (c) { return c.done; }).length, rolled = C.filter(function (c) { return c.rolled; }).length;
+    var D = { C: C, peak: peak }, ACT = lgDblActions(D), mxh = Math.max.apply(null, Object.keys(hr).map(function (k) { return hr[k]; }).concat([1]));
+    var rc = [
+      "The 1st block reached vivo and vivo logged it as SUCCESS, so the IMEI got blocked — but the partner showed \"Vivo Vendor's Service Unavailable … CircuitBreaker open\". That message comes from the partner's own gateway (time-out / circuit breaker), not from vivo.",
+      "On the retry vivo sees an IMEI that is already blocked and refuses it (\"Handset already sold or EMI done\") — the block API is not idempotent for the same partner.",
+      C.length ? (gc[0] + gc[1]) + " of " + C.length + " retries came within 5 min — the partner retried right after its own time-out." : "",
+      hiLoad ? hiLoad + " of the 1st blocks were at busy minutes (2× the usual load or more) — slow answers at peak trigger the partner's time-out." : "",
+      med != null ? "Typical response time of those 1st blocks: " + med + " (" + F.durCol + ")." : "Imei Opera Logs don't show response time — vivo IT should add it to prove the time-outs."
+    ].filter(Boolean);
+    var html = '<div class="card" style="margin-top:8px;border-left:5px solid #B42318"><b style="font-size:15px">🔁 Double-block check</b><div class="muted" style="font-size:12px">1st block = SUCCESS in vivo\'s log (partner saw "Vendor service unavailable") → retry refused ("already sold / EMI done"). ' + esc(lgFtext(run.f, run.src)) + "</div>" +
+      '<div class="row" style="gap:8px;flex-wrap:wrap;margin:10px 0">' + [[C.length, "IMEIs hit", "#B42318"], [F.okBlocks ? (C.length * 100 / F.okBlocks).toFixed(1) + "%" : "—", "of successful blocks", "#B42318"], [done, "retries said “already sold / EMI done”", "#8A5300"], [gc[0] + gc[1], "retried within 5 min", "#2B33A6"], [rolled, "later released", "#0E7C66"]].map(function (k) { return '<div style="flex:1;min-width:96px;background:#F4F6FB;border-radius:12px;padding:8px 10px"><div style="font-size:20px;font-weight:800;color:' + k[2] + '">' + k[0] + '</div><div class="muted" style="font-size:11.5px">' + k[1] + "</div></div>"; }).join("") + "</div>" +
+      (C.length ? '<b style="font-size:12.5px">When it happens (hour of the 1st block)</b><div style="display:flex;align-items:flex-end;gap:3px;height:70px;margin:6px 0 2px">' + Array.from({ length: 24 }, function (_, h) { var k = ("0" + h).slice(-2), v = hr[k] || 0; return '<div title="' + k + ':00 · ' + v + '" style="flex:1;background:' + (v ? "#D64545" : "#EEF0F6") + ';height:' + Math.max(3, v / mxh * 66) + 'px;border-radius:3px 3px 0 0"></div>'; }).join("") + '</div><div class="muted" style="font-size:10.5px;display:flex;justify-content:space-between"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>' +
+        '<div class="row" style="gap:10px;flex-wrap:wrap;margin-top:8px;font-size:12px"><div style="flex:1;min-width:160px"><b>Gap 1st → retry</b>' + gb.map(function (g, i) { return "<div>" + g[2] + " · <b>" + gc[i] + "</b></div>"; }).join("") + '</div><div style="flex:1;min-width:160px"><b>By partner</b>' + Object.keys(by).sort(function (a, b) { return by[b] - by[a]; }).slice(0, 6).map(function (p) { return "<div>" + esc(p) + " · <b>" + by[p] + "</b></div>"; }).join("") + "</div></div>" : '<div class="muted" style="padding:8px 0">✅ No double-block found in this read. Read a full day with all APIs (Method = all) to check.</div>') +
+      '<b style="font-size:13px;color:#B42318;display:block;margin-top:10px">Root cause</b><ul style="margin:4px 0 0 18px;font-size:12.8px;line-height:1.55">' + rc.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>" +
+      '<b style="font-size:13px;color:#0E7C66;display:block;margin-top:10px">Permanent fix — action plan</b><div class="plist" style="margin-top:6px"><table class="tb"><tr><th>Owner</th><th>Priority</th><th>Action</th><th>How</th></tr>' + ACT.map(function (a) { return "<tr><td>" + esc(a[0]) + '</td><td><span class="pill ' + (a[1] === "High" ? "r" : "y") + '">' + a[1] + '</span></td><td style="min-width:140px"><b>' + esc(a[2]) + '</b></td><td style="min-width:240px">' + esc(a[3]) + "</td></tr>"; }).join("") + "</table></div>" +
+      (C.length ? '<b style="font-size:13px;display:block;margin-top:10px">IMEIs (' + C.length + ')</b><div class="plist" style="max-height:360px;margin-top:6px"><table class="tb"><tr><th>IMEI</th><th>Partner</th><th>1st block ✅ (vivo)</th><th>Retry ❌</th><th>Gap</th><th>Retry message</th><th>Now</th></tr>' +
+        C.slice(0, 500).map(function (c) { return '<tr><td class="fx">' + esc(c.imei) + "</td><td>" + esc(c.partner) + '</td><td style="white-space:nowrap">' + esc(c.t1) + '<div class="muted" style="font-size:11px">' + esc(c.api1) + (c.load ? " · " + c.load + " blocks that minute" : "") + '</div></td><td style="white-space:nowrap">' + esc(c.t2) + '<div class="muted" style="font-size:11px">' + esc(c.api2) + (c.tries > 1 ? " · " + c.tries + " retries" : "") + '</div></td><td class="n">' + fmtGap(c.gap) + '</td><td style="min-width:160px">' + esc(c.msg2) + "</td><td>" + (c.rolled ? '<span class="pill g">Released</span>' : '<span class="pill r">Still blocked</span>') + "</td></tr>"; }).join("") + "</table></div>" : "") +
+      '<div id="lgdblai" style="margin-top:10px"></div><div class="bar2"><button class="btn sec" id="lgdbai">🤖 AI summary for developers</button><button class="btn sec" id="lgdbc">📋 Copy</button><button class="btn sec" id="lgdbx">⬇ Excel</button><button class="btn sec" id="lgdbp">⬇ PDF</button></div></div>';
+    box.innerHTML = html; box.scrollIntoView({ behavior: "smooth", block: "start" });
+    var AI = "", text = function () {
+      return "DOUBLE-BLOCK CHECK — " + (run.src === "old" ? "Old APIs (Imei Opera Logs)" : "New APIs") + "\n" + lgFtext(run.f, run.src) + "\n" + C.length + " IMEIs: 1st block SUCCESS at vivo, partner saw 'Vendor service unavailable', retry refused" + (F.okBlocks ? " (" + (C.length * 100 / F.okBlocks).toFixed(1) + "% of successful blocks)" : "") + "\n\nROOT CAUSE\n" + rc.map(function (t) { return "- " + t; }).join("\n") + (AI ? "\n\nAI SUMMARY\n" + AI.replace(/\*\*/g, "") : "") + "\n\nPERMANENT FIX\n" + ACT.map(function (a, i) { return (i + 1) + ". [" + a[1] + " · " + a[0] + "] " + a[2] + " — " + a[3]; }).join("\n") + "\n\nIMEIs\n" + C.slice(0, 200).map(function (c) { return c.imei + " · " + c.partner + " · 1st " + c.t1 + " ✅ · retry " + c.t2 + " ❌ " + c.msg2 + (c.rolled ? " · released" : " · still blocked"); }).join("\n");
+    };
+    $("lgdbc").onclick = function () { var t = text(); try { navigator.clipboard.writeText(t).then(function () { toast("Copied"); }, function () { prompt("Copy:", t); }); } catch (e) { prompt("Copy:", t); } };
+    $("lgdbx").onclick = function () {
+      download(xlsx([{ name: "Summary", rows: [["Double-block check"], [lgFtext(run.f, run.src)], ["IMEIs hit", C.length], ["Successful blocks in the read", F.okBlocks], ["Retries 'already sold / EMI done'", done], ["Retried within 5 min", gc[0] + gc[1]], ["Later released", rolled], [], ["Root cause"]].concat(rc.map(function (t) { return [t]; })).concat(AI ? [[], ["AI summary"]].concat(AI.replace(/\*\*/g, "").split("\n").filter(Boolean).map(function (l) { return [l]; })) : []) },
+        { name: "Action plan", rows: [["Owner", "Priority", "Action", "How"]].concat(ACT) },
+        { name: "IMEIs", rows: [["IMEI", "Partner", "1st block time (SUCCESS at vivo)", "1st API", "Retry time", "Retry API", "Gap (s)", "Retries", "Retry message", "Blocks that minute", "Now"]].concat(C.map(function (c) { return [c.imei, c.partner, c.t1, c.api1, c.t2, c.api2, c.gap, c.tries, c.msg2, c.load, c.rolled ? "Released" : "Still blocked"]; })) }]), "Double_block_check.xlsx");
+    };
+    $("lgdbp").onclick = function () {
+      var lib = function (src, test) { return test() ? Promise.resolve() : new Promise(function (res) { var sc = document.createElement("script"); sc.src = src; sc.onload = res; sc.onerror = res; document.head.appendChild(sc); }); };
+      lib("/vendor/jspdf/jspdf.umd.min.js", function () { return !!window.jspdf; }).then(function () {
+        if (!window.jspdf) return toast("Couldn't load the PDF maker");
+        var P = new window.jspdf.jsPDF({ unit: "pt", format: "a4" }), W = 595, M = 40, y = 50;
+        var put = function (t, sz, b, col) { P.setFont("helvetica", b ? "bold" : "normal"); P.setFontSize(sz); P.setTextColor(col || "#1B1F3B"); P.splitTextToSize(String(t).replace(/[^\x20-\x7E -ÿ\n]/g, ""), W - 2 * M).forEach(function (l) { if (y > 800) { P.addPage(); y = 50; } P.text(l, M, y); y += sz * 1.35; }); };
+        text().split("\n").forEach(function (l) { var h = /^(DOUBLE-BLOCK|ROOT CAUSE|AI SUMMARY|PERMANENT FIX|IMEIs)/.test(l); put(l || " ", h ? 12 : 9.5, h, h ? "#B42318" : null); });
+        download(P.output("blob"), "Double_block_check.pdf");
+      });
+    };
+    $("lgdbai").onclick = function () {
+      var el = $("lgdblai"); el.innerHTML = '<div class="loading"><div class="spin"></div>AI is writing the developer summary…</div>';
+      var summary = "Double-block pattern in " + (run.src === "old" ? "OLD SOAP APIs" : "NEW APIs") + ": " + C.length + " IMEIs where vivo's log shows the 1st block SUCCESS but the partner showed 'Vivo Vendor's Service Unavailable … CircuitBreaker open' and the retry got 'Handset already sold or EMI done'. Successful blocks in read: " + F.okBlocks + ". Gap 1st→retry: " + gb.map(function (g, i) { return g[2] + " " + gc[i]; }).join(", ") + ". By partner: " + Object.keys(by).map(function (p) { return p + " " + by[p]; }).join(", ") + ". By hour: " + Object.keys(hr).sort().map(function (h) { return h + "h " + hr[h]; }).join(", ") + ". Busy-minute 1st blocks: " + hiLoad + ". Response-time column: " + (F.durCol || "none") + (med != null ? " median " + med : "") + ".";
+      api({ action: "pp-log-ai", summary: summary, samples: C.slice(0, 12), q: "Short developer brief (max 8 bullets) on this double-block issue: the confirmed root cause, then the PERMANENT fix split into 'vivo IT developer' and 'Partner developer' (idempotent block for the same partner, response-time SLA vs partner time-out, status check before retry, circuit-breaker settings), and how to verify the fix with these logs. No greetings." }).then(function (r) {
+        if (!r.ok) { el.innerHTML = '<div class="muted">AI not available (' + esc(r.error || "") + ") — the root cause and plan above are from the logs.</div>"; return; }
+        AI = r.answer; el.innerHTML = '<div style="background:#FDF1F1;border-radius:12px;padding:10px 12px;font-size:13px">' + lgMd(r.answer) + "</div>";
+      });
+    };
+  }
+  function fmtGap(s) { return s < 60 ? s + " s" : s < 3600 ? Math.round(s / 60) + " min" : (s / 3600).toFixed(1) + " h"; }
   // ======== 🛠 Developer actions — only what a developer has to fix (partner integration / vivo IT), short, with a mini dashboard ========
   function lgDevGroups(R) {
     var G = {}, isVivoTech = function (x) { return x.st === "nores" || /service error|unavailable|timeout|time out|exception|system (error|busy)|gateway|5\d\d\b/i.test(x.reason + " " + x.msg); };

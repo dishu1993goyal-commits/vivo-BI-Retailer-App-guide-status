@@ -6788,11 +6788,11 @@ export const LINK_CATALOG = {
 ],
 [
 "amcp",
-"📋 Copy"
+"📋 Copy — after “Clear”"
 ],
 [
 "amx",
-"⬇ Excel — after “📋 Copy”"
+"⬇ Excel — after “Clear”"
 ],
 [
 "amu",
@@ -6843,12 +6843,32 @@ export const LINK_CATALOG = {
 "🛠 Developer actions (AI)"
 ],
 [
+"lgdbl",
+"🔁 Double-block check"
+],
+[
 "lgdb",
 "📊 Dashboard"
 ],
 [
 "lgxl",
 "⬇ Excel — after “📊 Dashboard”"
+],
+[
+"lgdbai",
+"🤖 AI summary for developers"
+],
+[
+"lgdbc",
+"📋 Copy — after “🤖 AI summary for developers”"
+],
+[
+"lgdbx",
+"⬇ Excel — after “🤖 AI summary for developers”"
+],
+[
+"lgdbp",
+"⬇ PDF — after “🤖 AI summary for developers”"
 ],
 [
 "lgdc",
@@ -6860,7 +6880,7 @@ export const LINK_CATALOG = {
 ],
 [
 "lgdp",
-"⬇ PDF"
+"⬇ PDF — after “📋 Copy text”"
 ],
 [
 "lgaic",
