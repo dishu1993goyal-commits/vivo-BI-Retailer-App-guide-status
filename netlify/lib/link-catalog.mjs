@@ -6839,12 +6839,28 @@ export const LINK_CATALOG = {
 "🤖 Root cause & partner fix (AI)"
 ],
 [
+"lgdev",
+"🛠 Developer actions (AI)"
+],
+[
 "lgdb",
 "📊 Dashboard"
 ],
 [
 "lgxl",
 "⬇ Excel — after “📊 Dashboard”"
+],
+[
+"lgdc",
+"📋 Copy text"
+],
+[
+"lgdx",
+"⬇ Excel — after “📋 Copy text”"
+],
+[
+"lgdp",
+"⬇ PDF"
 ],
 [
 "lgaic",

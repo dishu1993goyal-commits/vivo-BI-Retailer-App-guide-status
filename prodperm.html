@@ -860,10 +860,15 @@ td.n,th.n{text-align:right;white-space:nowrap}
     x.why = x.st === "fail" || why.length && x.st !== "ok" ? why.join(" · ") : ""; x.fix = x.why ? fix.join(" · ") : ""; x.side = x.why ? side || "check" : "";
     x.reason = x.st === "fail" ? (why[0] || "Failed") : "";
   }
+  function normT(v) {   // "2026/12/12 9:05:03" → "2026-12-12 09:05:03" (so date filters / sorting compare correctly)
+    var t = String(v || "").trim(), m = t.match(/^(\d{4})[\/.-](\d{1,2})[\/.-](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+    if (!m) return t; var p = function (x) { return ("0" + (x || "0")).slice(-2); };
+    return m[1] + "-" + p(m[2]) + "-" + p(m[3]) + (m[4] != null ? " " + p(m[4]) + ":" + p(m[5]) + ":" + p(m[6]) : "");
+  }
   function lgRecs(run) {   // rows → records with status, reason, root cause and fix
     var H = run.heads, M = lgHeadsMap(H, run.rows), at = function (r, i) { return i >= 0 ? r[i] || "" : ""; };
     return run.rows.map(function (r, n) {
-      var x = { n: n, src: run.src, imei: at(r, M.imei), partner: at(r, M.partner), api: at(r, M.api), time: at(r, M.time), req: at(r, M.req), res: at(r, M.res), row: r };
+      var x = { n: n, src: run.src, imei: at(r, M.imei), partner: at(r, M.partner), api: at(r, M.api), time: normT(at(r, M.time)), req: at(r, M.req), res: at(r, M.res), row: r };
       var q = obj0(pj(x.req)) || {}, a = obj0(pj(x.res)), resT = String(x.res || ""), why = [], fix = [], side = "";
       // status — OLD portal = SOAP APIs: a Status number decides (blocking / query APIs: 1 = success, 0 = failure · unblocking APIs: 0 = success, 2 = failure · -1 = wrong credentials)
       if (x.src === "old") { lgOld(x, q, resT); x.apiN = apiOf(x.api); x.q = q; x.day = String(x.time).slice(0, 10); return x; }
@@ -896,8 +901,9 @@ td.n,th.n{text-align:right;white-space:nowrap}
       if (ims.length && ims.indexOf(String(x.imei).trim()) < 0) return false;
       var pf = f.username || f.company; if (pf && String(x.partner).toLowerCase().indexOf(String(pf).toLowerCase()) < 0) return false;
       var af = f.method || f.api, nz = function (v) { return String(v || "").toLowerCase().replace(/[^a-z0-9]+/g, ""); }; if (af && nz(x.api) !== nz(af) && nz(x.api).indexOf(nz(af)) < 0) return false;
-      if (f.from && x.time && String(x.time).replace("T", " ") < String(f.from).replace("T", " ").slice(0, x.time.length)) return false;
-      if (f.to && x.time && String(x.time).slice(0, String(f.to).length) > String(f.to).replace("T", " ")) return false;
+      var tt = normT(x.time), ff = f.from ? normT(String(f.from).replace("T", " ")) : "", ft = f.to ? normT(String(f.to).replace("T", " ")) : "";
+      if (ff && /^\d{4}-/.test(tt) && tt < ff.slice(0, tt.length)) return false;
+      if (ft && /^\d{4}-/.test(tt) && tt.slice(0, ft.length) > ft) return false;
       return true;
     });
   }
@@ -994,9 +1000,9 @@ td.n,th.n{text-align:right;white-space:nowrap}
     el.innerHTML = '<div class="card" style="margin-top:12px"><div class="row" style="gap:6px;flex-wrap:wrap"><b>' + (run.src === "old" ? "🟨 Old APIs · Imei Opera Logs" : "🟦 New APIs · vWork EMI log") + '</b><span class="muted" style="font-size:12px">' + esc(lgFtext(run.f, run.src)) + (run.trunc ? " · ⚠ stopped at the size limit" : "") + "</span></div>" +
       '<div class="kp"><div><b>' + A.n + '</b><span>requests</span></div><div><b style="color:#13693F">' + A.ok + '</b><span>success</span></div><div><b style="color:#B42318">' + A.fail + '</b><span>failed</span></div><div><b>' + pc(A.ok, A.ok + A.fail) + '</b><span>success rate</span></div></div>' +
       '<div class="kp"><div><b>' + A.partner.length + '</b><span>partners</span></div><div><b>' + A.api.length + '</b><span>APIs</span></div><div><b>' + A.imei.length + '</b><span>IMEIs failing</span></div><div><b>' + A.nores + '</b><span>no response logged</span></div></div>' +
-      '<div class="bar2"><button class="btn pri" id="lgai" style="flex:1">🤖 Root cause & partner fix (AI)</button><button class="btn sec" id="lgdb">📊 Dashboard</button><button class="btn sec" id="lgxl">⬇ Excel</button></div>' +
+      '<div class="bar2"><button class="btn pri" id="lgai" style="flex:1">🤖 Root cause & partner fix (AI)</button><button class="btn pri" id="lgdev" style="flex:1;background:#0E7C66">🛠 Developer actions (AI)</button><button class="btn sec" id="lgdb">📊 Dashboard</button><button class="btn sec" id="lgxl">⬇ Excel</button></div>' +
       (run.src === "old" ? '<div class="help">ℹ Old APIs are SOAP: <b>Status 1 = success, 0 = failure</b> for blocking / query APIs · <b>0 = success, 2 = failure</b> for unblocking APIs (UpdateImeiInfo, unblockimei) · <b>-1 = wrong credentials</b>.' + (A.nores ? " " + A.nores + " rows have no response / status in the log." : "") + "</div>" : "") +
-      '<div id="lgaio">' + (LG.ai ? '<div class="card" style="margin-top:8px">' + lgMd(LG.ai) + "</div>" : "") + "</div></div>" +
+      '<div id="lgdevo"></div><div id="lgaio">' + (LG.ai ? '<div class="card" style="margin-top:8px">' + lgMd(LG.ai) + "</div>" : "") + "</div></div>" +
       tbl("❌ Failure reasons — root cause & fix", A.reason, [["Reason", function (a) { return esc(a.k); }], ["Failed", function (a) { return a.fail; }, 1], ["IMEIs", function (a) { return Object.keys(a.ims).length; }, 1], ["Fix", function (a) { var x = R.filter(function (y) { return y.reason === a.k; })[0]; return esc((x && x.fix) || "") + (x && x.side ? ' <span class="pill ' + (x.side === "partner" ? "o" : x.side === "vivo" ? "" : "r") + '">' + (x.side === "partner" ? "partner" : x.side === "vivo" ? "vivo side" : "check") + "</span>" : ""); }]]) +
       tbl("🤝 Partner × API", A.pa, [["Partner · API", function (a) { return esc(a.k); }], ["Total", function (a) { return a.n; }, 1], ["OK", function (a) { return a.ok; }, 1], ["Failed", function (a) { return a.fail ? '<b style="color:#B42318">' + a.fail + "</b>" : 0; }, 1], ["Success", function (a) { return pc(a.ok, a.ok + a.fail); }, 1]]) +
       ch("Failures by partner", A.partner.filter(function (a) { return a.fail; }), function (a) { return a.fail; }) + ch("Requests by API", A.api, function (a) { return a.n; }) +
@@ -1011,6 +1017,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     $("lgxl").onclick = function () { lgExcel(run, R, A); };
     $("lgdb").onclick = function () { lgDash(run, R, A); };
     $("lgai").onclick = function () { lgAI(run, R, A); };
+    $("lgdev").onclick = function () { lgDev(run, R, A); };
     if (!noScroll) try { el.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { }
   }
   function lgMd(t) { return esc(t).replace(/```(?:json)?\n?([\s\S]*?)```/g, function (m, c) { return '<div class="code">' + c + "</div>"; }).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/^#{1,4}\s*(.+)$/gm, "<b>$1</b>").replace(/\n/g, "<br>"); }
@@ -1041,6 +1048,75 @@ td.n,th.n{text-align:right;white-space:nowrap}
         { name: "Partner × API", text: "", tables: [{ name: "Partner x API", head: ["Partner · API", "Total", "OK", "Failed", "Success %"], rows: A.pa.slice(0, 40).map(function (a) { return [a.k, String(a.n), String(a.ok), String(a.fail), pc(a.ok, a.ok + a.fail)]; }) }] },
         { name: "Day-wise", text: "", tables: [{ name: "Day-wise", head: ["Day", "Total", "OK", "Failed"], rows: A.day.map(function (a) { return [a.k, String(a.n), String(a.ok), String(a.fail)]; }) }] }
       ]; } });
+  }
+
+  // ======== 🛠 Developer actions — only what a developer has to fix (partner integration / vivo IT), short, with a mini dashboard ========
+  function lgDevGroups(R) {
+    var G = {}, isVivoTech = function (x) { return x.st === "nores" || /service error|unavailable|timeout|time out|exception|system (error|busy)|gateway|5\d\d\b/i.test(x.reason + " " + x.msg); };
+    R.forEach(function (x) {
+      if (x.st !== "fail" && x.st !== "nores") return;
+      var own = isVivoTech(x) ? "vivo IT developer" : x.side === "partner" ? "Partner developer" : null; if (!own) return;   // stock / permission issues are business set-up, not code
+      var issue = x.st === "nores" ? "No response logged for the request" : String(x.reason || x.msg || "Failed").replace(/“[^”]*”/g, "“…”").replace(/\b\d{12,16}\b/g, "…").slice(0, 140);
+      var k = own + "|" + issue, g = G[k] || (G[k] = { own: own, issue: issue, n: 0, ims: {}, apis: {}, parts: {}, fix: String(x.fix || "").split(" · ")[0] || (own === "vivo IT developer" ? "Check the gateway / service logs for these request times and fix the error; tell partners when it is safe to retry." : ""), first: x.time, last: x.time, eg: [] });
+      g.n++; if (x.imei) g.ims[x.imei] = 1; if (x.api) g.apis[x.api] = 1; if (x.partner) g.parts[x.partner] = 1;
+      if (x.time && (!g.first || x.time < g.first)) g.first = x.time; if (x.time && x.time > g.last) g.last = x.time;
+      if (g.eg.length < 3) g.eg.push((x.imei || "—") + (x.time ? " @ " + x.time : ""));
+    });
+    return Object.keys(G).map(function (k) { var g = G[k]; g.imN = Object.keys(g.ims).length; g.pri = g.own === "vivo IT developer" || g.n >= 5 ? "High" : "Medium"; return g; }).sort(function (a, b) { return (a.pri === b.pri ? 0 : a.pri === "High" ? -1 : 1) || b.n - a.n; });
+  }
+  function lgDevText(run, D, ai) {
+    var t = "DEVELOPER ACTIONS — " + (run.src === "old" ? "Old APIs" : "New APIs (vWork EMI log)") + "\n" + lgFtext(run.f, run.src) + "\n" + D.tot + " failed requests need a developer fix (" + D.pct + "% of all failures)\n\n";
+    if (ai) t += ai.replace(/\*\*/g, "").trim() + "\n\n";
+    t += D.G.map(function (g, i) { return (i + 1) + ". [" + g.pri + " · " + g.own + "] " + g.issue + " — " + g.n + " failed, " + g.imN + " IMEIs · " + Object.keys(g.apis).join(", ") + "\n   Action: " + g.fix + "\n   e.g. " + g.eg.join("; "); }).join("\n");
+    return t;
+  }
+  function lgDevExcel(run, D, ai) {
+    var rows = [["#", "Priority", "Owner", "Issue", "Failed", "IMEIs", "APIs", "Partners", "First", "Last", "Action", "Examples"]].concat(D.G.map(function (g, i) { return [i + 1, g.pri, g.own, g.issue, g.n, g.imN, Object.keys(g.apis).join(", "), Object.keys(g.parts).join(", "), g.first || "", g.last || "", g.fix, g.eg.join("; ")]; }));
+    var ims = [["IMEI", "Time", "Partner", "API", "Owner", "Issue", "Action"]].concat(D.R.map(function (x) { return [x.imei, x.time, x.partner, x.api, x.own, x.issue, x.fix]; }));
+    var sum = [["Developer actions"], [lgFtext(run.f, run.src)], ["Failed requests needing a developer fix", D.tot], ["Share of all failures", D.pct + "%"], ["IMEIs affected", D.imN], [], ["AI summary"]].concat(String(ai || "").replace(/\*\*/g, "").split("\n").filter(Boolean).map(function (l) { return [l]; }));
+    download(xlsx([{ name: "Summary", rows: sum }, { name: "Actions", rows: rows }, { name: "IMEIs", rows: ims }]), "Developer_actions_" + (run.src || "log") + ".xlsx");
+  }
+  function lgDevPdf(run, D, ai) {
+    var lib = function (src, test) { return test() ? Promise.resolve() : new Promise(function (res) { var sc = document.createElement("script"); sc.src = src; sc.onload = res; sc.onerror = res; document.head.appendChild(sc); }); };
+    lib("/vendor/jspdf/jspdf.umd.min.js", function () { return !!window.jspdf; }).then(function () {
+      if (!window.jspdf) return toast("Couldn't load the PDF maker");
+      var P = new window.jspdf.jsPDF({ unit: "pt", format: "a4" }), W = 595, M = 40, y = 50;
+      var put = function (txt, sz, bold, col) { P.setFont("helvetica", bold ? "bold" : "normal"); P.setFontSize(sz); P.setTextColor(col || "#1B1F3B"); P.splitTextToSize(String(txt).replace(/[^\x20-\x7E -ÿ\n]/g, ""), W - 2 * M).forEach(function (l) { if (y > 800) { P.addPage(); y = 50; } P.text(l, M, y); y += sz * 1.35; }); };
+      put("Developer actions - " + (run.src === "old" ? "Old APIs" : "New APIs (vWork EMI log)"), 16, 1, "#0E7C66"); put(lgFtext(run.f, run.src), 9, 0, "#5B6080"); y += 4;
+      put(D.tot + " failed requests need a developer fix (" + D.pct + "% of failures) · " + D.imN + " IMEIs · " + D.G.length + " issues", 11, 1); y += 6;
+      if (ai) { put("Summary", 12, 1); put(String(ai).replace(/\*\*/g, "").replace(/^#+\s*/gm, ""), 10); y += 6; }
+      put("Action list", 12, 1);
+      D.G.forEach(function (g, i) { put((i + 1) + ". [" + g.pri + " - " + g.own + "] " + g.issue, 10, 1); put(g.n + " failed · " + g.imN + " IMEIs · " + Object.keys(g.apis).join(", ") + (g.first ? " · " + g.first + " to " + g.last : ""), 9, 0, "#5B6080"); put("Action: " + g.fix, 10); put("e.g. " + g.eg.join("; "), 8.5, 0, "#5B6080"); y += 4; });
+      download(P.output("blob"), "Developer_actions_" + (run.src || "log") + ".pdf");
+    });
+  }
+  function lgDev(run, R, A) {
+    var box = $("lgdevo"), G = lgDevGroups(R), fails = R.filter(function (x) { return x.st === "fail" || x.st === "nores"; }).length;
+    var DR = []; R.forEach(function (x) { G.forEach(function (g) { if ((x.st === "fail" || x.st === "nores") && g.ims[x.imei] && Object.keys(g.apis).indexOf(x.api) >= 0 && DR.length < 5000 && (String(x.reason || "").replace(/“[^”]*”/g, "“…”").replace(/\b\d{12,16}\b/g, "…").slice(0, 140) === g.issue || (x.st === "nores" && /No response/.test(g.issue)))) DR.push({ imei: x.imei, time: x.time, partner: x.partner, api: x.api, own: g.own, issue: g.issue, fix: g.fix }); }); });
+    var tot = G.reduce(function (a, g) { return a + g.n; }, 0), imN = {}; G.forEach(function (g) { Object.keys(g.ims).forEach(function (i) { imN[i] = 1; }); });
+    var D = { G: G, R: DR, tot: tot, pct: fails ? Math.round(tot * 100 / fails) : 0, imN: Object.keys(imN).length }, AI = "";
+    var draw = function (aiHtml) {
+      var mx = Math.max.apply(null, G.map(function (g) { return g.n; }).concat([1]));
+      box.innerHTML = '<div class="card" style="margin-top:8px;border-left:5px solid #0E7C66"><b style="font-size:15px">🛠 Developer actions</b><div class="muted" style="font-size:12px">Only what needs a code / integration fix — partner developer or vivo IT. Stock and permission set-up are left out.</div>' +
+        '<div class="row" style="gap:8px;flex-wrap:wrap;margin:10px 0">' + [[tot, "need a developer fix", "#B42318"], [D.pct + "%", "of all failures", "#0E7C66"], [D.imN, "IMEIs", "#2B33A6"], [G.length, "issues", "#2B33A6"], [G.filter(function (g) { return g.pri === "High"; }).length, "high priority", "#B42318"]].map(function (k) { return '<div style="flex:1;min-width:92px;background:#F4F6FB;border-radius:12px;padding:8px 10px"><div style="font-size:20px;font-weight:800;color:' + k[2] + '">' + k[0] + '</div><div class="muted" style="font-size:11.5px">' + k[1] + "</div></div>"; }).join("") + "</div>" +
+        (G.length ? G.slice(0, 8).map(function (g) { return '<div style="margin:5px 0"><div style="display:flex;justify-content:space-between;font-size:12px;gap:8px"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (g.own === "vivo IT developer" ? "🟦 vivo IT · " : "🟧 Partner · ") + esc(g.issue) + "</span><b>" + g.n + '</b></div><div style="height:8px;background:#EEF0F6;border-radius:6px;overflow:hidden"><i style="display:block;height:100%;width:' + (g.n / mx * 100) + "%;background:" + (g.own === "vivo IT developer" ? "#3346C9" : "#E07B24") + '"></i></div></div>'; }).join("") : '<div class="muted" style="padding:10px 0">✅ No failures here need a developer fix.</div>') +
+        '<div id="lgdevai" style="margin-top:10px">' + aiHtml + "</div>" +
+        (G.length ? '<div class="plist" style="max-height:360px;margin-top:8px"><table class="tb"><tr><th>#</th><th>Priority</th><th>Owner</th><th>Issue</th><th>Failed</th><th>IMEIs</th><th>Action</th></tr>' + G.map(function (g, i) { return "<tr><td>" + (i + 1) + '</td><td><span class="pill ' + (g.pri === "High" ? "r" : "y") + '">' + g.pri + "</span></td><td>" + esc(g.own.replace(" developer", "")) + '</td><td style="min-width:170px">' + esc(g.issue) + '<div class="muted" style="font-size:11px">' + esc(Object.keys(g.apis).join(", ")) + " · e.g. " + esc(g.eg[0] || "") + '</div></td><td class="n">' + g.n + '</td><td class="n">' + g.imN + '</td><td style="min-width:200px">' + esc(g.fix) + "</td></tr>"; }).join("") + "</table></div>" : "") +
+        '<div class="bar2"><button class="btn sec" id="lgdc">📋 Copy text</button><button class="btn sec" id="lgdx">⬇ Excel</button><button class="btn sec" id="lgdp">⬇ PDF</button></div></div>';
+      $("lgdc").onclick = function () { var t = lgDevText(run, D, AI); try { navigator.clipboard.writeText(t).then(function () { toast("Copied"); }, function () { prompt("Copy:", t); }); } catch (e) { prompt("Copy:", t); } };
+      $("lgdx").onclick = function () { lgDevExcel(run, D, AI); };
+      $("lgdp").onclick = function () { lgDevPdf(run, D, AI); };
+    };
+    draw(G.length ? '<div class="loading"><div class="spin"></div>AI is writing the short developer summary…</div>' : "");
+    box.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (!G.length) return;
+    var summary = "Developer-action groups (rule check):\n" + G.slice(0, 20).map(function (g) { return "- [" + g.own + "] " + g.issue + ": " + g.n + " failed, " + g.imN + " IMEIs, APIs " + Object.keys(g.apis).join("/") + ", e.g. " + g.eg.join("; ") + " — rule fix: " + g.fix; }).join("\n");
+    var samples = []; R.forEach(function (x) { if (samples.length < 14 && (x.st === "fail" || x.st === "nores") && DR.some(function (d) { return d.imei === x.imei && d.api === x.api; })) samples.push({ status: x.st, src: x.src, partner: x.partner, api: x.api, time: x.time, imei: x.imei, req: x.req, res: x.res, why: x.why }); });
+    api({ action: "pp-log-ai", summary: summary, samples: samples, q: "Write a SHORT developer action summary (max 8 bullets). ONLY items that need a developer to change code / integration — group as 'Partner developer' and 'vivo IT developer'. Each bullet: what is wrong, the exact fix (field / value / API behaviour), how many requests and one example IMEI + time. No business set-up items (stock, product permission), no greetings, no long explanations." }).then(function (r) {
+      var el = $("lgdevai"); if (!el) return;
+      if (!r.ok) { el.innerHTML = '<div class="muted" style="font-size:12px">AI summary not available (' + esc(r.error || "") + ") — the list below is the rule check.</div>"; return; }
+      AI = r.answer; el.innerHTML = '<div style="background:#EEF9F5;border-radius:12px;padding:10px 12px;font-size:13px">' + lgMd(r.answer) + "</div>";
+    });
   }
   function lgAI(run, R, A) {
     var box = $("lgaio"); box.innerHTML = '<div class="card" style="margin-top:8px"><div class="loading"><div class="spin"></div>AI is reading the failed requests…</div></div>';
