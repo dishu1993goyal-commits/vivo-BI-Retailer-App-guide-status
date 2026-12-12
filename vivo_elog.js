@@ -161,33 +161,41 @@
       } catch (e) { rej("send"); }
     });
   }
-  function keyMap(heads, screen, arr) {   // which object field fills which column — matched on the rows already on screen
-    var H = heads.map(function (h) { return String(h).toLowerCase(); }), ks = arr.length ? Object.keys(arr[0]) : [], dg = function (v) { return String(v == null ? "" : v).replace(/\s+/g, " ").trim(); };
-    var iI = H.findIndex(function (h) { return /^imei$/.test(h); }), kI = ks.filter(function (k) { return /imei/i.test(k); })[0];
-    var byIm = {}; if (kI) arr.forEach(function (o) { byIm[dg(o[kI])] = byIm[dg(o[kI])] || o; });
-    return H.map(function (h, i) {
-      if (/request\s*param/.test(h)) return ks.filter(function (k) { return /req.*param|^request$|reqparam|requestbody|reqbody/i.test(k); })[0] || null;
-      if (/response\s*param/.test(h)) return ks.filter(function (k) { return /res.*param|^response$|resparam|responsebody|resbody/i.test(k); })[0] || null;
-      if (i === iI) return kI || null;
+  function keyMap(heads, screen, arr) {   // which object field fills which column — matched on the rows already on screen (prefix match, so cut "…" cells count too)
+    var H = heads.map(function (h) { return String(h).toLowerCase(); }), ks = {}, dg = function (v) { return String(v == null ? "" : v).replace(/\s+/g, ""); };
+    arr.slice(0, 50).forEach(function (o) { Object.keys(o || {}).forEach(function (k) { ks[k] = 1; }); }); ks = Object.keys(ks);
+    var iI = H.findIndex(function (h) { return /^imei/.test(h); }), kI = ks.filter(function (k) { return /imei/i.test(k) && !/list|s$/i.test(k); })[0] || ks.filter(function (k) { return /imei/i.test(k); })[0];
+    var byIm = {}; if (kI) arr.forEach(function (o) { var k = dg(o[kI]); (byIm[k] = byIm[k] || []).push(o); });
+    var used = {};
+    var km = H.map(function (h, i) {
       var votes = {};
-      screen.forEach(function (r) { var o = iI >= 0 ? byIm[dg(r[iI])] : null; if (!o) return; var v = dg(r[i]); if (!v) return; ks.forEach(function (k) { if (dg(o[k]) === v || (/time|date/i.test(h) && String(o[k]).replace(/\D/g, "").slice(0, 12) === v.replace(/\D/g, "").slice(0, 12))) votes[k] = (votes[k] || 0) + 1; }); });
-      var best = Object.keys(votes).sort(function (a, b) { return votes[b] - votes[a]; })[0];
+      screen.forEach(function (r) {
+        var L = iI >= 0 && kI ? byIm[dg(r[iI])] || [] : arr.slice(0, 50), v = dg(String(r[i] || "").replace(/(…|\.\.\.)$/, "")); if (v.length < 2) return;
+        L.forEach(function (o) { ks.forEach(function (k) { var ov = dg(sval(o[k])); if (!ov) return; if (ov === v || (v.length >= 6 && ov.indexOf(v) === 0) || (/time|date/.test(h) && String(o[k]).replace(/\D/g, "").slice(0, 12) === v.replace(/\D/g, "").slice(0, 12) && v.replace(/\D/g, "").length >= 12) || (/time|date/.test(h) && /^\d{12,13}$/.test(String(o[k])) && dg(fmtT(o[k])) === v)) votes[k] = (votes[k] || 0) + 1; }); });
+      });
+      var best = Object.keys(votes).sort(function (a, b) { return votes[b] - votes[a] || a.length - b.length; })[0];
       if (best) return best;
-      if (/time/.test(h)) return ks.filter(function (k) { return /req.*time|createtime|create_time|reqtime|time/i.test(k); })[0] || null;
-      if (/company/.test(h)) return ks.filter(function (k) { return /company|partner/i.test(k); })[0] || null;
-      if (/api/.test(h)) return ks.filter(function (k) { return /api|method|interface/i.test(k); })[0] || null;
+      if (i === iI) return kI || null;
+      var pick = function (re) { return ks.filter(function (k) { return re.test(k); })[0] || null; };
+      if (/request\s*param|^request/.test(h)) return pick(/req.*(param|body|data|content|msg|json)|^request|reqparam|inparam|input/i);
+      if (/response\s*param|^response/.test(h)) return pick(/res.*(param|body|data|content|msg|json)|^response|resparam|outparam|output|result/i);
+      if (/time/.test(h)) return pick(/req.*time|createtime|create_time|reqtime|time/i);
+      if (/company/.test(h)) return pick(/company|partner/i);
+      if (/api/.test(h)) return pick(/api|method|interface/i);
       return null;
     });
+    km.ok = function (idxRe) { var i = H.findIndex(function (h) { return idxRe.test(h); }); return i < 0 || !!km[i]; };
+    return km;
   }
   function fmtT(v) { if (typeof v === "number" || /^\d{12,13}$/.test(String(v))) { var d = new Date(+v), p = function (n) { return ("0" + n).slice(-2); }; return d.getFullYear() + "/" + p(d.getMonth() + 1) + "/" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds()); } return v; }
   function startFast(heads, screen) {
     var rq = W.__biElogReq, F = W.__biElogFast = { on: 1, done: 0, err: "", rows: [], heads: heads, total: rq.total, got: 0 };
     var SZ = 1000, PAR = 6, pages = {}, size = 0, km = null;
-    var toRows = function (arr) { return arr.map(function (o) { return km.map(function (k, i) { var v = k ? o[k] : ""; if (/time/i.test(heads[i]) && v != null) v = fmtT(v); return cutF(sval(v), /request\s*param/i.test(heads[i]) ? 1500 : /response\s*param/i.test(heads[i]) ? 2000 : 300); }); }); };
+    var toRows = function (arr) { return arr.map(function (o) { return km.map(function (k, i) { var v = k ? o[k] : ""; if (/time/i.test(heads[i]) && v != null) v = fmtT(v); return cutF(sval(v), /request\s*param|^request/i.test(heads[i]) ? 3000 : /response\s*param|^response/i.test(heads[i]) ? 3000 : 300); }); }); };
     callList(rq, 1, SZ).then(function (a) {
       if (!a.arr.length) { F.err = "empty"; return; }
       var tot = a.total >= 0 ? a.total : rq.total; if (a.arr.length < SZ && tot > a.arr.length) SZ = a.arr.length;   // the service caps the page size
-      km = keyMap(heads, screen, a.arr); if (km.filter(Boolean).length < 3) { F.err = "map"; return; }
+      km = keyMap(heads, screen, a.arr); if (km.filter(Boolean).length < 3 || !km.ok(/request\s*param|^request/) || !km.ok(/response\s*param|^response/)) { F.err = "map"; return; }
       F.total = tot; pages[1] = toRows(a.arr); F.got = a.arr.length; size += JSON.stringify(pages[1]).length;
       var N = tot > 0 ? Math.ceil(tot / SZ) : 1, next = 2, live = 0;
       var finish = function () { var L = []; for (var p = 1; p <= N; p++) if (pages[p]) L = L.concat(pages[p]); F.rows = L; F.done = 1; };
