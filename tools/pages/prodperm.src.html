@@ -459,9 +459,11 @@
     [/service you are currently|currently unavailable|timeout|time out|system (error|busy)|exception/i, "vivo service error / unavailable at that moment", "vivo", "Retry; if it repeats, raise with vivo IT with the request time and IMEI."],
     [/imei.*(invalid|format|length|not exist|not found)|invalid imei/i, "IMEI invalid or unknown to vivo", "partner", "Send the 15-digit IMEI 1 of a vivo phone (no spaces / letters)."]
   ];
-  function lgHeadsMap(H) {
+  function lgHeadsMap(H, rows) {
+    // vWork's column titles can carry the filter text under them ("Request Time 2026/12/10 … - …", "API Name Pls. select") — match on the title part
+    H = (H || []).map(function (h) { return String(h || "").split(/\n/)[0].replace(/\s+(pls\.?\s*(select|enter)|\d{4}[\/-]\d{1,2}[\/-]\d{1,2}).*$/i, "").replace(/[⬍↑↓▲▼↕]/g, "").trim(); });
     var f = function (re) { for (var i = 0; i < H.length; i++) if (re.test(H[i])) return i; return -1; };
-    return { imei: f(/^imei\s*1?$/i), partner: f(/^(company\s*name|user\s*name|username|company)$/i), api: f(/^(api\s*name|operate\s*method|operatemethod|method)$/i), time: f(/^(request\s*time|created\s*time|createdtime|time)$/i), req: f(/^(request(\s*param(eter)?s?)?|params?)$/i), res: f(/^(response(\s*param(eter)?s?)?|result|resp\w*|return\w*)$/i) };
+    return { imei: f(/^imei\s*1?$/i), partner: f(/^(company\s*name|user\s*name|username|company)$/i), api: f(/^(api\s*name|operate\s*method|operatemethod|method)$/i), time: (function () { var i = f(/^(request\s*time|created\s*time|createdtime|time)$/i); if (i < 0) i = f(/^(request\s*time|created\s*time|createdtime)/i); if (i < 0 && rows && rows.length) { for (var j = 0; j < H.length && i < 0; j++) { var hit = 0, tot = 0; rows.slice(0, 20).forEach(function (r) { var v = String((r || [])[j] || "").trim(); if (!v) return; tot++; if (/^\d{4}[\/-]\d{1,2}[\/-]\d{1,2}[ T]\d{1,2}:\d{2}/.test(v)) hit++; }); if (tot && hit / tot > 0.8) i = j; } } return i; })(), req: f(/^(request(\s*param(eter)?s?)?|params?)$/i), res: f(/^(response(\s*param(eter)?s?)?|result|resp\w*|return\w*)$/i) };
   }
   function pj(v) { if (v == null) return null; var t = String(v).trim(); if (!/^[\[{]/.test(t)) return null; try { return JSON.parse(t); } catch (e) { try { return JSON.parse(t.replace(/…$/, "")); } catch (x) { return null; } } }
   function obj0(o) { return Array.isArray(o) ? o[0] : o; }
@@ -495,7 +497,7 @@
     x.reason = x.st === "fail" ? (why[0] || "Failed") : "";
   }
   function lgRecs(run) {   // rows → records with status, reason, root cause and fix
-    var H = run.heads, M = lgHeadsMap(H), at = function (r, i) { return i >= 0 ? r[i] || "" : ""; };
+    var H = run.heads, M = lgHeadsMap(H, run.rows), at = function (r, i) { return i >= 0 ? r[i] || "" : ""; };
     return run.rows.map(function (r, n) {
       var x = { n: n, src: run.src, imei: at(r, M.imei), partner: at(r, M.partner), api: at(r, M.api), time: at(r, M.time), req: at(r, M.req), res: at(r, M.res), row: r };
       var q = obj0(pj(x.req)) || {}, a = obj0(pj(x.res)), resT = String(x.res || ""), why = [], fix = [], side = "";

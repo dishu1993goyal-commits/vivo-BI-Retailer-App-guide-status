@@ -43,8 +43,10 @@
   function tableEl() { var t = [].filter.call(qa(".vxe-table,.el-table,.ant-table"), function (x) { return vis(x) && /api\s*name/i.test(txt(x.querySelector("thead,.vxe-table--header-wrapper,.el-table__header-wrapper") || x).slice(0, 2000)); })[0]; return t || null; }
   function full(c) { var x = c.querySelector(".vxe-cell,.cell,.ant-table-cell-content,.ant-typography") || c, t = x.getAttribute && (x.getAttribute("title") || c.getAttribute("title")) || ""; var a = String(x.textContent || "").replace(/\s+/g, " ").trim(); return t.length > a.length ? t : a; }
   function readTable(t) {
-    var hd = t.querySelector(".vxe-table--header-wrapper tr:last-child, .el-table__header-wrapper tr:last-child, thead tr:last-child");
-    var heads = hd ? [].map.call(hd.querySelectorAll("th"), function (c) { return txt(c).replace(/\s*[▲▼↑↓⇅]\s*$/, ""); }) : [];
+    // header row = the one whose cells read like column titles (vWork puts a filter row inside the header too)
+    var hrs = [].slice.call(t.querySelectorAll(".vxe-table--header-wrapper tr, .el-table__header-wrapper tr, thead tr")), hd = null, best = -1;
+    hrs.forEach(function (tr) { var n = [].filter.call(tr.querySelectorAll("th"), function (c) { return /imei|company|api\s*name|request|response|time|param/i.test(txt(c)); }).length; if (n > best) { best = n; hd = tr; } });
+    var heads = hd ? [].map.call(hd.querySelectorAll("th"), function (c) { var x = (c.querySelector(".vxe-cell--title, .cell, .ant-table-column-title, .vxe-cell--label") || c); return txt(x).split(/\n/)[0].replace(/\s*[▲▼↑↓⇅]\s*$/, "").trim(); }) : [];
     var trs = [].slice.call(t.querySelectorAll(".vxe-table--main-wrapper .vxe-table--body-wrapper tbody > tr, .el-table__body-wrapper tbody > tr, .ant-table-tbody > tr"));
     if (!trs.length) trs = [].slice.call(t.querySelectorAll(".vxe-table--body-wrapper tbody > tr, tbody > tr"));
     trs = trs.filter(function (r) { return !/measure-row|placeholder/.test(r.className); });
