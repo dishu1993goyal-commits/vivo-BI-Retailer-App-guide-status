@@ -692,35 +692,46 @@ svg text{font-family:inherit}
     var BL = blocks(root), m = document.body.appendChild(document.createElement("div"));
     m.className = "noexp"; m.style.cssText = "position:fixed;inset:0;z-index:95;background:rgba(15,18,45,.45);display:flex;align-items:flex-end;justify-content:center";
     var nm = BL.map(secName), def = function (n) { return !/^Filter bar$|^📁|^🕵️/.test(n); };
+    var hasR = BL.map(function (b) { return !!b.querySelector("table tr td,.hb"); }), longL = BL.map(function (b) { return b.id === "s-sto" || b.id === "s-na"; });
     m.innerHTML = '<div style="background:#fff;border-radius:18px 18px 0 0;width:100%;max-width:560px;max-height:88vh;overflow:auto;padding:14px 14px 18px"><div class="row" style="align-items:center;gap:8px"><b style="flex:1;font-size:16px;color:var(--navy)">' + (fmt === "pdf" ? "📄 Export PDF" : "🖼 Export image") + '</b><button class="btn ghost sm" id="exx">✕</button></div>' +
-      '<div class="mini" style="margin:4px 0 8px">Pick the sections. Tables are exported in full — all rows and columns, no scroll boxes.</div>' +
+      '<div class="mini" style="margin:4px 0 8px">Pick the sections and how many rows of each table / chart to show. All columns are always shown.</div>' +
+      '<div style="background:#F4F6FB;border-radius:12px;padding:9px 10px;margin-bottom:8px"><b style="font-size:13px">Rows in every table & chart</b><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center">' + [["5", "Top 5"], ["10", "Top 10"], ["20", "Top 20"], ["50", "Top 50"], ["", "All"]].map(function (x) { return '<button class="btn ghost sm" data-rall="' + x[0] + '">' + x[1] + "</button>"; }).join("") + '<input type="number" min="1" id="exrn" class="tx" placeholder="Any number" style="width:110px;padding:6px 8px"></div><div class="mini" style="margin-top:4px">Sets all sections below — you can still change each one. Blank = all rows.</div></div>' +
       '<div class="row" style="gap:6px;margin-bottom:6px"><button class="btn ghost sm" id="exa">Select all</button><button class="btn ghost sm" id="exn">None</button></div>' +
-      nm.map(function (n, i) { return '<label style="display:flex;gap:10px;align-items:center;padding:8px 4px;border-top:1px solid #EEF0F6;font-size:13.5px;cursor:pointer"><input type="checkbox" data-sec="' + i + '"' + (def(n) ? " checked" : "") + ' style="width:19px;height:19px">' + esc(n) + "</label>"; }).join("") +
-      (home ? '<div style="margin-top:10px;font-size:13px"><b>Long lists</b> (store-wise list, never-activated IMEIs)<select id="exrows" class="tx" style="width:100%;margin-top:4px"><option value="0">Only the rows on screen now</option><option value="200" selected>Top 200 rows</option><option value="1000">Top 1,000 rows</option><option value="100000">All rows (can be many pages)</option></select></div>' : "") +
+      nm.map(function (n, i) { return '<div style="display:flex;gap:8px;align-items:center;padding:7px 4px;border-top:1px solid #EEF0F6;font-size:13.5px"><label style="display:flex;gap:10px;align-items:center;flex:1;cursor:pointer;min-width:0"><input type="checkbox" data-sec="' + i + '"' + (def(n) ? " checked" : "") + ' style="width:19px;height:19px;flex:none"><span style="overflow:hidden;text-overflow:ellipsis">' + esc(n) + "</span></label>" + (hasR[i] ? '<span class="mini" style="flex:none">rows</span><input type="number" min="1" data-rn="' + i + '" class="tx" placeholder="All" value="' + (longL[i] ? 20 : "") + '" style="width:72px;padding:5px 7px;flex:none">' : "") + "</div>"; }).join("") +
       (fmt === "png" ? '<div class="mini" style="margin-top:8px">One picture if it fits; a very long export comes as a .zip of numbered pictures so nothing is cut.</div>' : "") +
       '<button class="btn pri" id="exgo" style="width:100%;margin-top:12px">' + (fmt === "pdf" ? "📄 Make PDF" : "🖼 Make image") + "</button></div>";
     var cbs = function () { return [].slice.call(m.querySelectorAll("[data-sec]")); };
     m.querySelector("#exx").onclick = function () { m.remove(); };
     m.querySelector("#exa").onclick = function () { cbs().forEach(function (c) { c.checked = true; }); };
     m.querySelector("#exn").onclick = function () { cbs().forEach(function (c) { c.checked = false; }); };
+    var setAll = function (v) { [].forEach.call(m.querySelectorAll("[data-rn]"), function (e) { e.value = v; }); [].forEach.call(m.querySelectorAll("[data-rall]"), function (b) { b.classList.toggle("pri", b.dataset.rall === String(v)); b.classList.toggle("ghost", b.dataset.rall !== String(v)); }); };
+    [].forEach.call(m.querySelectorAll("[data-rall]"), function (b) { b.onclick = function () { m.querySelector("#exrn").value = ""; setAll(b.dataset.rall); }; });
+    m.querySelector("#exrn").oninput = function () { var v = Math.max(0, Math.floor(+this.value || 0)); setAll(v ? String(v) : ""); };
+    var rnOf = function (i) { var e = m.querySelector('[data-rn="' + i + '"]'); return e ? Math.max(0, Math.floor(+e.value || 0)) : 0; };
     m.querySelector("#exgo").onclick = function () {
       var pick = cbs().filter(function (c) { return c.checked; }).map(function (c) { return +c.dataset.sec; }); if (!pick.length) return toast("Pick at least one section");
-      var rows = home && m.querySelector("#exrows") ? +m.querySelector("#exrows").value : 0, ids = pick.map(function (i) { return BL[i].id; });
+      var lims = pick.map(rnOf), ids = pick.map(function (i) { return BL[i].id; }), rows = 0;
+      pick.forEach(function (i, j) { if (longL[i]) rows = Math.max(rows, lims[j] || 100000); });
       m.remove();
       if (home && rows) {   // redraw with the long lists in full, export, then restore
         ST.xall = rows; var p0 = ST.page, n0 = ST.npage; ST.page = 0; ST.npage = 0; keepScroll(draw);
         var nb = blocks(VIEW), sel = pick.map(function (i) { return (ids[pick.indexOf(i)] && $(ids[pick.indexOf(i)])) || nb[i]; });
-        expRun(sel, name, title, fmt).then(function () { ST.xall = 0; ST.page = p0; ST.npage = n0; keepScroll(draw); });
-      } else expRun(pick.map(function (i) { return BL[i]; }), name, title, fmt);
+        expRun(sel, name, title, fmt, lims).then(function () { ST.xall = 0; ST.page = p0; ST.npage = n0; keepScroll(draw); });
+      } else expRun(pick.map(function (i) { return BL[i]; }), name, title, fmt, lims);
     };
   }
-  function expBuild(sel, title) {   // clones at a wide fixed width; scroll boxes opened; big tables split into chunks of 250 rows
+  function expBuild(sel, title, lims) {   // clones at a wide fixed width; scroll boxes opened; big tables split into chunks of 250 rows
     var box = document.createElement("div"); box.className = "wrap xpbox"; box.style.cssText = "position:absolute;left:-30000px;top:0;width:1100px;max-width:none;background:#F3F4FA;padding:14px";
     var hd = document.createElement("div"); hd.className = "card"; hd.style.cssText = "background:linear-gradient(135deg,#1B1F5E,#3346C9);color:#fff"; hd.innerHTML = '<div style="font-size:18px;font-weight:800">' + esc(title) + '</div><div style="font-size:12px;opacity:.85;margin-top:3px">' + esc(DATA.name) + " · " + esc([F.state || "All states", perLabel(), F.pcat, F.type, F.fmt].filter(Boolean).join(" · ")) + " · data to " + esc(fd(DATA.asof)) + " · exported " + new Date().toLocaleString("en-IN") + "</div>";
     box.appendChild(hd); document.body.appendChild(box);
     var parts = [hd];
-    sel.forEach(function (b) {
-      var c = b.cloneNode(true); c.removeAttribute("id"); c.style.position = "static";
+    sel.forEach(function (b, si) {
+      var c = b.cloneNode(true), lim = lims && lims[si] || 0; c.removeAttribute("id"); c.style.position = "static";
+      if (lim) {   // top N rows of every table and N bars of every bar chart in this section
+        [].forEach.call(c.querySelectorAll("table"), function (t) { var R = [].filter.call(t.querySelectorAll("tr"), function (r) { return r.querySelector("td"); }); if (R.length > lim) { R.slice(lim).forEach(function (r) { r.remove(); }); var nt = document.createElement("div"); nt.className = "mini"; nt.style.cssText = "margin:4px 2px 0;font-style:italic"; nt.textContent = "Showing top " + lim + " rows" + (b.id === "s-sto" || b.id === "s-na" ? "" : " of " + R.length); (t.closest(".tbw") || t).insertAdjacentElement("afterend", nt); } });
+        var seen = []; [].forEach.call(c.querySelectorAll(".hb"), function (h) { var pa = h.parentNode; if (!pa || seen.indexOf(pa) >= 0) return; seen.push(pa); var runs = [], cur = []; [].forEach.call(pa.children, function (x) { if (x.classList.contains("hb")) cur.push(x); else if (cur.length) { runs.push(cur); cur = []; } }); if (cur.length) runs.push(cur);
+          runs.forEach(function (H) { if (H.length > lim) { H.slice(lim).forEach(function (x) { x.remove(); }); var nt = document.createElement("div"); nt.className = "mini"; nt.style.cssText = "margin:2px 2px 6px;font-style:italic"; nt.textContent = "Top " + lim + " of " + H.length; H[lim - 1].insertAdjacentElement("afterend", nt); } }); });
+      }
       [].forEach.call(c.querySelectorAll(".noexp,.pager,input#sq,input#nq,#ssort,.chips button:not(.on)"), function (e) { if (e.classList.contains("pager") || e.classList.contains("noexp")) e.remove(); });
       if (!c.classList.contains("fbar")) [].forEach.call(c.querySelectorAll("input,select,textarea"), function (e) { var r = e.parentNode; e.remove(); if (r && r.classList && r.classList.contains("row") && !r.innerText.trim()) r.remove(); });
       [].forEach.call(c.querySelectorAll(".tbw,[style*='max-height'],[style*='overflow']"), function (e) { e.style.maxHeight = "none"; e.style.overflow = "visible"; });
@@ -741,11 +752,11 @@ svg text{font-family:inherit}
     var w = 1100; [].forEach.call(box.querySelectorAll("table"), function (t) { w = Math.max(w, t.scrollWidth + 60); }); box.style.width = Math.min(w, 2600) + "px";
     return { box: box, parts: parts };
   }
-  function expRun(sel, name, title, fmt) {
+  function expRun(sel, name, title, fmt, lims) {
     toast(fmt === "pdf" ? "Making the PDF…" : "Making the picture…");
     var B = null, opt = function (r) { return { pixelRatio: r, backgroundColor: "#F3F4FA", cacheBust: false, style: { position: "static", left: "0", top: "0", margin: "0" } }; };
     return libs({ img: 1, pdf: fmt === "pdf" }).then(function () {
-      B = expBuild(sel, title);
+      B = expBuild(sel, title, lims);
       if (fmt === "pdf") return expPdf(B, name);
       var H = B.box.scrollHeight, W = B.box.scrollWidth;
       var r1 = Math.min(1.5, 16000 / Math.max(1, H), 8000 / Math.max(1, W));
