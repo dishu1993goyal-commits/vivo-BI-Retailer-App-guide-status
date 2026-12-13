@@ -9,8 +9,8 @@
 .wrap{max-width:1180px}
 .fbar{position:sticky;top:0;z-index:20;background:rgba(243,244,249,.96);backdrop-filter:blur(6px);padding:8px 0 6px;margin:-4px 0 6px}
 .fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px}
-.fgrid select{width:100%;border:1px solid #D7DAEA;border-radius:10px;padding:8px 9px;font:600 12.5px inherit;background:#fff;color:var(--ink)}
-.fgrid select.on{border-color:#4D5BF9;background:#EEF0FF;color:#2B33A6}
+.fgrid select,.fgrid .ms{text-align:left;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%;border:1px solid #D7DAEA;border-radius:10px;padding:8px 9px;font:600 12.5px inherit;background:#fff;color:var(--ink)}
+.fgrid .ms:after{content:" ▾";color:#8A8FB0}.fgrid select.on,.fgrid .ms.on{border-color:#4D5BF9;background:#EEF0FF;color:#2B33A6}
 .nav{display:flex;gap:6px;overflow-x:auto;padding:6px 0 2px;scrollbar-width:none}.nav::-webkit-scrollbar{display:none}
 .nav a{flex:none;font:700 12px inherit;color:#2B33A6;background:#fff;border:1px solid #DADDF0;border-radius:99px;padding:5px 11px;text-decoration:none;cursor:pointer}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:8px}
@@ -38,7 +38,7 @@ table.tb tr.cl{cursor:pointer}table.tb tr.cl:hover td{background:#F5F6FF}
 .band{display:inline-block;font-size:10.5px;font-weight:800;border-radius:99px;padding:2px 9px}.band.High{background:#FDECEC;color:#B42318}.band.Medium{background:#FFF4E5;color:#8A5300}.band.Low{background:#E6F4EA;color:#13693F}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.chips button{border:1px solid #DADDF0;background:#fff;border-radius:99px;padding:6px 11px;font:700 12px inherit;cursor:pointer;color:var(--ink)}.chips button.on{background:#2B33A6;color:#fff;border-color:#2B33A6}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-@media (max-width:760px){.g2{grid-template-columns:1fr}.vs{grid-template-columns:1fr}.fgrid{display:flex;overflow-x:auto;scrollbar-width:none}.fgrid::-webkit-scrollbar{display:none}.fgrid select{flex:none;width:auto;min-width:128px;max-width:170px;padding:7px 8px;font-size:12px}.nav a{padding:4px 10px;font-size:11.5px}}
+@media (max-width:760px){.g2{grid-template-columns:1fr}.vs{grid-template-columns:1fr}.fgrid{display:flex;overflow-x:auto;scrollbar-width:none}.fgrid::-webkit-scrollbar{display:none}.fgrid select,.fgrid .ms{flex:none;width:auto;min-width:128px;max-width:170px;padding:7px 8px;font-size:12px}.nav a{padding:4px 10px;font-size:11.5px}}
 .find{display:grid;grid-template-columns:28px 1fr;gap:8px;padding:8px 0;border-top:1px solid #EEF0F6;font-size:12.8px;line-height:1.55}.find:first-of-type{border-top:0}.find .no{width:24px;height:24px;border-radius:50%;background:#FDECEC;color:#B42318;font-weight:800;display:grid;place-items:center;font-size:12px}
 .find.c .no{background:#FFF4E5;color:#8A5300}
 .tools2{display:flex;flex-wrap:wrap;gap:6px}
@@ -58,7 +58,7 @@ svg text{font-family:inherit}
   /*@@CORE@@*/
   var VIEW = $("view"), DATA = null, F = { state: "", per: "", d1: "", d2: "", pcat: "", type: "", fmt: "" };
   var SET = Object.assign({ wNA: 5, w6: 3, w45: 1, wPre: 1, highPct: 30, highNA: 10, medPct: 15, minEMI: 20 }, ls("lact-set") || {});
-  var ST = { sq: "", band: "", page: 0, sort: "score", heat: "pct", nq: "", npage: 0 };
+  var ST = { sq: "", band: "", page: 0, sort: "score", heat: "pct", nq: "", npage: 0, ts: {}, hs: "", hd: -1 };
   var EMBED = window.__LA_DATA || null;
   var TYPES = ["Digital Store", "Jio Store", "Unmapped"], TCOL = { "Digital Store": "#3346C9", "Jio Store": "#0A8F86", "Unmapped": "#7A1C1C" };
   var FMTS = ["Reliance Digital", "Digital Xpress", "Digital Xpress Mini", "My Jio Store", "Jio Mart Digital", "Jio Store (other)", "Not mapped to a store", "Virtual / sales upload", "Other / unclear"];
@@ -139,16 +139,23 @@ svg text{font-family:inherit}
     if (/^m:/.test(p)) { var m = p.slice(2); lo = dayOf(m + "-01"); var y = +m.slice(0, 4), mo = +m.slice(5, 7); hi = dayOf(new Date(Date.UTC(y, mo, 0)).toISOString()); }
     else if (/^q:/.test(p)) { var y2 = +p.slice(2, 6), qq = +p.slice(-1); lo = dayOf(new Date(Date.UTC(y2, (qq - 1) * 3, 1)).toISOString()); hi = dayOf(new Date(Date.UTC(y2, qq * 3, 0)).toISOString()); }
     else if (p === "c") { if (F.d1) lo = dayOf(F.d1); if (F.d2) hi = dayOf(F.d2); }
+    X.mset = null;
+    if (p && p.indexOf("|") >= 0) {   // several months / quarters picked → allowed months
+      X.mset = {}; p.split("|").forEach(function (x) { if (/^m:/.test(x)) X.mset[x.slice(2)] = 1; else if (/^q:/.test(x)) X.months.forEach(function (m) { if (qOf(m) === x.slice(2)) X.mset[m] = 1; }); });
+      lo = 1e9; hi = -1e9; Object.keys(X.mset).forEach(function (m) { var a = dayOf(m + "-01"), y = +m.slice(0, 4), mo = +m.slice(5, 7), b = dayOf(new Date(Date.UTC(y, mo, 0)).toISOString()); if (a < lo) lo = a; if (b > hi) hi = b; });
+    }
     X.lo = lo; X.hi = hi;
   }
-  function perLabel() { var p = F.per; return !p ? "All dates" : /^m:/.test(p) ? mLabel(p.slice(2)) : /^q:/.test(p) ? qLabel(p.slice(2)) : (F.d1 ? fd(F.d1) : "start") + " → " + (F.d2 ? fd(F.d2) : "latest"); }
+  function perLabel() { var p = F.per; if (p && p.indexOf("|") >= 0) { var L = p.split("|").map(function (x) { return /^m:/.test(x) ? mLabel(x.slice(2)) : "Q" + x.slice(-1) + " " + x.slice(2, 6); }); return L.length <= 3 ? L.join(", ") : L.slice(0, 3).join(", ") + " +" + (L.length - 3); } return !p ? "All dates" : /^m:/.test(p) ? mLabel(p.slice(2)) : /^q:/.test(p) ? qLabel(p.slice(2)) : (F.d1 ? fd(F.d1) : "start") + " → " + (F.d2 ? fd(F.d2) : "latest"); }
+  function has(k, v) { return !F[k] || F[k].split("|").indexOf(String(v)) >= 0; }
+  function fl(k, all) { var L = F[k] ? F[k].split("|") : []; return !L.length ? all : L.length <= 2 ? L.join(", ") : L.slice(0, 2).join(", ") + " +" + (L.length - 2); }
   function pass(i, ign) {
     var c = DATA.cube, s = c.si[i]; ign = ign || {};
-    if (F.state && !ign.state && X.sState[s] !== F.state) return false;
-    if (!ign.month && (c.day[i] < X.lo || c.day[i] > X.hi)) return false;
-    if (F.pcat && !ign.pcat && DATA.pcat[c.partner_i[i]] !== F.pcat) return false;
-    if (F.type && !ign.type && X.sType[s] !== F.type) return false;
-    if (F.fmt && !ign.fmt && X.sFmt[s] !== F.fmt) return false;
+    if (F.state && !ign.state && !has("state", X.sState[s])) return false;
+    if (!ign.month && (c.day[i] < X.lo || c.day[i] > X.hi || (X.mset && !X.mset[X.mOfDay[c.day[i]]]))) return false;
+    if (F.pcat && !ign.pcat && !has("pcat", DATA.pcat[c.partner_i[i]])) return false;
+    if (F.type && !ign.type && !has("type", X.sType[s])) return false;
+    if (F.fmt && !ign.fmt && !has("fmt", X.sFmt[s])) return false;
     return true;
   }
   function agg(keyFn, ign) {
@@ -186,18 +193,20 @@ svg text{font-family:inherit}
     series.forEach(function (s) { g += '<polyline fill="none" stroke="' + s.c + '" stroke-width="3" points="' + s.v.map(function (v, i) { return x(i) + "," + y(v); }).join(" ") + '"/>' + s.v.map(function (v, i) { return '<circle cx="' + x(i) + '" cy="' + y(v) + '" r="4" fill="' + s.c + '"/><text x="' + x(i) + '" y="' + (y(v) - 8) + '" font-size="10" text-anchor="middle" font-weight="700" fill="' + s.c + '">' + (v * 100).toFixed(1) + "%</text>"; }).join(""); });
     return '<svg viewBox="0 0 ' + W + " " + H + '" style="width:100%;height:auto">' + g + "</svg>" + '<div class="legend2">' + series.map(function (s) { return '<span style="--c:' + s.c + '">' + esc(s.name) + "</span>"; }).join("") + "</div>";
   }
-  function selHtml(id, label, list, cur) { return '<select id="' + id + '" class="' + (cur ? "on" : "") + '"><option value="">' + label + ": All</option>" + list.map(function (v) { return '<option' + (v === cur ? " selected" : "") + ">" + esc(v) + "</option>"; }).join("") + "</select>"; }
+  function selHtml(id, label, list, cur) { return '<button type="button" class="ms' + (cur ? " on" : "") + '" id="' + id + '" title="' + esc(cur ? cur.split("|").join(", ") : "All") + '">' + label + ": " + esc(fl0(cur)) + "</button>"; }
+  function fl0(v) { var L = v ? v.split("|") : []; return !L.length ? "All" : L.length <= 2 ? L.join(", ") : L.slice(0, 2).join(", ") + " +" + (L.length - 2); }
+  function selHtmlOld(id, label, list, cur) { return '<select id="' + id + '" class="' + (cur ? "on" : "") + '"><option value="">' + label + ": All</option>" + list.map(function (v) { return '<option' + (v === cur ? " selected" : "") + ">" + esc(v) + "</option>"; }).join("") + "</select>"; }
 
   // ============ main render ============
   function draw() {
     setRange();
     var d = DATA, ign = {}, all = agg(function () { return 0; })[0] || Z(), stores = storeRows();
     var high = stores.filter(function (o) { return o.band === "High"; });
-    var fl = F.state || F.per || F.pcat || F.type || F.fmt;
-    var h = '<div class="fbar"><div class="fgrid">' + selHtml("fs", "State", X.states, F.state) + ('<select id="fper" class="' + (F.per ? "on" : "") + '"><option value="">Period: All dates</option><optgroup label="Quarter">' + X.quarters.map(function (q) { return '<option value="q:' + q + '"' + (F.per === "q:" + q ? " selected" : "") + ">" + qLabel(q) + "</option>"; }).join("") + '</optgroup><optgroup label="Month">' + X.months.map(function (m) { return '<option value="m:' + m + '"' + (F.per === "m:" + m ? " selected" : "") + ">" + mLabel(m) + "</option>"; }).join("") + '</optgroup><option value="c"' + (F.per === "c" ? " selected" : "") + ">📅 Custom date range…</option></select>") + selHtml("fp", "Partner type", uniq(d.pcat), F.pcat) + selHtml("ft", "Store type", TYPES, F.type) + selHtml("ff", "Format", FMTS, F.fmt) + "</div>" +
+    var anyF = F.state || F.per || F.pcat || F.type || F.fmt;
+    var h = '<div class="fbar"><div class="fgrid">' + selHtml("fs", "State", X.states, F.state) + ('<button type="button" class="ms' + (F.per ? " on" : "") + '" id="fper" title="' + esc(perLabel()) + '">Period: ' + esc(perLabel()) + "</button>") + selHtml("fp", "Partner type", uniq(d.pcat), F.pcat) + selHtml("ft", "Store type", TYPES, F.type) + selHtml("ff", "Format", FMTS, F.fmt) + "</div>" +
       (F.per === "c" ? '<div class="fgrid" style="margin-top:6px"><label class="mini" style="display:flex;align-items:center;gap:6px">From <input type="date" id="fd1" class="tx" style="padding:6px 8px" min="' + isoOf(X.dmin) + '" max="' + isoOf(X.dmax) + '" value="' + esc(F.d1 || isoOf(X.dmin)) + '"></label><label class="mini" style="display:flex;align-items:center;gap:6px">To <input type="date" id="fd2" class="tx" style="padding:6px 8px" min="' + isoOf(X.dmin) + '" max="' + isoOf(X.dmax) + '" value="' + esc(F.d2 || isoOf(X.dmax)) + '"></label></div>' : "") +
       '<div class="nav">' + [["ai", "🤖 AI dashboard"], ["s-ov", "📊 Overview"], ["s-vs", "⚖️ Digital vs Jio"], ["s-fm", "🏬 Formats"], ["s-st", "🗺️ States"], ["s-hm", "🔥 Heatmap"], ["s-sto", "🏪 Stores"], ["s-dr", "🔍 Drivers"], ["s-na", "🚫 Never activated"], ["s-ap", "✅ Findings & actions"]].map(function (x) { return '<a data-go="' + x[0] + '">' + x[1] + "</a>"; }).join("") +
-      (fl ? '<a id="clr" style="background:#FDECEC;color:#B42318;border-color:#F5C2C2">✕ Clear filters</a>' : "") + "</div></div>";
+      (anyF ? '<a id="clr" style="background:#FDECEC;color:#B42318;border-color:#F5C2C2">✕ Clear filters</a>' : "") + "</div></div>";
     // data line
     h += '<div class="card" style="padding:10px 12px"><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:200px;font-size:12px;color:var(--ink2)">📁 <b>' + esc(d.name) + "</b> · EMI " + esc(fd(d.from)) + " → " + esc(fd(d.asof)) + " · " + nf(d.rows) + " IMEIs · " + nf(d.stores.length) + ' stores<br><span class="mini">Suspected fake EMI = phone activated after 3 days or never activated (late activation).' + (F.per ? ' <b style="color:#2B33A6">· Period: ' + esc(perLabel()) + "</b>" : "") + '</span></div><div class="tools2"><button class="btn pri sm" id="aib" style="background:#5B2BA6">🤖 AI dashboard</button><button class="btn pri sm" id="xl">⬇ Export Excel</button><button class="btn ghost sm" id="hpdf">📄 PDF</button><button class="btn ghost sm" id="himg">🖼 Image</button>' + (EMBED ? "" : '<button class="btn ghost sm" id="up">⬆ Upload new data</button>') + '<button class="btn ghost sm" id="setb">⚙ Risk rules</button></div></div></div>';
     // KPIs
@@ -236,17 +245,18 @@ svg text{font-family:inherit}
     var sl = Object.keys(Sa).map(function (s) { var o = Sa[s]; return { s: s, o: o, p: P(o.late, o.n) }; }).sort(function (a, b) { return b.p - a.p; });
     h += '<div class="card" id="s-st"><div class="h2">🗺️ D · States ranked by suspected fake % <small>tap a state to filter</small></div>' +
       '<div class="tbw" style="max-height:560px"><table class="tb"><tr><th>#</th><th class="l">State</th><th>EMI</th><th>Suspected</th><th>Suspected %</th><th>Never act.</th><th>Never %</th><th>Digital %</th><th>Jio %</th><th>High-risk stores</th></tr>' +
-      sl.map(function (x, i) { var dd = Sd[x.s + "|Digital Store"], jj = Sd[x.s + "|Jio Store"], pdd = dd ? P(dd.late, dd.n) : null, pjj = jj ? P(jj.late, jj.n) : null; return '<tr class="cl" data-state="' + esc(x.s) + '"' + (F.state === x.s ? ' style="outline:2px solid #4D5BF9"' : "") + "><td>" + (i + 1) + '</td><td class="l"><b>' + esc(x.s) + "</b></td><td>" + nf(x.o.n) + "</td><td>" + nf(x.o.late) + '</td><td style="background:' + heatC(x.p, .05, .45) + '"><b>' + pf(x.p) + "</b></td><td>" + nf(x.o.na) + '</td><td style="background:' + heatC(P(x.o.na, x.o.n), 0, .15) + '">' + pf(P(x.o.na, x.o.n)) + '</td><td style="background:' + heatC(pdd, .05, .45) + '">' + (pdd == null ? "—" : pf(pdd)) + '</td><td style="background:' + heatC(pjj, .05, .45) + '">' + (pjj == null ? "—" : pf(pjj)) + "</td><td>" + nf(shi[x.s] || 0) + "</td></tr>"; }).join("") + "</table></div></div>";
+      sl.map(function (x, i) { var dd = Sd[x.s + "|Digital Store"], jj = Sd[x.s + "|Jio Store"], pdd = dd ? P(dd.late, dd.n) : null, pjj = jj ? P(jj.late, jj.n) : null; return '<tr class="cl" data-state="' + esc(x.s) + '"' + (F.state && has("state", x.s) ? ' style="outline:2px solid #4D5BF9"' : "") + "><td>" + (i + 1) + '</td><td class="l"><b>' + esc(x.s) + "</b></td><td>" + nf(x.o.n) + "</td><td>" + nf(x.o.late) + '</td><td style="background:' + heatC(x.p, .05, .45) + '"><b>' + pf(x.p) + "</b></td><td>" + nf(x.o.na) + '</td><td style="background:' + heatC(P(x.o.na, x.o.n), 0, .15) + '">' + pf(P(x.o.na, x.o.n)) + '</td><td style="background:' + heatC(pdd, .05, .45) + '">' + (pdd == null ? "—" : pf(pdd)) + '</td><td style="background:' + heatC(pjj, .05, .45) + '">' + (pjj == null ? "—" : pf(pjj)) + "</td><td>" + nf(shi[x.s] || 0) + "</td></tr>"; }).join("") + "</table></div></div>";
     // ---- E. heatmap ----
     var Hm = agg(function (i) { var s = DATA.cube.si[i]; return X.sState[s] + "|" + X.sFmt[s]; }, { state: 1, fmt: 1, type: 1 }), fUsed = FMTS.filter(function (f) { return Object.keys(Hm).some(function (k) { return k.split("|")[1] === f; }); });
     var hv = function (o) { return !o ? null : ST.heat === "pct" ? P(o.late, o.n) : ST.heat === "na" ? P(o.na, o.n) : o.late; }, hmax = 0; Object.keys(Hm).forEach(function (k) { if (ST.heat === "n") hmax = Math.max(hmax, Hm[k].late); });
     h += '<div class="card" id="s-hm"><div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><div class="h2" style="flex:1">🔥 E · Heatmap — state × store format</div><div class="tg2">' + [["pct", "Suspected %"], ["na", "Never act. %"], ["n", "Suspected count"]].map(function (x) { return '<button data-heat="' + x[0] + '" class="' + (ST.heat === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join("") + "</div></div>" +
       '<div class="tbw heat" style="max-height:560px;margin-top:8px"><table class="tb"><tr><th class="l">State</th>' + fUsed.map(function (f) { return '<th style="white-space:normal;min-width:74px">' + esc(f) + "</th>"; }).join("") + "</tr>" +
-      X.states.filter(function (s) { return !F.state || s === F.state; }).map(function (s) { return '<tr><td class="l">' + esc(s) + "</td>" + fUsed.map(function (f) { var o = Hm[s + "|" + f], v = hv(o); return '<td style="background:' + (v == null ? "#fff" : ST.heat === "n" ? heatC(v, 0, hmax || 1) : ST.heat === "na" ? heatC(v, 0, .3) : heatC(v, .05, .5)) + '" title="' + (o ? nf(o.n) + " EMIs" : "") + '">' + (v == null ? "" : ST.heat === "n" ? nf(v) : pf(v, 0)) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div></div>";
+      X.states.filter(function (s) { return has("state", s); }).map(function (s) { return '<tr><td class="l">' + esc(s) + "</td>" + fUsed.map(function (f) { var o = Hm[s + "|" + f], v = hv(o); return '<td style="background:' + (v == null ? "#fff" : ST.heat === "n" ? heatC(v, 0, hmax || 1) : ST.heat === "na" ? heatC(v, 0, .3) : heatC(v, .05, .5)) + '" title="' + (o ? nf(o.n) + " EMIs" : "") + '">' + (v == null ? "" : ST.heat === "n" ? nf(v) : pf(v, 0)) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div></div>";
     // ---- F. stores ----
     var q = ST.sq.toLowerCase(), SL = stores.filter(function (o) { return (!ST.band || o.band === ST.band) && (!q || (o.name + " " + o.state + " " + o.code).toLowerCase().indexOf(q) >= 0); });
     var sk = { score: function (o) { return o.score; }, late: function (o) { return o.late; }, p: function (o) { return o.n >= SET.minEMI ? o.p : o.p / 10; }, na: function (o) { return o.na; }, n: function (o) { return o.n; } }[ST.sort];
-    SL.sort(function (a, b) { return sk(b) - sk(a); }); var bc = { High: 0, Medium: 0, Low: 0 }; stores.forEach(function (o) { bc[o.band]++; });
+    if (ST.hs) SL.sort(function (a, b) { var x = a[ST.hs], y = b[ST.hs]; return (typeof x === "string" ? String(x).localeCompare(String(y)) : x - y) * ST.hd || (b.score - a.score); });
+    else SL.sort(function (a, b) { return sk(b) - sk(a); }); var bc = { High: 0, Medium: 0, Low: 0 }; stores.forEach(function (o) { bc[o.band]++; });
     var tl = stores.reduce(function (a, o) { return a + o.late; }, 0), top = stores.slice().sort(function (a, b) { return b.late - a.late; }), cum = 0, k80 = 0; for (var i = 0; i < top.length; i++) { cum += top[i].late; if (cum >= tl * .5) { k80 = i + 1; break; } }
     var pg = ST.xall || 40, pages = Math.max(1, Math.ceil(SL.length / pg)); if (ST.page >= pages) ST.page = 0;
     h += '<div class="card" id="s-sto"><div class="h2">🏪 F · Store-wise breakdown <small>' + nf(stores.length) + " stores · tap one for details</small></div>" +
@@ -357,7 +367,7 @@ svg text{font-family:inherit}
   }
   function expBuild(sel, title, lims) {   // clones at a wide fixed width; scroll boxes opened; big tables split into chunks of 250 rows
     var box = document.createElement("div"); box.className = "wrap xpbox"; box.style.cssText = "position:absolute;left:-30000px;top:0;width:1100px;max-width:none;background:#F3F4FA;padding:14px";
-    var hd = document.createElement("div"); hd.className = "card"; hd.style.cssText = "background:linear-gradient(135deg,#1B1F5E,#3346C9);color:#fff"; hd.innerHTML = '<div style="font-size:18px;font-weight:800">' + esc(title) + '</div><div style="font-size:12px;opacity:.85;margin-top:3px">' + esc(DATA.name) + " · " + esc([F.state || "All states", perLabel(), F.pcat, F.type, F.fmt].filter(Boolean).join(" · ")) + " · data to " + esc(fd(DATA.asof)) + " · exported " + new Date().toLocaleString("en-IN") + "</div>";
+    var hd = document.createElement("div"); hd.className = "card"; hd.style.cssText = "background:linear-gradient(135deg,#1B1F5E,#3346C9);color:#fff"; hd.innerHTML = '<div style="font-size:18px;font-weight:800">' + esc(title) + '</div><div style="font-size:12px;opacity:.85;margin-top:3px">' + esc(DATA.name) + " · " + esc([fl("state", "All states"), perLabel(), fl("pcat", ""), fl("type", ""), fl("fmt", "")].filter(Boolean).join(" · ")) + " · data to " + esc(fd(DATA.asof)) + " · exported " + new Date().toLocaleString("en-IN") + "</div>";
     box.appendChild(hd); document.body.appendChild(box);
     var parts = [hd];
     sel.forEach(function (b, si) {
@@ -438,7 +448,7 @@ svg text{font-family:inherit}
   function aiKey() { return [F.state, F.per, F.d1, F.d2, F.pcat, F.type, F.fmt, DATA.asof, DATA.rows].join("|"); }
   function aiBrief(D) {
     var t = function (L, n) { return L.slice(0, n).map(function (x) { return x.k + ": " + x.n + " EMI, " + pf(x.p) + " suspected, " + pf(x.pn) + " never activated"; }).join("\n"); };
-    return "FILTERS: " + [F.state || "All states", perLabel(), F.pcat || "all partner types", F.type || "all store types", F.fmt || "all formats"].join(" · ") +
+    return "FILTERS: " + [fl("state", "All states"), perLabel(), fl("pcat", "all partner types"), fl("type", "all store types"), fl("fmt", "all formats")].join(" · ") +
       "\nTOTAL: " + D.all.n + " EMI, suspected (activated after 3 days or never) " + D.all.late + " = " + pf(D.p) + "; never activated " + D.all.na + " = " + pf(D.pn) + "; 6+ days " + D.all.g6 + "; 4-5 days " + D.all.g45 + "; stores " + D.stores + ", High-risk " + D.hi + ", Medium " + D.med +
       "\nSTORE TYPES:\n" + t(D.types, 5) + "\nFORMATS:\n" + t(D.fmts, 9) + "\nSTATES (worst first):\n" + t(D.states.filter(function (x) { return x.n >= 50; }), 12) + "\nBEST STATES:\n" + t(D.states.filter(function (x) { return x.n >= 50; }).slice(-4), 4) +
       "\nPARTNER TYPES:\n" + t(D.pcats, 8) + "\nPARTNERS (≥20 EMI, worst first):\n" + t(D.partners, 12) + "\nTOP RISK STORES:\n" + D.top.slice(0, 10).map(function (o) { return o.name + " (" + o.state + ", " + o.fmt + "): " + o.n + " EMI, " + pf(o.p) + " suspected, " + o.na + " never activated"; }).join("\n") +
@@ -462,7 +472,7 @@ svg text{font-family:inherit}
       '<div class="mini" style="margin-top:6px">' + (A.local ? "📌 App findings (AI not reachable)" : "🤖 " + esc(A.model || "AI")) + "</div>";
     ov.innerHTML = '<div class="wrap" id="aidw" style="max-width:1100px;margin:0 auto;padding:10px 12px 40px">' +
       '<div class="noexp" style="position:sticky;top:0;z-index:2;background:#F3F4FA;padding:8px 0;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button class="btn ghost sm" id="aix">✕ Close</button><b style="flex:1;min-width:140px;color:var(--navy)">🤖 AI dashboard</b><button class="btn ghost sm" id="air">🔄 Refresh AI</button><button class="btn pri sm" id="aipdf">📄 PDF</button><button class="btn pri sm" id="aipng" style="background:#0A8F86">🖼 Image</button><button class="btn pri sm" id="aixl" style="background:#1D6F42">📊 Excel</button></div>' +
-      '<div id="aidc"><div class="card" style="background:linear-gradient(135deg,#1B1F5E,#3346C9);color:#fff"><div style="font-size:18px;font-weight:800">🕵️ Late activation & suspected fake EMI</div><div style="font-size:12px;opacity:.85;margin-top:3px">' + esc(DATA.name) + " · " + esc(perLabel()) + " · " + esc([F.state || "All states", F.pcat, F.type, F.fmt].filter(Boolean).join(" · ")) + " · data to " + esc(fd(DATA.asof)) + "</div></div>" +
+      '<div id="aidc"><div class="card" style="background:linear-gradient(135deg,#1B1F5E,#3346C9);color:#fff"><div style="font-size:18px;font-weight:800">🕵️ Late activation & suspected fake EMI</div><div style="font-size:12px;opacity:.85;margin-top:3px">' + esc(DATA.name) + " · " + esc(perLabel()) + " · " + esc([fl("state", "All states"), fl("pcat", ""), fl("type", ""), fl("fmt", "")].filter(Boolean).join(" · ")) + " · data to " + esc(fd(DATA.asof)) + "</div></div>" +
       '<div class="kpis k4" style="margin-top:10px">' + K.map(function (k) { return '<div class="kpi ' + k[3] + '"><div class="l">' + k[0] + '</div><div class="v" style="font-size:' + (k[1].length > 12 ? 15 : 23) + 'px">' + esc(k[1]) + '</div><div class="s">' + esc(k[2]) + "</div></div>"; }).join("") + "</div>" +
       '<div class="card" style="margin-top:10px;border-left:5px solid #5B2BA6"><div class="h2">🧠 AI summary & key insights</div><div id="aitx">' + aiHtml + "</div></div>" +
       '<div class="g2" style="margin-top:0"><div class="card"><div class="h2">🗺️ State-wise <small>suspected % · dark = never activated</small></div>' + bars(D.states.filter(function (x) { return x.n >= 30; }), 15, function (x) { return nf(x.n) + " EMI · " + x.hi + " high-risk"; }) + "</div>" +
@@ -481,6 +491,7 @@ svg text{font-family:inherit}
     $("aipdf").onclick = function () { expPick($("aidc"), "Late_activation_AI_dashboard", "AI dashboard — late activation & suspected fake EMI · " + perLabel(), "pdf", 0); };
     $("aipng").onclick = function () { expPick($("aidc"), "Late_activation_AI_dashboard", "AI dashboard — late activation & suspected fake EMI · " + perLabel(), "png", 0); };
     $("aixl").onclick = function () { aiXl(D, AIC[key]); };
+    tsWire($("aidc"), "ai");
     if (!A) aiAsk(D, key);
   }
   function aiLocal() { var FI = LASTFI || { f: [], c: [] }; return { local: 1, summary: FI.f[0] ? FI.f[0][0] + ". " + FI.f[0][1] : "", insights: FI.f.slice(1).map(function (x) { return { title: x[0], detail: x[1], sev: "high" }; }).concat(FI.c.slice(0, 2).map(function (x) { return { title: "Likely cause: " + x[0], detail: x[1], sev: "medium" }; })), actions: ACTIONS.slice(0, 5).map(function (a) { return { action: a[0] + " — " + a[1], owner: a[2] }; }) }; }
@@ -491,13 +502,75 @@ svg text{font-family:inherit}
   }
   function aiXl(D, A) {
     A = A || {}; var row = function (x) { return [x.k, x.n, x.late, +(x.p * 100).toFixed(2), x.na, +(x.pn * 100).toFixed(2)]; }, H = ["", "EMI", "Suspected", "Suspected %", "Never activated", "Never activated %"];
-    var sum = [["Late activation & suspected fake EMI — AI dashboard"], ["Data", DATA.name], ["Period", perLabel()], ["Filters", [F.state || "All states", F.pcat, F.type, F.fmt].filter(Boolean).join(" · ")], [],
+    var sum = [["Late activation & suspected fake EMI — AI dashboard"], ["Data", DATA.name], ["Period", perLabel()], ["Filters", [fl("state", "All states"), fl("pcat", ""), fl("type", ""), fl("fmt", "")].filter(Boolean).join(" · ")], [],
       ["Indicator", "Value"], ["EMI transactions", D.all.n], ["Suspected fake EMI", D.all.late], ["Suspected %", +(D.p * 100).toFixed(2)], ["Never activated", D.all.na], ["Never activated %", +(D.pn * 100).toFixed(2)], ["6+ days late", D.all.g6], ["4-5 days late", D.all.g45], ["Stores", D.stores], ["High-risk stores", D.hi], ["Medium-risk stores", D.med], [],
       ["AI summary"], [A.summary || ""], [], ["Key insights"]].concat((A.insights || []).map(function (x, i) { return [(i + 1) + ". " + (x.title || ""), x.detail || ""]; })).concat([[], ["Next actions"]]).concat((A.actions || []).map(function (x, i) { return [(i + 1) + ". " + (typeof x === "string" ? x : x.action || ""), typeof x === "string" ? "" : x.owner || ""]; }));
     var named = function (h0, L, extra) { return [[h0].concat(H.slice(1)).concat(extra ? extra[0] : [])].concat(L.map(function (x) { return row(x).concat(extra ? extra[1](x) : []); })); };
     download(xlsx([{ name: "AI summary", rows: sum }, { name: "States", rows: named("State", D.states, [["Stores", "High-risk stores"], function (x) { return [x.st, x.hi]; }]) }, { name: "Partners", rows: named("Partner", D.partners) }, { name: "Partner types", rows: named("Partner type", D.pcats) },
       { name: "Store types", rows: named("Store type", D.types) }, { name: "Formats", rows: named("Format", D.fmts) }, { name: "Top risk stores", rows: [["Store", "State", "Code", "Format", "Type", "EMI", "Suspected", "Suspected %", "Never activated", "6+ days", "Risk score", "Risk"]].concat(D.top.map(function (o) { return [o.name, o.state, o.code, o.fmt, o.type, o.n, o.late, +(o.p * 100).toFixed(2), o.na, o.g6, o.score, o.band]; })) },
       { name: "Monthly", rows: [["Month", "EMI", "Suspected %", "Never activated %"]].concat(D.months.map(function (m) { return [m.k, m.n, +(m.p * 100).toFixed(2), +(m.pn * 100).toFixed(2)]; })) }]), "Late_activation_AI_dashboard.xlsx");
+  }
+
+
+  // ======== ⇅ sort any table: tap a column title → high to low, tap again → low to high ========
+  var HK = { "Store": "name", "State": "state", "Format": "fmt", "EMI": "n", "Suspected": "late", "Susp. %": "p", "Never act.": "na", "6+ days": "g6", "Pre-act.": "pre", "Score": "score", "Band": "score" };
+  function cellV(td) { var t = (td && td.innerText || "").replace(/[,\s]/g, "").replace(/pp$|%$/i, ""); if (/^[—–-]?$/.test(t)) return null; var n = parseFloat(t.replace(/[^\d.\-]/g, "")); return /^[-+]?[\d.]+(%|pp)?$/i.test((td.innerText || "").replace(/[,\s]/g, "")) && !isNaN(n) ? n : (td.innerText || "").trim().toLowerCase(); }
+  function tsApply(t, col, dir) {
+    var trs = [].filter.call(t.querySelectorAll("tr"), function (r) { return r.querySelector("td"); }), pin = trs.filter(function (r) { return /^(total|all|india|grand)/i.test((r.cells[0] && r.cells[0].innerText || "").trim()) || /^(total|all )/i.test((r.cells[1] && r.cells[1].innerText || "").trim()); });
+    var L = trs.filter(function (r) { return pin.indexOf(r) < 0; }).map(function (r) { return { r: r, v: cellV(r.cells[col]) }; });
+    L.sort(function (a, b) { if (a.v == null && b.v == null) return 0; if (a.v == null) return 1; if (b.v == null) return -1; var c = typeof a.v === "number" && typeof b.v === "number" ? a.v - b.v : String(a.v).localeCompare(String(b.v)); return dir < 0 ? -c : c; });
+    var par = trs.length ? trs[0].parentNode : null; if (!par) return;
+    var hashCol = /^#$/.test(((t.querySelector("th") || {}).textContent || "").trim());
+    L.forEach(function (x, i) { par.appendChild(x.r); if (hashCol && x.r.cells[0]) x.r.cells[0].textContent = i + 1; }); pin.forEach(function (r) { par.appendChild(r); });
+  }
+  function tsWire(root, pre) {
+    if (!root) return;
+    [].forEach.call(root.querySelectorAll("table.tb"), function (t, ti) {
+      var sec = t.closest("[id^='s-']"), sid = (pre || "") + (sec ? sec.id : "x") + ":" + ti;
+      if (sec && (sec.id === "s-vs" || sec.id === "s-na" || sec.id === "s-ap")) return;   // metric / list / action tables keep their order
+      var head = t.querySelector("tr"); if (!head || !head.querySelector("th")) return;
+      var isSto = sec && sec.id === "s-sto" && !pre;
+      [].forEach.call(head.querySelectorAll("th"), function (th, ci) {
+        var lab = th.textContent.trim(); if (!lab || lab === "#") return;
+        var on = isSto ? HK[lab] && ST.hs === HK[lab] && Object.keys(HK).filter(function (k) { return HK[k] === ST.hs; })[0] === lab : ST.ts[sid] && ST.ts[sid][0] === ci, dir = isSto ? ST.hd : ST.ts[sid] && ST.ts[sid][1];
+        if (isSto && !HK[lab]) return;
+        th.style.cursor = "pointer"; th.title = "Tap to sort high → low / low → high";
+        th.insertAdjacentHTML("beforeend", on ? (dir < 0 ? " ▼" : " ▲") : '<span style="opacity:.45;font-size:.85em"> ⇅</span>');
+        th.onclick = function (e) {
+          e.stopPropagation();
+          if (isSto) { var k = HK[lab]; ST.hd = ST.hs === k ? -ST.hd : (({ name: 1, state: 1, fmt: 1 })[k] ? 1 : -1); ST.hs = k; ST.page = 0; keepScroll(draw); return; }
+          var cur = ST.ts[sid], d = cur && cur[0] === ci ? -cur[1] : -1; ST.ts[sid] = [ci, d];
+          if (pre === "ai") { var y = $("aid").scrollTop; aiDash(); $("aid").scrollTop = y; } else keepScroll(draw);
+        };
+      });
+      if (!isSto && ST.ts[sid]) tsApply(t, ST.ts[sid][0], ST.ts[sid][1]);
+    });
+  }
+  // ======== ☑ multi-select filter sheet ========
+  function msPick(label, key, opts, isPer) {
+    var cur = F[key] && F[key] !== "c" ? F[key].split("|") : [], m = document.body.appendChild(document.createElement("div"));
+    m.style.cssText = "position:fixed;inset:0;z-index:96;background:rgba(15,18,45,.45);display:flex;align-items:flex-end;justify-content:center";
+    var items = opts.filter(function (o) { return o[0] !== "__h"; });
+    m.innerHTML = '<div style="background:#fff;border-radius:18px 18px 0 0;width:100%;max-width:520px;max-height:86vh;display:flex;flex-direction:column"><div style="padding:14px 14px 8px"><div class="row" style="align-items:center;gap:8px"><b style="flex:1;font-size:16px;color:var(--navy)">' + esc(label) + ' <span class="mini" id="msn"></span></b><button class="btn ghost sm" id="msx">✕</button></div>' +
+      (items.length > 8 ? '<input class="tx" id="msq" placeholder="🔎 Search…" style="width:100%;margin-top:8px">' : "") +
+      '<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn ghost sm" id="msa">Select all</button><button class="btn ghost sm" id="msc">Clear (= All)</button>' + (isPer ? '<button class="btn ghost sm" id="msd">📅 Custom date range</button>' : "") + "</div></div>" +
+      '<div id="msl" style="overflow:auto;padding:0 14px;flex:1">' + opts.map(function (o) { return o[0] === "__h" ? '<div class="mini" style="font-weight:800;margin:10px 0 2px">' + esc(o[1]) + "</div>" : '<label class="msi" data-t="' + esc(String(o[1]).toLowerCase()) + '" style="display:flex;gap:12px;align-items:center;padding:11px 2px;border-top:1px solid #EEF0F6;font-size:14.5px;cursor:pointer"><input type="checkbox" value="' + esc(o[0]) + '"' + (cur.indexOf(o[0]) >= 0 ? " checked" : "") + ' style="width:20px;height:20px;flex:none">' + esc(o[1]) + "</label>"; }).join("") + "</div>" +
+      '<div style="padding:10px 14px 16px;border-top:1px solid #EEF0F6"><button class="btn pri" id="msok" style="width:100%">Apply</button></div></div>';
+    var cbs = function () { return [].slice.call(m.querySelectorAll("#msl input")); }, cnt = function () { var n = cbs().filter(function (c) { return c.checked; }).length; m.querySelector("#msn").textContent = n ? "· " + n + " selected" : "· All"; };
+    cbs().forEach(function (c) { c.onchange = cnt; }); cnt();
+    var close = function () { m.remove(); };
+    m.onclick = function (e) { if (e.target === m) close(); };
+    m.querySelector("#msx").onclick = close;
+    m.querySelector("#msa").onclick = function () { cbs().forEach(function (c) { if (c.parentNode.style.display !== "none") c.checked = true; }); cnt(); };
+    m.querySelector("#msc").onclick = function () { cbs().forEach(function (c) { c.checked = false; }); cnt(); };
+    if (m.querySelector("#msq")) m.querySelector("#msq").oninput = function () { var q = this.value.toLowerCase().trim(); [].forEach.call(m.querySelectorAll(".msi"), function (l) { l.style.display = !q || l.dataset.t.indexOf(q) >= 0 ? "" : "none"; }); };
+    if (isPer) m.querySelector("#msd").onclick = function () { F.per = "c"; close(); ST.page = 0; ST.npage = 0; draw(); };
+    m.querySelector("#msok").onclick = function () {
+      var v = cbs().filter(function (c) { return c.checked; }).map(function (c) { return c.value; });
+      if (isPer && v.length === 1) F.per = v[0]; else if (isPer && v.length > 1) F.per = v.join("|"); else F[key] = v.join("|");
+      if (isPer && !v.length) F.per = "";
+      close(); ST.page = 0; ST.npage = 0; draw();
+    };
   }
   function uniq(a) { return a.filter(function (v, i) { return v && a.indexOf(v) === i; }).sort(); }
   function fd(s) { if (!s) return ""; var p = String(s).split("-"); return p.length === 3 ? p[2] + "-" + p[1] + "-" + p[0] : s; }
@@ -506,7 +579,7 @@ svg text{font-family:inherit}
     var n = DATA.na, base = Date.parse(DATA.base + "T00:00:00Z"), asof = Date.parse(DATA.asof + "T00:00:00Z"), out = [];
     for (var i = 0; i < n.i.length; i++) {
       var s = n.s[i], ds = new Date(base + n.d[i] * 864e5).toISOString().slice(0, 10);
-      if (F.state && X.sState[s] !== F.state) continue; if (n.d[i] < X.lo || n.d[i] > X.hi) continue; if (F.pcat && DATA.pcat[n.p[i]] !== F.pcat) continue; if (F.type && X.sType[s] !== F.type) continue; if (F.fmt && X.sFmt[s] !== F.fmt) continue;
+      if (F.state && !has("state", X.sState[s])) continue; if (n.d[i] < X.lo || n.d[i] > X.hi) continue; if (F.pcat && !has("pcat", DATA.pcat[n.p[i]])) continue; if (F.type && !has("type", X.sType[s])) continue; if (F.fmt && !has("fmt", X.sFmt[s])) continue;
       out.push({ imei: n.i[i], store: DATA.stores[s][0], state: X.sState[s], fmt: X.sFmt[s], type: X.sType[s], model: DATA.models[n.m[i]], partner: DATA.dims.partner[n.p[i]], pcat: DATA.pcat[n.p[i]], amt: n.a[i], cb: n.c[i], date: ds, days: Math.round((asof - Date.parse(ds + "T00:00:00Z")) / 864e5), stk: n.k[i] });
     }
     var cnt = {}; out.forEach(function (r) { cnt[r.store] = (cnt[r.store] || 0) + 1; }); out.sort(function (a, b) { return cnt[b.store] - cnt[a.store] || (a.store < b.store ? -1 : a.store > b.store ? 1 : 0) || b.days - a.days; }); return out;
@@ -540,7 +613,8 @@ svg text{font-family:inherit}
     return { f: f, c: c };
   }
   function wire() {
-    [["fs", "state"], ["fper", "per"], ["fp", "pcat"], ["ft", "type"], ["ff", "fmt"]].forEach(function (x) { $(x[0]).onchange = function () { F[x[1]] = this.value; ST.page = 0; ST.npage = 0; draw(); }; });
+    [["fs", "state", "State", X.states], ["fp", "pcat", "Partner type", uniq(DATA.pcat)], ["ft", "type", "Store type", TYPES], ["ff", "fmt", "Format", FMTS]].forEach(function (x) { $(x[0]).onclick = function () { msPick(x[2], x[1], x[3].map(function (v) { return [v, v]; })); }; });
+    $("fper").onclick = function () { msPick("Period", "per", [["__h", "Quarter"]].concat(X.quarters.map(function (q) { return ["q:" + q, qLabel(q)]; })).concat([["__h", "Month"]]).concat(X.months.map(function (m) { return ["m:" + m, mLabel(m)]; })), true); };
     if ($("clr")) $("clr").onclick = function () { F = { state: "", per: "", d1: "", d2: "", pcat: "", type: "", fmt: "" }; draw(); };
     ["fd1", "fd2"].forEach(function (id) { if ($(id)) $(id).onchange = function () { F[id.slice(1)] = this.value; if (F.d1 && F.d2 && F.d1 > F.d2) { var t = F.d1; F.d1 = F.d2; F.d2 = t; } ST.page = 0; ST.npage = 0; keepScroll(draw); }; });
     $("aib").onclick = aiDash; $("hpdf").onclick = function () { expPick(VIEW, "Late_activation_dashboard", "Late activation & fake EMI — " + perLabel(), "pdf", 1); }; $("himg").onclick = function () { expPick(VIEW, "Late_activation_dashboard", "Late activation & fake EMI — " + perLabel(), "png", 1); };
@@ -553,7 +627,8 @@ svg text{font-family:inherit}
     [].forEach.call(VIEW.querySelectorAll("[data-store]"), function (a) { a.onclick = function () { storeSheet(+a.dataset.store); }; });
     var tm; $("sq").oninput = function () { var v = this.value; clearTimeout(tm); tm = setTimeout(function () { ST.sq = v; ST.page = 0; keepScroll(draw); var i = $("sq"); i.focus(); i.setSelectionRange(v.length, v.length); }, 300); };
     var tn; $("nq").oninput = function () { var v = this.value; clearTimeout(tn); tn = setTimeout(function () { ST.nq = v; ST.npage = 0; keepScroll(draw); var i = $("nq"); i.focus(); i.setSelectionRange(v.length, v.length); }, 300); };
-    $("ssort").onchange = function () { ST.sort = this.value; keepScroll(draw); };
+    $("ssort").onchange = function () { ST.sort = this.value; ST.hs = ""; keepScroll(draw); };
+    tsWire(VIEW);
     $("pp").onclick = function () { ST.page--; keepScroll(draw); }; $("pn").onclick = function () { ST.page++; keepScroll(draw); };
     $("np").onclick = function () { ST.npage--; keepScroll(draw); }; $("nn").onclick = function () { ST.npage++; keepScroll(draw); };
     $("xl").onclick = exportXl; $("naxl").onclick = function () { var L = naRows(), q = ST.nq.toLowerCase(); L = L.filter(function (r) { return !q || (r.imei + " " + r.store + " " + r.state + " " + r.model + " " + r.partner).toLowerCase().indexOf(q) >= 0; }); download(xlsx([{ name: "Never activated", rows: naSheet(L) }]), "Never_activated_IMEIs.xlsx"); };
@@ -580,7 +655,7 @@ svg text{font-family:inherit}
   function exportXl() {
     var stores = storeRows().sort(function (a, b) { return b.score - a.score; }), T = agg(function (i) { return X.sType[DATA.cube.si[i]]; }, { type: 1, fmt: 1 }), Fm = agg(function (i) { return X.sFmt[DATA.cube.si[i]]; }), Sa = agg(function (i) { return X.sState[DATA.cube.si[i]]; }, { state: 1 });
     var ts = {}; storeRows({ type: 1, fmt: 1 }).forEach(function (o) { var t = ts[o.type] || (ts[o.type] = { s: 0, hi: 0 }); t.s++; if (o.band === "High") t.hi++; });
-    var flt = "Filters — State: " + (F.state || "All") + " · Period: " + perLabel() + " · Partner: " + (F.pcat || "All") + " · Type: " + (F.type || "All") + " · Format: " + (F.fmt || "All");
+    var flt = "Filters — State: " + fl("state", "All") + " · Period: " + perLabel() + " · Partner: " + fl("pcat", "All") + " · Type: " + fl("type", "All") + " · Format: " + fl("fmt", "All");
     var r1 = [["Reliance late activation & suspected fake EMI — " + DATA.name], [flt], [], ["Store type", "Total stores", "EMI transactions", "Suspected fake EMI", "Suspected %", "Never activated", "Never activated %", "6+ days", "4-5 days", "Pre-activated", "High-risk stores"]];
     TYPES.forEach(function (t) { var o = T[t] || Z(); r1.push([t, (ts[t] || {}).s || 0, o.n, o.late, +(P(o.late, o.n) * 100).toFixed(2), o.na, +(P(o.na, o.n) * 100).toFixed(2), o.g6, o.g45, o.pre, (ts[t] || {}).hi || 0]); });
     var r2 = [["Store format", "Store type", "EMI", "Suspected", "Suspected %", "Never activated", "Never %"]].concat(FMTS.filter(function (f) { return Fm[f]; }).map(function (f) { var o = Fm[f]; return [f, typeOf(f), o.n, o.late, +(P(o.late, o.n) * 100).toFixed(2), o.na, +(P(o.na, o.n) * 100).toFixed(2)]; }));

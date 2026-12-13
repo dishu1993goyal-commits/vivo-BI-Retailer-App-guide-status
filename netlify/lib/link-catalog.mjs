@@ -1358,6 +1358,10 @@ export const LINK_CATALOG = {
 "tabs": [],
 "feats": [
 [
+"fper",
+"Period:"
+],
+[
 "aib",
 "🤖 AI dashboard"
 ],
@@ -1387,7 +1391,7 @@ export const LINK_CATALOG = {
 ],
 [
 "exa",
-"Select all"
+"Select all — after “⬇ Excel”"
 ],
 [
 "exn",
@@ -1412,6 +1416,22 @@ export const LINK_CATALOG = {
 [
 "aixl",
 "📊 Excel"
+],
+[
+"msa",
+"Select all — after “📊 Excel”"
+],
+[
+"msc",
+"Clear (= All)"
+],
+[
+"msd",
+"📅 Custom date range"
+],
+[
+"msok",
+"Apply"
 ],
 [
 "up0",
