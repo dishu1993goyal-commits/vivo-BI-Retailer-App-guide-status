@@ -1386,6 +1386,14 @@ export const LINK_CATALOG = {
 "⬇ Excel"
 ],
 [
+"exa",
+"Select all"
+],
+[
+"exn",
+"None"
+],
+[
 "aix",
 "✕ Close"
 ],

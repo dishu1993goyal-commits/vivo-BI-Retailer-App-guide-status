@@ -217,6 +217,7 @@ table.tb tr.cl{cursor:pointer}table.tb tr.cl:hover td{background:#F5F6FF}
 .hb .v{font-weight:800;text-align:right}
 .stack{display:flex;height:22px;border-radius:7px;overflow:hidden;background:#eee}.stack i{display:block;height:100%}
 .kpis.k4{grid-template-columns:repeat(4,1fr)}@media(max-width:620px){.kpis.k4{grid-template-columns:repeat(2,1fr)}}
+.xpbox,.xpbox *{animation:none!important;transition:none!important;opacity:1}
 @keyframes sp{to{transform:rotate(360deg)}}
 .legend2{display:flex;flex-wrap:wrap;gap:10px;font-size:11px;color:var(--ink2);margin:6px 0}.legend2 span:before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--c);margin-right:4px;vertical-align:-1px}
 .heat td{font-size:11.5px;font-weight:700}.heat td.l{font-weight:700}
@@ -612,7 +613,7 @@ svg text{font-family:inherit}
     var sk = { score: function (o) { return o.score; }, late: function (o) { return o.late; }, p: function (o) { return o.n >= SET.minEMI ? o.p : o.p / 10; }, na: function (o) { return o.na; }, n: function (o) { return o.n; } }[ST.sort];
     SL.sort(function (a, b) { return sk(b) - sk(a); }); var bc = { High: 0, Medium: 0, Low: 0 }; stores.forEach(function (o) { bc[o.band]++; });
     var tl = stores.reduce(function (a, o) { return a + o.late; }, 0), top = stores.slice().sort(function (a, b) { return b.late - a.late; }), cum = 0, k80 = 0; for (var i = 0; i < top.length; i++) { cum += top[i].late; if (cum >= tl * .5) { k80 = i + 1; break; } }
-    var pg = 40, pages = Math.max(1, Math.ceil(SL.length / pg)); if (ST.page >= pages) ST.page = 0;
+    var pg = ST.xall || 40, pages = Math.max(1, Math.ceil(SL.length / pg)); if (ST.page >= pages) ST.page = 0;
     h += '<div class="card" id="s-sto"><div class="h2">🏪 F · Store-wise breakdown <small>' + nf(stores.length) + " stores · tap one for details</small></div>" +
       '<div class="sub2">Just <b>' + nf(k80) + " stores</b> hold half of all suspected cases. Risk score = never activated × " + SET.wNA + " + 6+ days × " + SET.w6 + " + 4-5 days × " + SET.w45 + " + pre-activated × " + SET.wPre + ".</div>" +
       '<div class="chips">' + [["", "All"], ["High", "🔴 High " + bc.High], ["Medium", "🟠 Medium " + bc.Medium], ["Low", "🟢 Low " + bc.Low]].map(function (x) { return '<button data-band="' + x[0] + '" class="' + (ST.band === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join("") + "</div>" +
@@ -630,7 +631,7 @@ svg text{font-family:inherit}
       '<div><b style="font-size:12.5px">vivo cashback</b>' + hbars(lst(Cb)) + '<b style="font-size:12.5px;display:block;margin-top:10px">IMEI stock status</b>' + hbars(lst(Sk)) + '<b style="font-size:12.5px;display:block;margin-top:10px">EMI booking time</b>' + hbars(lst(Bd, bands)) + '<b style="font-size:12.5px;display:block;margin-top:10px">Product series</b>' + hbars(lst(Se, null, 20)) + "</div></div>" +
       '<b style="font-size:12.5px;display:block;margin-top:12px">Monthly trend (ignores the period filter)</b>' + line(ms.map(function (m) { return mLabel(m); }), [{ name: "Suspected %", c: "#D64545", v: ms.map(function (m) { var o = Mo[m]; return o ? P(o.late, o.n) : 0; }) }, { name: "Never activated %", c: "#7A1C1C", v: ms.map(function (m) { var o = Mo[m]; return o ? P(o.na, o.n) : 0; }) }]) + "</div>";
     // ---- H. never activated ----
-    var NA = naRows(), nq = ST.nq.toLowerCase(), NL = NA.filter(function (r) { return !nq || (r.imei + " " + r.store + " " + r.state + " " + r.model + " " + r.partner).toLowerCase().indexOf(nq) >= 0; }), npg = 50, npages = Math.max(1, Math.ceil(NL.length / npg)); if (ST.npage >= npages) ST.npage = 0;
+    var NA = naRows(), nq = ST.nq.toLowerCase(), NL = NA.filter(function (r) { return !nq || (r.imei + " " + r.store + " " + r.state + " " + r.model + " " + r.partner).toLowerCase().indexOf(nq) >= 0; }), npg = ST.xall || 50, npages = Math.max(1, Math.ceil(NL.length / npg)); if (ST.npage >= npages) ST.npage = 0;
     h += '<div class="card" id="s-na"><div class="h2">🚫 H · Never-activated EMI IMEIs <small>' + nf(NA.length) + ' cases — financed, never switched on</small></div><div class="sub2">The clearest fake-EMI cases. Call the customer within 48 h; block / recover 30+ day cases. In stock = IMEI never sold out to the store.</div>' +
       '<div class="row" style="gap:6px;flex-wrap:wrap"><input class="tx" id="nq" placeholder="🔎 IMEI, store, model, partner…" value="' + esc(ST.nq) + '" style="flex:1;min-width:170px"><button class="btn ghost sm" id="naxl">⬇ Excel (' + nf(NL.length) + ")</button></div>" +
       '<div class="tbw" style="margin-top:8px;max-height:560px"><table class="tb"><tr><th>IMEI</th><th class="l">Store</th><th>State</th><th>Model</th><th>Partner</th><th>Amount</th><th>EMI date</th><th>Days</th><th>Stock</th></tr>' +
@@ -681,6 +682,103 @@ svg text{font-family:inherit}
       return next();
     }).catch(function (e) { toast("PDF failed: " + (e && e.message || e)); });
   }
+
+  // ======== 📤 Export picker: choose sections, export FULL tables (no scroll boxes, all columns, long lists split into parts) ========
+  function secName(b, i) {
+    var t = b.querySelector(".h2"); if (t) return t.innerText.split("\n")[0].replace(/\s+/g, " ").trim().slice(0, 70);
+    if (b.classList.contains("fbar")) return "Filter bar"; if (b.classList.contains("kpis")) return "📊 Summary tiles (KPIs)"; if (/📁/.test(b.innerText)) return "📁 Data & period"; var tx = (b.innerText || "").trim().split("\n")[0].slice(0, 60); return tx ? tx : "Section " + (i + 1);
+  }
+  function expPick(root, name, title, fmt, home) {
+    var BL = blocks(root), m = document.body.appendChild(document.createElement("div"));
+    m.className = "noexp"; m.style.cssText = "position:fixed;inset:0;z-index:95;background:rgba(15,18,45,.45);display:flex;align-items:flex-end;justify-content:center";
+    var nm = BL.map(secName), def = function (n) { return !/^Filter bar$|^📁|^🕵️/.test(n); };
+    m.innerHTML = '<div style="background:#fff;border-radius:18px 18px 0 0;width:100%;max-width:560px;max-height:88vh;overflow:auto;padding:14px 14px 18px"><div class="row" style="align-items:center;gap:8px"><b style="flex:1;font-size:16px;color:var(--navy)">' + (fmt === "pdf" ? "📄 Export PDF" : "🖼 Export image") + '</b><button class="btn ghost sm" id="exx">✕</button></div>' +
+      '<div class="mini" style="margin:4px 0 8px">Pick the sections. Tables are exported in full — all rows and columns, no scroll boxes.</div>' +
+      '<div class="row" style="gap:6px;margin-bottom:6px"><button class="btn ghost sm" id="exa">Select all</button><button class="btn ghost sm" id="exn">None</button></div>' +
+      nm.map(function (n, i) { return '<label style="display:flex;gap:10px;align-items:center;padding:8px 4px;border-top:1px solid #EEF0F6;font-size:13.5px;cursor:pointer"><input type="checkbox" data-sec="' + i + '"' + (def(n) ? " checked" : "") + ' style="width:19px;height:19px">' + esc(n) + "</label>"; }).join("") +
+      (home ? '<div style="margin-top:10px;font-size:13px"><b>Long lists</b> (store-wise list, never-activated IMEIs)<select id="exrows" class="tx" style="width:100%;margin-top:4px"><option value="0">Only the rows on screen now</option><option value="200" selected>Top 200 rows</option><option value="1000">Top 1,000 rows</option><option value="100000">All rows (can be many pages)</option></select></div>' : "") +
+      (fmt === "png" ? '<div class="mini" style="margin-top:8px">One picture if it fits; a very long export comes as a .zip of numbered pictures so nothing is cut.</div>' : "") +
+      '<button class="btn pri" id="exgo" style="width:100%;margin-top:12px">' + (fmt === "pdf" ? "📄 Make PDF" : "🖼 Make image") + "</button></div>";
+    var cbs = function () { return [].slice.call(m.querySelectorAll("[data-sec]")); };
+    m.querySelector("#exx").onclick = function () { m.remove(); };
+    m.querySelector("#exa").onclick = function () { cbs().forEach(function (c) { c.checked = true; }); };
+    m.querySelector("#exn").onclick = function () { cbs().forEach(function (c) { c.checked = false; }); };
+    m.querySelector("#exgo").onclick = function () {
+      var pick = cbs().filter(function (c) { return c.checked; }).map(function (c) { return +c.dataset.sec; }); if (!pick.length) return toast("Pick at least one section");
+      var rows = home && m.querySelector("#exrows") ? +m.querySelector("#exrows").value : 0, ids = pick.map(function (i) { return BL[i].id; });
+      m.remove();
+      if (home && rows) {   // redraw with the long lists in full, export, then restore
+        ST.xall = rows; var p0 = ST.page, n0 = ST.npage; ST.page = 0; ST.npage = 0; keepScroll(draw);
+        var nb = blocks(VIEW), sel = pick.map(function (i) { return (ids[pick.indexOf(i)] && $(ids[pick.indexOf(i)])) || nb[i]; });
+        expRun(sel, name, title, fmt).then(function () { ST.xall = 0; ST.page = p0; ST.npage = n0; keepScroll(draw); });
+      } else expRun(pick.map(function (i) { return BL[i]; }), name, title, fmt);
+    };
+  }
+  function expBuild(sel, title) {   // clones at a wide fixed width; scroll boxes opened; big tables split into chunks of 250 rows
+    var box = document.createElement("div"); box.className = "wrap xpbox"; box.style.cssText = "position:absolute;left:-30000px;top:0;width:1100px;max-width:none;background:#F3F4FA;padding:14px";
+    var hd = document.createElement("div"); hd.className = "card"; hd.style.cssText = "background:linear-gradient(135deg,#1B1F5E,#3346C9);color:#fff"; hd.innerHTML = '<div style="font-size:18px;font-weight:800">' + esc(title) + '</div><div style="font-size:12px;opacity:.85;margin-top:3px">' + esc(DATA.name) + " · " + esc([F.state || "All states", perLabel(), F.pcat, F.type, F.fmt].filter(Boolean).join(" · ")) + " · data to " + esc(fd(DATA.asof)) + " · exported " + new Date().toLocaleString("en-IN") + "</div>";
+    box.appendChild(hd); document.body.appendChild(box);
+    var parts = [hd];
+    sel.forEach(function (b) {
+      var c = b.cloneNode(true); c.removeAttribute("id"); c.style.position = "static";
+      [].forEach.call(c.querySelectorAll(".noexp,.pager,input#sq,input#nq,#ssort,.chips button:not(.on)"), function (e) { if (e.classList.contains("pager") || e.classList.contains("noexp")) e.remove(); });
+      if (!c.classList.contains("fbar")) [].forEach.call(c.querySelectorAll("input,select,textarea"), function (e) { var r = e.parentNode; e.remove(); if (r && r.classList && r.classList.contains("row") && !r.innerText.trim()) r.remove(); });
+      [].forEach.call(c.querySelectorAll(".tbw,[style*='max-height'],[style*='overflow']"), function (e) { e.style.maxHeight = "none"; e.style.overflow = "visible"; });
+      [].forEach.call(c.querySelectorAll("th"), function (e) { e.style.position = "static"; });
+      [].forEach.call(c.querySelectorAll(".hb .n,[style*='ellipsis']"), function (e) { e.style.whiteSpace = "normal"; e.style.overflow = "visible"; e.style.textOverflow = "clip"; });
+      [].forEach.call(c.classList.contains("k4") ? [c] : c.querySelectorAll(".kpis.k4"), function (e) { e.style.gridTemplateColumns = "repeat(4,1fr)"; });
+      [].forEach.call(c.querySelectorAll("td,th"), function (e) { e.style.maxWidth = "none"; e.style.whiteSpace = "nowrap"; e.style.textOverflow = "clip"; });
+      var tb = c.querySelector("table"), trs = tb ? [].slice.call(tb.querySelectorAll("tr")) : [];
+      if (tb && trs.length > 260) {   // split a long table into several blocks (header row repeated)
+        var head = trs[0], body = trs.slice(1), N = 250, k = 0;
+        for (var i = 0; i < body.length; i += N) {
+          var cc = k ? document.createElement("div") : c; if (k) { cc.className = "card"; cc.innerHTML = '<div class="h2">' + esc(secName(b, 0)) + " <small>(continued · rows " + (i + 1) + "–" + Math.min(body.length, i + N) + ")</small></div>"; var t2 = document.createElement("table"); t2.className = tb.className; cc.appendChild(t2); }
+          var T = k ? cc.querySelector("table") : tb; if (!k) { trs.slice(N + 1).forEach(function (r) { r.remove(); }); } else { T.appendChild(head.cloneNode(true)); body.slice(i, i + N).forEach(function (r) { T.appendChild(r); }); }
+          box.appendChild(cc); parts.push(cc); k++;
+        }
+      } else { box.appendChild(c); parts.push(c); }
+    });
+    var w = 1100; [].forEach.call(box.querySelectorAll("table"), function (t) { w = Math.max(w, t.scrollWidth + 60); }); box.style.width = Math.min(w, 2600) + "px";
+    return { box: box, parts: parts };
+  }
+  function expRun(sel, name, title, fmt) {
+    toast(fmt === "pdf" ? "Making the PDF…" : "Making the picture…");
+    var B = null, opt = function (r) { return { pixelRatio: r, backgroundColor: "#F3F4FA", cacheBust: false, style: { position: "static", left: "0", top: "0", margin: "0" } }; };
+    return libs({ img: 1, pdf: fmt === "pdf" }).then(function () {
+      B = expBuild(sel, title);
+      if (fmt === "pdf") return expPdf(B, name);
+      var H = B.box.scrollHeight, W = B.box.scrollWidth;
+      var r1 = Math.min(1.5, 16000 / Math.max(1, H), 8000 / Math.max(1, W));
+      if (r1 >= 0.8 && H * W * r1 * r1 < 1.2e8) return window.htmlToImage.toPng(B.box, opt(r1)).then(function (u) { download(b64Blob(u), name + ".png"); });
+      // too tall for one picture: one PNG per part, zipped
+      return new Promise(function (res, rej) { if (window.JSZip) return res(); var sc = document.createElement("script"); sc.src = "/vendor/jszip.min.js"; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); }).then(function () {
+        var z = new window.JSZip(), i = 0, wrapOne = function (el) { var d = document.createElement("div"); d.className = "wrap"; d.style.cssText = B.box.style.cssText + ";height:auto"; d.appendChild(el); B.box.parentNode.appendChild(d); return d; };
+        var groups = [], cur = [], hh = 0; B.parts.forEach(function (p) { var h = p.offsetHeight + 12; if (cur.length && hh + h > 4500) { groups.push(cur); cur = []; hh = 0; } cur.push(p); hh += h; }); if (cur.length) groups.push(cur);
+        var step = function () {
+          if (i >= groups.length) return z.generateAsync({ type: "blob" }).then(function (bl) { download(bl, name + "_images.zip"); toast(groups.length + " pictures in a .zip"); });
+          var d = document.createElement("div"); d.className = "wrap xpbox"; d.style.cssText = "position:absolute;left:-30000px;top:0;width:" + B.box.style.width + ";max-width:none;background:#F3F4FA;padding:14px"; groups[i].forEach(function (p) { d.appendChild(p); }); document.body.appendChild(d);
+          return window.htmlToImage.toPng(d, opt(1.3)).then(function (u) { z.file(name + "_" + String(++i).padStart(2, "0") + ".png", u.split(",")[1], { base64: true }); d.remove(); }).then(step);
+        };
+        return step();
+      });
+    }).catch(function (e) { toast("Export failed: " + (e && e.message || e)); }).then(function () { if (B) B.box.remove(); });
+  }
+  function expPdf(B, name) {
+    var doc = new window.jspdf.jsPDF({ unit: "pt", format: "a4", orientation: B.box.offsetWidth > 1300 ? "landscape" : "portrait" }), PW = doc.internal.pageSize.getWidth(), PH = doc.internal.pageSize.getHeight(), M = 20, W = PW - 2 * M, y = M, i = 0, L = B.parts;
+    var next = function () {
+      if (i >= L.length) { download(doc.output("blob"), name + ".pdf"); toast("PDF ready"); return; }
+      var b = L[i++];
+      return window.htmlToImage.toJpeg(b, { pixelRatio: Math.min(1.4, 15000 / Math.max(1, b.offsetHeight)), quality: 0.82, backgroundColor: "#F3F4FA" }).then(function (url) {
+        var ih = b.offsetHeight * W / Math.max(1, b.offsetWidth);
+        if (ih <= PH - 2 * M) { if (y + ih > PH - M) { doc.addPage(); y = M; } doc.addImage(url, "JPEG", M, y, W, ih); y += ih + 8; return; }
+        var img = new Image(); return new Promise(function (res) { img.onload = res; img.src = url; }).then(function () {
+          var sl = (PH - 2 * M) * img.width / W, off = 0; if (y > M) { doc.addPage(); y = M; }
+          while (off < img.height) { var c = document.createElement("canvas"), hh = Math.min(sl, img.height - off); c.width = img.width; c.height = hh; c.getContext("2d").drawImage(img, 0, off, img.width, hh, 0, 0, img.width, hh); doc.addImage(c.toDataURL("image/jpeg", 0.88), "JPEG", M, y, W, hh * W / img.width); off += hh; if (off < img.height) { doc.addPage(); y = M; } else y += hh * W / img.width + 8; }
+        });
+      }).then(next);
+    };
+    return next();
+  }
   function aiData() {
     var all = agg(function () { return 0; })[0] || Z(), stores = storeRows(), pp = function (o) { return P(o.late, o.n); };
     var Sa = agg(function (i) { return X.sState[DATA.cube.si[i]]; }), Pa = agg(function (i) { return DATA.dims.partner[DATA.cube.partner_i[i]]; }), Pc = agg(function (i) { return DATA.pcat[DATA.cube.partner_i[i]]; }),
@@ -725,7 +823,7 @@ svg text{font-family:inherit}
       '<div class="card"><div class="h2">🤝 Partner-wise <small>≥ 20 EMIs</small></div>' + bars(D.partners, 15, function (x) { return nf(x.n) + " EMI"; }) + '<b style="font-size:12.5px;display:block;margin-top:10px">Partner type</b>' + bars(D.pcats, 8, function (x) { return nf(x.n); }) + "</div></div>" +
       '<div class="g2" style="margin-top:0"><div class="card"><div class="h2">🏬 Store type & format</div>' + bars(D.types, 4, function (x) { return nf(x.n); }) + '<b style="font-size:12.5px;display:block;margin-top:10px">Format</b>' + bars(D.fmts, 9, function (x) { return nf(x.n); }) + "</div>" +
       '<div class="card"><div class="h2">⏳ Activation ageing</div><div style="display:flex;height:26px;border-radius:8px;overflow:hidden;margin:8px 0">' + age.map(function (a) { return '<i style="width:' + (P(a[1], D.all.n) * 100) + "%;background:" + a[2] + '"></i>'; }).join("") + '</div><div class="legend2">' + age.map(function (a) { return '<span style="--c:' + a[2] + '">' + a[0] + " " + nf(a[1]) + " (" + pf(P(a[1], D.all.n)) + ")</span>"; }).join("") + "</div>" +
-      (D.months.length > 1 ? '<b style="font-size:12.5px;display:block;margin-top:12px">Monthly trend</b>' + line(D.months.map(function (m) { return mLabel(m.k); }), [{ name: "Suspected %", c: "#D64545", v: D.months.map(function (m) { return m.p * 100; }) }, { name: "Never activated %", c: "#7A1C1C", v: D.months.map(function (m) { return m.pn * 100; }) }], 170) : "") + "</div></div>" +
+      (D.months.length > 1 ? '<b style="font-size:12.5px;display:block;margin-top:12px">Monthly trend</b>' + line(D.months.map(function (m) { return mLabel(m.k); }), [{ name: "Suspected %", c: "#D64545", v: D.months.map(function (m) { return m.p; }) }, { name: "Never activated %", c: "#7A1C1C", v: D.months.map(function (m) { return m.pn; }) }], 170) : "") + "</div></div>" +
       '<div class="card"><div class="h2">🏪 Store-wise — top 15 risk stores</div><div class="tbw"><table class="tb"><tr><th>#</th><th class="l">Store</th><th class="l">State</th><th class="l">Format</th><th>EMI</th><th>Suspected</th><th>%</th><th>Never act.</th><th>Risk</th></tr>' +
       D.top.map(function (o, i) { return "<tr><td>" + (i + 1) + '</td><td class="l" style="max-width:240px;overflow:hidden;text-overflow:ellipsis">' + esc(o.name) + '</td><td class="l">' + esc(o.state) + '</td><td class="l">' + esc(o.fmt) + "</td><td>" + nf(o.n) + "</td><td>" + nf(o.late) + '</td><td style="background:' + heatC(o.p, 0.05, 0.45) + '">' + pf(o.p) + "</td><td>" + nf(o.na) + "</td><td>" + (o.band === "High" ? "🔴" : o.band === "Medium" ? "🟠" : "🟢") + " " + o.band + "</td></tr>"; }).join("") + "</table></div></div>" +
       '<div class="card"><div class="h2">🗺️ State table</div><div class="tbw"><table class="tb"><tr><th>#</th><th class="l">State</th><th>Stores</th><th>High-risk</th><th>EMI</th><th>Suspected</th><th>%</th><th>Never act.</th><th>NA %</th></tr>' +
@@ -734,8 +832,8 @@ svg text{font-family:inherit}
     document.body.style.overflow = "hidden";
     $("aix").onclick = function () { ov.remove(); document.body.style.overflow = ""; };
     $("air").onclick = function () { delete AIC[key]; aiDash(); };
-    $("aipdf").onclick = function () { snapPdf($("aidc"), "Late_activation_AI_dashboard", "AI dashboard — late activation & suspected fake EMI · " + perLabel()); };
-    $("aipng").onclick = function () { snapPng($("aidc"), "Late_activation_AI_dashboard"); };
+    $("aipdf").onclick = function () { expPick($("aidc"), "Late_activation_AI_dashboard", "AI dashboard — late activation & suspected fake EMI · " + perLabel(), "pdf", 0); };
+    $("aipng").onclick = function () { expPick($("aidc"), "Late_activation_AI_dashboard", "AI dashboard — late activation & suspected fake EMI · " + perLabel(), "png", 0); };
     $("aixl").onclick = function () { aiXl(D, AIC[key]); };
     if (!A) aiAsk(D, key);
   }
@@ -799,7 +897,7 @@ svg text{font-family:inherit}
     [["fs", "state"], ["fper", "per"], ["fp", "pcat"], ["ft", "type"], ["ff", "fmt"]].forEach(function (x) { $(x[0]).onchange = function () { F[x[1]] = this.value; ST.page = 0; ST.npage = 0; draw(); }; });
     if ($("clr")) $("clr").onclick = function () { F = { state: "", per: "", d1: "", d2: "", pcat: "", type: "", fmt: "" }; draw(); };
     ["fd1", "fd2"].forEach(function (id) { if ($(id)) $(id).onchange = function () { F[id.slice(1)] = this.value; if (F.d1 && F.d2 && F.d1 > F.d2) { var t = F.d1; F.d1 = F.d2; F.d2 = t; } ST.page = 0; ST.npage = 0; keepScroll(draw); }; });
-    $("aib").onclick = aiDash; $("hpdf").onclick = function () { snapPdf(VIEW, "Late_activation_dashboard", "Late activation & fake EMI — " + perLabel()); }; $("himg").onclick = function () { snapPng(VIEW, "Late_activation_dashboard"); };
+    $("aib").onclick = aiDash; $("hpdf").onclick = function () { expPick(VIEW, "Late_activation_dashboard", "Late activation & fake EMI — " + perLabel(), "pdf", 1); }; $("himg").onclick = function () { expPick(VIEW, "Late_activation_dashboard", "Late activation & fake EMI — " + perLabel(), "png", 1); };
     [].forEach.call(VIEW.querySelectorAll("[data-go]"), function (a) { if (a.dataset.go === "ai") { a.onclick = aiDash; return; } a.onclick = function () { var e = $(a.dataset.go); if (e) window.scrollTo({ top: e.getBoundingClientRect().top + scrollY - 120, behavior: "smooth" }); }; });
     [].forEach.call(VIEW.querySelectorAll("[data-tt]"), function (a) { a.onclick = function () { F.type = a.dataset.tt; draw(); setTimeout(function () { var e = $("s-sto"); window.scrollTo({ top: e.getBoundingClientRect().top + scrollY - 120 }); }, 30); }; });
     [].forEach.call(VIEW.querySelectorAll("[data-click]"), function (a) { a.onclick = function () { var p = a.dataset.click.split("|"); F[p[0]] = F[p[0]] === p[1] ? "" : p[1]; draw(); }; });
