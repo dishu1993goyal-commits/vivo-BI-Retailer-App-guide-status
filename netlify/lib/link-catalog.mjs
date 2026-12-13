@@ -1351,14 +1351,27 @@ export const LINK_CATALOG = {
 "name": "Late activation & fake EMI (Reliance)",
 "ho": false,
 "acts": [
+"lact-ai",
 "lact-get",
 "lact-save"
 ],
 "tabs": [],
 "feats": [
 [
+"aib",
+"🤖 AI dashboard"
+],
+[
 "xl",
 "⬇ Export Excel"
+],
+[
+"hpdf",
+"📄 PDF — after “⬇ Export Excel”"
+],
+[
+"himg",
+"🖼 Image — after “⬇ Export Excel”"
 ],
 [
 "up",
@@ -1371,6 +1384,26 @@ export const LINK_CATALOG = {
 [
 "naxl",
 "⬇ Excel"
+],
+[
+"aix",
+"✕ Close"
+],
+[
+"air",
+"🔄 Refresh AI"
+],
+[
+"aipdf",
+"📄 PDF — after “🔄 Refresh AI”"
+],
+[
+"aipng",
+"🖼 Image — after “🔄 Refresh AI”"
+],
+[
+"aixl",
+"📊 Excel"
 ],
 [
 "up0",
