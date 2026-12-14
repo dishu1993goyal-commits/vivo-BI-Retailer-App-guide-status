@@ -455,10 +455,13 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
     if (ok) return { k: "g", t: "Success · processStatus true", ok: true };
     return { k: "r", t: "Failure" + (c.errorCode ? " · " + c.errorCode : c.status && c.status !== 200 ? " · HTTP " + c.status : String(c.code) === "200" ? " · processStatus " + (c.processStatus === false ? "false" : "missing") : c.code ? " · code " + c.code : ""), fail: true };
   }
-  function partnerMsg(c) {
-    var x = CMAP[c && c.errorCode]; if (!x) return "";
+  var MSG = { def: {}, p: {}, text: [], key: "" };
+  function msgFor(code, co) { var x = CMAP[code], pm = co && MSG.p[co] && MSG.p[co][code]; return pm ? { t: pm, src: "partner" } : MSG.def[code] ? { t: MSG.def[code], src: "default" } : x ? { t: x[2], src: "vivo" } : null; }
+  function partnerMsg(c, co) {
+    if (!c || !c.errorCode) return "";
+    var m = msgFor(c.errorCode, co || (c.cred || (CFG && CFG.envs && CFG.envs[ENV] && CFG.envs[ENV].company) || "")); if (!m) return "";
     var p = ((c.message || c.errorMessage || "").match(/missing\s+(?:parameter|param|field)?s?\s*:?\s*\[?([A-Za-z]+)/i) || [])[1] || "{0}";
-    return x[2].replace("{0}", p);
+    return m.t.replace("{0}", p) + (m.src !== "vivo" ? " ✎" : "");
   }
 
   // ---- build the JSON body (doc field order); {{companyName}} / {{password}} are filled on the server from Set-up ----
@@ -548,13 +551,14 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
     api({ action: "eapi-cfg" }).then(function (r) {
       if (!r.ok) { VIEW.innerHTML = '<div class="card empty"><div class="big">🔒</div>' + esc(r.error) + "</div>"; return; }
       CFG = r.cfg; KEYS = r.keys; EPS = r.endpoints;
+      api({ action: "eapi-msg-get" }).then(function (m) { if (m && m.ok) MSG = Object.assign({ def: {}, p: {}, text: [] }, m.msg); });
       if (!KEYS[ENV].secret && KEYS.prod.secret && !KEYS.uat.secret) ENV = "prod";
       if (!KEYS.prod.secret && !KEYS.uat.secret) TAB = "cfg";
       draw();
     });
   }
   function draw() {
-    var tabs = [["fix", "🩺 Fix an error"], ["test", "🧪 Send a request"], ["imei", "📱 IMEI data"], ["cases", "✅ Test cases"], ["win", "⏳ Unblock window"], ["log", "📜 History"], ["ref", "📘 API reference"], ["docs", "📂 Documents"], ["codes", "📚 Error codes"], ["cfg", "⚙️ Set-up"]];
+    var tabs = [["fix", "🩺 Fix an error"], ["test", "🧪 Send a request"], ["imei", "📱 IMEI data"], ["cases", "✅ Test cases"], ["win", "⏳ Unblock window"], ["log", "📜 History"], ["ref", "📘 API reference"], ["docs", "📂 Documents"], ["codes", "🗨 Error messages"], ["cfg", "⚙️ Set-up"]];
     VIEW.innerHTML = '<div class="seg" style="overflow-x:auto;white-space:nowrap">' + tabs.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (TAB === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + '</div>' +
       (TAB !== "cfg" && TAB !== "codes" && TAB !== "ref" && TAB !== "docs" && TAB !== "fix" ? '<div class="envs" style="margin-top:10px"><button data-env="uat" class="uat ' + (ENV === "uat" ? "on" : "") + '">🧪 UAT' + (KEYS.uat.secret ? "" : " · not set up") + '</button><button data-env="prod" class="prod ' + (ENV === "prod" ? "on" : "") + '">🔴 Production' + (KEYS.prod.secret ? "" : " · not set up") + "</button></div>" : "") + '<div id="tp"></div>';
     [].forEach.call(VIEW.querySelectorAll("[data-t]"), function (b) { b.onclick = function () { TAB = b.dataset.t; try { history.replaceState(null, "", "#" + TAB); } catch (e) { } draw(); }; });
@@ -1304,8 +1308,45 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
           '<div class="tbw"><table class="tb"><tr><th>Field (in order)</th><th>Type</th><th>Required</th><th>Meaning</th></tr>' + x.fields.map(function (f) { return '<tr><td class="fx">' + f + "</td><td>" + ((x.bool || []).indexOf(f) >= 0 ? "Boolean" : "String") + "</td><td>" + ((x.opt || []).indexOf(f) >= 0 ? "No" : "<b>Yes</b>") + "</td><td>" + esc(FDESC[f] || "") + "</td></tr>"; }).join("") + "</table></div>" +
           (tryBtn ? '<button class="btn ghost sm" data-try="' + k + '" style="margin-top:8px">🧪 Try it</button>' : "") + "</div>"; }).join(""); }).join("");
   }
+  // ======================= 🗨 error messages: what partners see, per errorCode, per partner =======================
+  var MSGP = "";   // partner being edited ("" = default for all)
   function tCodes() {
-    $("tp").innerHTML = '<div class="help" style="margin-top:10px">vivo’s error list from the API document. The tester shows the partner-facing message whenever a reply carries one of these codes.</div><div class="tbw"><table class="tb"><tr><th>#</th><th>errorCode</th><th>Meaning</th><th>Partner sees</th></tr>' + CODES.map(function (c, i) { return "<tr><td>" + (i + 1) + '</td><td class="fx" style="font-size:11px">' + c[0] + "</td><td>" + esc(c[1]) + "</td><td>" + esc(c[2]) + "</td></tr>"; }).join("") + "</table></div>";
+    var co = MSGP, D = JSON.parse(JSON.stringify(MSG)), cur = co ? (D.p[co] = D.p[co] || {}) : D.def;
+    var partners = {}; Object.keys(D.p || {}).forEach(function (k) { partners[k] = 1; }); ["uat", "prod"].forEach(function (e) { (LOGINS[e] || []).forEach(function (l) { partners[l.company] = 1; }); if (CFG && CFG.envs[e] && CFG.envs[e].company) partners[CFG.envs[e].company] = 1; });
+    var PL = Object.keys(partners).filter(Boolean).sort(), nCh = Object.keys(D.def).length, live = !!MSG.key;
+    var feedUrl = location.origin.replace(/^http:/, "https:") + "/api/auth";
+    $("tp").innerHTML = '<div class="help" style="margin-top:10px;white-space:normal"><b>What partners see when an API call fails.</b> The <b>errorCode</b> never changes — only the message text. Set one message for all partners, then change it for any one partner. ✎ in the tester marks your text.<br><b>For Postman and live partner calls:</b> vivo’s API gateway (vivo IT) must read this setup through the <b>feed</b> below — until vivo IT connects it, partners still get vivo’s current text. The BI app cannot change vivo’s live API by itself.</div>' +
+      '<div class="card" style="margin-top:10px"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><b style="flex:1">Editing messages for</b><select class="tx" id="mp" style="max-width:320px"><option value="">⭐ All partners (default)</option>' + PL.map(function (p) { return '<option' + (p === co ? " selected" : "") + ' value="' + esc(p) + '">🤝 ' + esc(p) + (MSG.p[p] ? " · " + Object.keys(MSG.p[p]).length + " changed" : "") + "</option>"; }).join("") + '<option value="__new">＋ Another partner…</option></select></div>' +
+      '<div class="muted" style="font-size:12px;margin-top:4px">' + (co ? "Blank = this partner gets the default message. Only the boxes you fill are changed for " + esc(co) + "." : "Blank = vivo’s current text from the API document.") + " Use {0} where the missing field name should go.</div>" +
+      '<div style="margin-top:8px">' + CODES.map(function (c, i) { var now = msgFor(c[0], co); return '<div style="border-top:1px solid #EEF0F6;padding:10px 0"><div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><span class="muted" style="font-size:12px">' + (i + 1) + '</span><span class="fx" style="font-size:12px;font-weight:700">' + c[0] + '</span><span class="muted" style="font-size:12px">' + esc(c[1]) + '</span></div><div style="font-size:12.5px;margin:4px 0 6px"><span class="muted">Partner sees now:</span> ' + esc(now ? now.t : "") + (now && now.src !== "vivo" ? ' <span class="pill ' + (now.src === "partner" ? "o" : "g") + '">' + (now.src === "partner" ? "partner" : "default") + "</span>" : "") + '</div><textarea class="tx" rows="2" style="width:100%" data-mc="' + c[0] + '" placeholder="' + esc(co ? "Default: " + (D.def[c[0]] || c[2]) : c[2]) + '">' + esc(cur[c[0]] || "") + "</textarea></div>"; }).join("") + "</div>" +
+      '<div class="sec"><span>Old SOAP APIs — replace a message by its text</span></div><div class="muted" style="font-size:12px">Old APIs have no errorCode, so match on words in vivo’s Message (e.g. “Handset already sold”). Leave Partner blank for all partners.</div><div id="mtx"></div><button class="btn ghost" id="mtadd" style="margin-top:6px">＋ Add a text rule</button>' +
+      '<div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn pri" id="msave" style="flex:1">💾 Save messages</button><button class="btn ghost" id="mxl">⬇ Excel</button><button class="btn ghost" id="mjs">⬇ JSON for vivo IT</button><button class="btn ghost" id="mreq">📋 Requirement for China IT</button></div>' +
+      '<div class="card" style="margin-top:10px"><b>🔌 Feed for vivo’s API gateway</b><div class="muted" style="font-size:12px;margin-top:3px">' + (live ? "vivo IT calls this every 15 minutes and applies the messages to every partner call — Postman included. Version " + (MSG.ver || 1) + " · saved " + (MSG.upd ? when(MSG.upd) : "") + (MSG.by ? " by " + esc(MSG.by) : "") : "Save once to create the feed key.") + "</div>" +
+      (live ? '<div class="kv" style="margin-top:6px"><b>URL</b><span class="fx" style="word-break:break-all">POST ' + esc(feedUrl) + '</span><b>Headers</b><span class="fx">Content-Type: application/json · X-BI-App: 1</span><b>Body</b><span class="fx" style="word-break:break-all">{"app":"admin","action":"eapi-p-msgmap","key":"' + esc(MSG.key) + '"}</span></div><div class="row" style="gap:8px;margin-top:6px"><button class="btn ghost sm" id="mcurl">📋 Copy cURL</button><button class="btn ghost sm" id="mkey">🔄 New key (old one stops)</button></div>' : "") + "</div>";
+    var TX = (D.text || []).slice(), drawTx = function () {
+      $("mtx").innerHTML = TX.map(function (x, i) { return '<div class="g2" style="grid-template-columns:1.2fr 1.6fr 1fr auto;gap:6px;margin-top:6px;align-items:start"><input class="tx" data-tm="' + i + '" placeholder="vivo text contains…" value="' + esc(x.match) + '"><input class="tx" data-tg="' + i + '" placeholder="Partner sees…" value="' + esc(x.msg) + '"><input class="tx" data-tp="' + i + '" list="mpl" placeholder="Partner (all)" value="' + esc(x.partner || "") + '"><button class="btn ghost sm" data-tx="' + i + '">✕</button></div>'; }).join("") + '<datalist id="mpl">' + PL.map(function (p) { return '<option value="' + esc(p) + '">'; }).join("") + "</datalist>";
+      [].forEach.call($("mtx").querySelectorAll("[data-tx]"), function (b) { b.onclick = function () { readTx(); TX.splice(+b.dataset.tx, 1); drawTx(); }; });
+    };
+    var readTx = function () { TX = TX.map(function (x, i) { return { match: $("mtx").querySelector('[data-tm="' + i + '"]').value.trim(), msg: $("mtx").querySelector('[data-tg="' + i + '"]').value.trim(), partner: $("mtx").querySelector('[data-tp="' + i + '"]').value.trim() }; }); };
+    drawTx();
+    $("mtadd").onclick = function () { readTx(); TX.push({ match: "", msg: "", partner: "" }); drawTx(); };
+    var collect = function () { [].forEach.call($("tp").querySelectorAll("[data-mc]"), function (t) { var v = t.value.trim(); if (v) cur[t.dataset.mc] = v; else delete cur[t.dataset.mc]; }); if (co && !Object.keys(D.p[co] || {}).length) delete D.p[co]; readTx(); D.text = TX.filter(function (x) { return x.match && x.msg; }); return D; };
+    var save = function (extra) { var d = collect(); return api(Object.assign({ action: "eapi-msg-save", def: d.def, p: d.p, text: d.text }, extra || {})).then(function (r) { if (!r.ok) return toast(r.error || "Not saved"); MSG = r.msg; toast("Saved — version " + (MSG.ver || 1)); tCodes(); }); };
+    $("mp").onchange = function () { var v = this.value; if (v === "__new") { v = (prompt("Partner company name (exactly as in companyName / strUID):") || "").trim(); if (!v) { this.value = co; return; } } collect(); MSG = D; MSGP = v; tCodes(); toast("Not saved yet — tap 💾 Save messages"); };
+    $("msave").onclick = function () { save(); };
+    if ($("mkey")) $("mkey").onclick = function () { if (confirm("Make a new feed key? vivo IT must update it — the old key stops working at once.")) save({ newKey: true }); };
+    if ($("mcurl")) $("mcurl").onclick = function () { var t = "curl -X POST '" + feedUrl + "' -H 'Content-Type: application/json' -H 'X-BI-App: 1' -d '{\"app\":\"admin\",\"action\":\"eapi-p-msgmap\",\"key\":\"" + MSG.key + "\"}'"; try { navigator.clipboard.writeText(t).then(function () { toast("cURL copied"); }); } catch (e) { prompt("Copy:", t); } };
+    var feedObj = function () { var d = collect(); return { version: MSG.ver || 1, rule: "errorCode stays the same; message = partners[companyName][errorCode] || default[errorCode] || vivo's current message", default: d.def, partners: d.p, textRules: d.text }; };
+    $("mjs").onclick = function () { download(new Blob([JSON.stringify(feedObj(), null, 2)], { type: "application/json" }), "vivo_partner_error_messages.json"); };
+    $("mxl").onclick = function () {
+      var d = collect(), P = Object.keys(d.p).sort();
+      download(xlsx([{ name: "Messages", rows: [["errorCode", "Meaning", "vivo document text", "Default (all partners)"].concat(P.map(function (p) { return "For " + p; }))].concat(CODES.map(function (c) { return [c[0], c[1], c[2], d.def[c[0]] || ""].concat(P.map(function (p) { return d.p[p][c[0]] || ""; })); })) },
+        { name: "Old API text rules", rows: [["vivo text contains", "Partner sees", "Partner"]].concat(d.text.map(function (x) { return [x.match, x.msg, x.partner || "All"]; })) }]), "vivo_partner_error_messages.xlsx");
+    };
+    $("mreq").onclick = function () {
+      var t = "EMI API — configurable partner error messages\n\n1. Keep errorCode and code unchanged; only the message / errorMessage text comes from a config table (errorCode, companyName, message).\n2. Lookup: partner-specific → default → current text. {0} = missing field name.\n3. Config owner: HO BI. Sync from the BI feed every 15 min (POST " + feedUrl + ", header X-BI-App: 1, body {\"app\":\"admin\",\"action\":\"eapi-p-msgmap\",\"key\":\"…\"}); keep the last good copy if the feed fails.\n4. Applies to every caller (partner systems, Postman), UAT and Production.\n5. Old SOAP APIs: replace Message using textRules (contains-match, optional partner strUID).";
+      try { navigator.clipboard.writeText(t).then(function () { toast("Requirement copied"); }); } catch (e) { prompt("Copy:", t); }
+    };
   }
 
   // ======================= set-up =======================

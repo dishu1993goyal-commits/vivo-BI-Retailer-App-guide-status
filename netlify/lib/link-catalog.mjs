@@ -5652,6 +5652,8 @@ export const LINK_CATALOG = {
 "eapi-log-clear",
 "eapi-mailcfg",
 "eapi-mailpack",
+"eapi-msg-get",
+"eapi-msg-save",
 "eapi-order",
 "eapi-p-doc",
 "eapi-p-docs",
@@ -5692,7 +5694,7 @@ export const LINK_CATALOG = {
 ],
 [
 "codes",
-"📚 Error codes"
+"🗨 Error messages"
 ],
 [
 "cfg",
@@ -5746,7 +5748,7 @@ export const LINK_CATALOG = {
 ],
 [
 "fxcc",
-"📋 Copy cURL"
+"📋 Copy cURL — after “🩺 Find the root cause”"
 ],
 [
 "fxrun",
@@ -5902,11 +5904,39 @@ export const LINK_CATALOG = {
 ],
 [
 "lx",
-"⬇ Excel"
+"⬇ Excel — after “⬇ Excel report”"
 ],
 [
 "lc",
-"🗑 Clear all — after “⬇ Excel”"
+"🗑 Clear all — after “⬇ Excel report”"
+],
+[
+"mtadd",
+"＋ Add a text rule"
+],
+[
+"msave",
+"💾 Save messages"
+],
+[
+"mxl",
+"⬇ Excel — after “💾 Save messages”"
+],
+[
+"mjs",
+"⬇ JSON for vivo IT"
+],
+[
+"mreq",
+"📋 Requirement for China IT"
+],
+[
+"mcurl",
+"📋 Copy cURL — after “📋 Requirement for China IT”"
+],
+[
+"mkey",
+"🔄 New key (old one stops)"
 ],
 [
 "sc_go",
@@ -6919,6 +6949,22 @@ export const LINK_CATALOG = {
 [
 "lgxl",
 "⬇ Excel — after “📊 Dashboard”"
+],
+[
+"lgcpi",
+"📋 Copy IMEIs"
+],
+[
+"lgimg",
+"🖼 Image"
+],
+[
+"lgpdf",
+"📄 PDF"
+],
+[
+"lgfxl",
+"⬇ Excel — after “📄 PDF”"
 ],
 [
 "lgcs",

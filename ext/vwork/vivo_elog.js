@@ -188,14 +188,44 @@
     return km;
   }
   function fmtT(v) { if (typeof v === "number" || /^\d{12,13}$/.test(String(v))) { var d = new Date(+v), p = function (n) { return ("0" + n).slice(-2); }; return d.getFullYear() + "/" + p(d.getMonth() + 1) + "/" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds()); } return v; }
+  // time columns: find the field + the clock offset that reproduce what the portal shows (vWork may send epoch / another time zone)
+  function naive(v) {
+    if (v == null || v === "") return NaN;
+    if (typeof v === "number" || /^\d{12,13}$/.test(String(v))) return +v;
+    var m = String(v).match(/(\d{4})\D(\d{1,2})\D(\d{1,2})\D+(\d{1,2}):(\d{2})(?::(\d{2}))?/); return m ? Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) : NaN;
+  }
+  function fmtN(ms) { var d = new Date(ms), p = function (n) { return ("0" + n).slice(-2); }; return d.getUTCFullYear() + "/" + p(d.getUTCMonth() + 1) + "/" + p(d.getUTCDate()) + " " + p(d.getUTCHours()) + ":" + p(d.getUTCMinutes()) + ":" + p(d.getUTCSeconds()); }
+  function timeFix(heads, screen, arr) {
+    var H = heads.map(function (h) { return String(h).toLowerCase(); }), iI = H.findIndex(function (h) { return /^imei/.test(h); }), out = {};
+    var ks = {}; arr.slice(0, 50).forEach(function (o) { Object.keys(o || {}).forEach(function (k) { if (!isNaN(naive(o[k])) && /time|date|at$/i.test(k)) ks[k] = 1; }); }); ks = Object.keys(ks);
+    var kI = Object.keys(arr[0] || {}).filter(function (k) { return /imei/i.test(k) && !/list|s$/i.test(k); })[0];
+    H.forEach(function (h, i) {
+      if (!/time|date/.test(h)) return;
+      var best = null;
+      ks.forEach(function (k) {
+        var cnt = {}, n = 0;
+        screen.forEach(function (r) {
+          var sv = naive(r[i]); if (isNaN(sv)) return;
+          var L = iI >= 0 && kI ? arr.filter(function (o) { return String(o[kI]).replace(/\s/g, "") === String(r[iI]).replace(/\s/g, ""); }) : arr.slice(0, 50);
+          L.forEach(function (o) { var av = naive(o[k]); if (isNaN(av)) return; var off = Math.round((sv - av) / 60000); if (Math.abs(off) > 24 * 60) return; cnt[off] = (cnt[off] || 0) + 1; n++; });
+        });
+        var o = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a] || Math.abs(a) - Math.abs(b); })[0];
+        if (o != null && cnt[o] >= 2 && (!best || cnt[o] > best.n || (cnt[o] === best.n && Math.abs(o) < Math.abs(best.off)))) best = { k: k, off: +o, n: cnt[o] };
+      });
+      if (best) out[i] = best;
+    });
+    return out;
+  }
   function startFast(heads, screen) {
     var rq = W.__biElogReq, F = W.__biElogFast = { on: 1, done: 0, err: "", rows: [], heads: heads, total: rq.total, got: 0 };
     var SZ = 1000, PAR = 6, pages = {}, size = 0, km = null;
-    var toRows = function (arr) { return arr.map(function (o) { return km.map(function (k, i) { var v = k ? o[k] : ""; if (/time/i.test(heads[i]) && v != null) v = fmtT(v); return cutF(sval(v), /request\s*param|^request/i.test(heads[i]) ? 3000 : /response\s*param|^response/i.test(heads[i]) ? 3000 : 300); }); }); };
+    var TF = {};
+    var toRows = function (arr) { return arr.map(function (o) { return km.map(function (k, i) { var v = k ? o[k] : ""; if (TF[i]) { var nv = naive(o[TF[i].k]); v = isNaN(nv) ? v : fmtN(nv + TF[i].off * 60000); } else if (/time/i.test(heads[i]) && v != null) { var t0 = Object.keys(TF)[0], nv2 = naive(v); v = t0 != null && !isNaN(nv2) && /^\d{12,13}$/.test(String(v)) ? fmtN(nv2 + TF[t0].off * 60000) : fmtT(v); } return cutF(sval(v), /request\s*param|^request/i.test(heads[i]) ? 3000 : /response\s*param|^response/i.test(heads[i]) ? 3000 : 300); }); }); };
     callList(rq, 1, SZ).then(function (a) {
       if (!a.arr.length) { F.err = "empty"; return; }
       var tot = a.total >= 0 ? a.total : rq.total; if (a.arr.length < SZ && tot > a.arr.length) SZ = a.arr.length;   // the service caps the page size
-      km = keyMap(heads, screen, a.arr); if (km.filter(Boolean).length < 3 || !km.ok(/request\s*param|^request/) || !km.ok(/response\s*param|^response/)) { F.err = "map"; return; }
+      km = keyMap(heads, screen, a.arr); try { TF = timeFix(heads, screen, a.arr); F.timeFix = TF; } catch (e) { TF = {}; }
+      if (km.filter(Boolean).length < 3 || !km.ok(/request\s*param|^request/) || !km.ok(/response\s*param|^response/)) { F.err = "map"; return; }
       // extra fields vWork sends but doesn't show (response time, cost, status…) — kept as extra columns for the analysis
       var used = {}; km.forEach(function (k) { if (k) used[k] = 1; });
       Object.keys(a.arr[0] || {}).filter(function (k) { return !used[k] && /time|cost|elapsed|duration|spend|took|status|code|result|msg|message|ip/i.test(k) && a.arr.slice(0, 20).every(function (o) { return o[k] == null || typeof o[k] !== "object"; }); }).slice(0, 8).forEach(function (k) { km.push(k); heads.push(k); });

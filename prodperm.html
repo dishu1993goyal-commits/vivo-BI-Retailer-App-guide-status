@@ -804,7 +804,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
   // ================= 📜 API logs: old APIs (IMEI Query System → Imei Opera Logs) and new APIs (vWork → EMI log) =================
   // The app / vivo BI helper opens the portal (saved login filled, you type the captcha), types the same filters as below, reads every
   // page and brings the rows back here. Then: view · Excel · analysis (success / failure, root cause per request) · dashboard · AI fixes.
-  var LG = { src: "new", run: null, recs: null, view: "all", q: "", ai: "" }, LGRUNS = [];
+  var LG = { src: "new", run: null, recs: null, view: "all", q: "", ai: "", fp: "", fa: "", fr: "", t1: "", t2: "" }, LGRUNS = [];
   try { LG.src = localStorage.getItem("pp-lg-src") === "old" ? "old" : "new"; } catch (e) { }
   var ILOG_URL = "https://in-transfer.vivo.xyz/login.htm";
   var OLD_METHODS = ["Flag", "Flag02", "GetImeiInfo", "GetImeiInfoWithNoBlock", "unblockimei", "UpdateImeiInfo", "GetImeiInformation", "GetImeiInfo_NEW", "GetIMEIActivation", "GetIMEIInfoWithNoBlock_NEW", "GetIMEISoldDuration", "GetIMEISoldStatus", "Getimeiinfo_retailer", "RetailEMIWriter", "EmiSerialCodeCheck", "Updateimeiflag03"];
@@ -1002,7 +1002,13 @@ td.n,th.n{text-align:right;white-space:nowrap}
     LG.run = run; if (window.AIDASH && AIDASH.css) AIDASH.css(); var R = lgFilter(lgRecs(run), run); LG.recs = R; var A = lgAgg(R), el = $("lgres"); if (!el) return;
     var ch = function (title, L, key, unit) { if (!L.length || !window.AIDASH) return ""; L = L.slice(0, 10); return '<div class="card" style="margin-top:8px"><b>' + esc(title) + "</b>" + AIDASH.chart({ type: "hbar", unit: unit || "", labels: L.map(function (a) { return a.k; }), series: [{ name: title, values: L.map(key) }] }) + "</div>"; };
     var tbl = function (title, L, cols) { if (!L.length) return ""; return '<div class="card" style="margin-top:8px"><b>' + esc(title) + '</b><div class="plist" style="max-height:300px"><table class="tb"><tr>' + cols.map(function (c) { return "<th>" + c[0] + "</th>"; }).join("") + "</tr>" + L.slice(0, 60).map(function (a) { return "<tr>" + cols.map(function (c) { return "<td" + (c[2] ? ' class="n"' : "") + ">" + c[1](a) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div></div>"; };
-    var LV = R.filter(function (x) { return (LG.view === "all" || x.st === LG.view) && (!LG.q || (x.imei + " " + x.partner + " " + x.api + " " + x.reason + " " + x.req).toLowerCase().indexOf(LG.q.toLowerCase()) >= 0); });
+    var t1 = LG.t1 ? LG.t1.replace("T", " ") : "", t2 = LG.t2 ? LG.t2.replace("T", " ") : "";
+    var LV = R.filter(function (x) { return (LG.view === "all" || x.st === LG.view) && (!LG.q || (x.imei + " " + x.partner + " " + x.api + " " + x.reason + " " + x.req).toLowerCase().indexOf(LG.q.toLowerCase()) >= 0) &&
+      (!LG.fp || x.partner === LG.fp) && (!LG.fa || x.api === LG.fa) && (!LG.fr || (x.st === "fail" ? x.reason : x.st === "ok" ? "OK" : "no response logged") === LG.fr) && (!t1 || String(x.time) >= t1) && (!t2 || String(x.time).slice(0, t2.length) <= t2); });
+    LG.LV = LV;
+    var uq = function (f) { var o = {}; R.forEach(function (x) { var v = f(x); if (v) o[v] = (o[v] || 0) + 1; }); return Object.keys(o).sort(); };
+    var opt = function (L, cur, all) { return '<option value="">' + all + "</option>" + L.map(function (v) { return '<option' + (v === cur ? " selected" : "") + ' value="' + esc(v) + '">' + esc(String(v).slice(0, 70)) + "</option>"; }).join(""); };
+    var nF = (LG.fp ? 1 : 0) + (LG.fa ? 1 : 0) + (LG.fr ? 1 : 0) + (LG.t1 ? 1 : 0) + (LG.t2 ? 1 : 0);
     el.innerHTML = '<div class="card" style="margin-top:12px"><div class="row" style="gap:6px;flex-wrap:wrap"><b>' + (run.src === "old" ? "🟨 Old APIs · Imei Opera Logs" : "🟦 New APIs · vWork EMI log") + '</b><span class="muted" style="font-size:12px">' + esc(lgFtext(run.f, run.src)) + (run.trunc ? " · ⚠ stopped at the size limit" : "") + "</span></div>" +
       '<div class="kp"><div><b>' + A.n + '</b><span>requests</span></div><div><b style="color:#13693F">' + A.ok + '</b><span>success</span></div><div><b style="color:#B42318">' + A.fail + '</b><span>failed</span></div><div><b>' + pc(A.ok, A.ok + A.fail) + '</b><span>success rate</span></div></div>' +
       '<div class="kp"><div><b>' + A.partner.length + '</b><span>partners</span></div><div><b>' + A.api.length + '</b><span>APIs</span></div><div><b>' + A.imei.length + '</b><span>IMEIs failing</span></div><div><b>' + A.nores + '</b><span>no response logged</span></div></div>' +
@@ -1015,10 +1021,19 @@ td.n,th.n{text-align:right;white-space:nowrap}
       (A.day.length > 1 ? '<div class="card" style="margin-top:8px"><b>Day-wise success vs failed</b>' + (window.AIDASH ? AIDASH.chart({ type: "stacked", labels: A.day.map(function (a) { return a.k.slice(5); }), series: [{ name: "Success", values: A.day.map(function (a) { return a.ok; }) }, { name: "Failed", values: A.day.map(function (a) { return a.fail; }) }] }) : "") + "</div>" : "") +
       tbl("📱 IMEIs failing most", A.imei, [["IMEI", function (a) { return '<span class="fx">' + esc(a.k) + "</span>"; }], ["Failed", function (a) { return a.fail; }, 1], ["Requests", function (a) { return a.n; }, 1]]) +
       '<div class="card" style="margin-top:8px"><div class="row" style="gap:6px;flex-wrap:wrap"><b>All requests</b><div class="chips" id="lgv" style="margin:0"><button data-v="all" class="' + (LG.view === "all" ? "on" : "") + '">All ' + A.n + '</button><button data-v="fail" class="' + (LG.view === "fail" ? "on" : "") + '">❌ Failed ' + A.fail + '</button><button data-v="ok" class="' + (LG.view === "ok" ? "on" : "") + '">✅ Success ' + A.ok + "</button></div></div>" +
-      '<div class="srch"><input id="lgq" placeholder="Search IMEI, partner, API, reason…" value="' + esc(LG.q) + '"></div><div class="plist"><table class="tb"><tr><th></th><th>IMEI · log time</th><th>Partner</th><th>API</th><th>Result / reason</th></tr>' +
+      '<div class="srch"><input id="lgq" placeholder="Search IMEI, partner, API, reason…" value="' + esc(LG.q) + '"></div>' +
+      '<div class="lgfl" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;margin:6px 0"><select id="lgfp">' + opt(uq(function (x) { return x.partner; }), LG.fp, "Partner: All") + '</select><select id="lgfa">' + opt(uq(function (x) { return x.api; }), LG.fa, "API: All") + '</select><select id="lgfr">' + opt(uq(function (x) { return x.st === "fail" ? x.reason : x.st === "ok" ? "OK" : "no response logged"; }), LG.fr, "Result / reason: All") + '</select>' +
+      '<label style="font-size:11.5px;color:#5B6080">From<input type="datetime-local" step="1" id="lgt1" value="' + esc(LG.t1) + '" style="width:100%"></label><label style="font-size:11.5px;color:#5B6080">To<input type="datetime-local" step="1" id="lgt2" value="' + esc(LG.t2) + '" style="width:100%"></label></div>' +
+      '<div class="bar2" style="margin:4px 0 8px"><span class="muted" style="font-size:12px;flex:1;align-self:center"><b>' + LV.length + "</b> rows · " + uqN(LV) + " IMEIs" + (nF ? ' · <a id="lgfc" style="color:#2B33A6;cursor:pointer">✕ clear ' + nF + " filter" + (nF > 1 ? "s" : "") + "</a>" : "") + '</span><button class="btn sec" id="lgcpi">📋 Copy IMEIs</button><button class="btn sec" id="lgimg">🖼 Image</button><button class="btn sec" id="lgpdf">📄 PDF</button><button class="btn sec" id="lgfxl">⬇ Excel</button></div><div class="plist"><table class="tb"><tr><th></th><th>IMEI · log time</th><th>Partner</th><th>API</th><th>Result / reason</th></tr>' +
       LV.slice(0, 400).map(function (x) { return '<tr class="pr" data-rn="' + x.n + '"><td>' + (x.st === "ok" ? "✅" : x.st === "fail" ? "❌" : "·") + '</td><td><span class="fx">' + esc(x.imei) + '</span><div style="font-size:11.5px;color:#5B6080;white-space:nowrap;margin-top:2px">🕒 ' + esc(x.time || "—") + "</div></td><td>" + esc(x.partner) + "</td><td>" + esc(x.api) + "</td><td style=\"min-width:180px\">" + esc(x.st === "fail" ? String(x.reason).slice(0, 90) : x.st === "ok" ? "OK" + (x.code ? " · " + x.code : "") : "no response logged") + "</td></tr>"; }).join("") + "</table>" + (LV.length > 400 ? '<div class="muted" style="padding:8px">First 400 of ' + LV.length + " — ⬇ Excel has all.</div>" : "") + "</div></div>";
     [].forEach.call(el.querySelectorAll("#lgv [data-v]"), function (b) { b.onclick = function () { LG.view = b.dataset.v; lgShow(run, true); }; });
     $("lgq").onchange = function () { LG.q = this.value.trim(); lgShow(run, true); };
+    [["lgfp", "fp"], ["lgfa", "fa"], ["lgfr", "fr"], ["lgt1", "t1"], ["lgt2", "t2"]].forEach(function (a) { $(a[0]).onchange = function () { LG[a[1]] = this.value; lgShow(run, true); }; });
+    if ($("lgfc")) $("lgfc").onclick = function () { LG.fp = LG.fa = LG.fr = LG.t1 = LG.t2 = ""; lgShow(run, true); };
+    $("lgcpi").onclick = function () { var L = [], seen = {}; LV.forEach(function (x) { var k = String(x.imei || "").trim(); if (k && !seen[k]) { seen[k] = 1; L.push(k); } }); var t = L.join("\n"); try { navigator.clipboard.writeText(t).then(function () { toast(L.length + " IMEIs copied — one per line"); }, function () { prompt("Copy:", t); }); } catch (e) { prompt("Copy:", t); } };
+    $("lgimg").onclick = function () { lgTblExport(run, LV, "png"); };
+    $("lgpdf").onclick = function () { lgTblExport(run, LV, "pdf"); };
+    $("lgfxl").onclick = function () { download(xlsx([{ name: "Requests", rows: [["Status", "IMEI", "Log time", "Partner", "API", "Result / reason", "Code", "Request", "Response"]].concat(LV.map(function (x) { return [x.st === "ok" ? "Success" : x.st === "fail" ? "Failed" : "No response", x.imei, x.time, x.partner, x.api, x.st === "fail" ? x.reason : x.st === "ok" ? "OK" : "no response logged", x.code || "", String(x.req || "").slice(0, 3000), String(x.res || "").slice(0, 3000)]; })) }]), "API_logs_filtered.xlsx"); };
     [].forEach.call(el.querySelectorAll("[data-rn]"), function (t) { t.onclick = function () { lgRow(R.filter(function (x) { return x.n === +t.dataset.rn; })[0]); }; });
     $("lgxl").onclick = function () { lgExcel(run, R, A); };
     $("lgdb").onclick = function () { lgDash(run, R, A); };
@@ -1199,6 +1214,53 @@ td.n,th.n{text-align:right;white-space:nowrap}
       ["Partner developer", "High", "After a time-out, check before retrying", "On time-out / breaker, call the status check first. If the IMEI is already blocked by you, continue the loan with that block. If the loan is dropped, release it with UpdateImeiInfo (Status 2) — don't re-block."],
       ["Ops (state BI / HO)", "Medium", "Clear today's stuck IMEIs", "For the IMEIs in the list: if the loan went through, nothing to do; if the customer left, ask the partner to release (UpdateImeiInfo) or raise an unblock request."]
     ];
+  }
+
+  function uqN(L) { var o = {}; L.forEach(function (x) { if (x.imei) o[x.imei] = 1; }); return Object.keys(o).length; }
+  function lgLib(u, test) { return test() ? Promise.resolve() : new Promise(function (res, rej) { var sc = document.createElement("script"); sc.src = u; sc.onload = res; sc.onerror = function () { rej(new Error("Couldn't load " + u)); }; document.head.appendChild(sc); }); }
+  function lgFiltText(run) { return [run.src === "old" ? "Old APIs · Imei Opera Logs" : "New APIs · vWork EMI log", lgFtext(run.f, run.src), LG.view !== "all" ? (LG.view === "fail" ? "Failed only" : "Success only") : "", LG.fp && "Partner: " + LG.fp, LG.fa && "API: " + LG.fa, LG.fr && "Result: " + LG.fr, LG.t1 && "From " + LG.t1.replace("T", " "), LG.t2 && "To " + LG.t2.replace("T", " "), LG.q && "Search: " + LG.q].filter(Boolean).join(" · "); }
+  function lgTblExport(run, LV, fmt) {
+    if (!LV.length) return toast("No rows to export");
+    var res = function (x) { return x.st === "fail" ? String(x.reason || "") : x.st === "ok" ? "OK" + (x.code ? " · " + x.code : "") : "no response logged"; };
+    if (fmt === "pdf") {   // text PDF: crisp, every row, any length
+      toast("Making the PDF…");
+      return lgLib("/vendor/jspdf/jspdf.umd.min.js", function () { return window.jspdf && window.jspdf.jsPDF; }).then(function () {
+        var doc = new window.jspdf.jsPDF({ unit: "pt", format: "a4", orientation: "landscape" }), PW = doc.internal.pageSize.getWidth(), PH = doc.internal.pageSize.getHeight(), M = 28, y;
+        var C = [["", 18], ["IMEI", 112], ["Log time", 118], ["Partner", 110], ["API", 150], ["Result / reason", PW - 2 * M - 508]], X = []; C.reduce(function (a, c) { X.push(a); return a + c[1]; }, M);
+        var head = function (first) { y = M; if (first) { doc.setFontSize(14); doc.setTextColor(27, 31, 94); doc.text("API logs — requests", M, y + 6); doc.setFontSize(8.5); doc.setTextColor(90); doc.text(doc.splitTextToSize(lgFiltText(run) + " · " + LV.length + " rows · " + uqN(LV) + " IMEIs · exported " + new Date().toLocaleString("en-IN"), PW - 2 * M), M, y + 22); y += 40; } doc.setFillColor(43, 51, 166); doc.rect(M, y, PW - 2 * M, 18, "F"); doc.setTextColor(255); doc.setFontSize(9); C.forEach(function (c, i) { doc.text(c[0], X[i] + 4, y + 12); }); y += 18; };
+        head(true); doc.setFontSize(8.5);
+        LV.forEach(function (x, n) {
+          var lines = doc.splitTextToSize(res(x), C[5][1] - 8).slice(0, 3), h = Math.max(15, lines.length * 10 + 5);
+          if (y + h > PH - M) { doc.addPage(); head(false); doc.setFontSize(8.5); }
+          if (n % 2) { doc.setFillColor(246, 247, 252); doc.rect(M, y, PW - 2 * M, h, "F"); }
+          if (x.st === "ok") doc.setTextColor(19, 105, 63); else if (x.st === "fail") doc.setTextColor(180, 35, 24); else doc.setTextColor(120);
+          doc.text(x.st === "ok" ? "OK" : x.st === "fail" ? "X" : "-", X[0] + 4, y + 11);
+          doc.setTextColor(31, 35, 64); doc.text(String(x.imei || "").slice(0, 22), X[1] + 4, y + 11); doc.text(String(x.time || ""), X[2] + 4, y + 11); doc.text(doc.splitTextToSize(String(x.partner || ""), C[3][1] - 8)[0] || "", X[3] + 4, y + 11); doc.text(doc.splitTextToSize(String(x.api || ""), C[4][1] - 8)[0] || "", X[4] + 4, y + 11);
+          if (x.st === "fail") doc.setTextColor(180, 35, 24); doc.text(lines, X[5] + 4, y + 11); y += h;
+        });
+        var pages = doc.getNumberOfPages(); for (var i = 1; i <= pages; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(140); doc.text("Page " + i + " of " + pages, PW - M, PH - 12, { align: "right" }); }
+        download(doc.output("blob"), "API_logs_requests.pdf"); toast("PDF ready · " + LV.length + " rows");
+      }).catch(function (e) { toast("PDF failed: " + (e && e.message || e)); });
+    }
+    // image: the full table (no scroll box), up to 300 rows per picture; more rows → a .zip of pictures
+    toast("Making the picture…");
+    var CH = 300, parts = []; for (var i = 0; i < LV.length; i += CH) parts.push(LV.slice(i, i + CH));
+    var build = function (L, k) {
+      var d = document.createElement("div"); d.style.cssText = "position:absolute;left:-30000px;top:0;width:1100px;background:#fff;padding:18px;font-family:Arial,sans-serif;color:#1F2340";
+      d.innerHTML = '<div style="font-size:18px;font-weight:800;color:#1B1F5E">API logs — requests' + (parts.length > 1 ? " (part " + (k + 1) + " of " + parts.length + ")" : "") + '</div><div style="font-size:12px;color:#5B6080;margin:4px 0 10px">' + esc(lgFiltText(run)) + " · " + LV.length + " rows · " + uqN(LV) + " IMEIs</div>" +
+        '<table style="border-collapse:collapse;width:100%;font-size:12.5px"><tr style="background:#2B33A6;color:#fff"><th style="padding:7px">#</th><th style="padding:7px;text-align:left"></th><th style="padding:7px;text-align:left">IMEI</th><th style="padding:7px;text-align:left">Log time</th><th style="padding:7px;text-align:left">Partner</th><th style="padding:7px;text-align:left">API</th><th style="padding:7px;text-align:left">Result / reason</th></tr>' +
+        L.map(function (x, j) { return '<tr style="background:' + (j % 2 ? "#F6F7FC" : "#fff") + '"><td style="padding:6px;color:#8A8FB0">' + (k * CH + j + 1) + '</td><td style="padding:6px">' + (x.st === "ok" ? "✅" : x.st === "fail" ? "❌" : "·") + '</td><td style="padding:6px;font-family:monospace">' + esc(x.imei) + '</td><td style="padding:6px;white-space:nowrap">' + esc(x.time || "") + '</td><td style="padding:6px">' + esc(x.partner) + '</td><td style="padding:6px">' + esc(x.api) + '</td><td style="padding:6px;color:' + (x.st === "fail" ? "#B42318" : "#1F2340") + '">' + esc(res(x).slice(0, 160)) + "</td></tr>"; }).join("") + "</table>";
+      document.body.appendChild(d); return d;
+    };
+    lgLib("/vendor/html-to-image.js", function () { return window.htmlToImage; }).then(function () {
+      var shot = function (k) { var d = build(parts[k], k); return window.htmlToImage.toPng(d, { pixelRatio: Math.min(1.6, 15000 / Math.max(1, d.scrollHeight)), backgroundColor: "#fff", style: { position: "static", left: "0" } }).then(function (u) { d.remove(); return u; }, function (e) { d.remove(); throw e; }); };
+      var b64 = function (u) { var bin = atob(u.split(",")[1]), a = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a; };
+      if (parts.length === 1) return shot(0).then(function (u) { download(new Blob([b64(u)], { type: "image/png" }), "API_logs_requests.png"); toast("Picture ready"); });
+      return lgLib("/vendor/jszip.min.js", function () { return window.JSZip; }).then(function () {
+        var z = new window.JSZip(), k = 0, step = function () { if (k >= parts.length) return z.generateAsync({ type: "blob" }).then(function (bl) { download(bl, "API_logs_requests_images.zip"); toast(parts.length + " pictures in a .zip"); }); return shot(k).then(function (u) { z.file("API_logs_requests_" + String(++k).padStart(2, "0") + ".png", b64(u)); }).then(step); };
+        return step();
+      });
+    }).catch(function (e) { toast("Picture failed: " + (e && e.message || e)); });
   }
   function lgDbl(run, R) {
     var box = $("lgdblo"), F = lgDblFind(run, R), C = F.cases, by = {}, hr = {}, gb = [[0, 60, "< 1 min"], [60, 300, "1–5 min"], [300, 1800, "5–30 min"], [1800, 1e9, "> 30 min"]], gc = [0, 0, 0, 0];

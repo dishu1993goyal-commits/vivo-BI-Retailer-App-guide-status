@@ -54,6 +54,22 @@ export async function emiApiAction(b, ctx) {
   const fp = (v) => v ? { len: [...v].length, head: [...v].slice(0, 2).join(""), tail: [...v].slice(-2).join(""), odd: /[^\x21-\x7E]/.test(v) } : null;
   const keyInfo = () => Object.fromEntries(ENVS.map((e) => [e, { secret: !!(keys[e] && keys[e].secret), password: !!(keys[e] && keys[e].password), sfp: fp(keys[e] && keys[e].secret), pfp: fp(keys[e] && keys[e].password) }]));
 
+  // 🗨 partner-facing error messages: one default per errorCode + per-partner overrides + old-API text rules.
+  // vivo IT's gateway reads them through the feed (eapi-p-msgmap) so partners get the same text in Postman / live calls.
+  if (b.action === "eapi-msg-get" || b.action === "eapi-msg-save") {
+    const M = (await store.get("eapimsg")) || { def: {}, p: {}, text: [], key: "", upd: 0, by: "" };
+    if (b.action === "eapi-msg-save") {
+      const code = (k) => String(k || "").toUpperCase().replace(/[^A-Z0-9_]/g, "").slice(0, 80);
+      const map = (o) => { const r = {}; Object.keys(o || {}).slice(0, 300).forEach((k) => { const c = code(k), v = str(o[k], 400); if (c && v) r[c] = v; }); return r; };
+      M.def = map(b.def);
+      M.p = {}; Object.keys(b.p || {}).slice(0, 200).forEach((co) => { const c = cleanKey(co).slice(0, 120), m = map(b.p[co]); if (c && Object.keys(m).length) M.p[c] = m; });
+      M.text = (Array.isArray(b.text) ? b.text : []).slice(0, 200).map((x) => ({ match: str(x && x.match, 200), msg: str(x && x.msg, 400), partner: cleanKey(x && x.partner).slice(0, 120), api: str(x && x.api, 20) })).filter((x) => x.match && x.msg);
+      if (!M.key || b.newKey) M.key = randomBytes(16).toString("hex");
+      M.upd = t; M.by = by; M.ver = (M.ver || 0) + 1;
+      await store.set("eapimsg", M);
+    }
+    return json(200, { ok: true, msg: M });
+  }
   if (b.action === "eapi-cfg") {
     if (b.save) {
       const c = b.cfg || {};
@@ -333,4 +349,11 @@ export async function emiDocPublic(b, ctx) {
     return json(200, { ok: true, n, total: d.chunks, data: (p && p.d) || "", name: d.name, mime: d.mime });
   }
   return json(400, { ok: false, error: "Unknown action" });
+}
+
+// feed for vivo IT's gateway (no login, feed key): what each partner should see for each errorCode / old-API message
+export async function emiMsgFeed(b, ctx) {
+  const { store } = ctx, M = (await store.get("eapimsg")) || null;
+  if (!M || !M.key || String(b.key || "").replace(/[^a-f0-9]/g, "") !== M.key) return json(403, { ok: false, error: "Wrong or missing feed key" });
+  return json(200, { ok: true, version: M.ver || 1, updated: new Date(M.upd || 0).toISOString(), rule: "errorCode stays the same; message = partners[companyName][errorCode] || default[errorCode] || vivo's current message. Old SOAP APIs: first textRules entry whose match is contained in the current Message (and partner / api match if set) replaces it.", default: M.def || {}, partners: M.p || {}, textRules: M.text || [] });
 }
