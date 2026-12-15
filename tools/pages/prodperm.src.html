@@ -459,12 +459,45 @@
     [/service you are currently|currently unavailable|timeout|time out|system (error|busy)|exception/i, "vivo service error / unavailable at that moment", "vivo", "Retry; if it repeats, raise with vivo IT with the request time and IMEI."],
     [/imei.*(invalid|format|length|not exist|not found)|invalid imei/i, "IMEI invalid or unknown to vivo", "partner", "Send the 15-digit IMEI 1 of a vivo phone (no spaces / letters)."]
   ];
+  // response time: a duration column (checked by its VALUES, not only its title) or the gap between the request time and a later time column
+  function lgDur(H, rows, durI, rtI) {
+    var S = rows.slice(0, 400), isDT = function (v) { return /\d{4}\D\d{1,2}\D\d{1,2}\D+\d{1,2}:\d{2}/.test(String(v || "")) || /^\d{12,13}$/.test(String(v || "").trim()); };
+    var dtMs = function (v) { v = String(v == null ? "" : v).trim(); if (/^\d{12,13}$/.test(v)) return +v; var m = v.match(/(\d{4})\D(\d{1,2})\D(\d{1,2})\D+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:[.,](\d{1,3}))?/); return m ? Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0), +((m[7] || "0") + "00").slice(0, 3)) : NaN; };
+    var med = function (a) { a = a.slice().sort(function (x, y) { return x - y; }); return a.length ? a[Math.floor(a.length / 2)] : NaN; };
+    var DUR_RX = /cost|elapsed|duration|consum|latency|spend|took|time\s*taken|use\s*time|usetime|exec\w*time|process\w*time|resp\w*\s*(time|ms)|\(ms\)|\bms\b|耗时|响应时间|interval|\brt\b/i;
+    var TIME_RX = /^(request\s*time|requesttime|created?\s*(time|date)?|createdtime|create\s*time|log\s*time|time)$/i;
+    var ti = -1; for (var i = 0; i < H.length; i++) if (TIME_RX.test(H[i])) { ti = i; break; }
+    // 1) a numeric duration column
+    var order = []; if (durI >= 0) order.push(durI); H.forEach(function (h, i) { if (i !== durI && DUR_RX.test(h)) order.push(i); });
+    for (var k = 0; k < order.length; k++) {
+      var j = order[k], vals = S.map(function (r) { return r[j]; }).filter(function (v) { return v != null && String(v).trim() !== ""; });
+      if (vals.length < Math.max(3, S.length * 0.3)) continue;
+      if (vals.filter(isDT).length > vals.length * 0.5) continue;   // a date-time, not a duration
+      var nums = vals.map(function (v) { return parseFloat(String(v).replace(/[^\d.]/g, "")); }).filter(function (v) { return !isNaN(v); });
+      if (nums.length < vals.length * 0.6) continue;
+      var md = med(nums), ms = /ms|milli|毫秒/i.test(H[j]) || (!/\bs\b|sec|秒/i.test(H[j]) && md > 60);
+      return { kind: "num", i: j, ms: ms, label: H[j] + (ms ? " (ms)" : " (s)") };
+    }
+    // 2) the gap between the request time and another time column (response / end / update time …)
+    if (ti >= 0) {
+      var cands = []; if (rtI >= 0 && rtI !== ti) cands.push(rtI); H.forEach(function (h, i) { if (i !== ti && i !== rtI && /time|date|at$/i.test(h)) cands.push(i); });
+      for (var c = 0; c < cands.length; c++) {
+        var j2 = cands[c], d = [];
+        S.forEach(function (r) { var a = dtMs(r[ti]), b = dtMs(r[j2]); if (!isNaN(a) && !isNaN(b)) d.push((b - a) / 1000); });
+        if (d.length < Math.max(3, S.length * 0.3)) continue;
+        var pos = d.filter(function (v) { return v >= 0 && v <= 600; }).length, m2 = med(d);
+        if (pos >= d.length * 0.7 && m2 >= 0 && m2 <= 120) return { kind: "dt", i: j2, t: ti, label: H[j2] + " − " + H[ti] };
+      }
+    }
+    return null;
+  }
   function lgHeadsMap(H, rows) {
     // vWork's column titles can carry the filter text under them ("Request Time 2026/12/10 … - …", "API Name Pls. select") — match on the title part
     H = (H || []).map(function (h) { return String(h || "").split(/\n/)[0].replace(/\s+(pls\.?\s*(select|enter)|\d{4}[\/-]\d{1,2}[\/-]\d{1,2}).*$/i, "").replace(/[⬍↑↓▲▼↕]/g, "").trim(); });
     var f = function (re) { for (var i = 0; i < H.length; i++) if (re.test(H[i])) return i; return -1; };
     var durI = f(/cost|elapsed|duration|use\s*time|usetime|spend|took|\(ms\)|costtime|exec\w*time|process\w*time/i), rtI = f(/^(resp\w*\s*time|response\s*time|responsetime|end\s*time|endtime|update\s*time|updatetime|return\s*time)$/i);
-    return { dur: durI, durMs: durI >= 0 && /ms|milli|cost/i.test(H[durI]), rt: rtI, imei: f(/^imei\s*1?$/i), partner: f(/^(company\s*name|user\s*name|username|company)$/i), api: f(/^(api\s*name|operate\s*method|operatemethod|method)$/i), time: (function () { var i = f(/^(request\s*time|created\s*time|createdtime|time)$/i); if (i < 0) i = f(/^(request\s*time|created\s*time|createdtime)/i); if (i < 0 && rows && rows.length) { for (var j = 0; j < H.length && i < 0; j++) { var hit = 0, tot = 0; rows.slice(0, 20).forEach(function (r) { var v = String((r || [])[j] || "").trim(); if (!v) return; tot++; if (/^\d{4}[\/-]\d{1,2}[\/-]\d{1,2}[ T]\d{1,2}:\d{2}/.test(v)) hit++; }); if (tot && hit / tot > 0.8) i = j; } } return i; })(), req: f(/^(request(\s*param(eter)?s?)?|params?)$/i), res: f(/^(response(\s*param(eter)?s?)?|result|resp\w*|return\w*)$/i) };
+    var DR = lgDur(H, rows || [], durI, rtI);
+    return { dur: DR && DR.kind === "num" ? DR.i : -1, durMs: !!(DR && DR.ms), rt: DR && DR.kind === "dt" ? DR.i : -1, durLabel: DR ? DR.label : "", durTime: DR && DR.kind === "dt" ? DR.t : -1, imei: f(/^imei\s*1?$/i), partner: f(/^(company\s*name|user\s*name|username|company)$/i), api: f(/^(api\s*name|operate\s*method|operatemethod|method)$/i), time: (function () { var i = f(/^(request\s*time|created\s*time|createdtime|time)$/i); if (i < 0) i = f(/^(request\s*time|created\s*time|createdtime)/i); if (i < 0 && rows && rows.length) { for (var j = 0; j < H.length && i < 0; j++) { var hit = 0, tot = 0; rows.slice(0, 20).forEach(function (r) { var v = String((r || [])[j] || "").trim(); if (!v) return; tot++; if (/^\d{4}[\/-]\d{1,2}[\/-]\d{1,2}[ T]\d{1,2}:\d{2}/.test(v)) hit++; }); if (tot && hit / tot > 0.8) i = j; } } return i; })(), req: f(/^(request(\s*param(eter)?s?)?|params?)$/i), res: f(/^(response(\s*param(eter)?s?)?|result|resp\w*|return\w*)$/i) };
   }
   function pj(v) { if (v == null) return null; var t = String(v).trim(); if (!/^[\[{]/.test(t)) return null; try { return JSON.parse(t); } catch (e) { try { return JSON.parse(t.replace(/…$/, "")); } catch (x) { return null; } } }
   function obj0(o) { return Array.isArray(o) ? o[0] : o; }
@@ -502,12 +535,13 @@
     if (!m) return t; var p = function (x) { return ("0" + (x || "0")).slice(-2); };
     return m[1] + "-" + p(m[2]) + "-" + p(m[3]) + (m[4] != null ? " " + p(m[4]) + ":" + p(m[5]) + ":" + p(m[6]) : "");
   }
+  function lgDtMs(v) { v = String(v == null ? "" : v).trim(); if (/^\d{12,13}$/.test(v)) return +v; var m = v.match(/(\d{4})\D(\d{1,2})\D(\d{1,2})\D+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:[.,](\d{1,3}))?/); return m ? Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0), +((m[7] || "0") + "00").slice(0, 3)) : NaN; }
   function lgRecs(run) {   // rows → records with status, reason, root cause and fix
     var H = run.heads, M = lgHeadsMap(H, run.rows), at = function (r, i) { return i >= 0 ? r[i] || "" : ""; };
     return run.rows.map(function (r, n) {
       var x = { n: n, src: run.src, imei: at(r, M.imei), partner: at(r, M.partner), api: at(r, M.api), time: normT(at(r, M.time)), req: at(r, M.req), res: at(r, M.res), row: r };
-      if (M.dur >= 0) { var dv = parseFloat(String(r[M.dur] || "").replace(/[^\d.]/g, "")); if (!isNaN(dv)) x.dur = M.durMs || dv > 300 ? +(dv / 1000).toFixed(2) : dv; }
-      else if (M.rt >= 0) { var t2 = Date.parse(normT(r[M.rt]).replace(" ", "T")), t1 = Date.parse(x.time.replace(" ", "T")); if (!isNaN(t2) && !isNaN(t1) && t2 >= t1) x.dur = (t2 - t1) / 1000; }
+      if (M.dur >= 0) { var dv = parseFloat(String(r[M.dur] == null ? "" : r[M.dur]).replace(/[^\d.]/g, "")); if (!isNaN(dv)) x.dur = M.durMs ? +(dv / 1000).toFixed(3) : dv; }
+      else if (M.rt >= 0) { var t1 = lgDtMs(r[M.durTime >= 0 ? M.durTime : M.time]), t2 = lgDtMs(r[M.rt]); if (!isNaN(t2) && !isNaN(t1) && t2 >= t1) x.dur = +((t2 - t1) / 1000).toFixed(3); }
       var q = obj0(pj(x.req)) || {}, a = obj0(pj(x.res)), resT = String(x.res || ""), why = [], fix = [], side = "";
       // status — OLD portal = SOAP APIs: a Status number decides (blocking / query APIs: 1 = success, 0 = failure · unblocking APIs: 0 = success, 2 = failure · -1 = wrong credentials)
       if (x.src === "old") { lgOld(x, q, resT); x.apiN = apiOf(x.api); x.q = q; x.day = String(x.time).slice(0, 10); return x; }
@@ -649,6 +683,7 @@
       '<div class="kp"><div><b>' + A.partner.length + '</b><span>partners</span></div><div><b>' + A.api.length + '</b><span>APIs</span></div><div><b>' + A.imei.length + '</b><span>IMEIs failing</span></div><div><b>' + A.nores + '</b><span>no response logged</span></div></div>' +
       '<div class="bar2"><button class="btn pri" id="lgai" style="flex:1">🤖 Root cause & partner fix (AI)</button><button class="btn pri" id="lgdev" style="flex:1;background:#0E7C66">🛠 Developer actions (AI)</button><button class="btn pri" id="lgdbl" style="flex:1;background:#B42318">🔁 Double-block check</button><button class="btn pri" id="lgchat" style="flex:1;background:#5B2BA6">💬 Ask AI about these logs</button><button class="btn sec" id="lgdb">📊 Dashboard</button><button class="btn sec" id="lgxl">⬇ Excel</button></div>' +
       (run.src === "old" ? '<div class="help">ℹ Old APIs are SOAP: <b>Status 1 = success, 0 = failure</b> for blocking / query APIs · <b>0 = success, 2 = failure</b> for unblocking APIs (UpdateImeiInfo, unblockimei) · <b>-1 = wrong credentials</b>.' + (A.nores ? " " + A.nores + " rows have no response / status in the log." : "") + "</div>" : "") +
+      (function () { var D = R.map(function (x) { return x.dur; }).filter(function (v) { return v != null; }).sort(function (p, q) { return p - q; }), lab = lgHeadsMap(run.heads, run.rows).durLabel; return '<div class="muted" style="font-size:12px;margin-top:6px">⏱ ' + (D.length ? "Response time from <b>" + esc(lab) + "</b> · " + D.length + " rows · median " + D[Math.floor(D.length / 2)] + " s · slowest " + D[D.length - 1] + " s" : "No response time in these logs — the columns fetched have no duration or response-time field" + (run.src === "new" ? ". Fetch again with the latest app so extra vWork fields are read." : ".")) + "</div>"; })() +
       '<div id="lgchato"></div><div id="lgdblo"></div><div id="lgdevo"></div><div id="lgaio">' + (LG.ai ? '<div class="card" style="margin-top:8px">' + lgMd(LG.ai) + "</div>" : "") + "</div></div>" +
       tbl("❌ Failure reasons — root cause & fix", A.reason, [["Reason", function (a) { return esc(a.k); }], ["Failed", function (a) { return a.fail; }, 1], ["IMEIs", function (a) { return Object.keys(a.ims).length; }, 1], ["Fix", function (a) { var x = R.filter(function (y) { return y.reason === a.k; })[0]; return esc((x && x.fix) || "") + (x && x.side ? ' <span class="pill ' + (x.side === "partner" ? "o" : x.side === "vivo" ? "" : "r") + '">' + (x.side === "partner" ? "partner" : x.side === "vivo" ? "vivo side" : "check") + "</span>" : ""); }]]) +
       tbl("🤝 Partner × API", A.pa, [["Partner · API", function (a) { return esc(a.k); }], ["Total", function (a) { return a.n; }, 1], ["OK", function (a) { return a.ok; }, 1], ["Failed", function (a) { return a.fail ? '<b style="color:#B42318">' + a.fail + "</b>" : 0; }, 1], ["Success", function (a) { return pc(a.ok, a.ok + a.fail); }, 1]]) +
@@ -766,7 +801,7 @@
     var H = {}; R.forEach(function (x) { H[String(x.time).slice(11, 13)] = (H[String(x.time).slice(11, 13)] || 0) + 1; });
     return "Source: " + (run.src === "old" ? "OLD SOAP APIs (Imei Opera Logs)" : "NEW APIs (vWork EMI log)") + " · " + lgFtext(run.f, run.src) + "\nRows " + R.length + " · success " + A.ok + " · failed " + A.fail + " · no response " + (A.nores || 0) + " · IMEIs " + Object.keys(cnt(R, function (x) { return x.imei; })).length +
       "\nAPIs: " + JSON.stringify(top(cnt(R, function (x) { return x.api; }), 12)) + "\nPartners: " + JSON.stringify(top(cnt(R, function (x) { return x.partner; }), 12)) + "\nTop failure reasons: " + JSON.stringify(top(cnt(R.filter(function (x) { return x.st === "fail"; }), function (x) { return x.reason; }), 10)) +
-      "\nRows by hour: " + JSON.stringify(H) + "\nResponse time column: " + (R.some(function (x) { return x.dur != null; }) ? "yes (seconds) " + JSON.stringify(stats(R.map(function (x) { return x.dur; }))) : "no — the logs fetched have no response time / duration") + "\nColumns: " + (run.heads || []).join(", ");
+      "\nRows by hour: " + JSON.stringify(H) + "\nResponse time column: " + (R.some(function (x) { return x.dur != null; }) ? "yes, from " + (lgHeadsMap(run.heads, run.rows).durLabel || "?") + " (in seconds) " + JSON.stringify(stats(R.map(function (x) { return x.dur; }))) : "no — the logs fetched have no response time / duration") + "\nColumns: " + (run.heads || []).join(", ");
   }
   var CHAT = {};
   function lgChat(run, R, A) {

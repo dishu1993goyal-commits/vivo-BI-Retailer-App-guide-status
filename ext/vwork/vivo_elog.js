@@ -220,7 +220,7 @@
     var rq = W.__biElogReq, F = W.__biElogFast = { on: 1, done: 0, err: "", rows: [], heads: heads, total: rq.total, got: 0 };
     var SZ = 1000, PAR = 6, pages = {}, size = 0, km = null;
     var TF = {};
-    var toRows = function (arr) { return arr.map(function (o) { return km.map(function (k, i) { var v = k ? o[k] : ""; if (TF[i]) { var nv = naive(o[TF[i].k]); v = isNaN(nv) ? v : fmtN(nv + TF[i].off * 60000); } else if (/time/i.test(heads[i]) && v != null) { var t0 = Object.keys(TF)[0], nv2 = naive(v); v = t0 != null && !isNaN(nv2) && /^\d{12,13}$/.test(String(v)) ? fmtN(nv2 + TF[t0].off * 60000) : fmtT(v); } return cutF(sval(v), /request\s*param|^request/i.test(heads[i]) ? 3000 : /response\s*param|^response/i.test(heads[i]) ? 3000 : 300); }); }); };
+    var toRows = function (arr) { return arr.map(function (o) { return km.map(function (k, i) { var v = k ? o[k] : ""; if (TF[i]) { var nv = naive(o[TF[i].k]); v = isNaN(nv) ? v : fmtN(nv + TF[i].off * 60000); } else if (/time/i.test(heads[i]) && v != null) { var t0 = Object.keys(TF)[0], nv2 = naive(v); v = !isNaN(nv2) && /^\d{12,13}$/.test(String(v)) ? (function (ms) { return fmtN(ms) + "." + ("00" + (ms % 1000)).slice(-3); })(nv2 + (t0 != null ? TF[t0].off * 60000 : 0)) : /^-?\d+(\.\d+)?$/.test(String(v).trim()) && +v < 1e11 ? v : fmtT(v); } return cutF(sval(v), /request\s*param|^request/i.test(heads[i]) ? 3000 : /response\s*param|^response/i.test(heads[i]) ? 3000 : 300); }); }); };
     callList(rq, 1, SZ).then(function (a) {
       if (!a.arr.length) { F.err = "empty"; return; }
       var tot = a.total >= 0 ? a.total : rq.total; if (a.arr.length < SZ && tot > a.arr.length) SZ = a.arr.length;   // the service caps the page size
@@ -228,7 +228,10 @@
       if (km.filter(Boolean).length < 3 || !km.ok(/request\s*param|^request/) || !km.ok(/response\s*param|^response/)) { F.err = "map"; return; }
       // extra fields vWork sends but doesn't show (response time, cost, status…) — kept as extra columns for the analysis
       var used = {}; km.forEach(function (k) { if (k) used[k] = 1; });
-      Object.keys(a.arr[0] || {}).filter(function (k) { return !used[k] && /time|cost|elapsed|duration|spend|took|status|code|result|msg|message|ip/i.test(k) && a.arr.slice(0, 20).every(function (o) { return o[k] == null || typeof o[k] !== "object"; }); }).slice(0, 8).forEach(function (k) { km.push(k); heads.push(k); });
+      var allK = {}; a.arr.slice(0, 50).forEach(function (o) { Object.keys(o || {}).forEach(function (k) { allK[k] = 1; }); });
+      var prim = function (k) { return a.arr.slice(0, 30).every(function (o) { return o[k] == null || typeof o[k] !== "object"; }); };
+      var rank = function (k) { return /cost|elapsed|duration|consum|latency|spend|took|interval|^rt$|ms$/i.test(k) ? 0 : /resp\w*time|end\w*time|finish|return\w*time|update\w*time|modif\w*time/i.test(k) ? 1 : /time|date/i.test(k) ? 2 : 3; };
+      Object.keys(allK).filter(function (k) { return !used[k] && prim(k) && /time|date|cost|elapsed|duration|consum|latency|spend|took|interval|^rt$|ms$|status|code|result|msg|message|ip/i.test(k); }).sort(function (x, y) { return rank(x) - rank(y); }).slice(0, 14).forEach(function (k) { km.push(k); heads.push(k); });
       F.heads = heads;
       F.total = tot; pages[1] = toRows(a.arr); F.got = a.arr.length; size += JSON.stringify(pages[1]).length;
       var N = tot > 0 ? Math.ceil(tot / SZ) : 1, next = 2, live = 0;
