@@ -30,7 +30,7 @@ export async function plogAction(b, ctx) {
     const heads = (Array.isArray(b.heads) ? b.heads : []).slice(0, 30).map((h) => s(h, 60)), rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 20000).map((r) => (Array.isArray(r) ? r : []).slice(0, 30).map((c) => String(c == null ? "" : c).slice(0, 4000)));
     if (!heads.length || !rows.length) return J(400, { ok: false, error: "No log rows to keep" });
     const id = "lg" + t.toString(36) + Math.random().toString(36).slice(2, 6), src = b.src === "old" ? "old" : "new";
-    const run = { id, at: t, by, src, f: b.f || {}, heads, rows, msg: s(b.msg, 300), trunc: !!b.trunc, how: s(b.how, 30) || "portal" };
+    const run = { id, at: t, by, src, f: b.f || {}, heads, rows, msg: s(b.msg, 300), trunc: !!b.trunc, how: s(b.how, 30) || "portal", diag: b.diag && typeof b.diag === "object" ? { fast: !!b.diag.fast, err: s(b.diag.err, 60), keys: (Array.isArray(b.diag.keys) ? b.diag.keys : []).slice(0, 60).map((k) => s(k, 40)) } : null };
     if (JSON.stringify(run).length > 5_500_000) return J(413, { ok: false, error: "Too many rows to keep at once — narrow the dates" });
     await store.set("pplog:" + id, run);
     const L = await idx(); L.unshift({ id, at: t, by, src, n: rows.length, ok: +b.okN || 0, fail: +b.failN || 0, f: b.f || {}, msg: run.msg, how: run.how });

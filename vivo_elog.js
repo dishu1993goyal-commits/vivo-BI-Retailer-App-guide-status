@@ -228,7 +228,7 @@
       if (km.filter(Boolean).length < 3 || !km.ok(/request\s*param|^request/) || !km.ok(/response\s*param|^response/)) { F.err = "map"; return; }
       // extra fields vWork sends but doesn't show (response time, cost, status…) — kept as extra columns for the analysis
       var used = {}; km.forEach(function (k) { if (k) used[k] = 1; });
-      var allK = {}; a.arr.slice(0, 50).forEach(function (o) { Object.keys(o || {}).forEach(function (k) { allK[k] = 1; }); });
+      var allK = {}; a.arr.slice(0, 50).forEach(function (o) { Object.keys(o || {}).forEach(function (k) { allK[k] = 1; }); }); F.keys = Object.keys(allK);
       var prim = function (k) { return a.arr.slice(0, 30).every(function (o) { return o[k] == null || typeof o[k] !== "object"; }); };
       var rank = function (k) { return /cost|elapsed|duration|consum|latency|spend|took|interval|^rt$|ms$/i.test(k) ? 0 : /resp\w*time|end\w*time|finish|return\w*time|update\w*time|modif\w*time/i.test(k) ? 1 : /time|date/i.test(k) ? 2 : 3; };
       Object.keys(allK).filter(function (k) { return !used[k] && prim(k) && /time|date|cost|elapsed|duration|consum|latency|spend|took|interval|^rt$|ms$|status|code|result|msg|message|ip/i.test(k); }).sort(function (x, y) { return rank(x) - rank(y); }).slice(0, 14).forEach(function (k) { km.push(k); heads.push(k); });
@@ -288,7 +288,7 @@
       if (!S) return out({ s: "err", msg: "No job" });
       if (S.done) return out(S.done);
       var X = W.__biElogData || (W.__biElogData = { heads: [], rows: [], seen: {}, size: 0, trunc: false });
-      var fin = function (s, msg) { S.done = { s: s, mode: "elog", id: S.id, msg: msg, heads: X.heads, rows: X.rows.map(function (r) { return r.map(cut); }), total: S.total || X.rows.length, trunc: X.trunc, f: S.f, cf: S.cf || [], apiSeen: S.apiSeen || "" }; W.__biElogDone = S.done; try { sessionStorage.setItem(KEY, JSON.stringify({ id: S.id, done: { s: s, mode: "elog", id: S.id, msg: msg, heads: [], rows: [] } })); } catch (e) { } return out(S.done); };
+      var fin = function (s, msg) { S.done = { s: s, mode: "elog", id: S.id, msg: msg, heads: X.heads, rows: X.rows.map(function (r) { return r.map(cut); }), total: S.total || X.rows.length, trunc: X.trunc, f: S.f, cf: S.cf || [], apiSeen: S.apiSeen || "", diag: (function () { var F0 = W.__biElogFast || {}; return { fast: !!(F0.done && !F0.err), err: F0.err || (F0.on ? "" : "no list request seen"), keys: (F0.keys || []).slice(0, 60) }; })() }; W.__biElogDone = S.done; try { sessionStorage.setItem(KEY, JSON.stringify({ id: S.id, done: { s: s, mode: "elog", id: S.id, msg: msg, heads: [], rows: [] } })); } catch (e) { } return out(S.done); };
       if (job && job.stop) return fin("stopped", "Stopped — " + X.rows.length + " log rows read");
       var lg = loginPage(job); if (lg) return out(lg);
       S.tick++; save(S);
