@@ -5630,6 +5630,7 @@ export const LINK_CATALOG = {
 "name": "EMI API tester",
 "ho": false,
 "acts": [
+"eapi-ask",
 "eapi-call",
 "eapi-cfg",
 "eapi-doc-del",
@@ -5660,6 +5661,10 @@ export const LINK_CATALOG = {
 "eapi-sigcalc"
 ],
 "tabs": [
+[
+"ask",
+"🤖 Ask AI"
+],
 [
 "fix",
 "🩺 Fix an error"
@@ -5717,6 +5722,10 @@ export const LINK_CATALOG = {
 [
 "dup",
 "⬆ Save document"
+],
+[
+"aks",
+"Send"
 ],
 [
 "wsv",

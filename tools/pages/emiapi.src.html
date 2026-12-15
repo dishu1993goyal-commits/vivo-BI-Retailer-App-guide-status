@@ -42,7 +42,7 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
   "use strict";
   /*@@CORE@@*/
   var VIEW = $("view"), TAB = "test", CFG = null, KEYS = {}, EPS = {}, ENV = "uat", EP = "queryInstallment", FORM = {}, LAST = null, RESULTS = [];
-  try { var h0 = location.hash.replace("#", ""); if (/^(fix|test|cases|log|ref|docs|codes|cfg)$/.test(h0)) TAB = h0; } catch (e) { }
+  try { var h0 = location.hash.replace("#", ""); if (/^(ask|fix|test|cases|log|ref|docs|codes|cfg)$/.test(h0)) TAB = h0; } catch (e) { }
   try { ENV = localStorage.getItem("eapi-env") || "uat"; } catch (e) { }
 
   // ---- vivo's error list (API document, 14.10.26) ----
@@ -193,13 +193,58 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
     });
   }
   function draw() {
-    var tabs = [["fix", "🩺 Fix an error"], ["test", "🧪 Send a request"], ["imei", "📱 IMEI data"], ["cases", "✅ Test cases"], ["win", "⏳ Unblock window"], ["log", "📜 History"], ["ref", "📘 API reference"], ["docs", "📂 Documents"], ["codes", "🗨 Error messages"], ["cfg", "⚙️ Set-up"]];
+    var tabs = [["ask", "🤖 Ask AI"], ["fix", "🩺 Fix an error"], ["test", "🧪 Send a request"], ["imei", "📱 IMEI data"], ["cases", "✅ Test cases"], ["win", "⏳ Unblock window"], ["log", "📜 History"], ["ref", "📘 API reference"], ["docs", "📂 Documents"], ["codes", "🗨 Error messages"], ["cfg", "⚙️ Set-up"]];
     VIEW.innerHTML = '<div class="seg" style="overflow-x:auto;white-space:nowrap">' + tabs.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (TAB === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + '</div>' +
-      (TAB !== "cfg" && TAB !== "codes" && TAB !== "ref" && TAB !== "docs" && TAB !== "fix" ? '<div class="envs" style="margin-top:10px"><button data-env="uat" class="uat ' + (ENV === "uat" ? "on" : "") + '">🧪 UAT' + (KEYS.uat.secret ? "" : " · not set up") + '</button><button data-env="prod" class="prod ' + (ENV === "prod" ? "on" : "") + '">🔴 Production' + (KEYS.prod.secret ? "" : " · not set up") + "</button></div>" : "") + '<div id="tp"></div>';
+      (TAB !== "cfg" && TAB !== "codes" && TAB !== "ref" && TAB !== "docs" && TAB !== "fix" && TAB !== "ask" ? '<div class="envs" style="margin-top:10px"><button data-env="uat" class="uat ' + (ENV === "uat" ? "on" : "") + '">🧪 UAT' + (KEYS.uat.secret ? "" : " · not set up") + '</button><button data-env="prod" class="prod ' + (ENV === "prod" ? "on" : "") + '">🔴 Production' + (KEYS.prod.secret ? "" : " · not set up") + "</button></div>" : "") + '<div id="tp"></div>';
     [].forEach.call(VIEW.querySelectorAll("[data-t]"), function (b) { b.onclick = function () { TAB = b.dataset.t; try { history.replaceState(null, "", "#" + TAB); } catch (e) { } draw(); }; });
     [].forEach.call(VIEW.querySelectorAll("[data-env]"), function (b) { b.onclick = function () { ENV = b.dataset.env; FORM = {}; try { localStorage.setItem("eapi-env", ENV); } catch (e) { } draw(); }; });
     if (TAB === "win") return tWin("eapi", ENV, false);
-    ({ fix: tFix, test: tTest, imei: tImei, cases: tCases, log: tLog, codes: tCodes, ref: tRef, docs: tDocs, cfg: tCfg })[TAB]();
+    ({ ask: tAsk, fix: tFix, test: tTest, imei: tImei, cases: tCases, log: tLog, codes: tCodes, ref: tRef, docs: tDocs, cfg: tCfg })[TAB]();
+  }
+
+
+  // ======================= 🤖 Ask AI — answers from vivo's API documents, code-verified checks of pasted requests, recent calls =======================
+  var ASK = { h: [], paste: "", res: "", open: false };
+  function amd(t) {   // small, safe markdown → html
+    var out = [], code = null, tbl = null, list = null;
+    var inl = function (x) { return esc(x).replace(/`([^`]+)`/g, '<code style="background:#EEF0F8;border-radius:4px;padding:0 4px;font-size:.92em">$1</code>').replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|\W)\*([^*\n]+)\*(?=\W|$)/g, "$1<i>$2</i>"); };
+    var flush = function () { if (list) { out.push("<" + list.t + ' style="margin:4px 0 8px 18px;padding:0">' + list.i.map(function (x) { return '<li style="margin:2px 0">' + inl(x) + "</li>"; }).join("") + "</" + list.t + ">"); list = null; } if (tbl) { out.push('<div style="overflow:auto"><table class="tb" style="font-size:12px">' + tbl.map(function (r, i) { return "<tr>" + r.map(function (c) { return (i ? "<td>" : "<th>") + inl(c) + (i ? "</td>" : "</th>"); }).join("") + "</tr>"; }).join("") + "</table></div>"); tbl = null; } };
+    String(t || "").split("\n").forEach(function (l) {
+      if (/^```/.test(l)) { if (code) { out.push('<pre style="background:#1F2340;color:#E8EAF6;border-radius:8px;padding:10px;overflow:auto;font-size:12px;white-space:pre-wrap;word-break:break-all">' + esc(code.join("\n")) + "</pre>"); code = null; } else { flush(); code = []; } return; }
+      if (code) { code.push(l); return; }
+      if (/^\s*\|.*\|\s*$/.test(l)) { if (/^\s*\|[\s:|-]+\|\s*$/.test(l)) return; if (list) flush(); tbl = tbl || []; tbl.push(l.trim().replace(/^\||\|$/g, "").split("|").map(function (c) { return c.trim(); })); return; }
+      var m = l.match(/^\s*([-*•]|\d+[.)])\s+(.*)$/);
+      if (m) { var tp = /\d/.test(m[1]) ? "ol" : "ul"; if (tbl) flush(); if (list && list.t !== tp) flush(); list = list || { t: tp, i: [] }; list.i.push(m[2]); return; }
+      flush();
+      var h = l.match(/^#{1,4}\s+(.*)$/); if (h) { out.push('<div style="font-weight:800;color:#1B1F5E;margin:8px 0 4px">' + inl(h[1]) + "</div>"); return; }
+      if (l.trim()) out.push('<div style="margin:3px 0">' + inl(l) + "</div>");
+    });
+    if (code) out.push("<pre>" + esc(code.join("\n")) + "</pre>"); flush();
+    return out.join("");
+  }
+  function tAsk() {
+    var EX = ["What does code 200 with processStatus false mean, and how is it different from code 30000?", "Explain the full Installment flow: Query → Process → Release, with a sample request and success response", "List all business errorCodes for Installment and what the partner should do for each", "How is gwSignature built? Show a step-by-step example", "Partner gets 403 / signature error — what are the common causes and fixes?", "What should the partner do when specialBusinessList returns 5 or 6?", "Summarise my last test calls and what failed"];
+    $("tp").innerHTML = '<div class="card" style="margin-top:10px;border-left:5px solid #5B2BA6"><b style="font-size:15px">🤖 Ask AI — vivo API expert</b><div class="muted" style="font-size:12px;margin-top:3px">Answers only from vivo’s API documents (Installment v1.3, Trade-in, Service protection, ABB, Student, Enterprise discount). Paste a cURL / request / response and it is first <b>checked by code</b> (signature recomputed with vivo’s secret), then explained — with the fix for the partner’s developer and for vivo IT.</div>' +
+      '<div id="akm" style="margin-top:10px;max-height:62vh;overflow:auto">' + (ASK.h.length ? ASK.h.map(function (m, i) { return '<div style="margin:10px 0;text-align:right"><span style="display:inline-block;background:#EEF0FF;border-radius:12px 12px 2px 12px;padding:7px 10px;font-size:13px;max-width:88%;text-align:left;white-space:pre-wrap">' + esc(m.q || "") + (m.p ? '<div class="muted" style="font-size:11px;margin-top:3px">📎 pasted request' + (m.r ? " + response" : "") + "</div>" : "") + "</span></div>" + (m.a ? '<div style="background:#F7F5FD;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.55">' + amd(m.a) + '<div class="muted" style="font-size:11px;margin-top:6px">' + (m.chk ? "✔ request checked by code · " : "") + (m.used || []).map(function (u) { return "📄 " + u.replace(/^vivo_|_API_Documentation/g, " ").replace(/_/g, " ").trim(); }).join(" · ") + (m.model ? " · " + esc(m.model) : "") + '</div><div class="row" style="gap:6px;margin-top:6px"><button class="btn ghost sm" data-akc="' + i + '">📋 Copy</button><button class="btn ghost sm" data-akp="' + i + '">✉️ Copy as reply to partner</button></div></div>' : m.err ? '<div class="warn">' + esc(m.err) + "</div>" : '<div class="loading"><div class="spin"></div>Reading the documents…</div>'); }).join("") :
+        '<div class="muted" style="font-size:12.5px">Try one:</div>' + EX.map(function (e, i) { return '<div data-ake="' + i + '" style="background:#F4F6FB;border-radius:10px;padding:8px 10px;margin:5px 0;font-size:12.5px;cursor:pointer">💡 ' + esc(e) + "</div>"; }).join("")) + "</div>" +
+      '<details id="akd"' + (ASK.open ? " open" : "") + ' style="margin-top:8px"><summary style="cursor:pointer;font-size:12.5px;color:#2B33A6">📎 Paste a request / response to verify (optional)</summary><textarea class="tx" id="akpaste" rows="4" style="width:100%;margin-top:6px;font-family:monospace;font-size:12px" placeholder="cURL, headers + body, Postman code, or a JSON log">' + esc(ASK.paste) + '</textarea><textarea class="tx" id="akres" rows="3" style="width:100%;margin-top:6px;font-family:monospace;font-size:12px" placeholder="vivo’s response (optional)">' + esc(ASK.res) + "</textarea></details>" +
+      '<div class="row" style="gap:6px;margin-top:8px"><textarea class="tx" id="akq" rows="2" style="flex:1" placeholder="Ask about the APIs, a code, a scenario, or what is wrong in the pasted request…"></textarea><button class="btn pri" id="aks" style="background:#5B2BA6">Send</button></div>' +
+      (ASK.h.length ? '<div style="text-align:right;margin-top:4px"><a id="akclr" style="font-size:12px;color:#5B6080;cursor:pointer">🧹 New chat</a></div>' : "") + "</div>";
+    var m = $("akm"); m.scrollTop = m.scrollHeight;
+    [].forEach.call($("tp").querySelectorAll("[data-ake]"), function (e) { e.onclick = function () { $("akq").value = EX[+e.dataset.ake]; $("akq").focus(); }; });
+    var cp = function (t) { try { navigator.clipboard.writeText(t).then(function () { toast("Copied"); }); } catch (e) { prompt("Copy:", t); } };
+    [].forEach.call($("tp").querySelectorAll("[data-akc]"), function (b) { b.onclick = function () { cp(ASK.h[+b.dataset.akc].a.replace(/\*\*/g, "")); }; });
+    [].forEach.call($("tp").querySelectorAll("[data-akp]"), function (b) { b.onclick = function () { var a = ASK.h[+b.dataset.akp].a.replace(/\*\*/g, ""); cp("Hi team,\n\n" + a.replace(/^.*For vivo IT[\s\S]*?(?=\n\S*Source:|$)/m, "").trim() + "\n\nRegards,\nvivo API support"); }; });
+    if ($("akclr")) $("akclr").onclick = function () { ASK.h = []; tAsk(); };
+    $("akd").ontoggle = function () { ASK.open = this.open; };
+    $("akpaste").oninput = function () { ASK.paste = this.value; }; $("akres").oninput = function () { ASK.res = this.value; };
+    $("akq").onkeydown = function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("aks").click(); } };
+    $("aks").onclick = function () {
+      var q = $("akq").value.trim(), p = ASK.paste.trim(), r = ASK.res.trim(); if (!q && !p) return toast("Type a question");
+      var hist = ASK.h.filter(function (x) { return x.a; }).map(function (x) { return { q: x.q, a: x.a.slice(0, 1200) }; }).slice(-4);
+      var it = { q: q || "Check the pasted request", p: !!p, r: !!r }; ASK.h.push(it); ASK.paste = ""; ASK.res = ""; ASK.open = false; tAsk();
+      api({ action: "eapi-ask", q: q, paste: p, pasteRes: r, env: ENV, hist: hist }).then(function (x) { if (x && x.ok) { it.a = x.answer; it.used = x.used; it.chk = x.checked; it.model = x.model; } else it.err = (x && x.error) || "No answer"; if (TAB === "ask") tAsk(); });
+    };
   }
 
   // ======================= ⏳ Unblock window (shared by the old and new API testers) =======================

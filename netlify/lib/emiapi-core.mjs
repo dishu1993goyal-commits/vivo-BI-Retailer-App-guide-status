@@ -247,6 +247,7 @@ export async function emiApiAction(b, ctx) {
     for (const k of await store.list("eapilog:")) await store.delete(k);
     return json(200, { ok: true });
   }
+  if (b.action === "eapi-ask") return askAction(b, ctx, cfg, keys, by);
   if (/^eapi-doc/.test(b.action)) return docAction(b, ctx, by);
   if (/^eapi-fix/.test(b.action)) { const { fixAction } = await import("./apifix-core.mjs"); return fixAction(b, Object.assign({}, ctx, { cfg, keys })); }
   return json(400, { ok: false, error: "Unknown action" });
@@ -356,4 +357,47 @@ export async function emiMsgFeed(b, ctx) {
   const { store } = ctx, M = (await store.get("eapimsg")) || null;
   if (!M || !M.key || String(b.key || "").replace(/[^a-f0-9]/g, "") !== M.key) return json(403, { ok: false, error: "Wrong or missing feed key" });
   return json(200, { ok: true, version: M.ver || 1, updated: new Date(M.upd || 0).toISOString(), rule: "errorCode stays the same; message = partners[companyName][errorCode] || default[errorCode] || vivo's current message. Old SOAP APIs: first textRules entry whose match is contained in the current Message (and partner / api match if set) replaces it.", default: M.def || {}, partners: M.p || {}, textRules: M.text || [] });
+}
+
+// 🤖 Ask AI — answers from vivo's own API documents (+ the code-verified check of any request pasted, + recent tester calls)
+const ASK_SYS = `You are vivo India's EMI / special-business API support engineer. You answer HO testers, vivo IT and partner developers (banks, NBFCs, POS) about vivo's JSON APIs: Installment (Query / Process / Release), Trade-in, Service protection, ABB buyback, Student authentication, Enterprise discount.
+RULES — accuracy first:
+- Answer ONLY from the DOCUMENTS, the ENDPOINT LIST, the CODE CHECK and the RECENT CALLS given. Quote exact field names, URLs, header formats, codes and errorCodes as written there. Never invent a field, code, URL, limit or behaviour. If the documents do not say it, write "Not covered in the vivo API document" and say who can confirm (vivo IT).
+- If a CODE CHECK is given, its findings were computed by code (signature recomputed with vivo's secret) — treat them as facts, lead with its verdict and root cause.
+- Success = code 200 AND data.processStatus true. code 200 + processStatus false = failure (read data.errorMessage). code 30000 = business failure (read errorCode / message).
+- Never show secrets or passwords (write YOUR_PASSWORD / YOUR_SECRET).
+FORMAT (markdown, short): 1) the direct answer in 1-3 lines; 2) details / steps / a correct sample request or response if useful; 3) "For the partner's developer:" and/or "For vivo IT / HO:" — the concrete fix for each side when relevant; 4) "Source:" the document name + section number. No greetings.`;
+async function askAction(b, ctx, cfg, keys, by) {
+  const { askAI, env, aiFetch, store } = ctx;
+  if (!askAI) return json(500, { ok: false, error: "AI not available" });
+  const q = str(b.q, 2000), paste = str(b.paste, 30000);
+  if (!q.trim() && !paste.trim()) return json(400, { ok: false, error: "Ask a question" });
+  const { EAPI_KB } = await import("./eapi-kb.mjs");
+  const text = (q + " " + paste).toLowerCase(), K = Object.keys(EAPI_KB);
+  const MAP = [[/install|emi|processinstall|queryinstall|releaseinstall|getimeiinfo|unblock|block/, "Installment"], [/trade|flag02|old ?phone/, "Trade-in"], [/service|protection|plan|getimeiactivation/, "Service-protection"], [/abb|buyback|buy-back|soldstatus/, "ABB-Buyback"], [/student|rocket/, "Student-authentication"], [/enterprise|corporate|discount/, "Enterprise-discount"]];
+  let pick = MAP.filter((m) => m[0].test(text)).map((m) => m[1]); if (!pick.length) pick = ["Installment"];
+  if (b.biz) pick = [String(b.biz)].concat(pick);
+  pick = [...new Set(pick)].slice(0, 3);
+  let docs = "", used = [];
+  pick.forEach((p, i) => { const k = K.find((x) => x.includes(p)); if (!k) return; const room = 64000 - docs.length; if (room < 3000) return; docs += "\n\n===== DOCUMENT: " + k + " =====\n" + EAPI_KB[k].slice(0, i ? Math.min(room, 22000) : room); used.push(k); });
+  const eps = Object.entries(EAPI_ENDPOINTS).map(([k, v]) => k + " — " + v.name + " [" + v.biz + "]: " + v.desc + " · fields: " + (v.order || v.fields).join(", ") + (v.opt ? " · optional: " + v.opt.join(", ") : "")).join("\n");
+  let check = "";
+  if (paste.trim() || /gwSignature|curl |"companyName"|\{"code"/.test(q)) {   // run the code-verified check (same as 🩺 Fix an error), no saving
+    try {
+      const { fixAction } = await import("./apifix-core.mjs");
+      const r = await fixAction({ action: "eapi-fix", req: paste || q, res: str(b.pasteRes, 20000), env: b.env, ep: b.ep, dry: true }, Object.assign({}, ctx, { cfg, keys }));
+      const j = await r.json();
+      if (j && j.ok) check = JSON.stringify({ verdict: j.verdict, env: j.env, api: j.ep, partner: j.partner, rootCause: j.root, findings: (j.findings || []).filter((f) => f.lvl !== "ok" || /hash-ok|res-ok|res-biz/.test(f.id)).slice(0, 25).map((f) => ({ level: f.lvl, sure: f.sure, title: f.title, detail: String(f.detail || "").slice(0, 400), fix: String(f.fix || "").slice(0, 400) })) }).slice(0, 12000);
+    } catch (e) { check = ""; }
+  }
+  let recent = "";
+  if (/\b(last|recent|latest|my|our|today|yesterday|history|tested|test run|calls?)\b/.test(text)) {
+    const ks = (await store.list("eapilog:")).sort().reverse().slice(0, 15), L = (await Promise.all(ks.map((k) => store.get(k)))).filter(Boolean).sort((x, y) => y.at - x.at);
+    recent = L.map((x) => [new Date(x.at + 19800000).toISOString().slice(0, 16).replace("T", " ") + " IST", x.env, x.ep, x.label || "", "HTTP " + x.status, "code " + (x.code == null ? "-" : x.code), "processStatus " + x.processStatus, x.errorCode || "", String(x.message || x.errorMessage || "").slice(0, 160), x.ms + " ms"].join(" · ")).join("\n");
+  }
+  const ctxt = "ENDPOINT LIST (vivo BI tester):\n" + eps + "\nSIGNATURE: gwSignature = Base64(invokerName) + \"@#\" + timestamp(ms) + \"@#\" + SHA256Hex(secret + timestamp + body), the body exactly as sent.\n" +
+    (check ? "\nCODE CHECK of what was pasted (computed, reliable):\n" + check + "\n" : "") + (recent ? "\nRECENT CALLS from the BI tester (newest first):\n" + recent + "\n" : "") + (paste ? "\nPASTED BY THE USER:\n" + paste.slice(0, 6000).replace(/("password"\s*:\s*")[^"]*"/gi, '$1YOUR_PASSWORD"') + "\n" : "") + "\nDOCUMENTS:" + docs;
+  const r = await askAI(env, q || "Check what I pasted and tell me exactly what is wrong and how to fix it.", ctxt, Array.isArray(b.hist) ? b.hist.slice(-4) : [], aiFetch, { system: ASK_SYS, label: "VIVO API KNOWLEDGE", ctxMax: 90000, maxTokens: 2600, task: "think", raw: true, budgetMs: 26000, callMs: 24000 });
+  if (!r || !r.ok) return json(200, { ok: false, error: r && r.notConfigured ? "AI is not set up yet — add a key in 🔀 AI Router." : "The AI is busy — try again in a minute." });
+  return json(200, { ok: true, answer: r.text, model: r.model || "", used, checked: !!check, recent: !!recent });
 }
