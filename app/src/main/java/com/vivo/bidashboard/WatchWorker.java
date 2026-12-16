@@ -57,12 +57,25 @@ public class WatchWorker extends Worker {
     @NonNull
     @Override
     public Result doWork() {
-        Context c = getApplicationContext();
-        if (!WatchStore.on(c)) return Result.success();
+        String r = runOnce(getApplicationContext(), false);
+        return "retry".equals(r) ? Result.retry() : Result.success();
+    }
+
+    private static final Object RUN = new Object();
+    private static void last(SharedPreferences p, int sent, int tasks, String err) {
+        try { p.edit().putString("last", new JSONObject().put("at", System.currentTimeMillis()).put("sent", sent).put("tasks", tasks).put("err", err == null ? "" : err).toString()).apply(); } catch (Throwable ignored) { }
+    }
+    /** Sends the new lines to the BI AI now (also called straight from 🔄 Read now, so it doesn't wait for Android's background queue). */
+    static String runOnce(Context c, boolean manual) {
+        synchronized (RUN) { return runLocked(c, manual); }
+    }
+    private static String runLocked(Context c, boolean manual) {
+        if (!manual && !WatchStore.on(c)) return "off";
         SharedPreferences auth = c.getSharedPreferences("auth", Context.MODE_PRIVATE), p = WatchStore.prefs(c);
         String user = auth.getString("session_user", null), token = auth.getString("session_token", null);
-        if (user == null || token == null) return Result.success();
+        if (user == null || token == null) { last(p, 0, 0, "Not signed in on this phone"); return "nologin"; }
         String day = WatchStore.today();
+        int sent = 0, tasks = 0; boolean busy = false;
         try {
             for (int round = 0; round < 6; round++) {   // at most ~360 lines per run; the rest goes next time
                 Object[] pr = WatchStore.pending(c, 60);
@@ -72,11 +85,14 @@ public class WatchWorker extends Worker {
                 JSONObject body = new JSONObject().put("action", "vai-watch-push").put("app", "admin").put("username", user).put("token", token)
                         .put("day", day).put("items", items).put("me", p.getString("me", ""));
                 JSONObject res = Net.postAuth(body);
-                if (res == null) return Result.retry();
-                if (!res.optBoolean("ok")) break;
+                if (res == null) { last(p, sent, tasks, "No internet / server didn't answer"); return "retry"; }
+                if (!res.optBoolean("ok")) { last(p, sent, tasks, res.optString("error", "Server said no")); return "err"; }
                 WatchStore.markSent(c, off);
+                sent += items.length();
                 p.edit().putString("had_" + day, "1").apply();
-                alerts(c, res.optJSONArray("alerts"), day);
+                JSONArray al = res.optJSONArray("alerts"); tasks += al == null ? 0 : al.length();
+                alerts(c, al, day);
+                if (!res.optBoolean("ai", true)) busy = true;
             }
             // the hours are over: the day's summary (action plan, pending items, what was read and when)
             if (!WatchStore.inWindow(c) && "1".equals(p.getString("had_" + day, "")) && !"1".equals(p.getString("closed_" + day, ""))) {
@@ -90,8 +106,9 @@ public class WatchWorker extends Worker {
                     }
                 }
             }
-        } catch (Throwable e) { return Result.retry(); }
-        return Result.success();
+        } catch (Throwable e) { last(p, sent, tasks, "Error: " + e.getClass().getSimpleName()); return "retry"; }
+        last(p, sent, tasks, busy ? "Lines saved, but the AI was busy — tap 🔄 Read now again in a minute" : "");
+        return "ok";
     }
 
     private static void alerts(Context c, JSONArray a, String day) {

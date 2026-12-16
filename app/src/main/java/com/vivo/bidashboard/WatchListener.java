@@ -11,16 +11,39 @@ import android.service.notification.StatusBarNotification;
  * Settings → Notification access → vivo BI Dashboard. Never replies, never dismisses anything.
  */
 public class WatchListener extends NotificationListenerService {
+    static volatile WatchListener live;
+    @Override public void onListenerConnected() { live = this; }
+    @Override public void onListenerDisconnected() { if (live == this) live = null; }
+
+    /** 🔄 Read now: the notifications of the watched apps that are on the phone right now (any time of day). -1 = not connected yet. */
+    static int snapshot(android.content.Context c) {
+        WatchListener l = live;
+        if (l == null) {
+            try { if (android.os.Build.VERSION.SDK_INT >= 24) requestRebind(new android.content.ComponentName(c, WatchListener.class)); } catch (Throwable ignored) { }
+            return -1;
+        }
+        int n = 0;
+        try { StatusBarNotification[] a = l.getActiveNotifications(); if (a != null) for (StatusBarNotification s : a) if (l.read(s)) n++; } catch (Throwable ignored) { }
+        return n;
+    }
+
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
         try {
             if (sbn == null || !WatchStore.inWindow(this)) return;
+            if (read(sbn)) WatchWorker.soon(this);
+        } catch (Throwable ignored) { }
+    }
+
+    private boolean read(StatusBarNotification sbn) {
+        try {
+            if (sbn == null) return false;
             String pkg = sbn.getPackageName();
-            if (!WatchStore.watched(this, pkg)) return;
+            if (!WatchStore.watched(this, pkg)) return false;
             Notification n = sbn.getNotification();
-            if (n == null || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0 || (n.flags & Notification.FLAG_ONGOING_EVENT) != 0) return;
+            if (n == null || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0 || (n.flags & Notification.FLAG_ONGOING_EVENT) != 0) return false;
             Bundle x = n.extras;
-            if (x == null) return;
+            if (x == null) return false;
             String title = cs(x.getCharSequence(Notification.EXTRA_TITLE));
             String conv = cs(x.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE));
             String sub = cs(x.getCharSequence(Notification.EXTRA_SUB_TEXT));
@@ -40,11 +63,11 @@ public class WatchListener extends NotificationListenerService {
                 }
             }
             String body = text.toString().trim();
-            if (body.isEmpty() && title.isEmpty()) return;
+            if (body.isEmpty() && title.isEmpty()) return false;
             String who = conv.isEmpty() ? title : conv;
             WatchStore.add(this, pkg, "notif", who, title + (sub.isEmpty() ? "" : " · " + sub), body);
-            WatchWorker.soon(this);
-        } catch (Throwable ignored) { }
+            return true;
+        } catch (Throwable ignored) { return false; }
     }
 
     private static String cs(CharSequence c) { return c == null ? "" : c.toString().trim(); }

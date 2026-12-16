@@ -2816,7 +2816,8 @@ public class MainActivity extends FragmentActivity {
                 String en = android.provider.Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
                 return new JSONObject().put("ok", !STATE_APP).put("on", p.getBoolean("on", false)).put("from", p.getInt("from", 720)).put("to", p.getInt("to", 960)).put("days", p.getString("days", "1,2,3,4,5,6"))
                         .put("apps", new org.json.JSONArray(p.getString("apps", WatchStore.DEFAULT_APPS))).put("me", p.getString("me", "")).put("notif", en != null && en.contains(getPackageName() + "/")).put("bubble", vchatAi().equals("on"))
-                        .put("inWindow", WatchStore.inWindow(MainActivity.this)).put("today", WatchStore.countToday(MainActivity.this)).toString(); } catch (Throwable t) { return "{}"; }
+                        .put("inWindow", WatchStore.inWindow(MainActivity.this)).put("today", WatchStore.countToday(MainActivity.this)).put("listener", WatchListener.live != null)
+                        .put("last", new JSONObject(p.getString("last", "{}"))).put("battery", ((android.os.PowerManager) getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(getPackageName())).toString(); } catch (Throwable t) { return "{}"; }
         }
         @JavascriptInterface
         public String watchSet(String json) {
@@ -2830,7 +2831,14 @@ public class MainActivity extends FragmentActivity {
         @JavascriptInterface
         public void watchAccess() { ui.post(() -> { try { startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); Toast.makeText(MainActivity.this, "Find “vivo BI Dashboard” and allow notification access", Toast.LENGTH_LONG).show(); } catch (Throwable t) { } }); }
         @JavascriptInterface
-        public void watchNow() { if (!STATE_APP) WatchWorker.now(MainActivity.this); }
+        public String watchNow() {   // 🔄 Read now: notifications on the phone now + new lines → BI AI straight away (any time of day)
+            if (STATE_APP) return "{}";
+            int n = WatchListener.snapshot(MainActivity.this);
+            new Thread(() -> WatchWorker.runOnce(MainActivity.this, true)).start();
+            try { return new JSONObject().put("notifs", n).put("listener", n >= 0).toString(); } catch (Throwable t) { return "{}"; }
+        }
+        @JavascriptInterface
+        public void watchBattery() { ui.post(() -> { try { startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); Toast.makeText(MainActivity.this, "Find “vivo BI Dashboard” → Don't optimise / Allow background", Toast.LENGTH_LONG).show(); } catch (Throwable t) { try { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } catch (Throwable ignored) { } } }); }
         @JavascriptInterface
         public void vchatAiSettings() { ui.post(() -> { try { startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); Toast.makeText(MainActivity.this, "Installed / Downloaded apps → “✨ BI AI bubble” → turn it on", Toast.LENGTH_LONG).show(); } catch (Throwable t) { } }); }
 
