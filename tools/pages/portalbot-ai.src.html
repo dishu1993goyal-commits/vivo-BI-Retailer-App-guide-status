@@ -269,7 +269,8 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
   // ---------------- ⏱ AI Watch: set hours → the app reads vChat / Outlook / WhatsApp… (notifications + screens) and the helper re-reads vWork pages;
   // the AI keeps the action plan, pending items and reply drafts; the phone pops a notification for what needs you
   var WD = null, WDAY = "", WFOCUS = "", WAPPS = [["vchat", "💬 vChat"], ["com.microsoft.office.outlook", "📧 Outlook"], ["com.whatsapp", "🟢 WhatsApp"], ["com.whatsapp.w4b", "🟢 WhatsApp Business"], ["com.google.android.gm", "✉️ Gmail"], ["com.microsoft.teams", "👥 Teams"]];
-  var WC = window.BIApp && window.BIApp.watchGet ? window.BIApp : null;
+  var WC = window.BIApp && window.BIApp.watchGet ? window.BIApp : null, WNAMES = null, WADD = [], WPOLL = 0;
+  function wNames() { if (!WNAMES) { WNAMES = {}; try { JSON.parse(WC && WC.installedApps ? WC.installedApps() || "[]" : "[]").forEach(function (x) { WNAMES[x.pkg] = x.name; }); } catch (e) { } } return WNAMES; }
   function wTime(m) { m = +m || 0; return ("0" + Math.floor(m / 60) % 24).slice(-2) + ":" + ("0" + m % 60).slice(-2); }
   function wMin(v) { var p = String(v || "").split(":"); return (+p[0] || 0) * 60 + (+p[1] || 0); }
   function wHm(t) { return new Date(t + 19800000).toISOString().slice(11, 16); }
@@ -282,17 +283,21 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
     var ph = {}; try { ph = WC ? JSON.parse(WC.watchGet() || "{}") : {}; } catch (e) { }
     var sc = WD && WD.cfg || {}, c = WC ? ph : sc, on = !!c.on, from = c.from != null ? c.from : 720, to = c.to != null ? c.to : 960;
     var days = Array.isArray(c.days) ? c.days : String(c.days || "1,2,3,4,5,6").split(",").map(Number), apps = (c.apps && c.apps.length ? c.apps : WAPPS.map(function (a) { return a[0]; }));
-    var extra = apps.filter(function (p) { return !WAPPS.some(function (a) { return a[0] === p; }); });
+    WADD.forEach(function (p) { if (apps.indexOf(p) < 0) apps = apps.concat([p]); });
+    var extra = apps.filter(function (p) { return !WAPPS.some(function (a) { return a[0] === p; }); }), NM = extra.length ? wNames() : {};
     var h = '<div class="card"><b>⏱ AI Watch</b><p class="muted2">Set your hours (e.g. 12:00 – 16:00). During them the BI AI reads and records everything that comes in — <b>vChat, Outlook, WhatsApp, Gmail, Teams</b> notifications (also while those apps are closed), every screen you open in them, and your saved vWork pages on the computer — then keeps your <b>action plan, pending items and ready reply drafts</b>, and pops a phone notification for whatever needs you. You read, edit if needed and send yourself — the app never sends anything.</p>' +
       '<div class="row" style="margin-top:8px"><label class="row" style="gap:6px;font-weight:800"><input type="checkbox" id="won"' + (on ? " checked" : "") + '> Watch on</label><span class="muted2">from</span><input type="time" id="wfrom" value="' + wTime(from) + '" style="font:inherit;border:1px solid #DADCEB;border-radius:10px;padding:6px"><span class="muted2">to</span><input type="time" id="wto" value="' + wTime(to) + '" style="font:inherit;border:1px solid #DADCEB;border-radius:10px;padding:6px"></div>' +
       '<div class="row" style="margin-top:8px">' + ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(function (d, i) { return '<label class="row" style="gap:3px;font-size:12.5px"><input type="checkbox" data-wd="' + i + '"' + (days.indexOf(i) >= 0 ? " checked" : "") + ">" + d + "</label>"; }).join("") + "</div>" +
-      '<div class="muted2" style="margin-top:8px;font-weight:700">Apps to read</div><div class="row" style="margin-top:4px">' + WAPPS.concat(extra.map(function (p) { return [p, "📱 " + p]; })).map(function (a) { return '<label class="row" style="gap:4px;font-size:12.5px;background:#F6F6FE;border-radius:99px;padding:5px 10px"><input type="checkbox" data-wa="' + esc(a[0]) + '"' + (apps.indexOf(a[0]) >= 0 ? " checked" : "") + ">" + esc(a[1]) + "</label>"; }).join("") + "</div>" +
+      '<div class="muted2" style="margin-top:8px;font-weight:700">Apps to read</div><div class="row" style="margin-top:4px">' + WAPPS.concat(extra.map(function (p) { return [p, "📱 " + (NM[p] || p)]; })).map(function (a) { return '<label class="row" style="gap:4px;font-size:12.5px;background:#F6F6FE;border-radius:99px;padding:5px 10px"><input type="checkbox" data-wa="' + esc(a[0]) + '"' + (apps.indexOf(a[0]) >= 0 ? " checked" : "") + ">" + esc(a[1]) + "</label>"; }).join("") + (WC && WC.installedApps ? '<button class="btn sm ghost" id="wpick">➕ Add app from this phone</button>' : "") + "</div>" +
       '<label class="muted2" style="display:block;margin-top:8px;font-weight:700">My names / role (so the AI knows what is for you)</label><input id="wme" value="' + esc(c.me || sc.me || "") + '" placeholder="e.g. Dishant, Dishant Goyal, BI team, HO BI" style="width:100%;font:inherit;border:1px solid #DADCEB;border-radius:10px;padding:8px;margin-top:4px">' +
       '<label class="row" style="gap:6px;margin-top:8px;font-size:12.5px"><input type="checkbox" id="wweb"' + (sc.web ? " checked" : "") + '> 🌐 On the computer: re-read my saved vWork pages every <input id="wevery" type="number" min="15" max="240" value="' + (sc.every || 30) + '" style="width:60px;font:inherit;border:1px solid #DADCEB;border-radius:8px;padding:3px"> min during the hours (vivo BI helper 2.8+)</label>' +
       '<div class="row" style="margin-top:10px"><button class="btn" id="wsave">💾 Save</button>' + (WC ? '<button class="btn ghost" id="wnow">🔄 Read now</button>' : "") + '<button class="btn ghost" id="wsum">📝 Summary now</button></div>';
     if (WC) h += '<div class="help ' + (ph.notif ? "g" : "w") + '">' + (ph.notif ? "✅ Notification access is on — messages and mails are read even when the apps are closed." : "🔔 <b>Allow notification access</b> so the app can read new vChat / Outlook / WhatsApp messages while those apps are closed.") + (ph.notif ? "" : ' <button class="btn sm" id="wacc">Allow</button>') + "</div>" +
       '<div class="help ' + (ph.bubble ? "g" : "w") + '">' + (ph.bubble ? "✅ The ✨ bubble is on — screens you open in these apps during the hours are read too (Outlook included)." : "✨ Turn on the ✨ BI AI bubble to also read the screens you open (full mails in Outlook, whole chats in vChat).") + (ph.bubble ? "" : ' <button class="btn sm" id="wbub">Turn on</button>') + "</div>" +
-      (on ? '<div class="help">' + (ph.inWindow ? "🟢 Watching now" : "⚪ Outside the hours") + " · " + (ph.today || 0) + " lines read today on this phone</div>" : "");
+      (ph.notif && ph.listener === false ? '<div class="help w">⚠️ Notification access is allowed but Android hasn\'t connected it yet — tap 🔄 Read now once; if it stays, switch notification access off and on again. <button class="btn sm" id="wacc2">Open</button></div>' : "") +
+      (ph.battery === false ? '<div class="help w">🔋 vivo phones pause background apps — set <b>vivo BI Dashboard → Don\'t optimise / Allow background activity</b> so reading and alerts keep running. <button class="btn sm" id="wbat">Open</button></div>' : "") +
+      (on ? '<div class="help">' + (ph.inWindow ? "🟢 Watching now" : "⚪ Outside the hours (" + wTime(from) + "–" + wTime(to) + ") — new messages are recorded only during the hours; 🔄 Read now reads the notifications on the phone right now") + " · " + (ph.today || 0) + " lines read today on this phone</div>" : "") +
+      (ph.last && ph.last.at ? '<div class="help ' + (ph.last.err ? "w" : "g") + '" id="wlast">🕒 Last sent to the AI: ' + wHm(ph.last.at) + " · " + (ph.last.sent || 0) + " new lines · " + (ph.last.tasks || 0) + " need you" + (ph.last.err ? " · ⚠️ " + esc(ph.last.err) : "") + "</div>" : "");
     else h += '<div class="help w">Reading vChat / Outlook on the phone needs the <b>vivo BI Admin app 10.6</b> or newer — open this tool in the app. On the computer, the vivo BI helper re-reads your saved vWork pages.</div>';
     h += '<div class="help">ℹ What can and can\'t be read: the app reads what Android shows — notification text (for mails: sender, subject and the first lines) and the screens you open. It can\'t open an app by itself or read vWork / vChat server code; full mails come in when you open them in Outlook.</div></div>';
     h += wDash();
@@ -302,9 +307,31 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
       var C = cfg(); if (C.on && C.from === C.to) return toast("Set different start and end times");
       if (WC) { var r = WC.watchSet(JSON.stringify({ on: C.on, from: C.from, to: C.to, days: C.days.join(","), apps: C.apps, me: C.me })); if (r !== "ok") return toast("Couldn't save on this phone"); }
       if (window.BIHelper && BIHelper.on) window.postMessage({ biAi: "watch", watch: C.on && C.web ? { from: C.from, to: C.to, days: C.days, every: C.every } : null }, "*");
+      WADD = [];
       api({ action: "vai-watch-cfg", cfg: C }).then(function () { toast(C.on ? "✅ AI Watch " + wTime(C.from) + "–" + wTime(C.to) : "AI Watch off"); wLoad().then(wDraw); });
     };
-    if ($("wnow")) $("wnow").onclick = function () { WC.watchNow(); toast("Reading the new lines… results in about a minute"); setTimeout(function () { if (TAB === "watch") wLoad().then(wDraw); }, 45000); };
+    if ($("wnow")) $("wnow").onclick = function () {
+      var C = cfg(); WC.watchSet(JSON.stringify({ on: C.on, from: C.from, to: C.to, days: C.days.join(","), apps: C.apps, me: C.me }));   // read with the apps ticked on screen
+      var r = {}; try { r = JSON.parse(WC.watchNow() || "{}"); } catch (e) { }
+      var t0 = Date.now(), b = $("wnow"); b.disabled = true;
+      toast(r.listener === false ? "Notification access isn't connected yet — sending what was recorded…" : "📥 " + (r.notifs || 0) + " notifications read now · asking the AI…");
+      clearInterval(WPOLL); WPOLL = setInterval(function () {
+        var ph = {}; try { ph = JSON.parse(WC.watchGet() || "{}"); } catch (e) { }
+        var done = ph.last && ph.last.at >= t0 - 1000, late = Date.now() - t0 > 120000;
+        if (b && document.body.contains(b)) b.textContent = "⏳ Reading… " + Math.round((Date.now() - t0) / 1000) + "s";
+        if (done || late || TAB !== "watch") { clearInterval(WPOLL); if (TAB !== "watch") return; if (late && !done) toast("Still working in the background — pull down / reopen in a minute"); else toast(ph.last.err ? "⚠️ " + ph.last.err : "✅ " + (ph.last.sent || 0) + " new lines · " + (ph.last.tasks || 0) + " need you"); wLoad().then(wDraw); }
+      }, 3000);
+    };
+    if ($("wacc2")) $("wacc2").onclick = function () { WC.watchAccess(); };
+    if ($("wbat")) $("wbat").onclick = function () { if (WC.watchBattery) WC.watchBattery(); };
+    if ($("wpick")) $("wpick").onclick = function () {
+      var A = []; try { A = JSON.parse(WC.installedApps() || "[]"); } catch (e) { }
+      var have = {}; [].forEach.call(VIEW.querySelectorAll("[data-wa]"), function (x) { have[x.dataset.wa] = 1; });
+      var ov = document.createElement("div"); ov.className = "pkov"; ov.innerHTML = '<div class="pkb"><div class="row"><b style="flex:1">📲 Add apps to AI Watch</b><button class="btn ghost" id="pkx">✕</button></div><input id="pkq" placeholder="Search…"><div id="pkl"></div></div>'; document.body.appendChild(ov);
+      var list = function () { var q = $("pkq").value.toLowerCase(); $("pkl").innerHTML = A.filter(function (x) { return !q || (x.name + " " + x.pkg).toLowerCase().indexOf(q) >= 0; }).slice(0, 300).map(function (x) { return '<div class="srow"><div style="flex:1;min-width:0"><b>' + esc(x.name) + '</b><div class="muted2">' + esc(x.pkg) + "</div></div>" + (have[x.pkg] ? '<span class="muted2">Added</span>' : '<button class="btn" data-wpk="' + esc(x.pkg) + '">➕</button>') + "</div>"; }).join("") || '<div class="muted2" style="padding:10px">No apps found</div>';
+        [].forEach.call(ov.querySelectorAll("[data-wpk]"), function (bt) { bt.onclick = function () { var pk = bt.dataset.wpk; have[pk] = 1; WADD.push(pk); WNAMES = null; bt.outerHTML = '<span class="muted2">Added</span>'; }; }); };
+      $("pkq").oninput = list; $("pkx").onclick = function () { ov.remove(); var K = cfg(); wDraw(); $("won").checked = K.on; $("wme").value = K.me; $("wfrom").value = wTime(K.from); $("wto").value = wTime(K.to); $("wweb").checked = K.web; $("wevery").value = K.every; [].forEach.call(VIEW.querySelectorAll("[data-wd]"), function (x) { x.checked = K.days.indexOf(+x.dataset.wd) >= 0; }); [].forEach.call(VIEW.querySelectorAll("[data-wa]"), function (x) { if (WADD.indexOf(x.dataset.wa) < 0) x.checked = K.apps.indexOf(x.dataset.wa) >= 0; }); toast("Tap 💾 Save to keep the new apps"); }; list();
+    };
     $("wsum").onclick = function () { toast("Writing the summary…"); api({ action: "vai-watch-close", day: WDAY }).then(function (r) { if (!r.ok) return toast(r.error); toast(r.headline || "Done"); wLoad().then(wDraw); }); };
     if ($("wacc")) $("wacc").onclick = function () { WC.watchAccess(); };
     if ($("wbub")) $("wbub").onclick = function () { WC.vchatAiSettings(); };

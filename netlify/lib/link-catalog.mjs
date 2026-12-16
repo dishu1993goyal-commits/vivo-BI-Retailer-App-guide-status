@@ -7904,6 +7904,10 @@ export const LINK_CATALOG = {
 "🗑 Clear all"
 ],
 [
+"wpick",
+"➕ Add app from this phone"
+],
+[
 "wsave",
 "💾 Save"
 ],
@@ -7922,6 +7926,14 @@ export const LINK_CATALOG = {
 [
 "wbub",
 "Turn on"
+],
+[
+"wacc2",
+"Open — after “Turn on”"
+],
+[
+"wbat",
+"Open — after “Turn on” #2"
 ],
 [
 "cpl",
