@@ -6803,6 +6803,8 @@ export const LINK_CATALOG = {
 "pp-log-chat",
 "pp-log-get",
 "pp-log-list",
+"pp-log-part",
+"pp-log-part-get",
 "pp-log-save",
 "pp-pdel",
 "pp-perms",
@@ -7860,6 +7862,11 @@ export const LINK_CATALOG = {
 "vai-snap-get",
 "vai-tok",
 "vai-uic",
+"vai-watch-cfg",
+"vai-watch-close",
+"vai-watch-get",
+"vai-watch-redraft",
+"vai-watch-task",
 "vcmd-go"
 ],
 "tabs": [],
@@ -7895,6 +7902,26 @@ export const LINK_CATALOG = {
 [
 "clr",
 "🗑 Clear all"
+],
+[
+"wsave",
+"💾 Save"
+],
+[
+"wnow",
+"🔄 Read now"
+],
+[
+"wsum",
+"📝 Summary now"
+],
+[
+"wacc",
+"Allow"
+],
+[
+"wbub",
+"Turn on"
 ],
 [
 "cpl",

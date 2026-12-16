@@ -447,7 +447,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
   function plain(t) { return String(t).replace(/\*\*(.+?)\*\*/g, "*$1*").replace(/^#{1,4}\s*/gm, ""); }
   function copy(t) { var v = plain(t); var done = function () { toast("Copied — paste it in vChat / WhatsApp"); }; if (navigator.clipboard) navigator.clipboard.writeText(v).then(done, fb); else fb(); function fb() { var a = document.createElement("textarea"); a.value = v; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); done(); } catch (e) { } a.remove(); } }
   function tabs() {
-    var T = [["askbi", "💬 Ask BI"], ["auto", "🌅 Autopilot"], ["use", "✨ Use in vWork"], ["ask", "📋 Ask about a report"], ["hist", "🕘 History"], ["pr", "⭐ My prompts"], ["vchat", "💬 vChat"], ["sites", "🌐 Apps & websites"], ["mcp", "🔌 Claude / ChatGPT"]];
+    var T = [["askbi", "💬 Ask BI"], ["watch", "⏱ AI Watch"], ["auto", "🌅 Autopilot"], ["use", "✨ Use in vWork"], ["ask", "📋 Ask about a report"], ["hist", "🕘 History"], ["pr", "⭐ My prompts"], ["vchat", "💬 vChat"], ["sites", "🌐 Apps & websites"], ["mcp", "🔌 Claude / ChatGPT"]];
     $("tabs").innerHTML = T.map(function (x) { return '<button data-t="' + x[0] + '" class="' + (TAB === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join("");
     [].forEach.call($("tabs").querySelectorAll("button"), function (b) { b.onclick = function () { TAB = b.dataset.t; if (TAB === "hist") HIST = null; draw(); }; });
   }
@@ -464,7 +464,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
   window.addEventListener("message", function (e) { if (e.data && (e.data.biAi === "kept" || e.data.biAiKept)) histFresh(); });
   var LOGIC = [];
   function load() { return Promise.all([api({ action: "vai-hist" }), api({ action: "vai-meta" })]).then(function (rr) { var r = rr[0]; if (r.ok) { HIST = r.items; USED = r.used; LIMIT = r.limit; PROMPTS = r.prompts || []; } else HIST = HIST || []; if (rr[1].ok) { MODES = rr[1].modes; LOGIC = rr[1].logic; } }); }
-  function draw() { tabs(); if (TAB === "use") return dUse(); if (TAB === "ask") return dAsk(); if (TAB === "hist") return dHist(); if (TAB === "vchat") return dVchat(); if (TAB === "auto") return dAuto(); if (TAB === "askbi") return dAskBI(); if (TAB === "mcp") return dMcp(); if (TAB === "sites") return dSites(); return dPr(); }
+  function draw() { tabs(); if (TAB === "use") return dUse(); if (TAB === "ask") return dAsk(); if (TAB === "hist") return dHist(); if (TAB === "vchat") return dVchat(); if (TAB === "auto") return dAuto(); if (TAB === "askbi") return dAskBI(); if (TAB === "mcp") return dMcp(); if (TAB === "sites") return dSites(); if (TAB === "watch") return dWatch(); return dPr(); }
   var FEAT = '<div class="feat"><div><b>📝 Summary</b>Headline numbers, best &amp; weakest, what to do next</div><div><b>💡 Insights</b>Outliers, gaps and risks, ranked by impact</div><div><b>🏆 Top / bottom</b>Top 5 and bottom 5 with their numbers</div><div><b>💬 vChat message</b>Ready to paste in vChat or WhatsApp</div><div><b>📚 All pages</b>Turns every page (or scrolls the list) and reads all rows — up to 10,000</div><div><b>🧮 Formulas</b>14 exact templates: count, total, pivot, ageing, achievement %, growth…</div><div><b>📄 PDF · 📝 Word · 📊 Excel</b>Every answer as a file; the Excel keeps live formulas</div><div><b>➕ 18 questions</b>Status-wise, pending &amp; oldest, workload, trend, KPI table, HO summary, Hindi…</div><div><b>❓ Explain screen</b>What each filter and column means</div><div><b>⭐ Your prompts</b>Your own one-tap questions</div></div>';
 
   // ---------------- use inside vWork
@@ -631,6 +631,82 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
       '<div class="help">The bubble reads only the screen you open, only when you tap it, and sends that text to the BI AI. Messages are never sent by the app.</div></div>';
     if ($("vcon")) $("vcon").onclick = function () { VC.vchatAiSettings(); };
   }
+  // ---------------- ⏱ AI Watch: set hours → the app reads vChat / Outlook / WhatsApp… (notifications + screens) and the helper re-reads vWork pages;
+  // the AI keeps the action plan, pending items and reply drafts; the phone pops a notification for what needs you
+  var WD = null, WDAY = "", WFOCUS = "", WAPPS = [["vchat", "💬 vChat"], ["com.microsoft.office.outlook", "📧 Outlook"], ["com.whatsapp", "🟢 WhatsApp"], ["com.whatsapp.w4b", "🟢 WhatsApp Business"], ["com.google.android.gm", "✉️ Gmail"], ["com.microsoft.teams", "👥 Teams"]];
+  var WC = window.BIApp && window.BIApp.watchGet ? window.BIApp : null;
+  function wTime(m) { m = +m || 0; return ("0" + Math.floor(m / 60) % 24).slice(-2) + ":" + ("0" + m % 60).slice(-2); }
+  function wMin(v) { var p = String(v || "").split(":"); return (+p[0] || 0) * 60 + (+p[1] || 0); }
+  function wHm(t) { return new Date(t + 19800000).toISOString().slice(11, 16); }
+  function wLoad(day) { return api({ action: "vai-watch-get", day: day || WDAY || "" }).then(function (r) { if (r.ok) { WD = r; WDAY = r.day; } return r; }); }
+  function dWatch() {
+    VIEW.innerHTML = '<div class="card">Loading…</div>';
+    wLoad().then(function () { wDraw(); }, function () { VIEW.innerHTML = '<div class="card">Couldn\'t load AI Watch — check the connection.</div>'; });
+  }
+  function wDraw() {
+    var ph = {}; try { ph = WC ? JSON.parse(WC.watchGet() || "{}") : {}; } catch (e) { }
+    var sc = WD && WD.cfg || {}, c = WC ? ph : sc, on = !!c.on, from = c.from != null ? c.from : 720, to = c.to != null ? c.to : 960;
+    var days = Array.isArray(c.days) ? c.days : String(c.days || "1,2,3,4,5,6").split(",").map(Number), apps = (c.apps && c.apps.length ? c.apps : WAPPS.map(function (a) { return a[0]; }));
+    var extra = apps.filter(function (p) { return !WAPPS.some(function (a) { return a[0] === p; }); });
+    var h = '<div class="card"><b>⏱ AI Watch</b><p class="muted2">Set your hours (e.g. 12:00 – 16:00). During them the BI AI reads and records everything that comes in — <b>vChat, Outlook, WhatsApp, Gmail, Teams</b> notifications (also while those apps are closed), every screen you open in them, and your saved vWork pages on the computer — then keeps your <b>action plan, pending items and ready reply drafts</b>, and pops a phone notification for whatever needs you. You read, edit if needed and send yourself — the app never sends anything.</p>' +
+      '<div class="row" style="margin-top:8px"><label class="row" style="gap:6px;font-weight:800"><input type="checkbox" id="won"' + (on ? " checked" : "") + '> Watch on</label><span class="muted2">from</span><input type="time" id="wfrom" value="' + wTime(from) + '" style="font:inherit;border:1px solid #DADCEB;border-radius:10px;padding:6px"><span class="muted2">to</span><input type="time" id="wto" value="' + wTime(to) + '" style="font:inherit;border:1px solid #DADCEB;border-radius:10px;padding:6px"></div>' +
+      '<div class="row" style="margin-top:8px">' + ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(function (d, i) { return '<label class="row" style="gap:3px;font-size:12.5px"><input type="checkbox" data-wd="' + i + '"' + (days.indexOf(i) >= 0 ? " checked" : "") + ">" + d + "</label>"; }).join("") + "</div>" +
+      '<div class="muted2" style="margin-top:8px;font-weight:700">Apps to read</div><div class="row" style="margin-top:4px">' + WAPPS.concat(extra.map(function (p) { return [p, "📱 " + p]; })).map(function (a) { return '<label class="row" style="gap:4px;font-size:12.5px;background:#F6F6FE;border-radius:99px;padding:5px 10px"><input type="checkbox" data-wa="' + esc(a[0]) + '"' + (apps.indexOf(a[0]) >= 0 ? " checked" : "") + ">" + esc(a[1]) + "</label>"; }).join("") + "</div>" +
+      '<label class="muted2" style="display:block;margin-top:8px;font-weight:700">My names / role (so the AI knows what is for you)</label><input id="wme" value="' + esc(c.me || sc.me || "") + '" placeholder="e.g. Dishant, Dishant Goyal, BI team, HO BI" style="width:100%;font:inherit;border:1px solid #DADCEB;border-radius:10px;padding:8px;margin-top:4px">' +
+      '<label class="row" style="gap:6px;margin-top:8px;font-size:12.5px"><input type="checkbox" id="wweb"' + (sc.web ? " checked" : "") + '> 🌐 On the computer: re-read my saved vWork pages every <input id="wevery" type="number" min="15" max="240" value="' + (sc.every || 30) + '" style="width:60px;font:inherit;border:1px solid #DADCEB;border-radius:8px;padding:3px"> min during the hours (vivo BI helper 2.8+)</label>' +
+      '<div class="row" style="margin-top:10px"><button class="btn" id="wsave">💾 Save</button>' + (WC ? '<button class="btn ghost" id="wnow">🔄 Read now</button>' : "") + '<button class="btn ghost" id="wsum">📝 Summary now</button></div>';
+    if (WC) h += '<div class="help ' + (ph.notif ? "g" : "w") + '">' + (ph.notif ? "✅ Notification access is on — messages and mails are read even when the apps are closed." : "🔔 <b>Allow notification access</b> so the app can read new vChat / Outlook / WhatsApp messages while those apps are closed.") + (ph.notif ? "" : ' <button class="btn sm" id="wacc">Allow</button>') + "</div>" +
+      '<div class="help ' + (ph.bubble ? "g" : "w") + '">' + (ph.bubble ? "✅ The ✨ bubble is on — screens you open in these apps during the hours are read too (Outlook included)." : "✨ Turn on the ✨ BI AI bubble to also read the screens you open (full mails in Outlook, whole chats in vChat).") + (ph.bubble ? "" : ' <button class="btn sm" id="wbub">Turn on</button>') + "</div>" +
+      (on ? '<div class="help">' + (ph.inWindow ? "🟢 Watching now" : "⚪ Outside the hours") + " · " + (ph.today || 0) + " lines read today on this phone</div>" : "");
+    else h += '<div class="help w">Reading vChat / Outlook on the phone needs the <b>vivo BI Admin app 10.6</b> or newer — open this tool in the app. On the computer, the vivo BI helper re-reads your saved vWork pages.</div>';
+    h += '<div class="help">ℹ What can and can\'t be read: the app reads what Android shows — notification text (for mails: sender, subject and the first lines) and the screens you open. It can\'t open an app by itself or read vWork / vChat server code; full mails come in when you open them in Outlook.</div></div>';
+    h += wDash();
+    VIEW.innerHTML = h;
+    var cfg = function () { return { on: $("won").checked, from: wMin($("wfrom").value), to: wMin($("wto").value), days: [].filter.call(VIEW.querySelectorAll("[data-wd]"), function (x) { return x.checked; }).map(function (x) { return +x.dataset.wd; }), apps: [].filter.call(VIEW.querySelectorAll("[data-wa]"), function (x) { return x.checked; }).map(function (x) { return x.dataset.wa; }), me: $("wme").value.trim(), web: $("wweb").checked, every: +$("wevery").value || 30 }; };
+    $("wsave").onclick = function () {
+      var C = cfg(); if (C.on && C.from === C.to) return toast("Set different start and end times");
+      if (WC) { var r = WC.watchSet(JSON.stringify({ on: C.on, from: C.from, to: C.to, days: C.days.join(","), apps: C.apps, me: C.me })); if (r !== "ok") return toast("Couldn't save on this phone"); }
+      if (window.BIHelper && BIHelper.on) window.postMessage({ biAi: "watch", watch: C.on && C.web ? { from: C.from, to: C.to, days: C.days, every: C.every } : null }, "*");
+      api({ action: "vai-watch-cfg", cfg: C }).then(function () { toast(C.on ? "✅ AI Watch " + wTime(C.from) + "–" + wTime(C.to) : "AI Watch off"); wLoad().then(wDraw); });
+    };
+    if ($("wnow")) $("wnow").onclick = function () { WC.watchNow(); toast("Reading the new lines… results in about a minute"); setTimeout(function () { if (TAB === "watch") wLoad().then(wDraw); }, 45000); };
+    $("wsum").onclick = function () { toast("Writing the summary…"); api({ action: "vai-watch-close", day: WDAY }).then(function (r) { if (!r.ok) return toast(r.error); toast(r.headline || "Done"); wLoad().then(wDraw); }); };
+    if ($("wacc")) $("wacc").onclick = function () { WC.watchAccess(); };
+    if ($("wbub")) $("wbub").onclick = function () { WC.vchatAiSettings(); };
+    wBind();
+  }
+  function wDash() {
+    if (!WD) return "";
+    var T = WD.tasks || [], I = WD.items || [], open = T.filter(function (x) { return x.st !== "done" && x.need !== "fyi"; }), hi = open.filter(function (x) { return x.prio === "high"; });
+    var byApp = {}; I.forEach(function (x) { byApp[x.app] = (byApp[x.app] || 0) + 1; });
+    var h = '<div class="card"><div class="row" style="justify-content:space-between"><b>📊 AI Watch dashboard</b><select id="wday" style="font:inherit;border:1px solid #DADCEB;border-radius:10px;padding:5px">' + (WD.days && WD.days.length ? WD.days : [WD.day]).map(function (d) { return "<option" + (d === WD.day ? " selected" : "") + ">" + d + "</option>"; }).join("") + "</select></div>" +
+      '<div class="kg"><div class="kc2" style="border-top-color:#6366F1"><div class="l">Read</div><div class="v">' + I.length + '</div><div class="s">' + Object.keys(byApp).map(function (k) { return esc(k) + " " + byApp[k]; }).join(" · ").slice(0, 90) + '</div></div><div class="kc2" style="border-top-color:#F59E0B"><div class="l">Need you</div><div class="v">' + open.length + '</div><div class="s">replies &amp; actions</div></div><div class="kc2" style="border-top-color:#DC2626"><div class="l">High priority</div><div class="v">' + hi.length + '</div><div class="s">do first</div></div><div class="kc2" style="border-top-color:#16A34A"><div class="l">Done</div><div class="v">' + T.filter(function (x) { return x.st === "done"; }).length + '</div><div class="s">ticked off</div></div></div>';
+    if (WD.final) h += '<div class="ans"><div class="muted2">📝 Summary · ' + wHm(WD.final.at) + "</div>" + md(WD.final.text) + "</div>";
+    h += '<div style="margin-top:12px"><b>✅ Action plan &amp; pending replies</b></div>' + (T.length ? T.slice().sort(function (a, b) { var r = { high: 0, med: 1, low: 2 }; return (a.st === "done") - (b.st === "done") || r[a.prio] - r[b.prio] || b.at - a.at; }).map(function (x) {
+      return '<div class="hi" data-wt="' + esc(x.id) + '" style="cursor:default;' + (x.st === "done" ? "opacity:.55;" : "") + (WFOCUS === x.id ? "outline:2px solid #6D3FE0;" : "") + '"><div class="row" style="gap:6px"><span>' + (x.prio === "high" ? "🔴" : x.prio === "med" ? "🟠" : "⚪") + '</span><b>' + esc(x.from || x.app) + '</b><span class="muted2">' + esc(x.app) + " · " + wHm(x.seen || x.at) + (x.due ? " · due " + esc(x.due) : "") + " · " + esc(x.need) + '</span></div>' +
+        (x.subject ? '<div style="font-weight:700;font-size:13px;margin-top:3px">' + esc(x.subject) + "</div>" : "") + '<div class="s">' + esc(x.why) + (x.action ? " → <b>" + esc(x.action) + "</b>" : "") + "</div>" +
+        (x.draft ? '<textarea class="paste" data-wdr="' + esc(x.id) + '" style="height:' + Math.min(220, 60 + Math.round(x.draft.length / 3)) + 'px">' + esc(x.draft) + "</textarea>" : "") +
+        '<div class="row" style="margin-top:6px">' + (x.draft ? '<button class="btn sm" data-wcp="' + esc(x.id) + '">📋 Copy</button>' + (/outlook|mail|gmail/i.test(x.app + x.pkg) && window.BIMail ? '<button class="btn sm" data-wml="' + esc(x.id) + '">✉ Open in Outlook</button>' : "") + '<button class="btn sm ghost" data-wrd="' + esc(x.id) + '" data-how="shorter">✂ Shorter</button><button class="btn sm ghost" data-wrd="' + esc(x.id) + '" data-how="more formal">👔 Formal</button><button class="btn sm ghost" data-wrd="' + esc(x.id) + '" data-how="in Hindi (Devanagari)">🇮🇳 Hindi</button>' : "") +
+        '<button class="btn sm ghost" data-wdn="' + esc(x.id) + '">' + (x.st === "done" ? "↩ Reopen" : "✓ Done") + "</button></div></div>";
+    }).join("") : '<div class="help">Nothing that needs you yet' + (I.length ? " — " + I.length + " lines read." : ".") + "</div>");
+    if ((WD.notes || []).length) h += '<div style="margin-top:12px"><b>🗒 What happened</b></div>' + WD.notes.slice(0, 20).map(function (n) { return '<div class="help"><b>' + wHm(n.at) + "</b> · " + n.n + " lines — " + esc(n.text) + "</div>"; }).join("");
+    if (I.length) {
+      var G = {}; I.forEach(function (x) { var k = wHm(x.t).slice(0, 2) + ":00"; (G[k] = G[k] || []).push(x); });
+      h += '<div style="margin-top:12px"><b>⏰ Everything read, with time</b></div>' + Object.keys(G).sort().reverse().map(function (k) { return '<details' + (k === Object.keys(G).sort().reverse()[0] ? " open" : "") + ' style="margin-top:6px"><summary style="font-weight:800;cursor:pointer">' + k + " · " + G[k].length + "</summary>" + G[k].map(function (x) { return '<div class="help" style="margin-top:4px"><b>' + wHm(x.t) + " · " + esc(x.app) + (x.kind === "screen" ? " 👁" : x.kind === "web" ? " 🌐" : " 🔔") + "</b> " + esc(x.who || "") + (x.title ? " — " + esc(x.title) : "") + '<div class="muted2" style="white-space:pre-wrap">' + esc(String(x.text || "").slice(0, 400)) + "</div></div>"; }).join("") + "</details>"; }).join("");
+    }
+    return h + "</div>";
+  }
+  function wTask(id) { return (WD && WD.tasks || []).filter(function (x) { return x.id === id; })[0]; }
+  function wBind() {
+    if ($("wday")) $("wday").onchange = function () { WDAY = this.value; wLoad(WDAY).then(wDraw); };
+    var cur = function (id) { var ta = VIEW.querySelector('[data-wdr="' + id + '"]'); return ta ? ta.value : (wTask(id) || {}).draft || ""; };
+    [].forEach.call(VIEW.querySelectorAll("[data-wcp]"), function (b) { b.onclick = function () { copy(cur(b.dataset.wcp)); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-wml]"), function (b) { b.onclick = function () { var x = wTask(b.dataset.wml) || {}, sj = x.subject ? (/^re:/i.test(x.subject) ? x.subject : "RE: " + x.subject) : ""; var r = window.BIMail.compose(JSON.stringify({ to: [], cc: [], subject: sj, body: cur(b.dataset.wml) })); if (r !== "ok") copy(cur(b.dataset.wml)); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-wdr]"), function (ta) { ta.onchange = function () { api({ action: "vai-watch-task", day: WDAY, id: ta.dataset.wdr, draft: ta.value }).then(function (r) { if (r.ok) { var x = wTask(ta.dataset.wdr); if (x) x.draft = ta.value; toast("Draft saved"); } }); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-wrd]"), function (b) { b.onclick = function () { b.disabled = true; b.textContent = "…"; api({ action: "vai-watch-redraft", day: WDAY, id: b.dataset.wrd, how: b.dataset.how }).then(function (r) { if (!r.ok) { toast(r.error); } else { var x = wTask(b.dataset.wrd); if (x) x.draft = r.task.draft; } wDraw(); }); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-wdn]"), function (b) { b.onclick = function () { var x = wTask(b.dataset.wdn); if (!x) return; var st = x.st === "done" ? "open" : "done"; api({ action: "vai-watch-task", day: WDAY, id: x.id, st: st }).then(function (r) { if (r.ok) { x.st = st; wDraw(); } }); }; });
+    if (WFOCUS) { var el = VIEW.querySelector('[data-wt="' + WFOCUS + '"]'); if (el) setTimeout(function () { el.scrollIntoView({ block: "center" }); }, 200); WFOCUS = ""; }
+  }
   // ---------------- 🔌 Claude / ChatGPT connector
   function dMcp() {
     VIEW.innerHTML = '<div class="card">Loading…</div>';
@@ -662,7 +738,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
       var helper = HV && vcmp(HV, "2.7.0") >= 0, PH = phoneInfo();
       var rowOf = function (x) { var sub = x.kind === "app" ? x.pkg + (PH.list ? (PH.inst[x.pkg] ? " · ✅ on this phone" : " · not installed here") : "") : x.host; return '<div class="srow"><label class="sw"><input type="checkbox" data-on="' + esc(x.id) + '"' + (x.on ? " checked" : "") + '><span></span></label><div style="flex:1;min-width:0"><b>' + esc(x.name) + '</b><div class="muted2" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(sub) + " · " + esc(x.type) + (x.notes ? " · " + esc(x.notes) : "") + "</div></div>" + (x.kind !== "app" ? '<a class="btn ghost" href="' + esc(x.url) + '" target="_blank" rel="noopener">↗</a>' : "") + '<button class="btn ghost" data-ed="' + esc(x.id) + '">✏️</button><button class="btn ghost" data-del="' + esc(x.id) + '">🗑</button></div>'; };
       VIEW.innerHTML = '<div class="card"><b>🌐 Apps &amp; websites for BI AI</b><p class="muted2">Where BI AI can read the screen for you — summaries, counts, insights, reply drafts, vChat / WhatsApp messages. <b>📱 Phone apps</b> get the ✨ bubble (like vChat) in the BI app on Android. <b>🌐 Websites</b> get the ✨ panel in Chrome / Edge on the computer. One list, kept with your BI login.</p>' +
-        '<div class="sitel"><div class="sit"><b>✨ vWork</b><small>web · in-vwork.vivo.xyz</small><span class="pl g">Built in</span></div><div class="sit"><b>💬 vChat</b><small>phone bubble + web</small><span class="pl g">Built in</span></div><div class="sit"><b>📱 IMEI Query System</b><small>web · affordability portal</small><span class="pl g">Built in</span></div></div></div>' +
+        '<div class="sitel"><div class="sit"><b>✨ vWork</b><small>web · in-vwork.vivo.xyz</small><span class="pl g">Built in</span></div><div class="sit"><b>💬 vChat</b><small>phone bubble + web</small><span class="pl g">Built in</span></div><div class="sit"><b>📧 Outlook</b><small>phone bubble · ⏱ AI Watch reads new mails</small><span class="pl g">Built in</span></div><div class="sit"><b>📱 IMEI Query System</b><small>web · affordability portal</small><span class="pl g">Built in</span></div></div></div>' +
         // ---- phone apps
         '<div class="card"><b>📱 Phone apps (' + AP.length + ')</b> <span class="muted2">— ✨ bubble in the BI app</span>' +
         (PH.has ? '<div class="help ' + (PH.on ? "g" : "w") + '" style="margin-top:8px">' + (PH.on ? "✅ <b>✨ AI bubble is on</b> on this phone — open any app below and tap ✨." : "⚠️ <b>Turn on the ✨ AI bubble</b> once: Accessibility → Installed / Downloaded apps → <b>✨ BI AI bubble</b> (older app: ✨ AI bubble for vChat) → On → Allow.") + (PH.list ? "" : " <b>Update the BI app to 9.9</b> to use apps other than vChat.") + '</div><div class="row" style="margin-top:8px"><button class="btn" id="pacc">⚙️ ' + (PH.on ? "Bubble settings" : "Turn on the bubble") + "</button>" + (window.BIApp && BIApp.installedApps ? '<button class="btn ghost" id="ppick">📲 Pick from this phone</button>' : "") + "</div>" :
@@ -1041,6 +1117,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
     if (HS === "askbi" || HS === "voice") TAB = "askbi";
     if (HS === "run" || HS === "inbox") TAB = "auto";
     if (HS === "sites" || HS === "apps") TAB = "sites";
+    if (/^watch/.test(HS)) { TAB = "watch"; var wp = decodeURIComponent(HS.replace(/^watch=?/, "")).split(":"); if (/^\d{4}-\d{2}-\d{2}$/.test(wp[0] || "")) WDAY = wp[0]; WFOCUS = wp[1] || ""; }
     load().then(function () { draw(); if (HS === "run") apLoad().then(function () { dAuto(); capture(); }); if (HS === "inbox") { AP = null; dAuto("inbox"); } }, draw);
   }
 })();

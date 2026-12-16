@@ -72,14 +72,31 @@ async function autoNext(okFlag, name) {
   try { await chrome.tabs.update(q.tabId, { url: q.list[q.i].url }); } catch (e) { await chrome.storage.local.remove(AQ); }
 }
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
-  if (!m || (m.t !== "autoMine" && m.t !== "autoNext" && m.t !== "autoRun" && m.t !== "autoSched")) return false;
+  if (!m || (m.t !== "autoMine" && m.t !== "autoNext" && m.t !== "autoRun" && m.t !== "autoSched" && m.t !== "autoWatch")) return false;
   (async () => {
     if (m.t === "autoMine") { const q = (await chrome.storage.local.get(AQ))[AQ]; reply(q && sender.tab && sender.tab.id === q.tabId && !sender.frameId ? { item: q.list[q.i] } : {}); return; }
     if (m.t === "autoNext") { if (sender.tab) await autoNext(m.ok, m.name); reply({ ok: true }); return; }
     if (m.t === "autoRun") { await autoStart(m.list); reply({ ok: true }); return; }
+    if (m.t === "autoWatch") { await chrome.storage.local.set({ biaiWatch: m.watch || null, biaiWatchLast: 0 }); if (m.watch) chrome.alarms.create("biaiWatch", { periodInMinutes: 5 }); else chrome.alarms.clear("biaiWatch"); reply({ ok: true }); return; }
     if (m.t === "autoSched") { await chrome.storage.local.set({ biaiSched: m.sched || null }); if (m.sched && m.sched.hour != null) chrome.alarms.create("biaiAuto", { periodInMinutes: 15 }); else chrome.alarms.clear("biaiAuto"); reply({ ok: true }); return; }
   })();
   return true;
+});
+// ⏱ AI Watch on a computer: inside the hours set in BI, every N minutes the saved vWork reports are read again in a background
+// window (same as 🌅 Capture now) — the answers land in ✨ History and in the AI Watch dashboard. Nothing in vWork is changed.
+chrome.alarms.onAlarm.addListener(async (a) => {
+  if (a.name !== "biaiWatch") return;
+  const v = await chrome.storage.local.get(["biaiWatch", "biaiWatchLast", "biaiTok", "biaiApi", AQ]);
+  const w = v.biaiWatch; if (!w || !v.biaiTok || v[AQ]) return;
+  const ist = new Date(Date.now() + 19800000), now = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+  const inWin = w.from <= w.to ? now >= w.from && now < w.to : now >= w.from || now < w.to;
+  if (!inWin || (Array.isArray(w.days) && w.days.length && w.days.indexOf(ist.getUTCDay()) < 0)) return;
+  if (Date.now() - (v.biaiWatchLast || 0) < Math.max(15, +w.every || 30) * 60000 - 60000) return;
+  await chrome.storage.local.set({ biaiWatchLast: Date.now() });
+  try {
+    const r = await (await fetch(v.biaiApi || "https://vivo-business-innovation-dashboard-22.netlify.app/api/auth", { method: "POST", headers: { "content-type": "application/json", "x-bi-app": "1" }, body: JSON.stringify({ app: "admin", tok: v.biaiTok, action: "vai-p-reps" }) })).json();
+    if (r.ok && r.reps.length) autoStart(r.reps.map((x) => ({ rid: x.rid, name: x.name, url: x.url })));
+  } catch (e) { }
 });
 chrome.alarms.onAlarm.addListener(async (a) => {
   if (a.name !== "biaiAuto") return;

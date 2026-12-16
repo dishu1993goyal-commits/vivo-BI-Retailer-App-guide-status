@@ -19,7 +19,17 @@
   function save(S) { try { sessionStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
   function out(o) { return JSON.stringify(o); }
   function busy() { return [].some.call(qa(".el-loading-mask,.ant-spin-spinning,.vxe-loading.is--visible,.ant-spin-container.ant-spin-blur"), vis); }
-  var CAP = 4500000;
+  var CAP = 4500000, ROWMAX = 1e9;   // normal: ~4.5 MB. Big reads (new app / helper): up to 50,000 rows
+  // 📦 big reads: the app pulls the rows in parts (each ~2 MB), so up to 50,000 rows come back safely
+  function bigOn(job) { return !!(job && job.big); }
+  function outDone(M, job) {
+    if (!(job && job.parts) || !M || !M.rows || M.rows.length < 1500) return out(M);
+    var P = W.__biLogParts, cur = [], sz = 0;
+    if (!P || P.id !== M.id) { P = W.__biLogParts = { id: M.id, L: [] }; M.rows.forEach(function (r) { var j = JSON.stringify(r); if (sz + j.length > 2000000 && cur.length) { P.L.push(cur); cur = []; sz = 0; } cur.push(r); sz += j.length + 1; }); if (cur.length) P.L.push(cur); }
+    var h = {}; for (var k in M) if (k !== "rows") h[k] = M[k]; h.rows = []; h.n = M.rows.length; h.parts = P.L.length; return out(h);
+  }
+  W.__biLogPart = function (i) { var P = W.__biLogParts; return P && P.L[i] ? JSON.stringify(P.L[i]) : ""; };
+
 
   function loginPage(job) {
     var pw = [].filter.call(qa("input[type=password]"), vis)[0]; if (!pw) return null;
@@ -235,11 +245,11 @@
       F.heads = heads;
       F.total = tot; pages[1] = toRows(a.arr); F.got = a.arr.length; size += JSON.stringify(pages[1]).length;
       var N = tot > 0 ? Math.ceil(tot / SZ) : 1, next = 2, live = 0;
-      var finish = function () { var L = []; for (var p = 1; p <= N; p++) if (pages[p]) L = L.concat(pages[p]); F.rows = L; F.done = 1; };
+      var finish = function () { var L = []; for (var p = 1; p <= N; p++) if (pages[p]) L = L.concat(pages[p]); if (L.length > ROWMAX) { L = L.slice(0, ROWMAX); F.trunc = 1; } F.rows = L; F.done = 1; };
       if (N <= 1) return finish();
       var pump = function () {
         while (live < PAR && next <= N && !F.stop) {
-          (function (pg) { live++; var tryN = 0, go = function () { callList(rq, pg, SZ).then(function (b) { pages[pg] = toRows(b.arr); F.got += b.arr.length; size += JSON.stringify(pages[pg]).length; if (size > CAP) { F.trunc = 1; next = N + 1; } live--; pump(); }, function () { if (++tryN < 3) return setTimeout(go, 800 * tryN); live--; F.miss = (F.miss || 0) + 1; pump(); }); }; go(); })(next++);
+          (function (pg) { live++; var tryN = 0, go = function () { callList(rq, pg, SZ).then(function (b) { pages[pg] = toRows(b.arr); F.got += b.arr.length; size += JSON.stringify(pages[pg]).length; if (size > CAP || F.got >= ROWMAX) { F.trunc = 1; next = N + 1; } live--; pump(); }, function () { if (++tryN < 3) return setTimeout(go, 800 * tryN); live--; F.miss = (F.miss || 0) + 1; pump(); }); }; go(); })(next++);
         }
         if (!live && next > N) finish();
       };
@@ -281,14 +291,15 @@
 
   W.__biElogRun = function (job) {
     try {
-      var M = W.__biElogDone; if (M && (!job || !job.mode || job.id === M.id)) return out(M);
+      CAP = bigOn(job) ? 45000000 : 4500000; ROWMAX = bigOn(job) ? 50000 : 1e9;
+      var M = W.__biElogDone; if (M && (!job || !job.mode || job.id === M.id)) return outDone(M, job);
       var S = load();
       hookNet();
       if (job && job.mode === "elog" && (!S || S.id !== job.id)) { S = { id: job.id, f: job.f || {}, max: Math.max(1, Math.min(400, job.max || 200)), st: "open", tick: 0, t0: 0, tries: 0, pages: 0 }; save(S); W.__biElogData = null; W.__biElogFast = null; W.__biElogReq = null; }
       if (!S) return out({ s: "err", msg: "No job" });
-      if (S.done) return out(S.done);
+      if (S.done) return outDone(S.done, job);
       var X = W.__biElogData || (W.__biElogData = { heads: [], rows: [], seen: {}, size: 0, trunc: false });
-      var fin = function (s, msg) { S.done = { s: s, mode: "elog", id: S.id, msg: msg, heads: X.heads, rows: X.rows.map(function (r) { return r.map(cut); }), total: S.total || X.rows.length, trunc: X.trunc, f: S.f, cf: S.cf || [], apiSeen: S.apiSeen || "", diag: (function () { var F0 = W.__biElogFast || {}; return { fast: !!(F0.done && !F0.err), err: F0.err || (F0.on ? "" : "no list request seen"), keys: (F0.keys || []).slice(0, 60) }; })() }; W.__biElogDone = S.done; try { sessionStorage.setItem(KEY, JSON.stringify({ id: S.id, done: { s: s, mode: "elog", id: S.id, msg: msg, heads: [], rows: [] } })); } catch (e) { } return out(S.done); };
+      var fin = function (s, msg) { S.done = { s: s, mode: "elog", id: S.id, msg: msg, heads: X.heads, rows: X.rows.map(function (r) { return r.map(cut); }), total: S.total || X.rows.length, trunc: X.trunc, f: S.f, cf: S.cf || [], apiSeen: S.apiSeen || "", diag: (function () { var F0 = W.__biElogFast || {}; return { fast: !!(F0.done && !F0.err), err: F0.err || (F0.on ? "" : "no list request seen"), keys: (F0.keys || []).slice(0, 60) }; })() }; W.__biElogDone = S.done; try { sessionStorage.setItem(KEY, JSON.stringify({ id: S.id, done: { s: s, mode: "elog", id: S.id, msg: msg, heads: [], rows: [] } })); } catch (e) { } return outDone(S.done, job); };
       if (job && job.stop) return fin("stopped", "Stopped — " + X.rows.length + " log rows read");
       var lg = loginPage(job); if (lg) return out(lg);
       S.tick++; save(S);
@@ -420,7 +431,7 @@
         if (FS && FS.on) {   // fast read running
           if (FS.err) { FS.on = 0; S.slow = 1; save(S); }
           else if (!FS.done) return out({ s: "run", pct: Math.min(95, 42 + Math.round(53 * FS.got / Math.max(1, FS.total))), msg: "⚡ Fast read · " + FS.got + (FS.total > 0 ? " of " + FS.total : "") + " rows" });
-          else { X.heads = FS.heads; X.rows = FS.rows; X.trunc = !!FS.trunc; S.total = FS.total; S.full = 1; save(S); return fin("done", "⚡ Read " + X.rows.length + (FS.total > 0 ? " of " + FS.total : "") + " EMI log rows" + (FS.miss ? " (" + FS.miss + " pages didn't answer)" : "") + (X.trunc ? " (size limit — narrow the dates)" : "") + (S.cf && S.cf.length ? " · filtered in the BI app: " + S.cf.join(", ") : "")); }
+          else { X.heads = FS.heads; X.rows = FS.rows; X.trunc = !!FS.trunc; S.total = FS.total; S.full = 1; save(S); return fin("done", "⚡ Read " + X.rows.length + (FS.total > 0 ? " of " + FS.total : "") + " EMI log rows" + (FS.miss ? " (" + FS.miss + " pages didn't answer)" : "") + (X.trunc ? " (limit of " + (ROWMAX < 1e9 ? "50,000 rows" : "the size") + " — narrow the dates)" : "") + (S.cf && S.cf.length ? " · filtered in the BI app: " + S.cf.join(", ") : "")); }
         }
         if (!S.slow && !S.fastTry && W.__biElogReq && R.rows.length && R.heads.length) { S.fastTry = 1; save(S); startFast(R.heads, R.rows); return out({ s: "run", pct: 43, msg: "⚡ Fast read starting…" }); }
         var cutN = R.rows.filter(function (r) { return r.some(function (c) { return /(…|\.\.\.)$/.test(c); }); }).length; S.cutN = (S.cutN || 0) + (full ? 0 : cutN);
@@ -429,7 +440,7 @@
         var added = 0; R.rows.forEach(function (r) {   // same log row seen again while scrolling: keep one (the fuller text)
           var k = JSON.stringify(r.filter(function (_, i) { return !skip[i]; })), j = X.seen[k];
           if (j != null) { if (JSON.stringify(r).length > JSON.stringify(X.rows[j - 1]).length) X.rows[j - 1] = r; return; }
-          X.size += JSON.stringify(r).length; if (X.size > CAP) { X.trunc = true; return; } X.rows.push(r); X.seen[k] = X.rows.length; added++;
+          X.size += JSON.stringify(r).length; if (X.size > CAP || X.rows.length >= ROWMAX) { X.trunc = true; return; } X.rows.push(r); X.seen[k] = X.rows.length; added++;
         });
         var msg0 = function (m) { return out({ s: "run", pct: Math.min(95, 42 + Math.round(50 * (S.total > 0 ? X.rows.length / S.total : S.pages / 20))), msg: m + " · " + X.rows.length + (S.total > 0 ? " of " + S.total : "") + " rows read" }); };
         // vWork shows the rows in a scrolling box (only the visible ones are on the page): scroll it down and keep reading
@@ -438,7 +449,7 @@
         if (!X.trunc && (added || ((S.idle = (S.idle || 0) + 1) < 3 && S.total > 0 && X.rows.length < S.total))) { if (added) S.idle = 0; save(S); return msg0("Loading more rows"); }   // more rows may load at the end of the list
         S.idle = 0; S.pages++; save(S);
         var nb = nextBtn();
-        if (!nb || S.pages >= S.max || X.trunc || (S.total > 0 && X.rows.length >= S.total)) return fin("done", "Read " + X.rows.length + (S.total > 0 ? " of " + S.total : "") + " EMI log rows" + (S.pages > 1 ? " from " + S.pages + " pages" : "") + (S.cutN ? " · ⚠ " + S.cutN + " rows still cut (…) on screen" : " · full Request / Response text") + (S.cf && S.cf.length ? " · filtered in the BI app: " + S.cf.join(", ") : "") + (X.trunc ? " (size limit — narrow the time range)" : ""));
+        if (!nb || S.pages >= S.max || X.trunc || (S.total > 0 && X.rows.length >= S.total)) return fin("done", "Read " + X.rows.length + (S.total > 0 ? " of " + S.total : "") + " EMI log rows" + (S.pages > 1 ? " from " + S.pages + " pages" : "") + (S.cutN ? " · ⚠ " + S.cutN + " rows still cut (…) on screen" : " · full Request / Response text") + (S.cf && S.cf.length ? " · filtered in the BI app: " + S.cf.join(", ") : "") + (X.trunc ? " (limit of " + (ROWMAX < 1e9 ? "50,000 rows" : "the size") + " — narrow the time range)" : ""));
         tap(nb); S.t0 = S.tick; S.pgWait = 1; save(S);
         return out({ s: "run", pct: Math.min(95, 42 + S.pages * 2), msg: "Reading page " + (S.pages + 1) + (S.total > 0 ? " · " + S.total + " rows in vWork" : "") + " · " + X.rows.length + " read" });
       }

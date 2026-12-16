@@ -17,7 +17,17 @@
   function save(S) { try { sessionStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
   function out(o) { return JSON.stringify(o); }
   function busy() { return docs().some(function (d) { return [].some.call(d.querySelectorAll(".datagrid-mask,.datagrid-mask-msg,.panel-loading,.loading"), vis); }); }
-  var CAP = 4500000;   // keep the answer under ~1.7 MB (the app / helper hands it back to the BI page in one piece)
+  var CAP = 4500000, ROWMAX = 1e9;   // normal: ~4.5 MB in one piece. Big reads (new app / helper): up to 50,000 rows, handed back in parts
+  // 📦 big reads: the app pulls the rows in parts (each ~2 MB), so up to 50,000 rows come back safely
+  function bigOn(job) { return !!(job && job.big); }
+  function outDone(M, job) {
+    if (!(job && job.parts) || !M || !M.rows || M.rows.length < 1500) return out(M);
+    var P = W.__biLogParts, cur = [], sz = 0;
+    if (!P || P.id !== M.id) { P = W.__biLogParts = { id: M.id, L: [] }; M.rows.forEach(function (r) { var j = JSON.stringify(r); if (sz + j.length > 2000000 && cur.length) { P.L.push(cur); cur = []; sz = 0; } cur.push(r); sz += j.length + 1; }); if (cur.length) P.L.push(cur); }
+    var h = {}; for (var k in M) if (k !== "rows") h[k] = M[k]; h.rows = []; h.n = M.rows.length; h.parts = P.L.length; return out(h);
+  }
+  W.__biLogPart = function (i) { var P = W.__biLogParts; return P && P.L[i] ? JSON.stringify(P.L[i]) : ""; };
+
 
   // ---------- login: user ID + password saved on this phone are filled in; the captcha is always the person's ----------
   function loginPage(job) {
@@ -76,17 +86,18 @@
 
   W.__biIlogRun = function (job) {
     try {
-      var M = W.__biIlogDone; if (M && (!job || !job.mode || job.id === M.id)) return out(M);   // finished: the full answer stays in this window
+      CAP = bigOn(job) ? 45000000 : 4500000; ROWMAX = bigOn(job) ? 50000 : 1e9;
+      var M = W.__biIlogDone; if (M && (!job || !job.mode || job.id === M.id)) return outDone(M, job);   // finished: the full answer stays in this window
       var S = load();
       if (job && job.mode === "ilog" && (!S || S.id !== job.id)) { S = { id: job.id, f: job.f || {}, max: Math.max(1, Math.min(400, job.max || 200)), st: "nav", tick: 0, t0: 0, tries: 0 }; save(S); W.__biIlogData = null; }
       if (!S) return out({ s: "err", msg: "No job" });
-      if (S.done) return out(S.done);
+      if (S.done) return outDone(S.done, job);
       var D = W.__biIlogData || (W.__biIlogData = { heads: [], rows: [], seen: {}, size: 0, trunc: false, fetching: false, err: "" });
       var fin = function (s, msg) {
         var heads = D.heads.map(function (h) { return h.t; }), rows = D.rows.map(function (r) { return D.heads.map(function (h) { return cut(r[h.f]); }); });
         S.done = { s: s, mode: "ilog", id: S.id, msg: msg, heads: heads, rows: rows, total: D.total || rows.length, trunc: D.trunc, f: S.f }; W.__biIlogDone = S.done;
         try { sessionStorage.setItem(KEY, JSON.stringify({ id: S.id, done: { s: s, mode: "ilog", id: S.id, msg: msg + " (open the tool again to see them)", heads: [], rows: [] } })); } catch (e) { }
-        return out(S.done);
+        return outDone(S.done, job);
       };
       if (job && job.stop) return fin("stopped", "Stopped — " + D.rows.length + " log rows read");
       var lg = loginPage(job); if (lg) return out(lg);
@@ -135,25 +146,26 @@
           D.fast = 1; D.fetching = true;
           var ask = function (pg, sz) { var data = Object.assign({}, D.api.q, { page: pg, rows: sz }); if (D.api.sort) { data.sort = D.api.sort; data.order = D.api.order; } return new Promise(function (res, rej) { G.jq.ajax({ url: D.api.url, type: D.api.method, data: data, dataType: "json", timeout: 90000 }).done(function (r) { res(r); }).fail(function () { rej(); }); }); };
           var listOf = function (r) { return Array.isArray(r) ? r : (r && (r.rows || r.data || r.list)) || []; };
+          var slim = function (L) { if (ROWMAX < 1e9) L.forEach(function (o) { if (o && typeof o === "object") for (var k in o) { var v = o[k]; if (v != null && typeof v === "object") v = JSON.stringify(v); if (typeof v === "string" && v.length > 2000) o[k] = v.slice(0, 2000) + "…"; } }); return L; };
           var addHeads = function (L) { if (!D.heads.length && L[0]) D.heads = Object.keys(L[0]).map(function (k) { return { f: k, t: k }; }); if (L[0]) Object.keys(L[0]).forEach(function (k) { if (!D.heads.some(function (h) { return h.f === k; }) && /resp|result|return|status|msg|error|code/i.test(k)) D.heads.push({ f: k, t: k }); }); };
           var SZ = 2000, pages = {};
           ask(1, SZ).then(function (r) {
-            var L = listOf(r); if (r && r.total != null) D.total = +r.total; addHeads(L);
+            var L = slim(listOf(r)); if (r && r.total != null) D.total = +r.total; addHeads(L);
             if (!L.length) { D.err = "noapi"; D.fetching = false; return; }
             if (L.length < SZ && D.total > L.length) SZ = L.length;   // the portal caps the page size
             pages[1] = L; D.got = L.length;
             var N = D.total > 0 ? Math.min(Math.ceil(D.total / SZ), S.max * 10) : 1, next = 2, live = 0, size = JSON.stringify(L).length;
-            var finish = function () { var all = []; for (var q = 1; q <= N; q++) if (pages[q]) all = all.concat(pages[q]); all.forEach(function (row) { var j = JSON.stringify(row); D.size2 = (D.size2 || 0) + j.length; if (D.size2 > CAP) { D.trunc = true; return; } D.rows.push(row); }); D.fetching = false; D.allDone = true; };
+            var finish = function () { var all = []; for (var q = 1; q <= N; q++) if (pages[q]) all = all.concat(pages[q]); all.forEach(function (row) { var j = JSON.stringify(row); D.size2 = (D.size2 || 0) + j.length; if (D.size2 > CAP || D.rows.length >= ROWMAX) { D.trunc = true; return; } D.rows.push(row); }); D.fetching = false; D.allDone = true; };
             var pump = function () {
               while (live < 6 && next <= N && !D.trunc) {
-                (function (pg) { live++; var tries = 0, go = function () { ask(pg, SZ).then(function (r2) { var L2 = listOf(r2); addHeads(L2); pages[pg] = L2; D.got += L2.length; size += JSON.stringify(L2).length; if (size > CAP * 1.2) { D.trunc = true; next = N + 1; } live--; pump(); }, function () { if (++tries < 3) return setTimeout(go, 800 * tries); D.miss = (D.miss || 0) + 1; live--; pump(); }); }; go(); })(next++);
+                (function (pg) { live++; var tries = 0, go = function () { ask(pg, SZ).then(function (r2) { var L2 = slim(listOf(r2)); addHeads(L2); pages[pg] = L2; D.got += L2.length; size += JSON.stringify(L2).length; if (size > CAP * 1.2 || D.got >= ROWMAX) { D.trunc = true; next = N + 1; } live--; pump(); }, function () { if (++tries < 3) return setTimeout(go, 800 * tries); D.miss = (D.miss || 0) + 1; live--; pump(); }); }; go(); })(next++);
               }
               if (!live && (next > N || D.trunc)) finish();
             };
             pump();
           }, function () { D.err = "noapi"; D.fetching = false; });
         }
-        if (D.allDone) return fin("done", "⚡ Read " + D.rows.length + (D.total > 0 ? " of " + D.total : "") + " log rows" + (D.miss ? " (" + D.miss + " pages didn't answer)" : "") + (D.trunc ? " (stopped at the size limit — narrow the dates)" : ""));
+        if (D.allDone) return fin("done", "⚡ Read " + D.rows.length + (D.total > 0 ? " of " + D.total : "") + " log rows" + (D.miss ? " (" + D.miss + " pages didn't answer)" : "") + (D.trunc ? " (stopped at the limit of " + (ROWMAX < 1e9 ? "50,000 rows" : "the size") + " — narrow the dates)" : ""));
         if (D.fast) return out({ s: "run", pct: Math.min(95, 35 + Math.round(60 * (D.got || 0) / Math.max(1, D.total || 1))), msg: "⚡ Reading logs… " + (D.got || 0) + (D.total > 0 ? " of " + D.total : "") + " rows" });
         return out({ s: "run", pct: Math.min(95, 35 + Math.round(60 * D.rows.length / Math.max(1, D.total || D.rows.length + 500))), msg: "Reading logs… " + D.rows.length + (D.total > 0 ? " of " + D.total : "") + " rows" });
       }
@@ -162,7 +174,7 @@
         var sig = pageSig(fd);
         if (sig !== S.sig) {
           var R = screenRows(fd); if (!D.heads.length) D.heads = R.heads;
-          R.rows.forEach(function (r) { var k = JSON.stringify(r); if (D.seen[k]) return; D.seen[k] = 1; D.size2 = (D.size2 || 0) + k.length; if (D.size2 > CAP) { D.trunc = true; return; } D.rows.push(r); });
+          R.rows.forEach(function (r) { var k = JSON.stringify(r); if (D.seen[k]) return; D.seen[k] = 1; D.size2 = (D.size2 || 0) + k.length; if (D.size2 > CAP || D.rows.length >= ROWMAX) { D.trunc = true; return; } D.rows.push(r); });
           S.sig = sig; S.pages = (S.pages || 0) + 1; save(S);
           var nb = nextBtn(fd); if (!nb || S.pages >= S.max || D.trunc) return fin("done", "Read " + D.rows.length + " log rows from " + S.pages + " page(s)");
           tap(nb); S.t0 = S.tick; save(S);

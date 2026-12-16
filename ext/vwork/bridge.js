@@ -14,6 +14,7 @@
     if (d.biAi === "off") chrome.storage.local.set({ biaiTok: "", biaiOff: true }, function () { window.postMessage({ biAiAck: { ok: true, off: true } }, "*"); });
     if (d.biAi === "run" && Array.isArray(d.list)) chrome.runtime.sendMessage({ t: "autoRun", list: d.list }, function () { window.postMessage({ biAiAck: { ok: true, run: true } }, "*"); });   // 🌅 Capture now
     if (d.biAi === "sched") chrome.runtime.sendMessage({ t: "autoSched", sched: d.sched || null }, function () { window.postMessage({ biAiAck: { ok: true, sched: true } }, "*"); });
+    if (d.biAi === "watch") chrome.runtime.sendMessage({ t: "autoWatch", watch: d.watch || null }, function () { void chrome.runtime.lastError; window.postMessage({ biAiAck: { ok: true, watch: true } }, "*"); });   // ⏱ AI Watch: re-read the saved vWork pages every N minutes in the hours
     if (d.biAi === "state") chrome.storage.local.get(["biaiTok", "biaiOff"], function (v) { window.postMessage({ biAiState: { on: !!v.biaiTok && !v.biaiOff } }, "*"); });
     if (d.biAi === "sites" || d.biAi === "sitesSync") chrome.runtime.sendMessage({ t: d.biAi === "sites" ? "sitesOpen" : "sitesSync" }, function (r) { void chrome.runtime.lastError; window.postMessage({ biAiSites: r || { ok: false } }, "*"); });   // 🌐 apps & websites: open the helper's settings / pick up changes made in BI
     if (d.biX === "state") chrome.runtime.sendMessage({ t: "xstate" }, function (r) { window.postMessage({ biXState: r || { ok: false } }, "*"); });

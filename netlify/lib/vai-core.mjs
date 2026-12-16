@@ -369,6 +369,7 @@ export async function vaiOwner(b, ctx) {
     return J(200, Object.assign({ ok: true }, await mcpStatus(store, app, key)));
   }
   if (b.action === "vai-file") return file(ctx, who, b);
+  if (/^vai-watch-/.test(b.action)) { const { watchAction } = await import("./watch-core.mjs"); return watchAction(b, ctx, who); }   // ⏱ AI Watch
   if (b.action === "vai-dash") return dash(ctx, who, b);
   if (/^vai-(rep-|snap-|flow-|runs|run-del|askbi)/.test(b.action)) { const { vaiFlowOwner } = await import("./vai-flow.mjs"); return vaiFlowOwner(b, ctx); }
   if (b.action === "vai-meta") return J(200, { ok: true, modes: MODE_LIST, logic: LOGIC, prompts: await prompts(store, who) });

@@ -11,6 +11,7 @@
   var LSK = { bot: "bix-bot", perm: "bix-perm", ubl: "bix-ubl" };
   function load(k) { try { return JSON.parse(localStorage.getItem(LSK[k]) || "{}"); } catch (e) { return {}; } }
   function save(k, o) { try { localStorage.setItem(LSK[k], JSON.stringify(o)); } catch (e) { } }
+  var MEM = { bot: {}, perm: {} };   // big answers (e.g. 50,000 log rows) stay in memory — the browser's storage holds only ~5 MB
   var FILES = {}, busy = false, bar = null, req = 0;
   function showBar(t, c) {
     if (!t) { if (bar) { bar.remove(); bar = null; } return; }
@@ -44,7 +45,7 @@
       if (r.err) { showBar("⚠ " + r.err, "#B42318"); setTimeout(function () { showBar(""); }, 12000); }
       if (r.kind === "ubl") { var U = load("ubl"); if (r.state === "done") { U[r.id] = r; save("ubl", U); } try { window.__biUnblock && window.__biUnblock(r); } catch (x) { } return; }
       if (r.kind === "once") return;
-      var k = r.kind === "perm" ? "perm" : "bot", P = load(k); P[r.id] = { id: r.id, state: r.state, status: r.status || "", at: r.at || Date.now() }; save(k, P);
+      var k = r.kind === "perm" ? "perm" : "bot", P = load(k), E = { id: r.id, state: r.state, status: r.status || "", at: r.at || Date.now() }; MEM[k][r.id] = E; P[r.id] = E.status.length > 1500000 ? { id: r.id, state: r.state, status: JSON.stringify({ s: "err", msg: "The page was reloaded before the big result was shown — fetch again" }), at: E.at } : E; save(k, P);
       setTimeout(function () { try { (k === "perm" ? window.__biPermDone : window.__biBotDone) && (k === "perm" ? window.__biPermDone() : window.__biBotDone()); } catch (x) { } }, 300);
     }
   });
@@ -56,8 +57,8 @@
         var j; try { j = JSON.parse(a); } catch (e) { return "bad"; }
         return start(kind, j, b || "");
       },
-      pending: function () { var o = load(kind), L = []; for (var k in o) L.push(o[k]); return JSON.stringify(L); },
-      ack: function (id) { var o = load(kind); delete o[id]; save(kind, o); },
+      pending: function () { var o = load(kind), M = MEM[kind] || {}, L = []; for (var k in o) L.push(M[k] || o[k]); for (var k2 in M) if (!o[k2]) L.push(M[k2]); return JSON.stringify(L); },
+      ack: function (id) { var o = load(kind); delete o[id]; save(kind, o); if (MEM[kind]) delete MEM[kind][id]; },
       file: function (id, part) {   // downloaded report (vWork export) as base64, 1 MB of the file per part
         var b = FILES[id]; if (!b) return ""; var n = 1398104, s = part * n; return s < b.length ? b.slice(s, s + n) : "";
       },
