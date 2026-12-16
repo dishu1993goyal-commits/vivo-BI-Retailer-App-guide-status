@@ -107,17 +107,19 @@ public class NotifyWorker extends Worker {
     }
 
     static void postHigh(Context c, int id, String title, String text, String open) {
+        boolean watch = open != null && open.startsWith("watch:");   // ⏱ AI Watch alerts get their own pop-up channel
+        String chId = watch ? "bi_ai_watch" : CHANNEL_LINKS;
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel ch = new NotificationChannel(CHANNEL_LINKS, "Shared link activity", NotificationManager.IMPORTANCE_HIGH);
-            ch.setDescription("Pop-up when someone opens or uses a tool link you shared");
+            NotificationChannel ch = watch ? new NotificationChannel(chId, "AI Watch alerts", NotificationManager.IMPORTANCE_HIGH) : new NotificationChannel(CHANNEL_LINKS, "Shared link activity", NotificationManager.IMPORTANCE_HIGH);
+            ch.setDescription(watch ? "Pop-up for messages and mails that need you, read during your AI Watch hours" : "Pop-up when someone opens or uses a tool link you shared");
             ch.enableVibration(true);
             c.getSystemService(NotificationManager.class).createNotificationChannel(ch);
         }
         Intent i = new Intent(c, MainActivity.class).putExtra("open", open)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent pi = PendingIntent.getActivity(c, id, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        NotificationCompat.Builder b = new NotificationCompat.Builder(c, CHANNEL_LINKS)
+        NotificationCompat.Builder b = new NotificationCompat.Builder(c, chId)
                 .setSmallIcon(R.drawable.ic_stat_bi)
                 .setColor(0xFF4D5BF9)
                 .setContentTitle(title)

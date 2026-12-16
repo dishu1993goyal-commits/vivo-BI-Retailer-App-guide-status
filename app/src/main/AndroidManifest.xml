@@ -96,6 +96,16 @@
             </intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/vchat_ai_service" />
         </service>
+        <!-- ⏱ AI Watch: reads notifications of the watched apps (vChat, Outlook…) during the set hours; never replies or dismisses -->
+        <service
+            android:name=".WatchListener"
+            android:label="@string/app_name"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
         <activity
             android:name=".VchatAiActivity"
             android:label="@string/bi_ai_label"

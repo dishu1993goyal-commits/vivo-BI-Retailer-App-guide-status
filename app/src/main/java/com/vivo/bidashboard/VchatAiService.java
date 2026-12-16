@@ -57,7 +57,7 @@ public class VchatAiService extends AccessibilityService {
         if (pkg == null || pkg.isEmpty() || pkg.startsWith(getPackageName()) || pkg.equals("com.android.systemui")) return false;
         Boolean c = isChat.get(pkg);
         if (c != null) return c;
-        boolean r = pkg.toLowerCase().contains("vchat");
+        boolean r = pkg.toLowerCase().contains("vchat") || pkg.equals("com.microsoft.office.outlook");   // vChat and 📧 Outlook are built in
         try {
             PackageManager pm = getPackageManager();
             ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
@@ -78,6 +78,39 @@ public class VchatAiService extends AccessibilityService {
         ui.removeCallbacks(check);
         ui.postDelayed(check, 250);
         if (recording) { ui.removeCallbacks(recStep); ui.postDelayed(recStep, System.currentTimeMillis() - lastRecAt > 3000 ? 300 : 1100); }   // the screen changed: read it once it settles
+        if (watchOn()) { ui.removeCallbacks(watchStep); ui.postDelayed(watchStep, 2500); }   // ⏱ AI Watch hours: log the screen once it settles
+    }
+    // ---------------- ⏱ AI Watch: during the hours set in BI, every screen you open in a watched app (vChat, Outlook, WhatsApp…) is logged —
+    // only the lines that are new since the last look at that app — for the BI AI's action plan, pending items and reply drafts.
+    private long watchChk = 0; private boolean watchWin = false;
+    private boolean watchOn() { long n = System.currentTimeMillis(); if (n - watchChk > 30000) { watchChk = n; watchWin = WatchStore.inWindow(this); } return watchWin; }
+    private final HashMap<String, java.util.LinkedHashSet<String>> watchSeen = new HashMap<>();
+    private final Runnable watchStep = this::watchCapture;
+    private void watchCapture() {
+        try {
+            String pkg = frontApp();
+            if (pkg == null || !WatchStore.watched(this, pkg)) return;
+            java.util.ArrayList<String> lines = new java.util.ArrayList<>();
+            for (AccessibilityNodeInfo r : appRoots()) { if (r.getPackageName() != null && pkg.equals(r.getPackageName().toString())) watchWalk(r, lines, 0); }
+            if (lines.isEmpty()) return;
+            java.util.LinkedHashSet<String> seen = watchSeen.get(pkg);
+            if (seen == null) { seen = new java.util.LinkedHashSet<>(); watchSeen.put(pkg, seen); }
+            StringBuilder fresh = new StringBuilder();
+            for (String l : lines) if (seen.add(l)) fresh.append(l).append('\n');
+            while (seen.size() > 3000) { java.util.Iterator<String> it = seen.iterator(); it.next(); it.remove(); }
+            if (fresh.length() < 3) return;
+            String head = lines.get(0) + (lines.size() > 1 ? " · " + lines.get(1) : "");
+            WatchStore.add(this, pkg, "screen", "", head.length() > 120 ? head.substring(0, 120) : head, fresh.toString());
+            WatchWorker.soon(this);
+        } catch (Throwable ignored) { }
+    }
+    private void watchWalk(AccessibilityNodeInfo n, java.util.ArrayList<String> out, int depth) {
+        if (n == null || depth > 60 || out.size() > 400) return;
+        CharSequence t = n.getText(), d = n.getContentDescription();
+        String s = t != null && t.length() > 0 ? t.toString() : d != null ? d.toString() : "";
+        s = s.replace('\n', ' ').trim();
+        if (s.length() > 1 && !n.isPassword() && (out.isEmpty() || !out.get(out.size() - 1).equals(s))) out.add(s.length() > 1500 ? s.substring(0, 1500) : s);
+        for (int i = 0; i < n.getChildCount(); i++) { try { watchWalk(n.getChild(i), out, depth + 1); } catch (Throwable ignored) { } }
     }
     // ---------------- ⏺ reading several screens: every screen you open or scroll to is read until you tap the bubble again
     static boolean recording = false;

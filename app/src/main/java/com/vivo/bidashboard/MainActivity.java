@@ -142,7 +142,7 @@ public class MainActivity extends FragmentActivity {
             else if (STATE_APP && profile().optString("state", "").isEmpty()) showPickState();
             else openDashboard();
             refreshProfile();
-            NotifyWorker.schedule(this);
+            NotifyWorker.schedule(this); if (!STATE_APP) WatchWorker.schedule(this);
             ui.postDelayed(() -> checkForUpdate(false), 2500);
         } else {
             showLoginScreen(null);
@@ -186,7 +186,7 @@ public class MainActivity extends FragmentActivity {
                 .putString("last_username", u)
                 .apply();
         saveProfile(res.optJSONObject("profile"));
-        NotifyWorker.schedule(this);
+        NotifyWorker.schedule(this); if (!STATE_APP) WatchWorker.schedule(this);
         ui.postDelayed(this::askNotificationPermission, 1500);
     }
 
@@ -2809,6 +2809,28 @@ public class MainActivity extends FragmentActivity {
         public void setAutopilot(int hour, String days) { getSharedPreferences("vai_auto", MODE_PRIVATE).edit().putInt("hour", hour).putString("days", days == null ? "1,2,3,4,5,6" : days).apply(); }
         @JavascriptInterface
         public String getAutopilot() { SharedPreferences a = getSharedPreferences("vai_auto", MODE_PRIVATE); return a.getInt("hour", -1) + "|" + a.getString("days", "1,2,3,4,5,6"); }
+        // ⏱ AI Watch (admin app): hours, days, apps and names; notification access for reading messages while the apps are closed
+        @JavascriptInterface
+        public String watchGet() {
+            try { SharedPreferences p = WatchStore.prefs(MainActivity.this);
+                String en = android.provider.Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
+                return new JSONObject().put("ok", !STATE_APP).put("on", p.getBoolean("on", false)).put("from", p.getInt("from", 720)).put("to", p.getInt("to", 960)).put("days", p.getString("days", "1,2,3,4,5,6"))
+                        .put("apps", new org.json.JSONArray(p.getString("apps", WatchStore.DEFAULT_APPS))).put("me", p.getString("me", "")).put("notif", en != null && en.contains(getPackageName() + "/")).put("bubble", vchatAi().equals("on"))
+                        .put("inWindow", WatchStore.inWindow(MainActivity.this)).put("today", WatchStore.countToday(MainActivity.this)).toString(); } catch (Throwable t) { return "{}"; }
+        }
+        @JavascriptInterface
+        public String watchSet(String json) {
+            if (STATE_APP) return "no";
+            try { JSONObject j = new JSONObject(json); org.json.JSONArray a = j.optJSONArray("apps"), out = new org.json.JSONArray();
+                for (int i = 0; a != null && i < a.length() && i < 40; i++) { String pk = a.optString(i).trim(); if (pk.equals("vchat") || pk.matches("[A-Za-z][\\w]*(\\.[A-Za-z_][\\w]*)+")) out.put(pk); }
+                WatchStore.prefs(MainActivity.this).edit().putBoolean("on", j.optBoolean("on")).putInt("from", Math.max(0, Math.min(1439, j.optInt("from", 720)))).putInt("to", Math.max(0, Math.min(1440, j.optInt("to", 960))))
+                        .putString("days", j.optString("days", "1,2,3,4,5,6").replaceAll("[^0-6,]", "")).putString("apps", out.toString()).putString("me", j.optString("me", "").trim()).apply();
+                WatchWorker.schedule(MainActivity.this); return "ok"; } catch (Throwable t) { return "bad"; }
+        }
+        @JavascriptInterface
+        public void watchAccess() { ui.post(() -> { try { startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); Toast.makeText(MainActivity.this, "Find “vivo BI Dashboard” and allow notification access", Toast.LENGTH_LONG).show(); } catch (Throwable t) { } }); }
+        @JavascriptInterface
+        public void watchNow() { if (!STATE_APP) WatchWorker.now(MainActivity.this); }
         @JavascriptInterface
         public void vchatAiSettings() { ui.post(() -> { try { startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); Toast.makeText(MainActivity.this, "Installed / Downloaded apps → “✨ BI AI bubble” → turn it on", Toast.LENGTH_LONG).show(); } catch (Throwable t) { } }); }
 
@@ -3484,7 +3506,18 @@ public class MainActivity extends FragmentActivity {
                 return a.toString();
             } catch (Throwable e) { return "[]"; }
         }
-        @JavascriptInterface public void ack(String id) { if (id != null) getSharedPreferences("bot_runs", MODE_PRIVATE).edit().remove(id).apply(); }
+        @JavascriptInterface public void ack(String id) { if (id != null) { getSharedPreferences("bot_runs", MODE_PRIVATE).edit().remove(id).apply(); try { if (id.matches("[A-Za-z0-9_-]{4,30}")) logPartsFile(id).delete(); } catch (Throwable ignored) { } } }
+        /** 📦 big log reads: part i of the rows (a JSON array), "" after the last part. Only for the BI tool page. */
+        @JavascriptInterface public String part(String id, int i) {
+            try {
+                java.util.concurrent.FutureTask<Boolean> page = new java.util.concurrent.FutureTask<>(() -> botPageOk(w));
+                ui.post(page);
+                if (!page.get(2, java.util.concurrent.TimeUnit.SECONDS) || id == null || !id.matches("[A-Za-z0-9_-]{4,30}") || i < 0) return "";
+                java.io.File f = logPartsFile(id); if (!f.exists()) return "";
+                try (java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(new java.io.FileInputStream(f), java.nio.charset.StandardCharsets.UTF_8))) { String ln; int k = 0; while ((ln = br.readLine()) != null) { if (k++ == i) return ln; } }
+                return "";
+            } catch (Throwable e) { return ""; }
+        }
         /** a report file the vWork helper downloaded: base64, 1 MB per part ("" after the end). Only for the BI tool page. */
         @JavascriptInterface public String file(String id, int part) {
             try {
@@ -3500,6 +3533,23 @@ public class MainActivity extends FragmentActivity {
     }
     // the vWork helper pressed Download in vWork's own Process center: keep the file for the BI tool (read-only reports; max 60 MB)
     private volatile boolean pGrab;
+    private volatile boolean pPull;   // 📦 big log reads: pulling the rows from the portal page in parts
+    private java.io.File logPartsFile(String id) { return new java.io.File(getCacheDir(), "botlog_" + id + ".txt"); }
+    /** Pulls part k of n (the reader keeps them as window.__biLogPart(i)), one per line in a cache file, then finishes the run. */
+    private void pullParts(final int k, final int n, final String state, final String banner, final String color) {
+        if (!inPerm || vivoWeb == null || pJob == null) { pPull = false; return; }
+        final String id = pJob.optString("id");
+        if (k >= n) { pPull = false; permFinish(state, banner, color); return; }
+        unblockBanner("📦 Bringing the rows to the BI app… part " + (k + 1) + " of " + n, "#E8F0FE");
+        vivoWeb.evaluateJavascript("(function(){try{return window.__biLogPart?window.__biLogPart(" + k + "):'';}catch(e){return '';}})()", v -> {
+            try {
+                String s = v == null || "null".equals(v) ? "" : new org.json.JSONTokener(v).nextValue().toString();
+                if (s.isEmpty()) throw new Exception("empty part");
+                try (java.io.Writer w = new java.io.OutputStreamWriter(new java.io.FileOutputStream(logPartsFile(id), k > 0), java.nio.charset.StandardCharsets.UTF_8)) { w.write(s); w.write("\n"); }
+                pullParts(k + 1, n, state, banner, color);
+            } catch (Throwable e) { pPull = false; permFinish("err", "⚠ Couldn't bring part " + (k + 1) + " of the rows to the app — try a smaller date range.\nTap here to go back.", "#FDECEC"); }
+        });
+    }
     /** ✨ vWork AI: vWork's export (e.g. from Process center → Download) is fetched here with the vWork login and handed to the AI panel
      *  on the page — the person stays in vWork; the panel offers "⬇ Save to phone". Nothing is sent anywhere else by this step. */
     private void aiGrab(String url, String name, String mime) {
@@ -3632,7 +3682,7 @@ public class MainActivity extends FragmentActivity {
     }
     private void showPerm(WebView from, JSONObject job) {
         if (inPerm || inUnblock) return;
-        inPerm = true; pDone = false; pStop = false; pTick = 0; pLast = "";
+        inPerm = true; pDone = false; pStop = false; pTick = 0; pLast = ""; pPull = false;
         pJob = job; unblockFrom = from;
         uHost = String.valueOf(Uri.parse(job.optString("url")).getHost()).toLowerCase();
         String bmd = job.optString("mode");
@@ -3723,7 +3773,7 @@ public class MainActivity extends FragmentActivity {
             String js = "(function(){try{if(!window." + fn + "){" + src + "}return window." + fn + "(" + c + ");}catch(e){return JSON.stringify({s:'wait',msg:String(e&&e.message||e)});}})()";
             vivoWeb.evaluateJavascript(js, v -> {
                 try {
-                    if (v == null || "null".equals(v) || pDone || !inPerm) return;
+                    if (v == null || "null".equals(v) || pDone || !inPerm || pPull) return;
                     String raw = new org.json.JSONTokener(v).nextValue().toString();
                     JSONObject r = new JSONObject(raw);
                     String s = r.optString("s"), msg = r.optString("msg");
@@ -3745,6 +3795,11 @@ public class MainActivity extends FragmentActivity {
                     if ("rec".equals(s)) { unblockBanner("● Recording · " + r.optInt("n") + " steps. Do the task once, slowly.\nWhen finished, tap Finish on the portal's dark bar (or tap here).", "#FDECEC"); return; }
                     if ("you".equals(s)) { unblockBanner("👉 " + msg, "#FFF4E5"); return; }
                     if ("run".equals(s)) unblockBanner((pStop ? ("bot".equals(pKind) ? "Stopping after this row…  " : "Stopping after this product…  ") : "⏳ " + r.optInt("pct") + "%  ·  ") + msg + (pStop ? "" : "\nKeep the app open. Don't touch the portal while it works."), "#E8F0FE");
+                    else if (("done".equals(s) || "stopped".equals(s)) && r.optInt("parts") > 0 && "bot".equals(pKind)) {   // 📦 big read: pull the rows in parts first
+                        pPull = true; try { logPartsFile(pJob.optString("id")).delete(); } catch (Throwable ignored) { }
+                        boolean dn = "done".equals(s);
+                        pullParts(0, Math.min(r.optInt("parts"), 200), dn ? "done" : "stopped", dn ? "✅ " + msg + "  Tap here to see the result." : "Stopped. Tap here to see what was done.", dn ? "#E6F4EA" : "#FFF4E5");
+                    }
                     else if ("done".equals(s)) permFinish("done", "✅ " + msg + "  Tap here to see the result.", "#E6F4EA");
                     else if ("stopped".equals(s)) permFinish("stopped", "Stopped. Tap here to see what was done.", "#FFF4E5");
                     else if ("err".equals(s) || "busy".equals(s)) permFinish("err", "⚠ " + msg + "\nTap here to go back to the result.", "#FDECEC");
@@ -4160,6 +4215,7 @@ public class MainActivity extends FragmentActivity {
         else if (open.startsWith("toollinks:") && !STATE_APP) showToolPage("toollinks.html", "Tool links", "#log=" + Uri.encode(open.substring(10)));
         else if (open.startsWith("tool:") && !STATE_APP) { String q = open.substring(5), pg = q.contains("#") ? q.substring(0, q.indexOf('#')) : q, h = q.contains("#") ? q.substring(q.indexOf('#')) : "#list"; if (pg.matches("[a-z\\-]+\\.html")) showToolPage(pg, pg.startsWith("ux") ? "UI/UX studio" : pg.startsWith("brd") ? "BRD / FRD studio" : "BI", h); }   // 🎨 from the AI bubble
         else if (open.startsWith("autopilot:") && !STATE_APP) showToolPage("portalbot-ai.html", "vWork AI", "#" + open.substring(10));   // 🌅 run / inbox
+        else if (open.startsWith("watch:") && !STATE_APP) showToolPage("portalbot-ai.html", "vWork AI", "#watch=" + Uri.encode(open.substring(6)));   // ⏱ AI Watch alert / summary
     }
 
     @Override
