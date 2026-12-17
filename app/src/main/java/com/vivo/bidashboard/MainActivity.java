@@ -3709,7 +3709,7 @@ public class MainActivity extends FragmentActivity {
         pJob = job; unblockFrom = from;
         uHost = String.valueOf(Uri.parse(job.optString("url")).getHost()).toLowerCase();
         String bmd = job.optString("mode");
-        uVw = "bot".equals(pKind) && ("vw".equals(bmd) || "ai".equals(bmd) || "elog".equals(bmd));   // ✨ vWork AI and 📜 EMI log use the same remembered vWork login
+        uVw = "bot".equals(pKind) && ("vw".equals(bmd) || "ai".equals(bmd) || "elog".equals(bmd) || "evd".equals(bmd));   // ✨ vWork AI and 📜 EMI log use the same remembered vWork login
         uIlog = "bot".equals(pKind) && "ilog".equals(bmd);   // 📜 IMEI Opera Logs: the same remembered vivo-portal login as permissions / unblock
         uCred = "bot".equals(pKind) && !uVw && !uIlog ? null : portalLoad(uCredId()); uTypedU = ""; uTypedP = ""; uTypedH = ""; uOnLogin = false; uAsked = "bot".equals(pKind) && !uVw && !uIlog;
         ViewGroup content = findViewById(android.R.id.content);
