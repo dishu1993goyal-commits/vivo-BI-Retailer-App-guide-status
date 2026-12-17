@@ -26,6 +26,17 @@ public class WatchListener extends NotificationListenerService {
         try { StatusBarNotification[] a = l.getActiveNotifications(); if (a != null) for (StatusBarNotification s : a) if (l.read(s)) n++; } catch (Throwable ignored) { }
         return n;
     }
+    /** what is in the notification shade now, per app: {pkg: [name, count, watched]} — shown under 🔄 Read now */
+    static org.json.JSONObject shade(android.content.Context c) {
+        org.json.JSONObject o = new org.json.JSONObject();
+        WatchListener l = live; if (l == null) return o;
+        try { StatusBarNotification[] a = l.getActiveNotifications(); if (a != null) for (StatusBarNotification s : a) {
+            String p = s.getPackageName(); org.json.JSONArray e = o.optJSONArray(p);
+            if (e == null) { e = new org.json.JSONArray().put(WatchStore.label(c, p)).put(0).put(WatchStore.watched(c, p)); o.put(p, e); }
+            e.put(1, e.optInt(1) + 1);
+        } } catch (Throwable ignored) { }
+        return o;
+    }
 
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {

@@ -2835,10 +2835,24 @@ public class MainActivity extends FragmentActivity {
             if (STATE_APP) return "{}";
             int n = WatchListener.snapshot(MainActivity.this);
             new Thread(() -> WatchWorker.runOnce(MainActivity.this, true)).start();
-            try { return new JSONObject().put("notifs", n).put("listener", n >= 0).toString(); } catch (Throwable t) { return "{}"; }
+            if (VchatAiService.instance != null) VchatAiService.instance.ui.post(() -> VchatAiService.instance.replayAll());   // 📌 saved screens too
+            try { return new JSONObject().put("notifs", n).put("listener", n >= 0).put("shade", WatchListener.shade(MainActivity.this)).toString(); } catch (Throwable t) { return "{}"; }
+        }
+        // 📌 screens inside apps that AI Watch re-reads in the hours
+        @JavascriptInterface
+        public String watchScreens() { return WatchStore.prefs(MainActivity.this).getString("screens", "[]"); }
+        @JavascriptInterface
+        public String watchScreensSet(String json) { try { org.json.JSONArray a = new org.json.JSONArray(json); WatchStore.prefs(MainActivity.this).edit().putString("screens", a.toString()).apply(); return "ok"; } catch (Throwable t) { return "bad"; } }
+        @JavascriptInterface
+        public String watchRecord(String pkg) {
+            if (STATE_APP || pkg == null || !pkg.matches("[A-Za-z][\\w]*(\\.[A-Za-z_][\\w]*)+")) return "bad";
+            if (VchatAiService.instance == null) return "bubble";
+            ui.post(() -> VchatAiService.instance.startPath(pkg)); return "ok";
         }
         @JavascriptInterface
-        public void watchBattery() { ui.post(() -> { try { startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); Toast.makeText(MainActivity.this, "Find “vivo BI Dashboard” → Don't optimise / Allow background", Toast.LENGTH_LONG).show(); } catch (Throwable t) { try { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } catch (Throwable ignored) { } } }); }
+        public void watchAppInfo() { ui.post(() -> { try { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); Toast.makeText(MainActivity.this, "Battery → Allow background activity / No restrictions", Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } }); }
+        @JavascriptInterface
+        public void watchBattery() { ui.post(() -> { try { startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); return; } catch (Throwable ignored) { } try { startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); Toast.makeText(MainActivity.this, "Find “vivo BI Dashboard” → Don't optimise / Allow background", Toast.LENGTH_LONG).show(); } catch (Throwable t) { try { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } catch (Throwable ignored) { } } }); }
         @JavascriptInterface
         public void vchatAiSettings() { ui.post(() -> { try { startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); Toast.makeText(MainActivity.this, "Installed / Downloaded apps → “✨ BI AI bubble” → turn it on", Toast.LENGTH_LONG).show(); } catch (Throwable t) { } }); }
 
@@ -3273,7 +3287,7 @@ public class MainActivity extends FragmentActivity {
             }
             @Override public void onPageFinished(WebView view, String url) { super.onPageFinished(view, url); CookieManager.getInstance().flush(); }
         });
-        if ("bot".equals(pKind) && "ai".equals(job.optString("mode"))) vivoWeb.addJavascriptInterface(new DownloadBridge(), "AndroidDL");   // ✨ vWork AI: Excel / Word / PDF of an answer go to Downloads
+        if ("bot".equals(pKind) && "ai".equals(job.optString("mode")) && job.optInt("ff") != 1) vivoWeb.addJavascriptInterface(new DownloadBridge(), "AndroidDL");   // ✨ vWork AI: Excel / Word / PDF of an answer go to Downloads
         vivoWeb.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onJsAlert(WebView view, String url, String message, android.webkit.JsResult result) {
                 if (uStep >= 2 && !uDone) { result.confirm(); unblockFinish("done", message); return true; }
@@ -3478,7 +3492,8 @@ public class MainActivity extends FragmentActivity {
                 if ("play".equals(m) && (j.optJSONArray("steps") == null || j.optJSONArray("rows") == null)) return "bad";
                 if ("imq".equals(m) && j.optJSONArray("imeis") == null) return "bad";
                 String u = url == null ? "" : url.trim();
-                if ("mail".equals(m) ? !mailHostOk(u) : !botHostOk(u)) return "bad";
+                boolean ff = "ai".equals(m) && j.optInt("ff") == 1;   // 📝 form filler: any https website, with a fill-only token
+                if ("mail".equals(m) ? !mailHostOk(u) : ff ? !u.startsWith("https://") : !botHostOk(u)) return "bad";
                 if (extMode(m)) {   // take the newest helper script from the same BI site (fixes ship with the website); the bundled copy is the fallback
                     try {
                         java.util.concurrent.FutureTask<String> pu = new java.util.concurrent.FutureTask<>(w::getUrl); ui.post(pu);

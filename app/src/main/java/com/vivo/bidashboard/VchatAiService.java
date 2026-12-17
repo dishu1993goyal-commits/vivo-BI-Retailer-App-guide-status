@@ -44,11 +44,11 @@ public class VchatAiService extends AccessibilityService {
     private WindowManager wm;
     private TextView bubble;
     private WindowManager.LayoutParams lp;
-    private final Handler ui = new Handler(Looper.getMainLooper());
+    final Handler ui = new Handler(Looper.getMainLooper());
     private final HashMap<String, Boolean> isChat = new HashMap<>();
     private String fgPkg = "";
 
-    @Override protected void onServiceConnected() { instance = this; wm = (WindowManager) getSystemService(WINDOW_SERVICE); }
+    @Override protected void onServiceConnected() { instance = this; wm = (WindowManager) getSystemService(WINDOW_SERVICE); ui.postDelayed(screenTick, 20000); }
     @Override public void onDestroy() { hide(); instance = null; super.onDestroy(); }
     @Override public void onInterrupt() { }
 
@@ -75,6 +75,7 @@ public class VchatAiService extends AccessibilityService {
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e == null || e.getPackageName() == null) return;
         if (e.getPackageName().toString().equals(getPackageName()) && bubble != null) return;   // our own bubble
+        if (e.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED) { if (pathPkg != null) pathClick(e); return; }
         ui.removeCallbacks(check);
         ui.postDelayed(check, 250);
         if (recording) { ui.removeCallbacks(recStep); ui.postDelayed(recStep, System.currentTimeMillis() - lastRecAt > 3000 ? 300 : 1100); }   // the screen changed: read it once it settles
@@ -89,7 +90,7 @@ public class VchatAiService extends AccessibilityService {
     private void watchCapture() {
         try {
             String pkg = frontApp();
-            if (pkg == null || !WatchStore.watched(this, pkg)) return;
+            if (replaying || pkg == null || !WatchStore.watched(this, pkg)) return;
             java.util.ArrayList<String> lines = new java.util.ArrayList<>();
             for (AccessibilityNodeInfo r : appRoots()) { if (r.getPackageName() != null && pkg.equals(r.getPackageName().toString())) watchWalk(r, lines, 0); }
             if (lines.isEmpty()) return;
@@ -103,6 +104,142 @@ public class VchatAiService extends AccessibilityService {
             WatchStore.add(this, pkg, "screen", "", head.length() > 120 ? head.substring(0, 120) : head, fresh.toString());
             WatchWorker.soon(this);
         } catch (Throwable ignored) { }
+    }
+
+    // ---------------- 📌 AI Watch screens: a screen deep inside an app (e.g. vChat → Workplace → Reports) that the AI re-reads every N minutes in the hours.
+    // ⏺ Record: the app opens, you tap your way to the screen (each tap's label is remembered), then tap the 📌 bubble to save.
+    // ▶ Replay (in the hours, phone unlocked): open the app, tap the same labels, read the screen (+3 scrolls), add it to the AI Watch log, go back.
+    static String pathPkg = null;
+    static final java.util.ArrayList<String> pathSteps = new java.util.ArrayList<>();
+    private long lastClickAt = 0;
+    void startPath(String pkg) {
+        pathPkg = pkg; pathSteps.clear();
+        try { Intent li = getPackageManager().getLaunchIntentForPackage(pkg); if (li != null) { li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP); startActivity(li); } } catch (Throwable ignored) { }
+        android.widget.Toast.makeText(this, "📌 Tap your way to the screen, then tap the 📌 bubble to save it", android.widget.Toast.LENGTH_LONG).show();
+        ui.postDelayed(() -> { checkFront(); if (bubble != null) agentBubble("📌"); }, 1500);
+    }
+    private void pathClick(AccessibilityEvent e) {
+        if (pathPkg == null || e.getPackageName() == null || !pathPkg.equals(e.getPackageName().toString())) return;
+        String l = "";
+        try { AccessibilityNodeInfo n = e.getSource(); if (n != null) l = nodeLabel(n); } catch (Throwable ignored) { }
+        if (l.isEmpty() && e.getText() != null && !e.getText().isEmpty()) l = String.valueOf(e.getText().get(0));
+        if (l.isEmpty() && e.getContentDescription() != null) l = e.getContentDescription().toString();
+        l = l.replaceAll("\\s+", " ").trim(); if (l.isEmpty() || l.length() > 60) return;
+        if (System.currentTimeMillis() - lastClickAt < 400 && !pathSteps.isEmpty()) return;
+        lastClickAt = System.currentTimeMillis();
+        if (pathSteps.size() < 12) pathSteps.add(l);
+        android.widget.Toast.makeText(this, "📌 " + pathSteps.size() + ": " + l, android.widget.Toast.LENGTH_SHORT).show();
+    }
+    void savePath() {
+        String pkg = pathPkg; pathPkg = null;
+        if (pkg == null) return;
+        String title = "";
+        try { java.util.ArrayList<String> L = new java.util.ArrayList<>(); for (AccessibilityNodeInfo r : appRoots()) watchWalk(r, L, 0); if (!L.isEmpty()) title = L.get(0); } catch (Throwable ignored) { }
+        String name = WatchStore.label(this, pkg) + " → " + (pathSteps.isEmpty() ? (title.isEmpty() ? "home" : title) : pathSteps.get(pathSteps.size() - 1));
+        try {
+            org.json.JSONArray a = new org.json.JSONArray(WatchStore.prefs(this).getString("screens", "[]"));
+            a.put(new org.json.JSONObject().put("id", Long.toString(System.currentTimeMillis(), 36)).put("name", name.length() > 60 ? name.substring(0, 60) : name).put("pkg", pkg).put("steps", new org.json.JSONArray(pathSteps)).put("every", 30).put("on", true));
+            WatchStore.prefs(this).edit().putString("screens", a.toString()).apply();
+        } catch (Throwable ignored) { }
+        stopAgent("📌 Saved “" + name + "” — AI Watch reads it every 30 min in your hours");
+        try { startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("open", "watch:screens")); } catch (Throwable ignored) { }
+    }
+    private boolean replaying = false;
+    private final Runnable screenTick = this::screenTick;
+    private void screenTick() {
+        ui.removeCallbacks(screenTick); ui.postDelayed(screenTick, 60000);
+        try {
+            if (replaying || agentOn || recording || pathPkg != null || !WatchStore.inWindow(this)) return;
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            android.app.KeyguardManager km = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+            if (pm == null || !pm.isInteractive() || (km != null && km.isKeyguardLocked())) return;   // only while you use the phone (it can't open apps on a locked screen)
+            org.json.JSONArray a = new org.json.JSONArray(WatchStore.prefs(this).getString("screens", "[]"));
+            long now = System.currentTimeMillis();
+            for (int i = 0; i < a.length(); i++) {
+                org.json.JSONObject s = a.optJSONObject(i);
+                if (s == null || !s.optBoolean("on", true)) continue;
+                long lastAt = WatchStore.prefs(this).getLong("scr_" + s.optString("id"), 0);
+                if (now - lastAt < Math.max(15, s.optInt("every", 30)) * 60000L) continue;
+                replay(s, null); return;   // one screen per minute
+            }
+        } catch (Throwable ignored) { }
+    }
+    /** ▶ Read now from BI: every saved screen one after another, any time of day */
+    void replayAll() {
+        try { org.json.JSONArray a = new org.json.JSONArray(WatchStore.prefs(this).getString("screens", "[]")); replayFrom(a, 0); } catch (Throwable ignored) { }
+    }
+    private void replayFrom(org.json.JSONArray a, int i) {
+        if (i >= a.length()) { WatchWorker.soon(this); return; }
+        org.json.JSONObject s = a.optJSONObject(i);
+        if (s == null || !s.optBoolean("on", true)) { replayFrom(a, i + 1); return; }
+        replay(s, () -> ui.postDelayed(() -> replayFrom(a, i + 1), 1500));
+    }
+    private void replay(org.json.JSONObject s, Runnable then) {
+        final String pkg = s.optString("pkg"), back = fgPkg;
+        Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
+        if (li == null) { if (then != null) then.run(); return; }
+        replaying = true;
+        WatchStore.prefs(this).edit().putLong("scr_" + s.optString("id"), System.currentTimeMillis()).apply();
+        android.widget.Toast.makeText(this, "📌 AI Watch is reading “" + s.optString("name") + "”…", android.widget.Toast.LENGTH_SHORT).show();
+        li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { startActivity(li); } catch (Throwable t) { replaying = false; if (then != null) then.run(); return; }
+        final org.json.JSONArray st = s.optJSONArray("steps");
+        ui.postDelayed(() -> replayStep(s, st, 0, pkg, back, then), 3000);
+    }
+    private AccessibilityNodeInfo findLabel(AccessibilityNodeInfo n, String want, boolean exact, int d) {
+        if (n == null || d > 50) return null;
+        String l = n.isVisibleToUser() ? nodeLabel(n) : "";
+        if (!l.isEmpty() && (exact ? l.equalsIgnoreCase(want) : l.toLowerCase().contains(want.toLowerCase()))) return n;
+        for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo r = findLabel(n.getChild(i), want, exact, d + 1); if (r != null) return r; }
+        return null;
+    }
+    private void replayStep(org.json.JSONObject s, org.json.JSONArray st, int k, String pkg, String back, Runnable then) {
+        if (st != null && k < st.length()) {
+            String want = st.optString(k); AccessibilityNodeInfo hit = null;
+            for (AccessibilityNodeInfo r : appRoots()) { hit = findLabel(r, want, true, 0); if (hit != null) break; }
+            if (hit == null) for (AccessibilityNodeInfo r : appRoots()) { hit = findLabel(r, want, false, 0); if (hit != null) break; }
+            if (hit != null) tapNode(hit);
+            ui.postDelayed(() -> replayStep(s, st, k + 1, pkg, back, then), 2200);
+            return;
+        }
+        final java.util.ArrayList<String> L = new java.util.ArrayList<>();
+        replayRead(s, pkg, back, then, L, 0);
+    }
+    private void replayRead(org.json.JSONObject s, String pkg, String back, Runnable then, java.util.ArrayList<String> L, int sc) {
+        try { java.util.ArrayList<String> now = new java.util.ArrayList<>(); for (AccessibilityNodeInfo r : appRoots()) watchWalk(r, now, 0); for (String x : now) if (!L.contains(x)) L.add(x); } catch (Throwable ignored) { }
+        if (sc < 3) {
+            AccessibilityNodeInfo big = null; for (AccessibilityNodeInfo r : appRoots()) big = biggestScroller(r, big);
+            if (big != null && big.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) { ui.postDelayed(() -> replayRead(s, pkg, back, then, L, sc + 1), 1300); return; }
+        }
+        StringBuilder sb = new StringBuilder(); for (String x : L) { if (sb.length() > 5800) break; sb.append(x).append('\n'); }
+        WatchStore.add(this, pkg, "screen", "📌 " + s.optString("name"), "📌 " + s.optString("name"), sb.toString());
+        WatchWorker.soon(this);
+        try {
+            Intent bi = back == null || back.equals(pkg) ? null : getPackageManager().getLaunchIntentForPackage(back);
+            if (bi != null) { bi.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(bi); } else performGlobalAction(GLOBAL_ACTION_HOME);
+        } catch (Throwable ignored) { performGlobalAction(GLOBAL_ACTION_HOME); }
+        replaying = false;
+        if (then != null) then.run();
+    }
+
+    // ---------------- 📝 form filler: fields the AI couldn't fill — what to put and where to find it — on a card over the app
+    private String agentGuide = "";
+    private android.widget.LinearLayout guideBox;
+    private void showGuide(String text) {
+        try { if (guideBox != null) wm.removeView(guideBox); } catch (Throwable ignored) { }
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this); box.setOrientation(android.widget.LinearLayout.VERTICAL); box.setPadding(dp(14), dp(12), dp(14), dp(12));
+        GradientDrawable bg = new GradientDrawable(); bg.setColor(Color.WHITE); bg.setCornerRadius(dp(16)); bg.setStroke(dp(2), Color.parseColor("#F59E0B")); box.setBackground(bg); box.setElevation(dp(10));
+        TextView h = new TextView(this); h.setText("📝 Fill these yourself"); h.setTextColor(Color.parseColor("#151833")); h.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15); h.setTypeface(null, android.graphics.Typeface.BOLD); box.addView(h);
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        TextView t = new TextView(this); t.setText(text); t.setTextColor(Color.parseColor("#33385C")); t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f); t.setTextIsSelectable(false); sv.addView(t);
+        box.addView(sv, new android.widget.LinearLayout.LayoutParams(-1, Math.min(dp(320), getResources().getDisplayMetrics().heightPixels / 3)));
+        TextView ok = new TextView(this); ok.setText("OK"); ok.setTextColor(Color.WHITE); ok.setPadding(dp(18), dp(8), dp(18), dp(8));
+        GradientDrawable g = new GradientDrawable(); g.setColor(Color.parseColor("#4B3FD1")); g.setCornerRadius(dp(99)); ok.setBackground(g);
+        android.widget.LinearLayout.LayoutParams ol = new android.widget.LinearLayout.LayoutParams(-2, -2); ol.topMargin = dp(8); box.addView(ok, ol);
+        WindowManager.LayoutParams p = new WindowManager.LayoutParams(-1, -2, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+        p.gravity = Gravity.BOTTOM; p.y = dp(80); p.horizontalMargin = 0.03f;
+        ok.setOnClickListener(v -> { try { wm.removeView(box); } catch (Throwable ignored) { } guideBox = null; });
+        try { wm.addView(box, p); guideBox = box; } catch (Throwable ignored) { }
     }
     private void watchWalk(AccessibilityNodeInfo n, java.util.ArrayList<String> out, int depth) {
         if (n == null || depth > 60 || out.size() > 400) return;
@@ -169,7 +306,7 @@ public class VchatAiService extends AccessibilityService {
         String pkg = frontApp();
         if (pkg == null || pkg.equals("com.android.systemui") || pkg.contains("inputmethod") || pkg.contains("keyboard")) return;   // unknown / shade / keyboard: keep as is
         fgPkg = pkg.equals(getPackageName()) ? fgPkg : pkg;
-        if (chatApp(pkg)) { miss = 0; show(); return; }
+        if (chatApp(pkg) || (pathPkg != null && pkg.equals(pathPkg))) { miss = 0; show(); if (pathPkg != null) agentBubble("📌"); return; }
         if (pkg.equals(getPackageName())) { hide(); return; }   // our ✨ sheet is open
         if (bubble != null && ++miss < 2) { ui.postDelayed(check, 400); return; }   // make sure before hiding
         miss = 0; hide();
@@ -205,6 +342,7 @@ public class VchatAiService extends AccessibilityService {
                         return true;
                     case MotionEvent.ACTION_UP:
                         if (moved) getSharedPreferences("vchat_ai", MODE_PRIVATE).edit().putInt("y", lp.y).apply();
+                        else if (pathPkg != null) savePath();
                         else if (uiRec) stopUi();
                         else if (pagesOn) stopPages();
                         else if (agentOn) stopAgent("⏹ Stopped");
@@ -604,7 +742,7 @@ public class VchatAiService extends AccessibilityService {
     private static final java.util.regex.Pattern RISKY = java.util.regex.Pattern.compile("(?i)save|submit|send|pay|payment|buy|order|checkout|place|delete|remove|approve|reject|confirm|transfer|cancel|log ?out|sign ?out|post|share|call|book");
     private static final String API = "https://vivo-business-innovation-dashboard-22.netlify.app/api/auth";
     void startAgent(String cmd) {
-        agentCmd = cmd == null ? "" : cmd.trim(); if (agentCmd.isEmpty()) return;
+        agentCmd = cmd == null ? "" : cmd.trim(); if (agentCmd.isEmpty()) return; agentGuide = "";
         agentRound = 0; agentLog.clear(); agentOn = true; recording = false;
         agentBubble("🤖");
         android.widget.Toast.makeText(this, "🤖 Working on: " + agentCmd + " — tap the bubble to stop", android.widget.Toast.LENGTH_LONG).show();
@@ -617,6 +755,7 @@ public class VchatAiService extends AccessibilityService {
     }
     void stopAgent(String why) {
         agentOn = false; hideAsk();
+        if (!agentGuide.isEmpty()) { final String g = agentGuide; agentGuide = ""; ui.postDelayed(() -> showGuide(g), 600); }
         if (bubble != null) { GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{Color.parseColor("#5B5BF7"), Color.parseColor("#A84BF5")}); g.setShape(GradientDrawable.OVAL); bubble.setBackground(g); bubble.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22); bubble.setText("✨"); }
         android.widget.Toast.makeText(this, why, android.widget.Toast.LENGTH_LONG).show();
     }
@@ -678,6 +817,7 @@ public class VchatAiService extends AccessibilityService {
     }
     private void agentDo(org.json.JSONObject r) {
         if (!agentOn) return;
+        if (r != null && !r.optString("guide").isEmpty()) agentGuide = r.optString("guide");
         if (r == null) { stopAgent("🤖 No connection to the BI server"); return; }
         if (!r.optBoolean("ok")) { stopAgent("🤖 " + r.optString("error", "Couldn't plan that")); return; }
         org.json.JSONArray st = r.optJSONArray("steps"); final String say = r.optString("say", ""); final boolean done = r.optBoolean("done", false);

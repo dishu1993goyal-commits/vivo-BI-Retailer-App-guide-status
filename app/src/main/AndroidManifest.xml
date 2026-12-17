@@ -10,6 +10,7 @@
     <uses-permission android:name="android.permission.CALL_PHONE" android:maxSdkVersion="25" />
     <!-- Survey / support / update notifications -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- In-app update: install the newer APK -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Scan the web login QR code -->
