@@ -171,6 +171,13 @@
       } catch (e) { rej("send"); }
     });
   }
+  // ⏱ which field a time column wants by its name — Request Time and Response Time often show the same second, so values alone can't tell them apart
+  function timeAff(h) {
+    h = String(h).toLowerCase(); if (!/time|date/.test(h)) return null;
+    if (/resp|return|end|finish|reply/.test(h)) return /res(p|ponse)?[\w]*?(time|date|at$)|return\w*(time|date)|end\w*(time|date)|finish|reply\w*time|rsp\w*time/i;
+    if (/req|creat|start|call|send/.test(h)) return /req\w*(time|date)|creat\w*(time|date)|start\w*time|call\w*time|send\w*time/i;
+    return null;
+  }
   function keyMap(heads, screen, arr) {   // which object field fills which column — matched on the rows already on screen (prefix match, so cut "…" cells count too)
     var H = heads.map(function (h) { return String(h).toLowerCase(); }), ks = {}, dg = function (v) { return String(v == null ? "" : v).replace(/\s+/g, ""); };
     arr.slice(0, 50).forEach(function (o) { Object.keys(o || {}).forEach(function (k) { ks[k] = 1; }); }); ks = Object.keys(ks);
@@ -183,10 +190,15 @@
         var L = iI >= 0 && kI ? byIm[dg(r[iI])] || [] : arr.slice(0, 50), v = dg(String(r[i] || "").replace(/(…|\.\.\.)$/, "")); if (v.length < 2) return;
         L.forEach(function (o) { ks.forEach(function (k) { var ov = dg(sval(o[k])); if (!ov) return; if (ov === v || (v.length >= 6 && ov.indexOf(v) === 0) || (/time|date/.test(h) && String(o[k]).replace(/\D/g, "").slice(0, 12) === v.replace(/\D/g, "").slice(0, 12) && v.replace(/\D/g, "").length >= 12) || (/time|date/.test(h) && /^\d{12,13}$/.test(String(o[k])) && dg(fmtT(o[k])) === v)) votes[k] = (votes[k] || 0) + 1; }); });
       });
-      var best = Object.keys(votes).sort(function (a, b) { return votes[b] - votes[a] || a.length - b.length; })[0];
+      var aff = timeAff(h), vk = Object.keys(votes), ak = aff ? vk.filter(function (k) { return aff.test(k); }) : [];
+      if (aff && !ak.length && vk.length) { var other = vk.filter(function (k) { return !/req|creat|start/i.test(k) || /res(p|ponse)|end|return|finish/i.test(k); }); if (/resp|return|end|finish|reply/.test(h) && other.length) ak = other; }
+      var w3 = (h.match(/[a-z]{3}/) || [""])[0], pref = function (k) { return w3 && k.toLowerCase().indexOf(w3) >= 0 ? 0 : 1; };   // "Request Time" → requestTime before createTime
+      var best = (ak.length ? ak : vk).sort(function (a, b) { return votes[b] - votes[a] || pref(a) - pref(b) || a.length - b.length; })[0];
       if (best) return best;
       if (i === iI) return kI || null;
       var pick = function (re) { return ks.filter(function (k) { return re.test(k); })[0] || null; };
+      if (aff && pick(aff)) return pick(aff);
+      if (/time|date/.test(h)) return /resp|return|end|finish/.test(h) ? null : pick(/req.*time|createtime|create_time|reqtime|time/i);
       if (/request\s*param|^request/.test(h)) return pick(/req.*(param|body|data|content|msg|json)|^request|reqparam|inparam|input/i);
       if (/response\s*param|^response/.test(h)) return pick(/res.*(param|body|data|content|msg|json)|^response|resparam|outparam|output|result/i);
       if (/time/.test(h)) return pick(/req.*time|createtime|create_time|reqtime|time/i);
@@ -194,7 +206,7 @@
       if (/api/.test(h)) return pick(/api|method|interface/i);
       return null;
     });
-    km.ok = function (idxRe) { var i = H.findIndex(function (h) { return idxRe.test(h); }); return i < 0 || !!km[i]; };
+    km.ok = function (idxRe) { var i = H.findIndex(function (h) { return idxRe.test(h) && !/time|date/.test(h); }); return i < 0 || !!km[i]; };
     return km;
   }
   function fmtT(v) { if (typeof v === "number" || /^\d{12,13}$/.test(String(v))) { var d = new Date(+v), p = function (n) { return ("0" + n).slice(-2); }; return d.getFullYear() + "/" + p(d.getMonth() + 1) + "/" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds()); } return v; }
@@ -211,8 +223,9 @@
     var kI = Object.keys(arr[0] || {}).filter(function (k) { return /imei/i.test(k) && !/list|s$/i.test(k); })[0];
     H.forEach(function (h, i) {
       if (!/time|date/.test(h)) return;
-      var best = null;
-      ks.forEach(function (k) {
+      var best = null, aff = timeAff(h), ka = aff ? ks.filter(function (k) { return aff.test(k); }) : [];
+      var w3 = (h.match(/[a-z]{3}/) || [""])[0]; if (ka.length > 1 && w3) ka.sort(function (x, y) { return (x.toLowerCase().indexOf(w3) >= 0 ? 0 : 1) - (y.toLowerCase().indexOf(w3) >= 0 ? 0 : 1); });
+      (ka.length ? ka : ks).forEach(function (k) {
         var cnt = {}, n = 0;
         screen.forEach(function (r) {
           var sv = naive(r[i]); if (isNaN(sv)) return;
