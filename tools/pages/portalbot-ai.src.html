@@ -82,7 +82,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
   function plain(t) { return String(t).replace(/\*\*(.+?)\*\*/g, "*$1*").replace(/^#{1,4}\s*/gm, ""); }
   function copy(t) { var v = plain(t); var done = function () { toast("Copied — paste it in vChat / WhatsApp"); }; if (navigator.clipboard) navigator.clipboard.writeText(v).then(done, fb); else fb(); function fb() { var a = document.createElement("textarea"); a.value = v; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); done(); } catch (e) { } a.remove(); } }
   function tabs() {
-    var T = [["askbi", "💬 Ask BI"], ["watch", "⏱ AI Watch"], ["auto", "🌅 Autopilot"], ["use", "✨ Use in vWork"], ["ask", "📋 Ask about a report"], ["hist", "🕘 History"], ["pr", "⭐ My prompts"], ["vchat", "💬 vChat"], ["sites", "🌐 Apps & websites"], ["mcp", "🔌 Claude / ChatGPT"]];
+    var T = [["askbi", "💬 Ask BI"], ["watch", "⏱ AI Watch"], ["form", "📝 Form filler"], ["auto", "🌅 Autopilot"], ["use", "✨ Use in vWork"], ["ask", "📋 Ask about a report"], ["hist", "🕘 History"], ["pr", "⭐ My prompts"], ["vchat", "💬 vChat"], ["sites", "🌐 Apps & websites"], ["mcp", "🔌 Claude / ChatGPT"]];
     $("tabs").innerHTML = T.map(function (x) { return '<button data-t="' + x[0] + '" class="' + (TAB === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join("");
     [].forEach.call($("tabs").querySelectorAll("button"), function (b) { b.onclick = function () { TAB = b.dataset.t; if (TAB === "hist") HIST = null; draw(); }; });
   }
@@ -99,7 +99,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
   window.addEventListener("message", function (e) { if (e.data && (e.data.biAi === "kept" || e.data.biAiKept)) histFresh(); });
   var LOGIC = [];
   function load() { return Promise.all([api({ action: "vai-hist" }), api({ action: "vai-meta" })]).then(function (rr) { var r = rr[0]; if (r.ok) { HIST = r.items; USED = r.used; LIMIT = r.limit; PROMPTS = r.prompts || []; } else HIST = HIST || []; if (rr[1].ok) { MODES = rr[1].modes; LOGIC = rr[1].logic; } }); }
-  function draw() { tabs(); if (TAB === "use") return dUse(); if (TAB === "ask") return dAsk(); if (TAB === "hist") return dHist(); if (TAB === "vchat") return dVchat(); if (TAB === "auto") return dAuto(); if (TAB === "askbi") return dAskBI(); if (TAB === "mcp") return dMcp(); if (TAB === "sites") return dSites(); if (TAB === "watch") return dWatch(); return dPr(); }
+  function draw() { tabs(); if (TAB === "use") return dUse(); if (TAB === "ask") return dAsk(); if (TAB === "hist") return dHist(); if (TAB === "vchat") return dVchat(); if (TAB === "auto") return dAuto(); if (TAB === "askbi") return dAskBI(); if (TAB === "mcp") return dMcp(); if (TAB === "sites") return dSites(); if (TAB === "watch") return dWatch(); if (TAB === "form") return dForm(); return dPr(); }
   var FEAT = '<div class="feat"><div><b>📝 Summary</b>Headline numbers, best &amp; weakest, what to do next</div><div><b>💡 Insights</b>Outliers, gaps and risks, ranked by impact</div><div><b>🏆 Top / bottom</b>Top 5 and bottom 5 with their numbers</div><div><b>💬 vChat message</b>Ready to paste in vChat or WhatsApp</div><div><b>📚 All pages</b>Turns every page (or scrolls the list) and reads all rows — up to 10,000</div><div><b>🧮 Formulas</b>14 exact templates: count, total, pivot, ageing, achievement %, growth…</div><div><b>📄 PDF · 📝 Word · 📊 Excel</b>Every answer as a file; the Excel keeps live formulas</div><div><b>➕ 18 questions</b>Status-wise, pending &amp; oldest, workload, trend, KPI table, HO summary, Hindi…</div><div><b>❓ Explain screen</b>What each filter and column means</div><div><b>⭐ Your prompts</b>Your own one-tap questions</div></div>';
 
   // ---------------- use inside vWork
@@ -266,10 +266,39 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
       '<div class="help">The bubble reads only the screen you open, only when you tap it, and sends that text to the BI AI. Messages are never sent by the app.</div></div>';
     if ($("vcon")) $("vcon").onclick = function () { VC.vchatAiSettings(); };
   }
+  // ---------------- 📝 AI Form Filler: 🪪 My info (saved in BI — the same on app and web) + where it works
+  var ME = null;
+  function dForm() {
+    VIEW.innerHTML = '<div class="card">Loading…</div>';
+    api({ action: "vai-me-get" }).then(function (r) { ME = r.ok ? r.me : { items: [], notes: "" }; fDraw(); });
+  }
+  function fDraw() {
+    var it = (ME.items || []).length ? ME.items : [{ k: "Employee code", v: "" }, { k: "Department", v: "" }, { k: "Office address", v: "" }, { k: "City", v: "" }, { k: "PIN code", v: "" }];
+    var h = '<div class="card"><b>📝 AI Form Filler</b><p class="muted2">Open any form — a website in the BI browser, a website in Chrome / Edge, or an app on this phone — and tap <b>📝</b>. The AI fills every field it knows from <b>🪪 My info</b> and your BI profile (name, mobile, email, designation, state), and for the rest tells you <b>what to put and where to find it</b>. It never types passwords / OTP / card / Aadhaar / PAN numbers and never submits — you check and submit.</p>' +
+      '<div class="row" style="margin-top:8px"><input id="furl" style="flex:1;min-width:180px" placeholder="https://… form link"><button class="btn" id="fgo">🌐 Open in BI browser</button></div>' +
+      '<div class="help">📱 <b>Apps on this phone & Chrome on the phone:</b> open the form, tap the ✨ bubble → <b>📝 Fill this form</b>. The bubble shows on the apps in <b>🌐 Apps & websites → Phone apps</b> — add Chrome or any app there (➕ Pick from this phone).<br>💻 <b>Computer:</b> with the vivo BI helper, the ✨ panel has <b>📝</b> next to 🤖 on the websites in your list.</div></div>';
+    h += '<div class="card"><b>🪪 My info</b><div class="muted2">Saved in BI — used by the app, the phone bubble and the computer panel. Don\'t save passwords, OTPs or card / bank / Aadhaar / PAN numbers (they are never typed anyway).</div><div id="frows">' +
+      it.map(function (x, i) { return '<div class="row" style="margin-top:6px"><input data-fk="' + i + '" value="' + esc(x.k) + '" placeholder="Field" style="width:38%"><input data-fv="' + i + '" value="' + esc(x.v) + '" placeholder="Value" style="flex:1"><button class="btn sm ghost" data-fx="' + i + '">✕</button></div>'; }).join("") +
+      '</div><div class="row" style="margin-top:8px"><button class="btn sm ghost" id="fadd">➕ Add field</button><button class="btn" id="fsave">💾 Save</button></div>' +
+      '<label class="muted2" style="display:block;margin-top:10px;font-weight:700">Anything else the AI should know (format preferences, alternate address, team names…)</label><textarea class="paste" id="fnotes" style="height:70px">' + esc(ME.notes || "") + '</textarea>' +
+      '<label class="muted2" style="display:block;margin-top:10px;font-weight:700">📎 Paste text from a document (visiting card, resume, offer letter, GST certificate…) — the AI picks out the details</label><textarea class="paste" id="fdoc" style="height:80px" placeholder="Paste here…"></textarea><button class="btn sm" id="fext" style="margin-top:6px">✨ Pick out details</button></div>';
+    VIEW.innerHTML = h;
+    var rows = function () { var L = []; [].forEach.call(VIEW.querySelectorAll("[data-fk]"), function (k) { var v = VIEW.querySelector('[data-fv="' + k.dataset.fk + '"]'); L.push({ k: k.value.trim(), v: v ? v.value.trim() : "" }); }); return L; };
+    $("fadd").onclick = function () { ME.items = rows().concat([{ k: "", v: "" }]); ME.notes = $("fnotes").value; fDraw(); };
+    [].forEach.call(VIEW.querySelectorAll("[data-fx]"), function (b) { b.onclick = function () { var L = rows(); L.splice(+b.dataset.fx, 1); ME.items = L; ME.notes = $("fnotes").value; fDraw(); }; });
+    $("fsave").onclick = function () { api({ action: "vai-me-set", items: rows().filter(function (x) { return x.k && x.v; }), notes: $("fnotes").value }).then(function (r) { if (!r.ok) return toast(r.error); ME = r.me; toast("✅ Saved — app, bubble and computer use it now"); fDraw(); }); };
+    $("fext").onclick = function () { var b = this, tx = $("fdoc").value.trim(); if (!tx) return toast("Paste some text first"); b.disabled = true; b.textContent = "Reading…"; api({ action: "vai-me-extract", text: tx }).then(function (r) { b.disabled = false; b.textContent = "✨ Pick out details"; if (!r.ok) return toast(r.error); var L = rows().filter(function (x) { return x.k && x.v; }), have = {}; L.forEach(function (x) { have[x.k.toLowerCase()] = 1; }); r.items.forEach(function (x) { if (!have[x.k.toLowerCase()]) L.push(x); }); ME.items = L; ME.notes = $("fnotes").value; fDraw(); toast(r.items.length + " details found — check and 💾 Save"); }); };
+    $("fgo").onclick = function () {
+      var u = $("furl").value.trim(); if (!/^https?:\/\//i.test(u)) u = "https://" + u; if (!/^https:\/\/[^\s]+\.[^\s]+/i.test(u)) return toast("Type a valid https:// link");
+      if (!BB) { window.open(u, "_blank"); return toast("Opened in a new tab — tap ✨ → 📝 (vivo BI helper; add the site in 🌐 Apps & websites)"); }
+      var b = this; b.disabled = true;
+      api({ action: "vai-tok-ff" }).then(function (t) { b.disabled = false; if (!t.ok) return toast(t.error); var res = BB.run(JSON.stringify({ id: "ff" + Date.now().toString(36), mode: "ai", ff: 1, tok: t.tok, api: location.origin + "/api/auth" }), u); toast(res === "ok" ? "Opening… tap ✨ → 📝 on the form" : res === "busy" ? "Another portal window is open — close it first" : res === "bad" ? "Update the BI Admin app to 10.8 for any website" : "Open this from the BI Admin app"); });
+    };
+  }
   // ---------------- ⏱ AI Watch: set hours → the app reads vChat / Outlook / WhatsApp… (notifications + screens) and the helper re-reads vWork pages;
   // the AI keeps the action plan, pending items and reply drafts; the phone pops a notification for what needs you
   var WD = null, WDAY = "", WFOCUS = "", WAPPS = [["vchat", "💬 vChat"], ["com.microsoft.office.outlook", "📧 Outlook"], ["com.whatsapp", "🟢 WhatsApp"], ["com.whatsapp.w4b", "🟢 WhatsApp Business"], ["com.google.android.gm", "✉️ Gmail"], ["com.microsoft.teams", "👥 Teams"]];
-  var WC = window.BIApp && window.BIApp.watchGet ? window.BIApp : null, WNAMES = null, WADD = [], WPOLL = 0;
+  var WSHADE = null, WC = window.BIApp && window.BIApp.watchGet ? window.BIApp : null, WNAMES = null, WADD = [], WPOLL = 0;
   function wNames() { if (!WNAMES) { WNAMES = {}; try { JSON.parse(WC && WC.installedApps ? WC.installedApps() || "[]" : "[]").forEach(function (x) { WNAMES[x.pkg] = x.name; }); } catch (e) { } } return WNAMES; }
   function wTime(m) { m = +m || 0; return ("0" + Math.floor(m / 60) % 24).slice(-2) + ":" + ("0" + m % 60).slice(-2); }
   function wMin(v) { var p = String(v || "").split(":"); return (+p[0] || 0) * 60 + (+p[1] || 0); }
@@ -295,10 +324,12 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
     if (WC) h += '<div class="help ' + (ph.notif ? "g" : "w") + '">' + (ph.notif ? "✅ Notification access is on — messages and mails are read even when the apps are closed." : "🔔 <b>Allow notification access</b> so the app can read new vChat / Outlook / WhatsApp messages while those apps are closed.") + (ph.notif ? "" : ' <button class="btn sm" id="wacc">Allow</button>') + "</div>" +
       '<div class="help ' + (ph.bubble ? "g" : "w") + '">' + (ph.bubble ? "✅ The ✨ bubble is on — screens you open in these apps during the hours are read too (Outlook included)." : "✨ Turn on the ✨ BI AI bubble to also read the screens you open (full mails in Outlook, whole chats in vChat).") + (ph.bubble ? "" : ' <button class="btn sm" id="wbub">Turn on</button>') + "</div>" +
       (ph.notif && ph.listener === false ? '<div class="help w">⚠️ Notification access is allowed but Android hasn\'t connected it yet — tap 🔄 Read now once; if it stays, switch notification access off and on again. <button class="btn sm" id="wacc2">Open</button></div>' : "") +
-      (ph.battery === false ? '<div class="help w">🔋 vivo phones pause background apps — set <b>vivo BI Dashboard → Don\'t optimise / Allow background activity</b> so reading and alerts keep running. <button class="btn sm" id="wbat">Open</button></div>' : "") +
+      (ph.battery === false ? '<div class="help w">🔋 <b>Let the BI app run in the background</b> — vivo hides apps named com.vivo… from “Background power control”, so use these instead: <b>Allow</b> shows Android\'s own “Let the app always run in background?” box; <b>App info</b> → Battery → Allow background activity / No restrictions. <div class="row" style="margin-top:6px"><button class="btn sm" id="wbat">✅ Allow</button><button class="btn sm ghost" id="winfo">⚙️ App info</button></div></div>' : "") +
       (on ? '<div class="help">' + (ph.inWindow ? "🟢 Watching now" : "⚪ Outside the hours (" + wTime(from) + "–" + wTime(to) + ") — new messages are recorded only during the hours; 🔄 Read now reads the notifications on the phone right now") + " · " + (ph.today || 0) + " lines read today on this phone</div>" : "") +
       (ph.last && ph.last.at ? '<div class="help ' + (ph.last.err ? "w" : "g") + '" id="wlast">🕒 Last sent to the AI: ' + wHm(ph.last.at) + " · " + (ph.last.sent || 0) + " new lines · " + (ph.last.tasks || 0) + " need you" + (ph.last.err ? " · ⚠️ " + esc(ph.last.err) : "") + "</div>" : "");
     else h += '<div class="help w">Reading vChat / Outlook on the phone needs the <b>vivo BI Admin app 10.6</b> or newer — open this tool in the app. On the computer, the vivo BI helper re-reads your saved vWork pages.</div>';
+    if (WSHADE) { var ks = Object.keys(WSHADE); h += '<div class="help">🔔 Notifications on the phone at the last 🔄 Read now: ' + (ks.length ? ks.map(function (k) { var e = WSHADE[k]; return (e[2] ? "✅ " : "⚪ ") + esc(e[0]) + " " + e[1]; }).join(" · ") + (ks.some(function (k) { return !WSHADE[k][2]; }) ? "<br>⚪ = not ticked in Apps to read" : "") : "none — messages you already opened / cleared aren't in the shade any more") + "</div>"; }
+    if (WC && WC.watchScreens) h += wScreensHtml();
     h += '<div class="help">ℹ What can and can\'t be read: the app reads what Android shows — notification text (for mails: sender, subject and the first lines) and the screens you open. It can\'t open an app by itself or read vWork / vChat server code; full mails come in when you open them in Outlook.</div></div>';
     h += wDash();
     VIEW.innerHTML = h;
@@ -313,6 +344,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
     if ($("wnow")) $("wnow").onclick = function () {
       var C = cfg(); WC.watchSet(JSON.stringify({ on: C.on, from: C.from, to: C.to, days: C.days.join(","), apps: C.apps, me: C.me }));   // read with the apps ticked on screen
       var r = {}; try { r = JSON.parse(WC.watchNow() || "{}"); } catch (e) { }
+      WSHADE = r.shade || null;
       var t0 = Date.now(), b = $("wnow"); b.disabled = true;
       toast(r.listener === false ? "Notification access isn't connected yet — sending what was recorded…" : "📥 " + (r.notifs || 0) + " notifications read now · asking the AI…");
       clearInterval(WPOLL); WPOLL = setInterval(function () {
@@ -323,7 +355,9 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
       }, 3000);
     };
     if ($("wacc2")) $("wacc2").onclick = function () { WC.watchAccess(); };
-    if ($("wbat")) $("wbat").onclick = function () { if (WC.watchBattery) WC.watchBattery(); };
+    if ($("wbat")) $("wbat").onclick = function () { if (WC.watchBattery) WC.watchBattery(); setTimeout(function () { if (TAB === "watch") wDraw(); }, 6000); };
+    if ($("winfo")) $("winfo").onclick = function () { if (WC.watchAppInfo) WC.watchAppInfo(); else WC.watchBattery(); };
+    wScreensBind();
     if ($("wpick")) $("wpick").onclick = function () {
       var A = []; try { A = JSON.parse(WC.installedApps() || "[]"); } catch (e) { }
       var have = {}; [].forEach.call(VIEW.querySelectorAll("[data-wa]"), function (x) { have[x.dataset.wa] = 1; });
@@ -357,6 +391,28 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
       h += '<div style="margin-top:12px"><b>⏰ Everything read, with time</b></div>' + Object.keys(G).sort().reverse().map(function (k) { return '<details' + (k === Object.keys(G).sort().reverse()[0] ? " open" : "") + ' style="margin-top:6px"><summary style="font-weight:800;cursor:pointer">' + k + " · " + G[k].length + "</summary>" + G[k].map(function (x) { return '<div class="help" style="margin-top:4px"><b>' + wHm(x.t) + " · " + esc(x.app) + (x.kind === "screen" ? " 👁" : x.kind === "web" ? " 🌐" : " 🔔") + "</b> " + esc(x.who || "") + (x.title ? " — " + esc(x.title) : "") + '<div class="muted2" style="white-space:pre-wrap">' + esc(String(x.text || "").slice(0, 400)) + "</div></div>"; }).join("") + "</details>"; }).join("");
     }
     return h + "</div>";
+  }
+  // 📌 screens inside apps (e.g. vChat → Workplace → Reports) that AI Watch opens and reads every N minutes in the hours
+  function wScreens() { try { return JSON.parse(WC.watchScreens() || "[]"); } catch (e) { return []; } }
+  function wScreensHtml() {
+    var S = wScreens();
+    return '<div class="card" style="margin:10px 0 0;padding:11px 12px" id="wscr"><b>📌 Screens to monitor</b><div class="muted2">A screen inside an app — e.g. <b>vChat → Workplace → Reports</b>. In your hours, while the phone is unlocked, AI Watch opens it every N minutes, reads it (with 3 scrolls), adds it to the dashboard and goes back to what you were doing (~15 s). 🔄 Read now reads them all at once.</div>' +
+      (S.length ? S.map(function (s, i) { return '<div class="srow"><input type="checkbox" data-son="' + i + '"' + (s.on !== false ? " checked" : "") + '><div style="flex:1;min-width:0"><b>' + esc(s.name) + '</b><div class="muted2">' + esc(WC && wNames()[s.pkg] || s.pkg) + (s.steps && s.steps.length ? " → " + s.steps.map(esc).join(" → ") : "") + '</div></div><select data-sev="' + i + '">' + [15, 30, 60, 120].map(function (m) { return "<option value=" + m + (+s.every === m ? " selected" : "") + ">" + (m < 60 ? m + " min" : m / 60 + " h") + "</option>"; }).join("") + '</select><button class="btn sm ghost" data-sdel="' + i + '">✕</button></div>'; }).join("") : '<div class="muted2" style="margin-top:6px">No screens yet.</div>') +
+      '<button class="btn sm" id="wrec" style="margin-top:8px">⏺ Record a screen</button></div>';
+  }
+  function wScreensBind() {
+    if (!$("wscr")) return;
+    var S = wScreens(), save = function () { WC.watchScreensSet(JSON.stringify(S)); };
+    [].forEach.call(VIEW.querySelectorAll("[data-son]"), function (x) { x.onchange = function () { S[+x.dataset.son].on = x.checked; save(); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-sev]"), function (x) { x.onchange = function () { S[+x.dataset.sev].every = +x.value; save(); toast("Every " + x.options[x.selectedIndex].text); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-sdel]"), function (x) { x.onclick = function () { S.splice(+x.dataset.sdel, 1); save(); wDraw(); }; });
+    $("wrec").onclick = function () {
+      var A = []; try { A = JSON.parse(WC.installedApps() || "[]"); } catch (e) { }
+      var ov = document.createElement("div"); ov.className = "pkov"; ov.innerHTML = '<div class="pkb"><div class="row"><b style="flex:1">⏺ Which app is the screen in?</b><button class="btn ghost" id="pkx">✕</button></div><div class="muted2">The app opens — tap your way to the screen (e.g. Workplace → Reports), then tap the 📌 bubble to save it.</div><input id="pkq" placeholder="Search…"><div id="pkl"></div></div>'; document.body.appendChild(ov);
+      var list = function () { var q = $("pkq").value.toLowerCase(); $("pkl").innerHTML = A.filter(function (x) { return !q || (x.name + " " + x.pkg).toLowerCase().indexOf(q) >= 0; }).slice(0, 300).map(function (x) { return '<div class="srow"><div style="flex:1;min-width:0"><b>' + esc(x.name) + '</b><div class="muted2">' + esc(x.pkg) + '</div></div><button class="btn" data-rpk="' + esc(x.pkg) + '">⏺</button></div>'; }).join("");
+        [].forEach.call(ov.querySelectorAll("[data-rpk]"), function (bt) { bt.onclick = function () { var r = WC.watchRecord ? WC.watchRecord(bt.dataset.rpk) : "old"; ov.remove(); toast(r === "ok" ? "Tap your way to the screen, then tap 📌" : r === "bubble" ? "Turn on the ✨ bubble first (accessibility)" : "Update the BI app to 10.8"); }; }); };
+      $("pkq").oninput = list; $("pkx").onclick = function () { ov.remove(); }; list();
+    };
   }
   function wTask(id) { return (WD && WD.tasks || []).filter(function (x) { return x.id === id; })[0]; }
   function wBind() {
@@ -706,7 +762,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
       '<details class="card" style="padding:10px 12px"><summary class="muted2" style="cursor:pointer">📄 Text read from the screen — tap to check or edit</summary><textarea class="paste" id="st">' + esc(txt) + '</textarea></details>' +
       '<div class="chips">' + C.map(function (c) { return '<button data-m="' + c[0] + '">' + c[1] + "</button>"; }).join("") + PROMPTS.map(function (p, i) { return '<button data-p="' + i + '">⭐ ' + esc(p.n) + "</button>"; }).join("") + '</div>' +
       '<div class="row" style="margin-top:8px"><input id="q" style="flex:1;min-width:180px" placeholder="Ask anything about this screen…"><button class="btn" id="ask">Ask</button></div><div id="out"></div>' +
-      '<div class="card" style="margin-top:12px;padding:11px 12px"><b>🤖 Do it on this screen</b><div class="muted2" style="margin:2px 0 6px">Tell me what to do in ' + esc(src) + ' — I tap, type, scroll and go back for you. Tap the bubble to stop. I ask before send / pay / order / delete, and never type passwords or OTPs.</div><div class="row"><input id="dq" style="flex:1;min-width:180px" placeholder="e.g. Search Y29 and open the first result"><button class="btn" id="doit">🤖 Do it</button></div></div>';
+      '<div class="card" style="margin-top:12px;padding:11px 12px"><b>🤖 Do it on this screen</b><div class="muted2" style="margin:2px 0 6px">Tell me what to do in ' + esc(src) + ' — I tap, type, scroll and go back for you. Tap the bubble to stop. I ask before send / pay / order / delete, and never type passwords or OTPs.</div><div class="row"><input id="dq" style="flex:1;min-width:180px" placeholder="e.g. Search Y29 and open the first result"><button class="btn" id="doit">🤖 Do it</button></div><button class="btn" id="dofill" style="margin-top:8px;background:#F59E0B">📝 Fill this form with my info</button><div class="muted2" style="margin-top:4px">Fills what BI knows (🪪 My info in ✨ vWork AI → 📝 Form filler), then shows what to put in the rest. Never submits.</div></div>';
     $("xx").onclick = function () { VB.close(); };
     if ($("pgo")) {
       [].forEach.call(VIEW.querySelectorAll("#pgf,#pgt"), function (i) { i.onfocus = function () { VIEW.querySelector('input[name="pgm"][value="rng"]').checked = true; }; });
@@ -751,6 +807,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
       };
       draw2();
     }
+    if ($("dofill")) $("dofill").onclick = function () { if (!VB.doAction) return toast("Update the BI app"); VB.doAction("📝 Fill this form with my info — don't submit"); };
     $("doit").onclick = function () { var c = $("dq").value.trim(); if (!c) return toast("Type what to do"); if (!VB.doAction) return toast("Update the BI app to 10.0 to use 🤖 Do it"); VB.doAction(c); };
     function fl() { $("fl").innerHTML = FL.length ? "📎 " + FL.map(function (f) { return esc(f.name) + (f.b64 ? "" : " ⚠ " + esc(f.err || "couldn't read")); }).join(" · ") : ""; }
     fl();
@@ -779,6 +836,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
     if (HS === "askbi" || HS === "voice") TAB = "askbi";
     if (HS === "run" || HS === "inbox") TAB = "auto";
     if (HS === "sites" || HS === "apps") TAB = "sites";
+    if (HS === "form") TAB = "form";
     if (/^watch/.test(HS)) { TAB = "watch"; var wp = decodeURIComponent(HS.replace(/^watch=?/, "")).split(":"); if (/^\d{4}-\d{2}-\d{2}$/.test(wp[0] || "")) WDAY = wp[0]; WFOCUS = wp[1] || ""; }
     load().then(function () { draw(); if (HS === "run") apLoad().then(function () { dAuto(); capture(); }); if (HS === "inbox") { AP = null; dAuto("inbox"); } }, draw);
   }

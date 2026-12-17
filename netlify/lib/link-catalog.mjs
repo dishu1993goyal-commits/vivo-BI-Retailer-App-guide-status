@@ -7851,6 +7851,9 @@ export const LINK_CATALOG = {
 "vai-keep",
 "vai-logic",
 "vai-mcp",
+"vai-me-extract",
+"vai-me-get",
+"vai-me-set",
 "vai-meta",
 "vai-prompts-save",
 "vai-rep-del",
@@ -7861,6 +7864,7 @@ export const LINK_CATALOG = {
 "vai-sites",
 "vai-snap-get",
 "vai-tok",
+"vai-tok-ff",
 "vai-uic",
 "vai-watch-cfg",
 "vai-watch-close",
@@ -7904,12 +7908,28 @@ export const LINK_CATALOG = {
 "🗑 Clear all"
 ],
 [
+"fgo",
+"🌐 Open in BI browser"
+],
+[
+"fadd",
+"➕ Add field"
+],
+[
+"fsave",
+"💾 Save — after “➕ Add field”"
+],
+[
+"fext",
+"✨ Pick out details"
+],
+[
 "wpick",
 "➕ Add app from this phone"
 ],
 [
 "wsave",
-"💾 Save"
+"💾 Save — after “➕ Add app from this phone”"
 ],
 [
 "wnow",
@@ -7929,11 +7949,19 @@ export const LINK_CATALOG = {
 ],
 [
 "wacc2",
-"Open — after “Turn on”"
+"Open"
 ],
 [
 "wbat",
-"Open — after “Turn on” #2"
+"✅ Allow"
+],
+[
+"winfo",
+"⚙️ App info"
+],
+[
+"wrec",
+"⏺ Record a screen"
 ],
 [
 "cpl",
@@ -8026,6 +8054,10 @@ export const LINK_CATALOG = {
 [
 "doit",
 "🤖 Do it"
+],
+[
+"dofill",
+"📝 Fill this form with my info"
 ],
 [
 "uux",

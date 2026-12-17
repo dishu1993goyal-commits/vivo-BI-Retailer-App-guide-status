@@ -211,24 +211,55 @@ Return ONLY JSON: {"say":"one short line on what you are doing now","steps":[{"d
 Step kinds: click {i} · type {i,text,enter} · select {i,text} (pick an option of a list / dropdown) · scroll {i or none, dir} · key {i, text:"Enter"} · wait {n: ms ≤ 4000} · back (phone only: the phone's Back) ·
 exportPages {n} (web only: reads n pages of the main table by pressing next page and downloads ONE Excel) · excel (web only: every page of the main table to Excel) · readPages {n} (web only: read n pages, then answer).
 Rules: plan 1-4 steps for the CURRENT screen only; after they run you will see the new screen. Use only i numbers from ELEMENTS. To open a menu item first click its menu. "Export / download N pages" → exportPages with n (unless they clearly mean the site's own Export button). Never type passwords, OTPs, PINs, card / bank / Aadhaar / PAN numbers — say the person must do that. Payment, buy / place order, send, delete, submit, approve, release are allowed only if the COMMAND clearly asks for exactly that (the person will still be asked to confirm). When the goal is reached, or it cannot be done here, set done:true and say why / what the person should do. Max 15 rounds. Same language as the COMMAND.`;
+// 📝 AI Form Filler: "📝 Fill this form" on any web page (✨ panel in the BI app browser / Chrome helper) or phone app (✨ bubble).
+// The AI fills every field it can from 🪪 My info (saved in BI, the same on app and web) + the BI profile, and for the rest says what to put and where to find it.
+const FILL_RX = /^\s*📝|\bfill (this|the|my|all|in)\b.*\b(form|fields?|details)\b|\bform ?fill|\bauto ?fill\b/i;
+const FILL_RULES = `\nFORM-FILL MODE: the COMMAND asks to fill the form on screen. Use MY INFO (the person's own saved details) and the screen.
+- Plan up to 15 steps: "type" for every empty textbox you know the value for (match by label / hint / meaning: name, mobile, email, emp code, designation, company, address, city, state, PIN, GST, dates…); "select" + then "click" the option for dropdowns; "click" for radio / checkbox only when MY INFO clearly says so. Skip fields that already have the right value.
+- NEVER type passwords, OTP, PIN, CVV, card / bank account / Aadhaar / PAN numbers, and NEVER click Submit / Save / Send / Pay — the person checks and submits.
+- If the form continues below, add a scroll step and set done=false.
+- Add "guide":[{"field":"label","tip":"what to put / format","where":"where to find it (document, portal, person)"}] for EVERY field you could not fill. Return done=true when all visible fields are handled.`;
 async function act(ctx, who, b) {
-  const { store, t, env, aiFetch, askAI } = ctx, cmd = s(b.cmd, 500);
+  const { store, t, env, aiFetch, askAI } = ctx, cmd = s(b.cmd, 500), FILL = FILL_RX.test(cmd);
   if (!cmd) return J(400, { ok: false, error: "Type what to do." });
   const nk = `vai:n:${istDay(t)}:${who.app}:${who.key}`, used = ((await store.get(nk)) || { n: 0 }).n;
   if (used >= DAILY) return J(429, { ok: false, error: "Today's AI limit is used up. It resets at midnight." });
   const E = (Array.isArray(b.els) ? b.els : []).slice(0, 250).map((e) => "[" + (+e.i) + "] " + s(e.k, 14) + ' "' + s(e.l, 70) + '"' + (e.v ? " = " + s(e.v, 40) : "") + (e.x ? " (" + s(e.x, 30) + ")" : "")).join("\n");
   const P = b.page || {}, done = (Array.isArray(b.done) ? b.done : []).slice(-20).map((x) => "- " + s(x, 200)).join("\n");
   const SITE = await siteFor(store, who, P.url, P.app ? { pkg: s(P.app.pkg, 120), name: s(P.app.name, 60) } : null);
-  const ctxt = "COMMAND: " + cmd + "\nWHERE: " + (b.phone ? "phone app " : "web page ") + s((P.app && P.app.name) || P.title, 120) + (P.url ? " · " + s(P.url, 200) : "") + (P.crumbs ? " · " + s(P.crumbs, 160) : "") + (P.pager ? " · pager: " + s(P.pager, 80) : "") + (SITE && SITE.notes ? "\nABOUT THIS APP: " + SITE.notes : "") +
+  let ME = "";
+  if (FILL) {
+    const me = (await store.get(`vai:me:${who.app}:${who.key}`)) || {}, u = (await store.get(`user:${who.app}:${who.key}`)) || {};
+    const base = [["Full name", u.fullName], ["Mobile", u.phone], ["Email", u.email], ["Designation", u.designation], ["State", u.state], ["Company", "vivo Mobile India Pvt. Ltd."]].filter((x) => x[1]);
+    ME = "\nMY INFO:\n" + base.concat((me.items || []).map((x) => [x.k, x.v])).map((x) => "- " + s(x[0], 60) + ": " + s(x[1], 300)).join("\n") + (me.notes ? "\nNOTES: " + s(me.notes, 1500) : "");
+  }
+  const ctxt = (ME ? ME + "\n" : "") + "COMMAND: " + cmd + "\nWHERE: " + (b.phone ? "phone app " : "web page ") + s((P.app && P.app.name) || P.title, 120) + (P.url ? " · " + s(P.url, 200) : "") + (P.crumbs ? " · " + s(P.crumbs, 160) : "") + (P.pager ? " · pager: " + s(P.pager, 80) : "") + (SITE && SITE.notes ? "\nABOUT THIS APP: " + SITE.notes : "") +
     "\nROUND: " + (+b.round || 1) + "\nDONE:\n" + (done || "(nothing yet)") + "\n\nSCREEN TEXT:\n" + String(P.text || "").slice(0, 4000) + "\n\nELEMENTS:\n" + E;
-  const r = await askAI(env, "Plan the next steps (JSON).", ctxt, [], aiFetch, { system: ACT_SYS, label: "SCREEN", ctxMax: 30000, maxTokens: 700, json: true, raw: true, task: "fast", budgetMs: 15000, callMs: 13000 });
+  const r = await askAI(env, "Plan the next steps (JSON).", ctxt, [], aiFetch, { system: ACT_SYS + (FILL ? FILL_RULES : ""), label: "SCREEN", ctxMax: 30000, maxTokens: FILL ? 1800 : 700, json: true, raw: true, task: "fast", budgetMs: 15000, callMs: 13000 });
   if (!r || !r.ok) return J(502, { ok: false, error: "The AI is busy — try again in a minute." });
   let d = null; try { const x = String(r.text || ""); d = JSON.parse(x.slice(x.indexOf("{"), x.lastIndexOf("}") + 1)); } catch (e) { }
   if (!d) return J(200, { ok: true, say: "I couldn't plan that — try saying it another way.", steps: [], done: true });
   if ((+b.round || 1) === 1) await store.set(nk, { n: used + 1 });
   const KIND = ["click", "type", "select", "scroll", "key", "wait", "back", "exportPages", "excel", "readPages"];
-  const steps = (Array.isArray(d.steps) ? d.steps : []).slice(0, 4).filter((x) => x && KIND.includes(x.do)).map((x) => ({ do: x.do, i: Number.isInteger(+x.i) ? +x.i : -1, text: s(x.text, 300), n: Math.max(0, Math.min(x.do === "wait" ? 4000 : 200, +x.n || 0)), dir: x.dir === "up" ? "up" : "down", enter: !!x.enter, why: s(x.why, 120) }));
-  return J(200, { ok: true, say: s(d.say, 200), steps, done: !!d.done || !steps.length });
+  const steps = (Array.isArray(d.steps) ? d.steps : []).slice(0, FILL ? 15 : 4).filter((x) => x && KIND.includes(x.do)).map((x) => ({ do: x.do, i: Number.isInteger(+x.i) ? +x.i : -1, text: s(x.text, 300), n: Math.max(0, Math.min(x.do === "wait" ? 4000 : 200, +x.n || 0)), dir: x.dir === "up" ? "up" : "down", enter: !!x.enter, why: s(x.why, 120) }));
+  const guide = FILL && Array.isArray(d.guide) ? d.guide.slice(0, 25).map((g) => "• " + s(g && g.field, 70) + " — " + s(g && g.tip, 200) + (g && g.where ? " (find it: " + s(g.where, 160) + ")" : "")).join("\n") : "";
+  return J(200, { ok: true, say: s(d.say, 200), steps, done: !!d.done || !steps.length, fill: FILL, guide });
+}
+// 🪪 My info for the form filler (owner: BI app / web portal; the ✨ panel and bubble use it through act)
+async function meOp(ctx, who, b) {
+  const { store, t, env, aiFetch, askAI } = ctx, k = `vai:me:${who.app}:${who.key}`;
+  if (b.action === "vai-me-set") {
+    const items = (Array.isArray(b.items) ? b.items : []).slice(0, 80).map((x) => ({ k: s(x && x.k, 60), v: s(x && x.v, 300) })).filter((x) => x.k && x.v && !/password|otp|cvv|pin\b/i.test(x.k));
+    const doc = { items, notes: s(b.notes, 3000), at: t }; await store.set(k, doc); return J(200, { ok: true, me: doc });
+  }
+  if (b.action === "vai-me-extract") {   // 📎 paste a visiting card / resume / letter → the AI picks out the details
+    const txt = String(b.text || "").slice(0, 20000); if (txt.length < 5) return J(400, { ok: false, error: "Paste some text first." });
+    const r = await askAI(env, "Pick out the person's / company's details as JSON.", txt, [], aiFetch, { system: 'Extract form-filling details (name, father\'s name, DOB, mobile, email, address, city, state, PIN, company, designation, emp code, department, GSTIN, website, qualifications, experience, etc.) from the text. Skip passwords, OTPs and card / bank / Aadhaar / PAN numbers. Reply ONLY JSON {"items":[{"k":"label","v":"value"}]}.', label: "TEXT", ctxMax: 22000, maxTokens: 1200, json: true, raw: true, task: "fast", budgetMs: 20000, callMs: 18000 });
+    let d = null; try { const x = String((r && r.text) || ""); d = JSON.parse(x.slice(x.indexOf("{"), x.lastIndexOf("}") + 1)); } catch (e) { }
+    if (!d || !Array.isArray(d.items)) return J(502, { ok: false, error: "The AI is busy — try again in a minute." });
+    return J(200, { ok: true, items: d.items.slice(0, 60).map((x) => ({ k: s(x && x.k, 60), v: s(x && x.v, 300) })).filter((x) => x.k && x.v) });
+  }
+  return J(200, { ok: true, me: (await store.get(k)) || { items: [], notes: "" } });
 }
 async function ask(ctx, who, b) {
   const { store, t, env, aiFetch, askAI } = ctx;
@@ -308,6 +339,7 @@ export async function vaiPublic(b, ctx) {
   const rec = await store.get(`user:${T.app}:${T.key}`);
   if (!rec || rec.disabled) return J(401, { ok: false, needTok: true, error: "Your BI account is not active." });
   const who = { app: T.app, key: T.key };
+  if (T.scope === "ff" && b.action !== "vai-p-ping" && b.action !== "vai-p-act") return J(403, { ok: false, error: "On other websites the ✨ panel can only fill forms (📝)." });
   if (b.action === "vai-p-ping") return J(200, { ok: true, name: rec.fullName || rec.username || "", prompts: await prompts(store, who), modes: MODE_LIST, logic: LOGIC, sites: (await userSites(store, who)).filter((x) => x.on && x.kind !== "app").map((x) => ({ name: x.name, host: x.host, type: x.type })) });
   if (b.action === "vai-p-sites") return sitesOp(store, who, b, t);   // the helper's 🌐 settings page (list / add / switch / remove)
   if (b.action === "vai-p-dput") return dput(ctx, who, b);
@@ -341,6 +373,11 @@ async function keepTable(ctx, who, b) {
 export async function vaiOwner(b, ctx) {
   const { store, t, app, key, rec } = ctx;
   const who = { app, key };
+  if (b.action === "vai-tok-ff") {   // 📝 form filler on any website in the BI browser: a 3-hour token that can only read the screen and plan fills (vai-p-ping / vai-p-act)
+    const tok = randomBytes(24).toString("base64url");
+    await store.set("vaitok:" + sha(tok), { app, key, name: rec.fullName || rec.username || "", exp: t + 3 * 3600000, scope: "ff" });
+    return J(200, { ok: true, tok });
+  }
   if (b.action === "vai-tok") {   // a fresh token for the ✨ panel; the previous one stops working
     const old = await store.get(`vaitokof:${app}:${key}`);
     if (old && old.h) { try { await store.delete("vaitok:" + old.h); } catch (e) { } }
@@ -359,6 +396,7 @@ export async function vaiOwner(b, ctx) {
   }
   if (b.action === "vai-ask") return ask(ctx, who, b);
   if (b.action === "vai-act") return act(ctx, who, b);   // 🤖 Do it (phone bubble)
+  if (b.action === "vai-me-get" || b.action === "vai-me-set" || b.action === "vai-me-extract") return meOp(ctx, who, b);   // 🪪 My info (form filler)
   if (/^vai-srch/.test(b.action)) return searchAction(b, ctx, who);   // 🔎 BI AI Search
   if (b.action === "vai-sites") return sitesOp(store, who, b, t);   // 🌐 Apps & websites (BI web / app settings)
   if (b.action === "vai-logic") return logic(ctx, who, b);

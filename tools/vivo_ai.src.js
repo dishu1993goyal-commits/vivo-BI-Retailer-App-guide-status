@@ -456,7 +456,7 @@
       '<div class="pan"><div class="hd"><div class="tt"><b>✨ vWork AI</b><div class="pg"></div></div><button class="x" data-k="new" title="New chat">↺</button><button class="x" data-k="close" title="Close">✕</button></div>' +
       '<div class="tb"><button data-v="chat" class="on">💬 Ask</button><button data-v="fx">🧮 Formulas</button><label title="Turn the report\'s pages (or scroll the list) and read every row before answering"><input type="checkbox" class="all"> 📚 All pages</label><button data-v="save" title="Save this report for the 🌅 Morning Autopilot">⭐</button><button data-v="keep" title="Read the table → BI app: this page, all pages or pages from–to (view, Excel, analysis, dashboard in BI)">📥</button><button data-v="file" title="Add an Excel / CSV / PDF file to read (e.g. the file you exported from vWork)">📂</button><input type="file" class="pickf" accept=".xlsx,.xls,.csv,.pdf,.docx,.txt,image/*" multiple style="display:none"><label class="atl" style="margin-left:6px;display:none" title="Download and read the files attached on this page (Excel, Word, PDF, pictures) — up to 5"><input type="checkbox" class="att" checked> <span>📎</span></label></div>' +
       '<div class="ch"></div><div class="rd"></div><div class="ms"></div><div class="lg" style="display:none"></div>' +
-      '<div class="in"><button class="dob" title="🤖 Do it: the AI works this screen for you — click, type, choose, next page, export">🤖</button><textarea placeholder="Ask about this report… e.g. Which state is lowest?"></textarea><button class="snd">Ask</button></div></div>';
+      '<div class="in"><button class="ffb" title="📝 Fill this form with my info (BI → ✨ vWork AI → 📝 Form filler → 🪪 My info) — never submits" style="border:0;background:#FFF2D9;border-radius:10px;cursor:pointer;font-size:16px;padding:0 8px;margin-right:4px">📝</button><button class="dob" title="🤖 Do it: the AI works this screen for you — click, type, choose, next page, export">🤖</button><textarea placeholder="Ask about this report… e.g. Which state is lowest?"></textarea><button class="snd">Ask</button></div></div>';
     q(".fab").onclick = function () { toggle(); };
     q('[data-k="close"]').onclick = function () { toggle(false); };
     q('[data-k="new"]').onclick = function () { HIST = []; FULL = null; q(".ms").innerHTML = ""; hello(); readInfo(); };
@@ -473,6 +473,7 @@
     [].forEach.call(R.querySelectorAll(".tb button"), function (b) { b.onclick = function () { if (b.dataset.v === "save") return saveRep(); if (b.dataset.v === "keep") return tableMenu(); if (b.dataset.v === "file") return q(".pickf").click(); view(b.dataset.v); }; });
     q(".pickf").onchange = function () { var fs = [].slice.call(this.files, 0, 4); this.value = ""; fs.forEach(function (f) { if (f.size > 8e6) return msg("e", f.name + " is too big (max 8 MB)"); var r = new FileReader(); r.onload = function () { addExport({ name: f.name, mime: f.type, b64: String(r.result).split(",")[1], at: Date.now(), how: "picked" }); }; r.readAsDataURL(f); }); };
     q(".in .snd").onclick = function () { var v = q("textarea").value.trim(); if (!v) return; q("textarea").value = ""; if (DOMODE || ACT_RX.test(v)) act(v); else go("ask", v); };
+    q(".in .ffb").onclick = function () { act("📝 Fill this form with my info — don't submit"); };
     q(".in .dob").onclick = function () { DOMODE = !DOMODE; this.classList.toggle("on", DOMODE); q(".in .snd").textContent = DOMODE ? "Do it" : "Ask"; q("textarea").placeholder = DOMODE ? "Tell me what to do… e.g. Export 5 pages to Excel · Open Sales report and filter Bihar" : "Ask about this report… e.g. Which state is lowest?"; q("textarea").focus(); };
     q("textarea").onkeydown = function (e) { e.stopPropagation(); if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); q(".in .snd").click(); } };
     q("textarea").onkeyup = q("textarea").onkeypress = function (e) { e.stopPropagation(); };
@@ -985,9 +986,9 @@
     build(); if (!open) toggle(true); if (VIEWK !== "chat") view("chat");
     if (!CFG.tok) { hello(); return; }
     busyOn(true); STOPACT = false; msg("u", "🤖 " + cmd);
-    var w = msg("a", "", true), log = [], round = 0;
+    var w = msg("a", "", true), log = [], round = 0, GUIDE = "";
     var say = function (m) { w.innerHTML = '<span class="dots"><i></i><i></i><i></i></span> ' + esc(m) + ' <button class="fx" style="margin-left:6px">⏹ Stop</button>'; var b = w.querySelector("button"); if (b) b.onclick = function () { STOPACT = true; b.textContent = "Stopping…"; }; };
-    var finish = function (t) { busyOn(false); w.innerHTML = "🤖 " + esc(t) + (log.length ? '<details style="margin-top:6px"><summary style="cursor:pointer;font-size:12px;color:#6a6f8f">' + log.length + " steps</summary>" + log.map(function (x) { return "<div style=\"font-size:12px\">• " + esc(x) + "</div>"; }).join("") + "</details>" : ""); HIST.push({ q: "🤖 " + cmd, a: t }); };
+    var finish = function (t) { busyOn(false); w.innerHTML = "🤖 " + esc(t) + (GUIDE ? '<div style="margin-top:8px;padding:8px 10px;background:#FFF7E6;border-radius:10px;font-size:12.5px;white-space:pre-wrap"><b>📝 Fill these yourself:</b>\n' + esc(GUIDE) + "</div>" : "") + (log.length ? '<details style="margin-top:6px"><summary style="cursor:pointer;font-size:12px;color:#6a6f8f">' + log.length + " steps</summary>" + log.map(function (x) { return "<div style=\"font-size:12px\">• " + esc(x) + "</div>"; }).join("") + "</details>" : ""); HIST.push({ q: "🤖 " + cmd, a: t }); };
     (function next() {
       if (STOPACT) return finish("Stopped.");
       if (++round > 15) return finish("Stopped after 15 rounds — tell me the next part.");
@@ -996,6 +997,7 @@
       call({ action: "vai-p-act", cmd: cmd, round: round, els: E, done: log, page: { title: D.title, url: location.href, crumbs: m.crumbs, pager: readPager(D), text: bodyText(D).slice(0, 4000) } }).then(function (r) {
         if (!r.ok) { busyOn(false); w.remove(); return msg("e", r.error || "Couldn't plan that."); }
         if (r.say) say(r.say);
+        if (r.guide) GUIDE = r.guide;
         var steps = r.steps || [];
         if (!steps.length) return finish(r.say || "Done.");
         var k = 0;
@@ -1208,7 +1210,7 @@
     try {
       if (NETHOOK) try { sameDocs(D, 0).forEach(function (d) { hookWin(d.defaultView); }); } catch (e) { }
       if (job && job.tok && job.tok !== CFG.tok) { CFG.tok = job.tok; CFG.api = job.api || DEF_API; ping(); }
-      var pw = shell() ? null : [].filter.call(D.querySelectorAll("input[type=password]"), vis)[0];
+      var pw = shell() || (job && job.ff) ? null : [].filter.call(D.querySelectorAll("input[type=password]"), vis)[0];   // 📝 other websites: never touch their logins
       if (pw) {
         var ins = [].filter.call(D.querySelectorAll("input"), function (i) { return vis(i) && /^(text|email|tel|number|)$/i.test(i.type || "") && !i.readOnly; });
         var cap = ins.filter(function (i) { return /captcha|verif|code|验证码/i.test((i.placeholder || "") + (i.name || "") + (i.id || "")); })[0] || null;
@@ -1219,6 +1221,10 @@
       }
       if (job && job.auto && job.auto.length) return autoTick(job);
       build();
+      if (job && job.ff) {   // 📝 AI Form Filler in the BI browser
+        if (!W.__biFfHi && D.querySelector("input,select,textarea")) { W.__biFfHi = 1; try { if (!open) toggle(true); msg("a", "📝 <b>AI Form Filler</b> — tap <b>📝</b> (next to 🤖) and I'll fill every field I know from your 🪪 My info, then tell you what to put in the rest and where to find it. I never submit — you check and submit.", true); } catch (e) { } }
+        return JSON.stringify({ s: BUSY ? "wait" : "you", msg: "📝 AI Form Filler is on — tap ✨ → 📝 to fill this form. Nothing is submitted for you." });
+      }
       return JSON.stringify({ s: BUSY ? "wait" : "you", msg: "✨ vWork AI is on. Open a report, press Query, tap ✨ (bottom right). 📚 All pages reads every page; 🧮 Formulas gives exact numbers." });
     } catch (e) { return JSON.stringify({ s: "wait" }); }
   };
