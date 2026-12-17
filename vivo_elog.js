@@ -314,7 +314,7 @@
       if (!S) return out({ s: "err", msg: "No job" });
       if (S.done) return outDone(S.done, job);
       var X = W.__biElogData || (W.__biElogData = { heads: [], rows: [], seen: {}, size: 0, trunc: false });
-      var fin = function (s, msg) { S.done = { s: s, mode: "elog", id: S.id, msg: msg, heads: X.heads, rows: X.rows.map(function (r) { return r.map(cut); }), total: S.total || X.rows.length, trunc: X.trunc, f: S.f, cf: S.cf || [], apiSeen: S.apiSeen || "", diag: (function () { var F0 = W.__biElogFast || {}; return { fast: !!(F0.done && !F0.err), err: F0.err || (F0.on ? "" : "no list request seen"), keys: (F0.keys || []).slice(0, 60) }; })() }; W.__biElogDone = S.done; try { sessionStorage.setItem(KEY, JSON.stringify({ id: S.id, done: { s: s, mode: "elog", id: S.id, msg: msg, heads: [], rows: [] } })); } catch (e) { } return outDone(S.done, job); };
+      var fin = function (s, msg) { S.done = { s: s, mode: "elog", id: S.id, msg: msg, heads: X.heads, rows: X.rows.map(function (r) { return r.map(cut); }), total: S.total || X.rows.length, trunc: X.trunc, f: S.f, cf: S.cf || [], apiSeen: S.apiSeen || "", diag: (function () { var F0 = W.__biElogFast || {}; return { fast: !!(F0.done && !F0.err), err: F0.err || (F0.on ? "" : "no list request seen"), keys: (F0.keys || []).slice(0, 60), rv: 3, dur: F0.dur || "" }; })() }; W.__biElogDone = S.done; try { sessionStorage.setItem(KEY, JSON.stringify({ id: S.id, done: { s: s, mode: "elog", id: S.id, msg: msg, heads: [], rows: [] } })); } catch (e) { } return outDone(S.done, job); };
       if (job && job.stop) return fin("stopped", "Stopped — " + X.rows.length + " log rows read");
       var lg = loginPage(job); if (lg) return out(lg);
       S.tick++; save(S);

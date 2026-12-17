@@ -22,8 +22,11 @@ async function xLatest(origin, file, fn) {
 }
 async function xInject(tabId, R) {
   const has = async () => { const [{ result } = {}] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", func: f => !!window[f], args: [R.fn] }).catch(() => [{}]); return !!result; };
-  if (await has()) return true;
-  if (R.code) await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", func: c => { const s = document.createElement("script"); s.textContent = c; (document.head || document.documentElement).appendChild(s); s.remove(); }, args: [R.code] }).catch(() => { });
+  // the newest reader from the BI site replaces an older copy still loaded in an open tab (no need to refresh the tab after an update)
+  const hv = R.code ? R.code.length + ":" + R.code.slice(-200).split("").reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7) : "";
+  const same = async () => { const [{ result } = {}] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", func: (f, h) => !!window[f] && (window.__biCodeV || {})[f] === h, args: [R.fn, hv] }).catch(() => [{}]); return !!result; };
+  if (R.code ? await same() : await has()) return true;
+  if (R.code) await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", func: (c, f, h) => { const old = window[f]; try { delete window[f]; } catch (e) { window[f] = undefined; } const s = document.createElement("script"); s.textContent = c; (document.head || document.documentElement).appendChild(s); s.remove(); if (window[f]) { window.__biCodeV = window.__biCodeV || {}; window.__biCodeV[f] = h; } else if (old) window[f] = old; }, args: [R.code, R.fn, hv] }).catch(() => { });
   if (await has()) return true;
   await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", files: [R.file] }).catch(() => { });   // pages whose rules block the newest copy (Outlook): the copy inside the helper
   return has();
