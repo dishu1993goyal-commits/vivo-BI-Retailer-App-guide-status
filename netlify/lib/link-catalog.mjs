@@ -6796,11 +6796,13 @@ export const LINK_CATALOG = {
 "aid-del",
 "aid-get",
 "aid-list",
+"pp-data-chat",
 "pp-draft",
 "pp-get",
 "pp-log",
 "pp-log-ai",
 "pp-log-chat",
+"pp-log-del",
 "pp-log-get",
 "pp-log-list",
 "pp-log-part",
@@ -6935,7 +6937,79 @@ export const LINK_CATALOG = {
 ],
 [
 "lgup",
-"📤 Upload an exported file"
+"📤 Upload an exported file — after “📥 Fetch logs from”"
+],
+[
+"evgo",
+"📥 Fetch from vWork"
+],
+[
+"evup",
+"📤 Upload an exported file — after “📥 Fetch from vWork”"
+],
+[
+"evai",
+"🤖 AI detailed analysis"
+],
+[
+"evchat",
+"💬 Ask AI about this report"
+],
+[
+"evdash",
+"📊 Dashboard — after “💬 Ask AI about this report”"
+],
+[
+"evxl",
+"⬇ Excel (all)"
+],
+[
+"evrx",
+"⬇ Excel — after “⬇ Excel (all)”"
+],
+[
+"evrp",
+"📄 PDF — after “⬇ Excel (all)”"
+],
+[
+"evrc",
+"📋 IMEIs — after “⬇ Excel (all)”"
+],
+[
+"dsimg",
+"🖼 Image — after “⬇ Excel (all)”"
+],
+[
+"dqs",
+"Send — after “⬇ Excel (all)”"
+],
+[
+"cmgo",
+"🔀 Compare IMEI-wise"
+],
+[
+"cmai",
+"🤖 AI analysis"
+],
+[
+"cmchat",
+"💬 Ask AI"
+],
+[
+"cmdash",
+"📊 Dashboard — after “💬 Ask AI”"
+],
+[
+"cmx",
+"⬇ Excel — after “💬 Ask AI”"
+],
+[
+"cmp",
+"📄 PDF — after “💬 Ask AI”"
+],
+[
+"cmc",
+"📋 IMEIs — after “💬 Ask AI”"
 ],
 [
 "lgai",
@@ -6955,11 +7029,11 @@ export const LINK_CATALOG = {
 ],
 [
 "lgdb",
-"📊 Dashboard"
+"📊 Dashboard — after “💬 Ask AI about these logs”"
 ],
 [
 "lgxl",
-"⬇ Excel — after “📊 Dashboard”"
+"⬇ Excel — after “💬 Ask AI about these logs”"
 ],
 [
 "lgcpi",
@@ -6967,19 +7041,19 @@ export const LINK_CATALOG = {
 ],
 [
 "lgimg",
-"🖼 Image"
+"🖼 Image — after “📋 Copy IMEIs”"
 ],
 [
 "lgpdf",
-"📄 PDF"
+"📄 PDF — after “📋 Copy IMEIs”"
 ],
 [
 "lgfxl",
-"⬇ Excel — after “📄 PDF”"
+"⬇ Excel — after “📋 Copy IMEIs”"
 ],
 [
 "lgcs",
-"Send"
+"Send — after “📋 Copy IMEIs”"
 ],
 [
 "lgdbai",

@@ -26,7 +26,7 @@ export async function plogAction(b, ctx) {
   if (b.action === "pp-log-list") return J(200, { ok: true, runs: await idx() });
   if (b.action === "pp-log-get") { const x = await store.get("pplog:" + s(b.id, 30)); return x ? J(200, { ok: true, run: x }) : J(404, { ok: false, error: "Not found" }); }
   const delRun = async (id) => { let n = 1; try { const x = await store.get("pplog:" + id); n = (x && +x.parts) || 1; } catch (e) { } try { await store.delete("pplog:" + id); } catch (e) { } for (let i = 1; i < Math.min(n, 40); i++) { try { await store.delete("pplog:" + id + ":p" + i); } catch (e) { } } };
-  const cleanRows = (R) => (Array.isArray(R) ? R : []).slice(0, 50000).map((r) => (Array.isArray(r) ? r : []).slice(0, 30).map((c) => String(c == null ? "" : c).slice(0, 4000)));
+  const cleanRows = (R) => (Array.isArray(R) ? R : []).slice(0, 50000).map((r) => (Array.isArray(r) ? r : []).slice(0, 100).map((c) => String(c == null ? "" : c).slice(0, 4000)));
   if (b.action === "pp-log-del") { const L = (await idx()).filter((x) => x.id !== s(b.id, 30)); await store.set("pplog:idx", L); await delRun(s(b.id, 30)); return J(200, { ok: true, runs: L }); }
   // 📦 big reads (up to 50,000 rows) go up and come back in parts of ~3.5 MB — one request can't carry more than ~6 MB
   if (b.action === "pp-log-part") {
@@ -40,9 +40,9 @@ export async function plogAction(b, ctx) {
   }
   if (b.action === "pp-log-part-get") { const id = s(b.id, 30), i = Math.floor(+b.i); if (!(i >= 1 && i < 40)) return J(400, { ok: false, error: "Bad part" }); const x = await store.get("pplog:" + id + ":p" + i); return x ? J(200, { ok: true, rows: x.rows || [] }) : J(404, { ok: false, error: "Part not found" }); }
   if (b.action === "pp-log-save") {
-    const heads = (Array.isArray(b.heads) ? b.heads : []).slice(0, 30).map((h) => s(h, 60)), rows = cleanRows(b.rows), parts = Math.max(1, Math.min(30, Math.floor(+b.parts) || 1));
+    const heads = (Array.isArray(b.heads) ? b.heads : []).slice(0, 100).map((h) => s(h, 60)), rows = cleanRows(b.rows), parts = Math.max(1, Math.min(30, Math.floor(+b.parts) || 1));
     if (!heads.length || !rows.length) return J(400, { ok: false, error: "No log rows to keep" });
-    const id = "lg" + t.toString(36) + Math.random().toString(36).slice(2, 6), src = b.src === "old" ? "old" : "new";
+    const id = "lg" + t.toString(36) + Math.random().toString(36).slice(2, 6), src = b.src === "old" ? "old" : b.src === "evd" ? "evd" : "new";
     const run = { id, at: t, by, src, f: b.f || {}, heads, rows, parts, msg: s(b.msg, 300), trunc: !!b.trunc, how: s(b.how, 30) || "portal", diag: b.diag && typeof b.diag === "object" ? { fast: !!b.diag.fast, err: s(b.diag.err, 60), keys: (Array.isArray(b.diag.keys) ? b.diag.keys : []).slice(0, 60).map((k) => s(k, 40)) } : null };
     if (JSON.stringify(run).length > 5_500_000) return J(413, { ok: false, error: "Too many rows to keep at once — narrow the dates" });
     await store.set("pplog:" + id, run);
@@ -58,6 +58,14 @@ export async function plogAction(b, ctx) {
       "\nOLD APIs are SOAP (not JSON): the response Status decides — blocking / query APIs (GetImeiInfo_NEW, GetIMEIInfoWithNoBlock_NEW, Flag, Flag02, GetIMEIActivation, GetIMEISoldStatus, Getimeiinfo_retailer…): 1 = success, 0 = failure; unblocking APIs (UpdateImeiInfo, unblockimei): 0 = success, 2 = failure; -1 = wrong credentials (strUID / strPwd). Old request fields: strUID (partner user), strPwd, strIMEI… RetailEMIWriter / EmiSerialCodeCheck are vivo's internal steps (code 200 / code 0 \"Request Success\" = fine).\nNEW APIs (vWork) are JSON: success = code 200 and processStatus true (or a data result without errorMessage).\n\nSUMMARY FROM THE APP:\n" + String(b.summary || "").slice(0, 14000) +
       "\n\nSAMPLES (failed first, then successful):\n" + (Array.isArray(b.samples) ? b.samples : []).slice(0, 30).map((x, i) => `#${i + 1} [${s(x.status, 10)}] ${s(x.src, 4)} · ${s(x.partner, 60)} · ${s(x.api, 60)} · ${s(x.time, 30)} · IMEI ${s(x.imei, 20)}\nREQUEST: ${String(x.req || "").replace(/("password"\s*:\s*")[^"]*"/gi, '$1***"').slice(0, 1500)}\nRESPONSE: ${String(x.res || "").slice(0, 1200)}${x.why ? "\nAPP FOUND: " + s(x.why, 300) : ""}`).join("\n\n");
     const r = await askAI(env, s(b.q, 600) || "Find the root causes of the failed requests and give the partner-ready fixes.", ctxt, [], aiFetch, { system: AI_SYS, label: "API LOGS", ctxMax: 40000, maxTokens: 3500, task: "think", budgetMs: 26000, callMs: 23000 });
+    if (!r || !r.ok) return J(502, { ok: false, error: r && r.notConfigured ? "AI is not set up yet — add a key in 🔀 AI Router." : "The AI is busy — try again in a minute." });
+    return J(200, { ok: true, answer: r.text, model: r.model || "" });
+  }
+  if (b.action === "pp-data-chat") {   // 💬 Ask AI about a vWork report (EMI validation detail) or the IMEI comparison: "plan" picks group-bys run in the browser on ALL rows, "answer" explains
+    if (!askAI) return J(500, { ok: false, error: "AI not available" });
+    const plan = b.mode === "plan";
+    const ctxt = (plan ? DATA_TOOLS + "\n\n" : "") + "DATA SUMMARY (all rows the user fetched):\n" + String(b.summary || "").slice(0, 14000) + (b.results ? "\n\nRESULTS OF THE ANALYSES THE APP RAN ON ALL ROWS (JSON):\n" + String(b.results).slice(0, 24000) : "");
+    const r = await askAI(env, s(b.q, 1500), ctxt, Array.isArray(b.hist) ? b.hist.slice(-4) : [], aiFetch, { system: plan ? DATA_PLAN_SYS : DATA_SYS, label: "VWORK REPORT", ctxMax: 42000, maxTokens: plan ? 700 : 3000, task: plan ? "fast" : "think", json: plan, raw: plan, budgetMs: 26000, callMs: 23000 });
     if (!r || !r.ok) return J(502, { ok: false, error: r && r.notConfigured ? "AI is not set up yet — add a key in 🔀 AI Router." : "The AI is busy — try again in a minute." });
     return J(200, { ok: true, answer: r.text, model: r.model || "" });
   }
@@ -87,3 +95,15 @@ You get a SUMMARY and the RESULTS of analyses the app ran on ALL the rows. Answe
 - If they ask why / how to fix: give the root cause and a concrete fix, split by owner (vivo IT developer / partner developer / business set-up) — field names, values, API behaviour, retries, time-outs.
 - If the results don't contain what is needed (e.g. no response-time column), say so plainly and say what to fetch or log instead.
 - Short: bullets and small tables (markdown), no greetings, no repetition. Never invent data.`;
+
+const DATA_TOOLS = `ANALYSES THE APP CAN RUN ON ALL ROWS (pick 1-3; column names exactly as in the summary):
+- group {by: ["column", "optional 2nd column"], where?: {"column": "value" | ["v1","v2"]}, top?: number} — counts, IMEIs, and the share of each value of the summary's KEY columns per group
+- filter {where: {"column": "value" | ["v1","v2"]}, contains?: text} — matching rows: count + sample
+- imei {imeis: ["…"]} — every row of these IMEIs
+- top {column: "…", where?: {…}} — most frequent values`;
+const DATA_PLAN_SYS = `You plan analyses of a vWork report (vivo India's EMI / affordability business) for the user's question. Reply ONLY with JSON {"steps":[{"tool":"…","args":{…}}]} using 1-3 of the listed analyses. Use exact column names and values from the summary. No prose.`;
+const DATA_SYS = `You are a senior business analyst for vivo India's affordability (EMI) business. The user fetched a vWork report — e.g. EMI validation detail (IMEI-wise EMI validations: state company, finance company / EMI partner, model, business status sold / in stock, late / pre activation, ageing, agent, channel, store, scheme) — or a comparison of EMI API logs with that report.
+You get a SUMMARY of all rows and the RESULTS of analyses the app ran on ALL rows. Answer the exact question from those numbers:
+- Lead with the answer and the key numbers (counts, %, top / bottom). Use markdown tables for breakdowns.
+- Then insights: what stands out, risks (late activation, not activated, pre-activation, missing data, mismatches), and concrete next actions with owners (state BI team, finance partner, sales team, retailer, vivo IT).
+- If the data needed isn't in the results, say what to fetch. Never invent numbers. No greetings.`;
