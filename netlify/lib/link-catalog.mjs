@@ -7851,6 +7851,7 @@ export const LINK_CATALOG = {
 "vai-keep",
 "vai-logic",
 "vai-mcp",
+"vai-me-doc-del",
 "vai-me-extract",
 "vai-me-get",
 "vai-me-set",
@@ -7918,6 +7919,10 @@ export const LINK_CATALOG = {
 [
 "fsave",
 "💾 Save — after “➕ Add field”"
+],
+[
+"fup",
+"📤 Upload pictures / PDF / Word / Excel"
 ],
 [
 "fext",

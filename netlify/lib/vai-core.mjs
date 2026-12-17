@@ -231,7 +231,7 @@ async function act(ctx, who, b) {
   if (FILL) {
     const me = (await store.get(`vai:me:${who.app}:${who.key}`)) || {}, u = (await store.get(`user:${who.app}:${who.key}`)) || {};
     const base = [["Full name", u.fullName], ["Mobile", u.phone], ["Email", u.email], ["Designation", u.designation], ["State", u.state], ["Company", "vivo Mobile India Pvt. Ltd."]].filter((x) => x[1]);
-    ME = "\nMY INFO:\n" + base.concat((me.items || []).map((x) => [x.k, x.v])).map((x) => "- " + s(x[0], 60) + ": " + s(x[1], 300)).join("\n") + (me.notes ? "\nNOTES: " + s(me.notes, 1500) : "");
+    ME = "\nMY INFO:\n" + base.concat((me.items || []).map((x) => [x.k, x.v])).map((x) => "- " + s(x[0], 60) + ": " + s(x[1], 300)).join("\n") + (me.notes ? "\nNOTES: " + s(me.notes, 1500) : "") + ((me.docs || []).length ? "\nFROM MY DOCUMENTS:\n" + me.docs.slice(0, 12).map((x) => "[" + s(x.name, 80) + "] " + String(x.facts || "").slice(0, 1200)).join("\n").slice(0, 9000) : "");
   }
   const ctxt = (ME ? ME + "\n" : "") + "COMMAND: " + cmd + "\nWHERE: " + (b.phone ? "phone app " : "web page ") + s((P.app && P.app.name) || P.title, 120) + (P.url ? " · " + s(P.url, 200) : "") + (P.crumbs ? " · " + s(P.crumbs, 160) : "") + (P.pager ? " · pager: " + s(P.pager, 80) : "") + (SITE && SITE.notes ? "\nABOUT THIS APP: " + SITE.notes : "") +
     "\nROUND: " + (+b.round || 1) + "\nDONE:\n" + (done || "(nothing yet)") + "\n\nSCREEN TEXT:\n" + String(P.text || "").slice(0, 4000) + "\n\nELEMENTS:\n" + E;
@@ -250,14 +250,34 @@ async function meOp(ctx, who, b) {
   const { store, t, env, aiFetch, askAI } = ctx, k = `vai:me:${who.app}:${who.key}`;
   if (b.action === "vai-me-set") {
     const items = (Array.isArray(b.items) ? b.items : []).slice(0, 80).map((x) => ({ k: s(x && x.k, 60), v: s(x && x.v, 300) })).filter((x) => x.k && x.v && !/password|otp|cvv|pin\b/i.test(x.k));
-    const doc = { items, notes: s(b.notes, 3000), at: t }; await store.set(k, doc); return J(200, { ok: true, me: doc });
+    const old = (await store.get(k)) || {};
+    const doc = { items, notes: s(b.notes, 3000), docs: old.docs || [], at: t }; await store.set(k, doc); return J(200, { ok: true, me: doc });
   }
-  if (b.action === "vai-me-extract") {   // 📎 paste a visiting card / resume / letter → the AI picks out the details
-    const txt = String(b.text || "").slice(0, 20000); if (txt.length < 5) return J(400, { ok: false, error: "Paste some text first." });
-    const r = await askAI(env, "Pick out the person's / company's details as JSON.", txt, [], aiFetch, { system: 'Extract form-filling details (name, father\'s name, DOB, mobile, email, address, city, state, PIN, company, designation, emp code, department, GSTIN, website, qualifications, experience, etc.) from the text. Skip passwords, OTPs and card / bank / Aadhaar / PAN numbers. Reply ONLY JSON {"items":[{"k":"label","v":"value"}]}.', label: "TEXT", ctxMax: 22000, maxTokens: 1200, json: true, raw: true, task: "fast", budgetMs: 20000, callMs: 18000 });
-    let d = null; try { const x = String((r && r.text) || ""); d = JSON.parse(x.slice(x.indexOf("{"), x.lastIndexOf("}") + 1)); } catch (e) { }
+  if (b.action === "vai-me-doc-del") { const me = (await store.get(k)) || {}; me.docs = (me.docs || []).filter((x) => x.id !== s(b.id, 30)); await store.set(k, me); return J(200, { ok: true, me }); }
+  if (b.action === "vai-me-extract") {   // 📎 a picture / PDF / Word / Excel / CSV / pasted text → the AI picks out the details; the file's useful facts are kept for the form filler
+    let txt = String(b.text || "").slice(0, 20000), media = [], notes = [], fname = s(b.name, 120) || "Pasted text";
+    if (Array.isArray(b.files) && b.files.length) {
+      const A = readFiles(b.files.slice(0, 1)); notes = A.notes; media = A.media.slice(0, 1); fname = s(b.files[0] && b.files[0].name, 120) || "file";
+      txt = (A.text || "") + A.tables.slice(0, 6).map((T) => "\n\n=== TABLE " + T.name + " ===\n" + [T.head].concat(T.rows.slice(0, 300)).map((r) => r.join(" | ")).join("\n")).join("");
+      txt = txt.slice(0, 30000);
+    }
+    if (txt.trim().length < 5 && !media.length) return J(400, { ok: false, error: notes[0] || "Nothing to read in that file." });
+    const SYS = 'You read documents for a form-filling assistant. Pull out every detail that could fill a form: names, father\'s / mother\'s name, DOB, gender, mobile, email, addresses, city, state, PIN, company, designation, emp code, department, joining date, GSTIN, CIN, website, bank branch / IFSC, qualifications, experience, vehicle / product / model numbers, dates, amounts, IDs that are not secret. Do NOT return passwords, OTPs, card numbers, bank account numbers, Aadhaar or PAN numbers. Reply ONLY JSON {"items":[{"k":"label","v":"value"}],"doc":"what this document is + the other useful facts / table rows in short lines (max 1500 characters)"}.';
+    let out = "";
+    if (media.length && env && env.__AIR) {
+      const x = await routerChat(env.__AIR, { task: "vision", pdf: /^data:application\/pdf/.test(media[0]), system: SYS, messages: [{ role: "user", content: "FILE: " + fname + (txt ? "\nTEXT ALSO READ:\n" + txt.slice(0, 8000) : "") + "\n\nRead every word in the picture / PDF and reply with the JSON." }], images: media, maxTokens: 1800, temperature: 0.2 }, aiFetch, { budgetMs: 25000, callMs: 22000, log: env.__AIRLOG });
+      out = x && x.ok ? x.text : "";
+      if (!out && !txt) return J(502, { ok: false, error: "No AI that reads pictures / PDFs answered — check 🔀 AI Router (a vision model), or try again in a minute." });
+    }
+    if (!out && txt.trim().length < 5) return J(502, { ok: false, error: "Pictures and PDFs need an AI that reads them — add a vision model in 🔀 AI Router, or paste the text." });
+    if (!out) { const r = await askAI(env, "Pick out the details as JSON.", "FILE: " + fname + "\n" + txt, [], aiFetch, { system: SYS, label: "TEXT", ctxMax: 32000, maxTokens: 1800, json: true, raw: true, task: "fast", budgetMs: 22000, callMs: 20000 }); out = r && r.ok ? r.text : ""; }
+    let d = null; try { const x = String(out || ""); d = JSON.parse(x.slice(x.indexOf("{"), x.lastIndexOf("}") + 1)); } catch (e) { }
     if (!d || !Array.isArray(d.items)) return J(502, { ok: false, error: "The AI is busy — try again in a minute." });
-    return J(200, { ok: true, items: d.items.slice(0, 60).map((x) => ({ k: s(x && x.k, 60), v: s(x && x.v, 300) })).filter((x) => x.k && x.v) });
+    const items = d.items.slice(0, 60).map((x) => ({ k: s(x && x.k, 60), v: s(x && x.v, 300) })).filter((x) => x.k && x.v && !/password|otp|cvv|aadhaar|aadhar|\bpan\b|card number|account number/i.test(x.k));
+    const me = (await store.get(k)) || { items: [], notes: "" }, facts = String(d.doc || "").slice(0, 1800) + (items.length ? "\n" + items.map((x) => x.k + ": " + x.v).join("\n") : "");
+    me.docs = [{ id: t.toString(36), name: fname, at: t, facts: facts.slice(0, 4000) }].concat((me.docs || []).filter((x) => x.name !== fname)).slice(0, 25);
+    await store.set(k, me);
+    return J(200, { ok: true, items, doc: String(d.doc || "").slice(0, 600), notes, me });
   }
   return J(200, { ok: true, me: (await store.get(k)) || { items: [], notes: "" } });
 }
@@ -396,7 +416,7 @@ export async function vaiOwner(b, ctx) {
   }
   if (b.action === "vai-ask") return ask(ctx, who, b);
   if (b.action === "vai-act") return act(ctx, who, b);   // 🤖 Do it (phone bubble)
-  if (b.action === "vai-me-get" || b.action === "vai-me-set" || b.action === "vai-me-extract") return meOp(ctx, who, b);   // 🪪 My info (form filler)
+  if (/^vai-me-(get|set|extract|doc-del)$/.test(b.action)) return meOp(ctx, who, b);   // 🪪 My info (form filler)
   if (/^vai-srch/.test(b.action)) return searchAction(b, ctx, who);   // 🔎 BI AI Search
   if (b.action === "vai-sites") return sitesOp(store, who, b, t);   // 🌐 Apps & websites (BI web / app settings)
   if (b.action === "vai-logic") return logic(ctx, who, b);
