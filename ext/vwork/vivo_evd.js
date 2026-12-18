@@ -81,9 +81,24 @@
   function nrm(v) { return String(v || "").toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, ""); }
   var SELR = ".ant-select,.el-select,.el-select-v2,.vxe-select,.ivu-select,.arco-select,[class*=-select]:not([class*=-select-]),select";
   function selRoot(th) { var e = under(th, SELR + ",input", 110); if (!e) return null; return e.closest(".ant-select,.el-select,.el-select-v2,.vxe-select,.ivu-select,.arco-select") || (e.tagName === "SELECT" ? e : e.closest("[class*=select]")) || e; }
-  function selTarget(r) { return r.querySelector(".ant-select-selector,.el-select__wrapper,.el-input__wrapper,.el-select__selection,.vxe-input,.ivu-select-selection,.arco-select-view") || r.querySelector("input") || r; }
+  function selTarget(r) { return r.querySelector(".ant-select-selector,.el-select__wrapper,.el-input__wrapper,.el-select__selection,.vxe-input,.ivu-select-selection,.arco-select-view") || (r.tagName === "INPUT" ? r : null) || r; }
   function selShown(r) { if (r.tagName === "SELECT") return r.options[r.selectedIndex] ? r.options[r.selectedIndex].text : ""; var it = r.querySelector(".ant-select-selection-item,.el-select__selected-item:not(.is-transparent),.el-select__tags-text,.el-tag,.ivu-select-selected-value,.arco-select-view-value"); if (it && txt(it)) return (it.getAttribute("title") || txt(it)); var i = r.querySelector("input"); if (!i || !i.value || /^pls|please|select|请选择/i.test(i.value)) return ""; if (/search/i.test(i.className) || (!i.readOnly && dropOpen(r))) return ""; return i.value; }
-  function drops() { return [].filter.call(qa(".ant-select-dropdown,.el-select-dropdown,.el-popper,.vxe-select--panel,.ivu-select-dropdown,.arco-select-popup,[role=listbox]"), function (d) { return vis(d) && !/hidden/.test(d.className) && d.querySelector(".ant-select-item,.el-select-dropdown__item,.vxe-select-option,[role=option],li"); }); }
+  function drops() {
+    var L = [].filter.call(qa(".ant-select-dropdown,.el-select-dropdown,.el-popper,.vxe-select--panel,.ivu-select-dropdown,.arco-select-popup,.arco-trigger-popup,.t-popup,.semi-portal,[role=listbox],[class*=popup],[class*=dropdown],[class*=popover],[class*=trigger-content]"), function (d) {
+      if (!vis(d) || /hidden|form|toolbar|menu-|table/.test(String(d.className)) || d.closest("table,.arco-table,.el-table,.ant-table,.vxe-table")) return false;
+      var fl = false; for (var e = d, k = 0; e && k < 5 && e.nodeType === 1; e = e.parentElement, k++) { var ps = (e.ownerDocument.defaultView || W).getComputedStyle(e).position; if (ps === "absolute" || ps === "fixed") { fl = true; break; } } if (!fl) return false;   // pop-ups float
+      return !!d.querySelector(".ant-select-item,.el-select-dropdown__item,.vxe-select-option,[role=option],li,input[type=checkbox],[class*=checkbox],[class*=option]");
+    });
+    // any UI kit: a floating box that holds a “Please enter” search or tick boxes (what vWork's lists look like)
+    var flo = function (e) { for (var k = 0; e && k < 8 && e.nodeType === 1 && e !== e.ownerDocument.body; e = e.parentElement, k++) { var ps = (e.ownerDocument.defaultView || W).getComputedStyle(e).position; if (ps === "absolute" || ps === "fixed") return e; } return null; };
+    [].forEach.call(qa("input"), function (i) {
+      if (!vis(i) || i.closest("table,.arco-table,.el-table,.ant-table,.vxe-table,aside,nav")) return;
+      if (!(i.type === "checkbox" || /please\s*enter|search|请输入|搜索/i.test(i.placeholder || ""))) return;
+      var f = flo(i); if (f && vis(f) && L.indexOf(f) < 0 && !L.some(function (o) { return o.contains(f) || f.contains(o); }) && (f.querySelector("input[type=checkbox],[class*=checkbox],[class*=option],li"))) L.push(f);
+    });
+    [].forEach.call(qa("[class*=checkbox]"), function (c) { if (!vis(c) || c.closest("table,.arco-table,.el-table,.ant-table,.vxe-table,aside,nav")) return; var f = flo(c); if (f && vis(f) && L.indexOf(f) < 0 && !L.some(function (o) { return o.contains(f) || f.contains(o); })) L.push(f); });
+    return L.filter(function (d) { return !L.some(function (o) { return o !== d && d.contains(o) && optEls(o).length >= optEls(d).length; }); });   // the innermost list
+  }
   function dropOpen(r) {
     if (r.tagName === "SELECT") return r;
     var ce = r.querySelector("[aria-controls],[aria-owns]"), ctl = ce ? (ce.getAttribute("aria-controls") || ce.getAttribute("aria-owns") || "") : "";
@@ -92,7 +107,17 @@
     var rr = r.getBoundingClientRect(); L.sort(function (a, b) { var A = a.getBoundingClientRect(), B = b.getBoundingClientRect(); return Math.abs(A.left - rr.left) + Math.abs(A.top - rr.bottom) - (Math.abs(B.left - rr.left) + Math.abs(B.top - rr.bottom)); });
     return L[0];
   }
-  function optEls(dd) { if (dd.tagName === "SELECT") return [].slice.call(dd.options); var o = [].filter.call(dd.querySelectorAll(".ant-select-item-option,.el-select-dropdown__item,.vxe-select-option,.ivu-select-item,.arco-select-option,[role=option]"), vis); if (!o.length) o = [].filter.call(dd.querySelectorAll("li"), vis); return o; }
+  function optEls(dd) {
+    if (dd.tagName === "SELECT") return [].slice.call(dd.options);
+    var o = [].filter.call(dd.querySelectorAll(".ant-select-item-option,.el-select-dropdown__item,.vxe-select-option,.ivu-select-item,.arco-select-option,.t-select-option,[role=option]"), vis);
+    if (!o.length) o = [].filter.call(dd.querySelectorAll("li"), function (e) { return vis(e) && txt(e); });
+    if (!o.length) {   // a row per option: its tick box + its name
+      var bx = [].filter.call(dd.querySelectorAll("input[type=checkbox],[class*=checkbox]:not([class*=checkbox-]),[class*=checkbox-wrapper],label"), vis), rows = [];
+      bx.forEach(function (b) { var r = b.closest("label,[class*=option],[class*=item],li") || b.parentElement; if (r && dd.contains(r) && txt(r) && txt(r).length < 80 && rows.indexOf(r) < 0 && !rows.some(function (x) { return x.contains(r) || r.contains(x); })) rows.push(r); });
+      o = rows;
+    }
+    return o;
+  }
   function optsText() { var dd = drops()[0]; return dd ? optEls(dd).map(txt).slice(0, 40).join(" | ") : ""; }
   function pickOpt(dd, want) {
     var O = optEls(dd).filter(function (o) { return !/disabled/.test(o.className || "") && o.getAttribute("aria-disabled") !== "true"; }), T = O.map(function (o) { return nrm(o.getAttribute && o.getAttribute("title") || txt(o) || o.text); });
@@ -101,7 +126,10 @@
     if (dd.tagName === "SELECT") { dd.selectedIndex = i; dd.dispatchEvent(new Event("change", { bubbles: true })); return null; }
     return O[i];
   }
-  function searchIn(r, dd) { var a = [].filter.call(r.querySelectorAll("input"), function (i) { return vis(i) && !i.readOnly && !i.disabled; })[0]; if (a) return a; return [].filter.call(dd.querySelectorAll ? dd.querySelectorAll("input") : [], function (i) { return vis(i) && !i.readOnly; })[0] || null; }
+  function searchIn(r, dd) {   // the “Please enter” box at the top of the pop-up first, else the select's own box
+    var b = [].filter.call(dd.querySelectorAll ? dd.querySelectorAll("input:not([type=checkbox]):not([type=radio])") : [], function (i) { return vis(i) && !i.readOnly && !i.disabled; })[0]; if (b) return b;
+    return [].filter.call(r.querySelectorAll("input:not([type=checkbox])"), function (i) { return vis(i) && !i.readOnly && !i.disabled; })[0] || null;
+  }
   function scrollBox(dd) { if (!dd.querySelectorAll) return null; var c = [dd].concat([].slice.call(dd.querySelectorAll(".rc-virtual-list-holder,.el-scrollbar__wrap,.el-select-dropdown__wrap,.vxe-select-option--wrapper,ul,div"))); return c.filter(function (e) { return e.scrollHeight > e.clientHeight + 8; })[0] || null; }
   function closeDrop() { esc0(); }
 
@@ -265,19 +293,37 @@
     var L = leaf(re, 40).filter(function (l) { return !l.closest("table,thead,tbody,.vxe-table,.el-table,.ant-table,.arco-table,[class*=menu],nav,aside"); })[0];
     return L ? { r: L.getBoundingClientRect(), el: L } : null;
   }
-  function formOn() { return !!(labRect(/^validation\s*period$/i) || labRect(/^late\s*activation\s*ageing$/i) || [].some.call(qa("input,textarea"), function (i) { return vis(i) && /imei.*batch|batch.*imei/i.test(i.placeholder || ""); })); }
+  function onEmiLog() { return !!(head(/^api\s*name$/i) || [].some.call(qa("input"), function (i) { return vis(i) && /supports\s*batch/i.test(i.placeholder || ""); })); }
+  function formOn() {   // EMI validation detail's own form: “Validation Period” + “Late Activation Ageing” / “Finance Company” labels above their boxes
+    if (onEmiLog()) return false;
+    var ok = !!(labRect(/^validation\s*period$/i) && (labRect(/^late\s*activation\s*ageing$/i) || labRect(/^finance\s*company$/i)));
+    if (ok) { try { localStorage.setItem("biEvdRoute", location.href); } catch (x) { } }
+    return ok;
+  }
   // the control under a form label (vWork puts the label above its box)
   function boxFor(labelRe, sel) {
     var LR = labRect(labelRe); if (!LR) return null;
     var L = LR.el, r = LR.r, best = null, bd = 1e9;
     [].forEach.call(qa(sel || (SELR + ",.arco-select-view,.arco-picker,input,textarea")), function (e) { if (!vis(e) || e.closest("table,.arco-table,.el-table,.ant-table,.vxe-table")) return; if (L.contains(e) && !/^(INPUT|TEXTAREA)$/.test(e.tagName) && !e.matches(SELR)) return; var q = e.getBoundingClientRect(); var dy = q.top - r.bottom; if (dy < -6 || dy > 70) return; var dx = Math.abs(q.left - r.left); if (dx > 60) return; var d = dy * 2 + dx; if (d < bd) { bd = d; best = e; } });
-    if (!best) return null;
-    return best.closest(".ant-select,.el-select,.el-select-v2,.vxe-select,.ivu-select,.arco-select,.arco-picker,.ant-picker,.el-date-editor,.el-range-editor") || best;
+    if (best) best = best.closest(".ant-select,.el-select,.el-select-v2,.vxe-select,.ivu-select,.arco-select,.arco-picker,.ant-picker,.el-date-editor,.el-range-editor") || best;
+    if (sel || (best && !/^(INPUT|TEXTAREA)$/.test(best.tagName))) return best;
+    // any UI kit: the box right under the label (same left edge, “Select” / “Please select” inside) — take its outer frame
+    var G = null, ga = 0, POP = drops();
+    [].forEach.call(qa("div,span,section,button,input"), function (e) {
+      if (!vis(e) || e === L || e.contains(L) || L.contains(e) || POP.some(function (p) { return p.contains(e) || e.contains(p); }) || e.closest("table,.arco-table,.el-table,.ant-table,.vxe-table,aside,nav,[class*=menu]")) return;
+      var q = e.getBoundingClientRect(); if (q.top < r.bottom - 4 || q.top > r.bottom + 40 || q.left < r.left - 30 || q.left > r.left + 40 || q.width < 60 || q.width > 700 || q.height < 18 || q.height > 90) return;
+      var a2 = q.width * q.height; if (a2 > ga) { ga = a2; G = e; }
+    });
+    return G || best;
   }
   // the filters the BI app can set: label in vWork → key in job.f
   var FIELDS = [["company", /^company$/i], ["ageing", /^late\s*activation\s*ageing$/i], ["late", /^late\s*activation$/i], ["pre", /^pre\s*activation$/i], ["finance", /^finance\s*company$/i], ["agent", /^select\s*agent$/i], ["channel", /^retailer\s*channel\s*type$/i], ["product", /^select\s*product$/i]];
   function wants(f, k) { var v = f[k]; if (v == null || v === "" || v === "all") return []; return (Array.isArray(v) ? v : String(v).split(/\s*[,\n;]\s*/)).map(function (x) { return String(x).trim(); }).filter(Boolean).slice(0, 40); }
-  function ticked(root) { return [].map.call(root.querySelectorAll(".ant-select-selection-item,.el-select__tags-text,.el-tag,.el-select__selected-item,.ivu-tag,.arco-tag"), function (e) { return nrm(e.getAttribute("title") || txt(e)); }).filter(Boolean); }
+  function ticked(root) {
+    var a = [].map.call(root.querySelectorAll(".ant-select-selection-item,.el-select__tags-text,.el-tag,.el-select__selected-item,.ivu-tag,.arco-tag,.t-tag,[class*=tag]:not([class*=tags])"), function (e) { return nrm(e.getAttribute("title") || txt(e)); }).filter(Boolean);
+    var dd = dropOpen(root); if (dd && dd.querySelectorAll) optEls(dd).forEach(function (o) { var c = o.querySelector("input[type=checkbox]"); if ((c && c.checked) || /checked|selected/.test(String(o.className)) || o.getAttribute("aria-selected") === "true" || o.querySelector("[class*=checked]")) a.push(nrm(o.getAttribute("title") || txt(o))); });
+    return a;
+  }
   // date on the captured request: the period the BI app asked for, whatever vWork's box shows
   function fixDates(rq, from, to) {
     if (!rq || (!from && !to)) return rq;
@@ -336,7 +382,7 @@
       if (!S) return out({ s: "err", msg: "No job" });
       if (S.done) return outDone(S.done, job);
       var X = W.__biEvdData || (W.__biEvdData = { heads: [], rows: [], seen: {}, size: 0, trunc: false });
-      var fin = function (s, msg) { var F0 = W.__biEvdFast || {}; S.done = { s: s, mode: "evd", id: S.id, msg: msg, heads: X.heads, rows: X.rows.map(function (r) { return r.map(cut); }), total: S.total || X.rows.length, trunc: X.trunc, f: S.f, cf: S.cf || [], diag: { fast: !!(F0.done && !F0.err), err: F0.err || (F0.on ? "" : "no list request seen"), keys: (F0.keys || []).slice(0, 90), dateFix: !!F0.dateFix, rv: 1 } }; W.__biEvdDone = S.done; try { sessionStorage.setItem(KEY, JSON.stringify({ id: S.id, done: { s: s, mode: "evd", id: S.id, msg: msg + " (open the tool again to see them)", heads: [], rows: [] } })); } catch (e) { } return outDone(S.done, job); };
+      var fin = function (s, msg) { var F0 = W.__biEvdFast || {}; S.done = { s: s, mode: "evd", id: S.id, msg: msg, heads: X.heads, rows: X.rows.map(function (r) { return r.map(cut); }), total: S.total || X.rows.length, trunc: X.trunc, f: S.f, cf: S.cf || [], diag: { dbg: S.dbg || [], fast: !!(F0.done && !F0.err), err: F0.err || (F0.on ? "" : "no list request seen"), keys: (F0.keys || []).slice(0, 90), dateFix: !!F0.dateFix, rv: 1 } }; W.__biEvdDone = S.done; try { sessionStorage.setItem(KEY, JSON.stringify({ id: S.id, done: { s: s, mode: "evd", id: S.id, msg: msg + " (open the tool again to see them)", heads: [], rows: [] } })); } catch (e) { } return outDone(S.done, job); };
       if (job && job.stop) { var FS0 = W.__biEvdFast; if (FS0) FS0.stop = 1; return fin("stopped", "Stopped — " + X.rows.length + " rows read"); }
       var lg = loginPage(job); if (lg) return out(lg);
       S.tick++; save(S);
@@ -345,10 +391,13 @@
       var f = S.f;
       if (S.st === "open") {   // Workbench → EMI Mgmt → Affordability Mgmt → EMI validation detail
         if (formOn()) { step("filters"); return out({ s: "run", pct: 10, msg: "EMI validation detail open" }); }
-        var lk = leaf(/^emi\s*validation\s*detail$/i)[0];
-        if (lk) { if (!S.tapLk || since() - S.tapLk > 12) { tap(lk); S.tapLk = since() || 1; save(S); } return out({ s: "run", pct: 8, msg: "Opening EMI validation detail… (waiting for its filters)" }); }
-        var am = leaf(/^affordability\s*mgmt$/i)[0]; if (am && !lk && since() % 5 === 1) { tap(am); return out({ s: "run", pct: 6, msg: "Opening Affordability Mgmt…" }); }
-        var app = leaf(/^emi\s*mgmt$/i)[0]; if (app && !am && !lk && since() % 6 === 2) { tap(app); return out({ s: "run", pct: 5, msg: "Opening EMI Mgmt…" }); }
+        var lk = leaf(/^emi\s*validation\s*det(ail)?s?\.*…?$/i).filter(function (e) { return !e.closest("table,.arco-table,.el-table,.ant-table,.vxe-table"); })[0];
+        if (lk) { if (!S.tapLk || since() - S.tapLk > 10) { tap(lk.closest("a,li,[role=menuitem],[class*=menu-item],[class*=item]") || lk); S.tapLk = since() || 1; save(S); } return out({ s: "run", pct: 8, msg: "Opening EMI validation detail… (waiting for its filters)" }); }
+        var am = leaf(/^affordability\s*mgmt$/i)[0];
+        if (am) { if (!S.tapAm || since() - S.tapAm > 6) { tap(am.closest("[class*=submenu-title],[class*=sub-menu-title],[role=menuitem],li,a") || am); S.tapAm = since() || 1; save(S); } return out({ s: "run", pct: 6, msg: "Opening Affordability Mgmt…" }); }
+        var rt = ""; try { rt = localStorage.getItem("biEvdRoute") || ""; } catch (x) { }
+        if (rt && !S.routed && since() > 2 && rt.split("#")[0].split("?")[0].indexOf(location.host) >= 0 && rt !== location.href) { S.routed = 1; save(S); location.href = rt; return out({ s: "run", pct: 6, msg: "Opening EMI validation detail…" }); }
+        var app = leaf(/^emi\s*mgmt$/i)[0]; if (app && (!S.tapApp || since() - S.tapApp > 8)) { tap(app); S.tapApp = since() || 1; save(S); return out({ s: "run", pct: 5, msg: "Opening EMI Mgmt…" }); }
         var srch = [].filter.call(qa("input"), function (i) { return vis(i) && /search for an app/i.test(i.placeholder || ""); })[0];
         if (srch && !app && !am && !lk && since() > 4 && !S.typedApp) { setInput(srch, "EMI Mgmt"); S.typedApp = 1; save(S); }
         if (since() > 70) return fin("err", "Couldn't open EMI Mgmt → Affordability Mgmt → EMI validation detail (does this vWork login have it?)");
@@ -358,7 +407,7 @@
       if (S.st === "filters") {   // each drop-down: open once → type the value in “Please enter” → tick it → next value → close
         if (S.fi >= FIELDS.length) { closeDrop(); step("imei"); return out({ s: "run", pct: 26, msg: "Filters set" }); }
         var FD = FIELDS[S.fi], W2 = wants(f, FD[0]);
-        var nextF = function (miss) { closeDrop(); if (miss) S.cf = (S.cf || []).concat(miss); S.fi++; S.t0 = S.tick; delete S.vi; delete S.typed; delete S.ow; save(S); };
+        var nextF = function (miss) { closeDrop(); if (miss) { S.cf = (S.cf || []).concat(miss); try { var rr = boxFor(FIELDS[S.fi][1]), dd0 = rr && dropOpen(rr); S.dbg = (S.dbg || []).concat(FIELDS[S.fi][0] + ": box " + (rr ? rr.tagName + "." + String(rr.className).slice(0, 60) : "none") + " · list " + (dd0 ? String(dd0.className).slice(0, 60) + " (" + optEls(dd0).length + " options: " + optEls(dd0).slice(0, 4).map(txt).join(" | ").slice(0, 80) + ")" : "none")).slice(-8); } catch (x) { } } S.fi++; S.t0 = S.tick; delete S.vi; delete S.typed; delete S.ow; save(S); };
         if (!W2.length) { nextF(); return out({ s: "run", pct: 12 + S.fi * 2, msg: "…" }); }
         var root = boxFor(FD[1]);
         if (!root) { if (since() > 8) nextF(FD[0]); return out({ s: "run", pct: 12 + S.fi * 2, msg: "Looking for " + FD[0] + "…" }); }
@@ -390,7 +439,7 @@
         if (!f.from && !f.to) { step("query"); return out({ s: "run", pct: 30, msg: "Validation Period as vWork shows it" }); }
         var pk = boxFor(/^validation\s*period$/i, "input"), ins = pk ? [].filter.call((pk.closest(".ant-picker,.el-date-editor,.el-range-editor,[class*=picker],[class*=range]") || pk.parentNode || pk).querySelectorAll("input"), vis) : [];
         if (!ins.length && pk && pk.tagName === "INPUT") ins = [pk];
-        var fm = function (d, end) { return String(d).slice(0, 10); };
+        var sep = ((ins[0] && ins[0].value || "").match(/\d{4}([\/.-])\d{1,2}/) || [0, "/"])[1], fm = function (d) { return String(d).slice(0, 10).replace(/-/g, sep); };
         if (!ins.length) { if (since() > 6) { S.cf = (S.cf || []).concat("Validation Period (set on vWork's request instead)"); step("query"); } return out({ s: "run", pct: 29, msg: "Looking for Validation Period…" }); }
         if (!S.dt) { tap(ins[0]); S.dt = 1; save(S); return out({ s: "run", pct: 29, msg: "Opening Validation Period…" }); }
         if (S.dt === 1) { setInput(ins[0], fm(f.from || f.to)); enter(ins[0]); S.dt = 2; save(S); return out({ s: "run", pct: 29, msg: "Start " + fm(f.from || f.to) }); }
