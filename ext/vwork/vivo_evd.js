@@ -284,19 +284,21 @@
         var tw = ds[d].createTreeWalker(ds[d].body, 4, null), n;
         while ((n = tw.nextNode())) {
           var s = String(n.nodeValue || "").replace(/[\s*:：]+$/, "").replace(/^[\s*]+/, "").trim(); if (!s || s.length > 40 || !re.test(s)) continue;
-          var pe = n.parentElement; if (!pe || pe.closest("table,thead,tbody,.vxe-table,.el-table,.ant-table,.arco-table,[class*=menu],nav,aside")) continue;
+          var pe = n.parentElement; if (!pe || pe.closest("table,thead,tbody,.vxe-table,.el-table,.ant-table,.arco-table," + NAVX)) continue;
           var rg = ds[d].createRange(); rg.selectNodeContents(n); var r = rg.getBoundingClientRect(); if (!(r.width > 1 && r.height > 1) || !vis(pe)) continue;
           return { r: r, el: pe };
         }
       } catch (x) { }
     }
-    var L = leaf(re, 40).filter(function (l) { return !l.closest("table,thead,tbody,.vxe-table,.el-table,.ant-table,.arco-table,[class*=menu],nav,aside"); })[0];
+    var L = leaf(re, 40).filter(function (l) { return !l.closest("table,thead,tbody,.vxe-table,.el-table,.ant-table,.arco-table," + NAVX); })[0];
     return L ? { r: L.getBoundingClientRect(), el: L } : null;
   }
+  var NAVX = "nav,aside,[role=menu],[role=menubar],[role=menuitem],.ant-menu,.el-menu,.arco-menu,.t-menu,.ivu-menu,[class*=menu-item],[class*=sub-menu],[class*=submenu],[class*=sider],[class*=sidebar]";
   function onEmiLog() { return !!(head(/^api\s*name$/i) || [].some.call(qa("input"), function (i) { return vis(i) && /supports\s*batch/i.test(i.placeholder || ""); })); }
   function formOn() {   // EMI validation detail's own form: “Validation Period” + “Late Activation Ageing” / “Finance Company” labels above their boxes
     if (onEmiLog()) return false;
     var ok = !!(labRect(/^validation\s*period$/i) && (labRect(/^late\s*activation\s*ageing$/i) || labRect(/^finance\s*company$/i)));
+    if (!ok) { var bt = qa("body").map(txt).join(" "); ok = /validation\s*period/i.test(bt) && /late\s*activation\s*ageing/i.test(bt) && [].some.call(qa("button"), function (b) { return vis(b) && /^query$/i.test(txt(b)); }); }
     if (ok) { try { localStorage.setItem("biEvdRoute", location.href); } catch (x) { } }
     return ok;
   }
@@ -310,7 +312,7 @@
     // any UI kit: the box right under the label (same left edge, “Select” / “Please select” inside) — take its outer frame
     var G = null, ga = 0, POP = drops();
     [].forEach.call(qa("div,span,section,button,input"), function (e) {
-      if (!vis(e) || e === L || e.contains(L) || L.contains(e) || POP.some(function (p) { return p.contains(e) || e.contains(p); }) || e.closest("table,.arco-table,.el-table,.ant-table,.vxe-table,aside,nav,[class*=menu]")) return;
+      if (!vis(e) || e === L || e.contains(L) || L.contains(e) || POP.some(function (p) { return p.contains(e) || e.contains(p); }) || e.closest("table,.arco-table,.el-table,.ant-table,.vxe-table," + NAVX)) return;
       var q = e.getBoundingClientRect(); if (q.top < r.bottom - 4 || q.top > r.bottom + 40 || q.left < r.left - 30 || q.left > r.left + 40 || q.width < 60 || q.width > 700 || q.height < 18 || q.height > 90) return;
       var a2 = q.width * q.height; if (a2 > ga) { ga = a2; G = e; }
     });
