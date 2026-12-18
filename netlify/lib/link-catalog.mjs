@@ -7944,6 +7944,11 @@ export const LINK_CATALOG = {
 "vai-rep-list",
 "vai-run-del",
 "vai-runs",
+"vai-rx-cfg",
+"vai-rx-list",
+"vai-rx-redraft",
+"vai-rx-save",
+"vai-rx-thread",
 "vai-sites",
 "vai-snap-get",
 "vai-tok",
@@ -7980,7 +7985,7 @@ export const LINK_CATALOG = {
 ],
 [
 "cp",
-"📋 Copy"
+"📋 Copy — after “▶ Work it out”"
 ],
 [
 "dsh",
@@ -8093,6 +8098,42 @@ export const LINK_CATALOG = {
 [
 "nta",
 "＋ Save note"
+],
+[
+"rxsv",
+"Save — after “＋ Save note”"
+],
+[
+"rxadd",
+"＋ Add — after “＋ Save note”"
+],
+[
+"rxre",
+"↻ Rewrite"
+],
+[
+"rxsch",
+"⏰ Schedule"
+],
+[
+"rxnow",
+"📤 Send now"
+],
+[
+"rxsave",
+"💾 Save draft"
+],
+[
+"rxunsch",
+"Cancel schedule"
+],
+[
+"rxcp",
+"📋 Copy — after “Cancel schedule”"
+],
+[
+"rxdis",
+"✕ Dismiss"
 ],
 [
 "vmic",

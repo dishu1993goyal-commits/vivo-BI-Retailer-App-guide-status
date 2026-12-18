@@ -447,7 +447,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
   function plain(t) { return String(t).replace(/\*\*(.+?)\*\*/g, "*$1*").replace(/^#{1,4}\s*/gm, ""); }
   function copy(t) { var v = plain(t); var done = function () { toast("Copied — paste it in vChat / WhatsApp"); }; if (navigator.clipboard) navigator.clipboard.writeText(v).then(done, fb); else fb(); function fb() { var a = document.createElement("textarea"); a.value = v; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); done(); } catch (e) { } a.remove(); } }
   function tabs() {
-    var T = [["agent", "🤖 BI Agent"], ["askbi", "💬 Ask BI"], ["watch", "⏱ AI Watch"], ["form", "📝 Form filler"], ["auto", "🌅 Autopilot"], ["use", "✨ Use in vWork"], ["ask", "📋 Ask about a report"], ["hist", "🕘 History"], ["pr", "⭐ My prompts"], ["vchat", "💬 vChat"], ["sites", "🌐 Apps & websites"], ["mcp", "🔌 Claude / ChatGPT"]];
+    var T = [["agent", "🤖 BI Agent"], ["reply", "📨 Auto reply"], ["askbi", "💬 Ask BI"], ["watch", "⏱ AI Watch"], ["form", "📝 Form filler"], ["auto", "🌅 Autopilot"], ["use", "✨ Use in vWork"], ["ask", "📋 Ask about a report"], ["hist", "🕘 History"], ["pr", "⭐ My prompts"], ["vchat", "💬 vChat"], ["sites", "🌐 Apps & websites"], ["mcp", "🔌 Claude / ChatGPT"]];
     $("tabs").innerHTML = T.map(function (x) { return '<button data-t="' + x[0] + '" class="' + (TAB === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join("");
     [].forEach.call($("tabs").querySelectorAll("button"), function (b) { b.onclick = function () { TAB = b.dataset.t; if (TAB === "hist") HIST = null; draw(); }; });
   }
@@ -464,7 +464,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
   window.addEventListener("message", function (e) { if (e.data && (e.data.biAi === "kept" || e.data.biAiKept)) histFresh(); });
   var LOGIC = [];
   function load() { return Promise.all([api({ action: "vai-hist" }), api({ action: "vai-meta" })]).then(function (rr) { var r = rr[0]; if (r.ok) { HIST = r.items; USED = r.used; LIMIT = r.limit; PROMPTS = r.prompts || []; } else HIST = HIST || []; if (rr[1].ok) { MODES = rr[1].modes; LOGIC = rr[1].logic; } }); }
-  function draw() { tabs(); if (TAB === "agent") return dAgent(); if (TAB === "use") return dUse(); if (TAB === "ask") return dAsk(); if (TAB === "hist") return dHist(); if (TAB === "vchat") return dVchat(); if (TAB === "auto") return dAuto(); if (TAB === "askbi") return dAskBI(); if (TAB === "mcp") return dMcp(); if (TAB === "sites") return dSites(); if (TAB === "watch") return dWatch(); if (TAB === "form") return dForm(); return dPr(); }
+  function draw() { tabs(); if (TAB === "agent") return dAgent(); if (TAB === "reply") return dReply(); if (TAB === "use") return dUse(); if (TAB === "ask") return dAsk(); if (TAB === "hist") return dHist(); if (TAB === "vchat") return dVchat(); if (TAB === "auto") return dAuto(); if (TAB === "askbi") return dAskBI(); if (TAB === "mcp") return dMcp(); if (TAB === "sites") return dSites(); if (TAB === "watch") return dWatch(); if (TAB === "form") return dForm(); return dPr(); }
   var FEAT = '<div class="feat"><div><b>📝 Summary</b>Headline numbers, best &amp; weakest, what to do next</div><div><b>💡 Insights</b>Outliers, gaps and risks, ranked by impact</div><div><b>🏆 Top / bottom</b>Top 5 and bottom 5 with their numbers</div><div><b>💬 vChat message</b>Ready to paste in vChat or WhatsApp</div><div><b>📚 All pages</b>Turns every page (or scrolls the list) and reads all rows — up to 10,000</div><div><b>🧮 Formulas</b>14 exact templates: count, total, pivot, ageing, achievement %, growth…</div><div><b>📄 PDF · 📝 Word · 📊 Excel</b>Every answer as a file; the Excel keeps live formulas</div><div><b>➕ 18 questions</b>Status-wise, pending &amp; oldest, workload, trend, KPI table, HO summary, Hindi…</div><div><b>❓ Explain screen</b>What each filter and column means</div><div><b>⭐ Your prompts</b>Your own one-tap questions</div></div>';
 
   // ---------------- use inside vWork
@@ -1155,6 +1155,114 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
       G.map(function (g) { return '<div style="margin-top:10px"><b>' + g[0] + "</b>" + g[1].map(function (k) { return '<div class="muted2" style="margin-top:3px">' + (AG_ICON[k] || "🔧") + " <b>" + esc(k.replace(/_/g, " ")) + "</b> — " + esc(T[k] || "") + "</div>"; }).join("") + "</div>"; }).join("") + "</div>";
   }
 
+  // ---------------- 📨 AI Auto Reply & Scheduler: chosen chats / groups / senders → pop-up + AI draft → edit → send at a set day & time
+  var RX = { d: null, f: "open", open: "", busy: false, poll: 0 };
+  var RXB = window.BIAuto || null;   // BI Admin app 11.1+: reads the notifications, pops up, sends at the time
+  var RXA = { whatsapp: "🟢 WhatsApp", w4b: "🟢 WA Business", vchat: "💬 vChat", outlook: "📧 Outlook", sms: "📱 SMS" };
+  var RXK = { contact: "Contact (1-to-1 chat)", group: "Group", chat: "Chat or group (by name)", any: "Every chat in this app", sender: "Sender (name or e-mail)", subject: "Subject has the word(s)" };
+  var RXS = { new: ["🆕", "New"], draft: ["✍️", "Draft ready"], scheduled: ["⏰", "Scheduled"], sending: ["📤", "Sending"], waiting: ["🔒", "Waiting for unlock"], sent: ["✅", "Sent"], failed: ["⚠️", "Not sent"], dismissed: ["✕", "Dismissed"] };
+  function rxIst(at) { return at ? new Date(at + 19800000).toISOString().slice(0, 16).replace("T", " ") : ""; }
+  function rxNice(at) { if (!at) return ""; var d = new Date(at + 19800000), t = new Date(Date.now() + 19800000), dd = Math.round((Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate())) / 864e5); var h = d.getUTCHours(), m = d.getUTCMinutes(); return (dd === 0 ? "Today" : dd === 1 ? "Tomorrow" : dd === -1 ? "Yesterday" : d.toISOString().slice(0, 10)) + " " + ((h % 12) || 12) + ":" + String(m).padStart(2, "0") + (h < 12 ? " AM" : " PM"); }
+  function rxAt(date, time) { var a = String(date || "").split("-").map(Number), b = String(time || "").split(":").map(Number); if (a.length < 3 || b.length < 2 || isNaN(a[0]) || isNaN(b[0])) return 0; return Date.UTC(a[0], a[1] - 1, a[2], b[0], b[1]) - 19800000; }
+  function rxLoad() { return api({ action: "vai-rx-list" }).then(function (r) { if (r.ok) { RX.d = r; if (RXB && RXB.setCfg) try { RXB.setCfg(JSON.stringify(r.cfg)); } catch (e) { } } return r; }); }
+  function rxJob(it) { return { id: it.id, at: it.sendAt, text: it.draft, app: it.app, pkg: it.pkg, thread: it.thread, who: it.who, to: it.to || it.email, subj: it.subj, phone: it.phone }; }
+  function dReply() {
+    if (!RX.d) { VIEW.innerHTML = '<div class="card"><div class="loading"><div class="spin"></div>Loading Auto Reply…</div></div>'; return rxLoad().then(function () { if (TAB === "reply") dReply(); }); }
+    if (RXB && RXB.sync && !RX.synced) { RX.synced = 1; try { RXB.sync(); } catch (e) { } }
+    var C = RX.d.cfg, I = RX.d.items || [], st = {}; try { st = RXB ? JSON.parse(RXB.status()) : {}; } catch (e) { st = {}; }
+    var cnt = function (f) { return I.filter(function (x) { return f === "open" ? /new|draft|failed|waiting/.test(x.st) : f === "all" ? true : x.st === f; }).length; };
+    var h = '<div class="card"><div class="row" style="justify-content:space-between"><b>📨 AI Auto Reply & Scheduler</b><label class="muted2" style="font-weight:700"><input type="checkbox" id="rxon"' + (C.on ? " checked" : "") + "> " + (C.on ? "🟢 On" : "⚪ Off") + "</label></div>" +
+      '<p class="muted2" style="margin:4px 0 0">Only the chats, groups, senders and subjects you add below are read (SMS, WhatsApp, vChat, Outlook). A new message → pop-up on your phone at once + an AI reply from the chat history / mail trail. Edit it, pick the day and exact time — the phone sends it then.</p>';
+    if (RXB) {
+      var chk = [["listener", "notif", "🔔 Notification access (reads new messages)", true], ["notify", "notify", "📣 Pop-up notifications allowed", true], ["exact", "exact", "⏰ Exact time alarms", true], ["battery", "battery", "🔋 Not stopped by battery saver", true], ["bubble", "bubble", "✨ Bubble (Accessibility) — sends when a chat has no reply button, and for Outlook", false], ["sms", "sms", "📱 Send SMS by itself (optional)", false]];
+      h += '<div style="margin-top:8px">' + chk.map(function (c) { var ok = !!st[c[0]]; return '<div class="row" style="justify-content:space-between;padding:4px 0;border-bottom:1px dashed #E4E6F3"><span style="font-size:13px">' + (ok ? "✅" : c[3] ? "❌" : "➖") + " " + c[2] + "</span>" + (ok ? "" : '<button class="btn ghost" data-rxo="' + c[1] + '">Turn on</button>') + "</div>"; }).join("") + "</div>";
+      if (/vivo|iqoo/i.test(navigator.userAgent) || true) h += '<div class="help" style="margin-top:6px">vivo phones: also set <b>Settings → Battery → Background power consumption → BI dashboard → Allow</b>, so messages are caught and sent at night.</div>';
+    } else h += '<div class="help w" style="margin-top:8px">📱 Reading messages and sending at the set time is done by the <b>BI Admin app (11.1+)</b> on your phone. Here on the web you can set the chats, edit the drafts and schedule them — the phone picks the schedule up within ~15 min (at once when you open the BI app).</div>';
+    h += "</div>";
+    // settings
+    var DW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], hm = function (m) { return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
+    h += '<details class="card"' + (C.rules.length ? "" : " open") + '><summary style="cursor:pointer"><b>⚙️ When to read & how to write</b> <span class="muted2">· ' + (C.allDay ? "all day" : hm(C.from) + "–" + hm(C.to)) + " · " + C.days.map(function (d) { return DW[d]; }).join(" ") + "</span></summary>" +
+      '<div class="row" style="margin-top:8px"><label><input type="radio" name="rxw" value="all"' + (C.allDay ? " checked" : "") + '> All day</label><label><input type="radio" name="rxw" value="hrs"' + (C.allDay ? "" : " checked") + '> Only from</label><input type="time" id="rxf" value="' + hm(C.from) + '"><span>to</span><input type="time" id="rxt" value="' + hm(C.to % 1440) + '"></div>' +
+      '<div class="row" style="margin-top:6px">' + DW.map(function (d, i) { return '<label><input type="checkbox" data-rxd="' + i + '"' + (C.days.indexOf(i) >= 0 ? " checked" : "") + "> " + d + "</label>"; }).join("") + "</div>" +
+      '<div class="row" style="margin-top:6px"><span class="muted2">Tone</span><input id="rxtone" style="flex:1;min-width:160px" value="' + esc(C.tone) + '"><span class="muted2">Language</span><select id="rxlang"><option value="auto">Same as the chat</option><option value="en">English</option><option value="hi">Hindi</option><option value="hinglish">Hinglish</option></select></div>' +
+      '<textarea id="rxsign" rows="2" style="width:100%;box-sizing:border-box;margin-top:6px;font:inherit" placeholder="Mail signature, e.g. Regards, Dishant Goyal · BI, vivo India">' + esc(C.sign) + '</textarea>' +
+      '<textarea id="rxnotes" rows="2" style="width:100%;box-sizing:border-box;margin-top:6px;font:inherit" placeholder="Notes for the AI, e.g. call seniors “Sir”; I report to Rahul; never promise dates">' + esc(C.notes) + '</textarea><button class="btn" id="rxsv" style="margin-top:6px">Save</button></details>';
+    // rules
+    var REC = []; try { REC = RXB && RXB.recent ? JSON.parse(RXB.recent()) : []; } catch (e) { REC = []; }
+    h += '<div class="card"><b>👥 Chats, groups & mails to read (' + C.rules.length + ")</b>" +
+      C.rules.map(function (r) { return '<div class="rp"><input type="checkbox" data-rxr="' + r.id + '"' + (r.on ? " checked" : "") + '><div class="nm"><b>' + RXA[r.app] + " · " + esc(r.kind === "any" ? "every chat" : r.match) + "</b><div>" + esc(RXK[r.kind]) + (r.auto === "time" ? " · ⏰ auto-send next " + r.autoTime : r.auto === "after" ? " · ⏰ auto-send after " + r.after + " min" : "") + (r.note ? " · 📝 " + esc(r.note) : "") + '</div></div><button class="btn ghost" data-rxx="' + r.id + '">🗑</button></div>'; }).join("") +
+      '<details style="margin-top:8px"' + (C.rules.length ? "" : " open") + '><summary class="muted2" style="cursor:pointer;font-weight:700">＋ Add a chat, group, sender or subject</summary>' +
+      (REC.length ? '<div class="muted2" style="margin-top:6px">Seen lately on this phone — tap to pick:</div><div class="chips">' + REC.slice(0, 24).map(function (x, i) { return '<button data-rxp="' + i + '">' + (RXA[x.app] || "").split(" ")[0] + " " + esc(x.name) + (x.group ? " 👥" : "") + "</button>"; }).join("") + "</div>" : "") +
+      '<div class="row" style="margin-top:8px"><select id="rxapp">' + Object.keys(RXA).map(function (k) { return '<option value="' + k + '">' + RXA[k] + "</option>"; }).join("") + '</select><select id="rxkind"></select></div>' +
+      '<input id="rxm" style="width:100%;box-sizing:border-box;margin-top:6px" placeholder="Exact name as in the app (several: comma-separated) · phone number · e-mail">' +
+      '<div class="row" style="margin-top:6px"><span class="muted2">Send the AI reply by itself</span><select id="rxauto"><option value="none">No — I check and schedule</option><option value="time">At a fixed time</option><option value="after">After N minutes</option></select><input type="time" id="rxat" value="09:00" style="display:none"><input type="number" id="rxaf" value="30" min="1" style="width:70px;display:none"></div>' +
+      '<input id="rxnote" style="width:100%;box-sizing:border-box;margin-top:6px" placeholder="Note for the AI for this chat (optional), e.g. reply in Hindi, he is my RSM"><button class="btn" id="rxadd" style="margin-top:6px">＋ Add</button></details></div>';
+    // inbox
+    var F = [["open", "To do"], ["scheduled", "⏰ Scheduled"], ["sent", "✅ Sent"], ["all", "All"]];
+    var L = I.filter(function (x) { return RX.f === "all" ? true : RX.f === "open" ? /new|draft|failed|waiting|sending/.test(x.st) : x.st === RX.f; });
+    h += '<div class="card"><div class="row" style="justify-content:space-between"><b>📥 Messages & replies</b><button class="btn ghost" id="rxref">↻</button></div><div class="chips">' + F.map(function (f) { return '<button data-rxf="' + f[0] + '"' + (RX.f === f[0] ? ' style="background:#3C3CD6;color:#fff;border-color:#3C3CD6"' : "") + ">" + f[1] + " (" + cnt(f[0]) + ")</button>"; }).join("") + "</div>" +
+      (L.length ? L.map(rxItem).join("") : '<div class="muted2" style="margin-top:10px">' + (C.rules.length ? "Nothing here yet — new messages from your chats appear here with an AI reply." : "Add a chat above to start.") + "</div>") + "</div>";
+    VIEW.innerHTML = h;
+    rxWire(REC);
+    clearTimeout(RX.poll); RX.poll = setTimeout(function tick() { if (TAB !== "reply") return; if (document.hidden || document.activeElement && /TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName)) { RX.poll = setTimeout(tick, 20000); return; } rxLoad().then(function () { if (TAB === "reply") dReply(); }); }, 25000);
+    if (RX.open) { var e = document.getElementById("rxi_" + RX.open); if (e) e.scrollIntoView({ block: "start" }); }
+  }
+  function rxItem(it) {
+    var s = RXS[it.st] || ["", it.st], open = RX.open === it.id, tomorrow = new Date(Date.now() + 19800000 + 864e5).toISOString().slice(0, 10), today = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+    var sd = it.sendAt ? rxIst(it.sendAt) : today + " " + new Date(Date.now() + 19800000 + 3600e3).toISOString().slice(11, 16);
+    return '<div id="rxi_' + it.id + '" style="border:1px solid ' + (it.urgency === "high" ? "#F3B4B4" : "#E4E6F3") + ';border-radius:12px;padding:10px;margin-top:8px;background:#fff">' +
+      '<div data-rxopen="' + it.id + '" style="cursor:pointer"><div class="row" style="justify-content:space-between"><b>' + (RXA[it.app] || "").split(" ")[0] + " " + esc(it.thread) + (it.group ? " 👥" : "") + (it.urgency === "high" ? " 🔴" : "") + '</b><span class="muted2">' + s[0] + " " + s[1] + (it.st === "scheduled" ? " · " + rxNice(it.sendAt) : it.st === "sent" ? " · " + rxNice(it.sentAt) : "") + "</span></div>" +
+      '<div class="muted2">' + rxNice(it.at) + (it.subject ? " · ✉️ " + esc(it.subject) : "") + (it.summary ? " · 💡 " + esc(it.summary) : "") + "</div>" +
+      '<div style="font-size:13px;margin-top:4px;white-space:pre-wrap;' + (open ? "" : "max-height:40px;overflow:hidden") + '">“' + esc(it.msg) + "”</div></div>" +
+      (it.err && it.st !== "sent" ? '<div class="help w" style="margin-top:6px">' + esc(it.err) + "</div>" : "") +
+      (open ? '<div id="rxth"></div>' +
+        (it.app === "outlook" ? '<div class="row" style="margin-top:6px"><input id="rxto" placeholder="To (e-mail)" style="flex:1;min-width:160px" value="' + esc(it.to || it.email || "") + '"><input id="rxsj" placeholder="Subject" style="flex:2;min-width:160px" value="' + esc(it.subj || "") + '"></div>' : "") +
+        '<textarea id="rxdr" rows="' + (it.app === "outlook" ? 9 : 4) + '" style="width:100%;box-sizing:border-box;margin-top:6px;font:inherit;font-size:14px;border:1.5px solid #C9CCF4;border-radius:10px;padding:9px"' + (it.st === "sent" ? " readonly" : "") + ">" + esc(it.draft || "") + "</textarea>" +
+        (it.st === "sent" ? "" : '<div class="chips">' + ["Shorter", "More formal", "Friendlier", "In Hindi", "In English", "Say I'll revert by EOD", "Ask for details"].map(function (x) { return '<button data-rxh="' + esc(x) + '">✨ ' + esc(x) + "</button>"; }).join("") + '</div><div class="row" style="margin-top:6px"><input id="rxhint" style="flex:1;min-width:160px" placeholder="Tell the AI what to change…"><button class="btn ghost" id="rxre">↻ Rewrite</button></div>' +
+          '<div style="margin-top:10px;padding:10px;border-radius:10px;background:#F6F6FE"><b>⏰ Send on</b><div class="row" style="margin-top:6px"><input type="date" id="rxdd" value="' + sd.slice(0, 10) + '"><input type="time" id="rxtt" value="' + sd.slice(11, 16) + '"><button class="btn" id="rxsch">⏰ Schedule</button></div>' +
+          '<div class="chips">' + [["In 30 min", 30], ["In 1 hour", 60], ["Today 6 PM", today + " 18:00"], ["Tomorrow 9 AM", tomorrow + " 09:00"], ["Tomorrow 3 AM", tomorrow + " 03:00"]].map(function (q) { return '<button data-rxq="' + q[1] + '">' + q[0] + "</button>"; }).join("") + "</div></div>" +
+          '<div class="row" style="margin-top:8px">' + (RXB ? '<button class="btn" id="rxnow">📤 Send now</button>' : "") + '<button class="btn ghost" id="rxsave">💾 Save draft</button>' + (it.st === "scheduled" ? '<button class="btn ghost" id="rxunsch">Cancel schedule</button>' : "") + '<button class="btn ghost" id="rxcp">📋 Copy</button><button class="btn ghost" id="rxdis">✕ Dismiss</button></div>') : "") + "</div>";
+  }
+  function rxWire(REC) {
+    var C = RX.d.cfg, save = function (c, msg) { return api({ action: "vai-rx-cfg", cfg: c }).then(function (r) { if (!r.ok) return toast(r.error); RX.d.cfg = r.cfg; if (RXB) try { RXB.setCfg(JSON.stringify(r.cfg)); } catch (e) { } if (msg) toast(msg); dReply(); }); };
+    [].forEach.call(VIEW.querySelectorAll("[data-rxo]"), function (b) { b.onclick = function () { RXB.open(b.dataset.rxo); setTimeout(function () { if (TAB === "reply") dReply(); }, 4000); }; });
+    $("rxon").onchange = function () { save(Object.assign({}, C, { on: this.checked }), this.checked ? "🟢 Auto Reply is on" : "Auto Reply is off"); };
+    $("rxlang").value = C.lang;
+    $("rxsv").onclick = function () { var tm = function (v) { var p = String(v || "0:0").split(":"); return (+p[0]) * 60 + (+p[1] || 0); };
+      save(Object.assign({}, C, { allDay: VIEW.querySelector('input[name="rxw"]:checked').value === "all", from: tm($("rxf").value), to: tm($("rxt").value), days: [].filter.call(VIEW.querySelectorAll("[data-rxd]"), function (c) { return c.checked; }).map(function (c) { return +c.dataset.rxd; }), tone: $("rxtone").value, lang: $("rxlang").value, sign: $("rxsign").value, notes: $("rxnotes").value }), "Saved"); };
+    var kinds = function () { var a = $("rxapp").value, K = a === "outlook" ? ["sender", "subject", "any"] : ["contact", "group", "chat", "any"]; $("rxkind").innerHTML = K.map(function (k) { return '<option value="' + k + '">' + RXK[k] + "</option>"; }).join(""); };
+    $("rxapp").onchange = kinds; kinds();
+    $("rxauto").onchange = function () { $("rxat").style.display = this.value === "time" ? "" : "none"; $("rxaf").style.display = this.value === "after" ? "" : "none"; };
+    [].forEach.call(VIEW.querySelectorAll("[data-rxp]"), function (b) { b.onclick = function () { var x = REC[+b.dataset.rxp]; $("rxapp").value = x.app; kinds(); $("rxkind").value = x.app === "outlook" ? "sender" : x.group ? "group" : "contact"; $("rxm").value = x.name; $("rxm").focus(); }; });
+    $("rxadd").onclick = function () { var k = $("rxkind").value, m = $("rxm").value.trim(); if (!m && k !== "any") return toast("Type the name / e-mail / word");
+      save(Object.assign({}, C, { on: true, rules: C.rules.concat([{ app: $("rxapp").value, kind: k, match: m, auto: $("rxauto").value, autoTime: $("rxat").value, after: +$("rxaf").value, note: $("rxnote").value.trim(), on: true }]) }), "✅ Added — new messages from it will pop up"); };
+    [].forEach.call(VIEW.querySelectorAll("[data-rxr]"), function (c) { c.onchange = function () { save(Object.assign({}, C, { rules: C.rules.map(function (r) { return r.id === c.dataset.rxr ? Object.assign({}, r, { on: c.checked }) : r; }) })); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-rxx]"), function (b) { b.onclick = function () { if (confirm("Stop reading this chat?")) save(Object.assign({}, C, { rules: C.rules.filter(function (r) { return r.id !== b.dataset.rxx; }) })); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-rxf]"), function (b) { b.onclick = function () { RX.f = b.dataset.rxf; dReply(); }; });
+    $("rxref").onclick = function () { if (RXB) try { RXB.sync(); } catch (e) { } rxLoad().then(dReply); };
+    [].forEach.call(VIEW.querySelectorAll("[data-rxopen]"), function (b) { b.onclick = function () { RX.open = RX.open === b.dataset.rxopen ? "" : b.dataset.rxopen; dReply(); }; });
+    var it = (RX.d.items || []).filter(function (x) { return x.id === RX.open; })[0]; if (!it) return;
+    api({ action: "vai-rx-thread", id: it.id }).then(function (r) { var b = $("rxth"); if (!b || !r.ok || !r.thread.length) return; b.innerHTML = '<details style="margin-top:6px"><summary class="muted2" style="cursor:pointer">💬 Chat history (' + r.thread.length + ")</summary>" + r.thread.slice(-20).map(function (m) { return '<div style="font-size:12.5px;margin:4px 0;' + (m.me ? "text-align:right;color:#3C3CD6" : "") + '"><b>' + esc(m.me ? "Me" : m.who || it.who) + "</b> · " + rxNice(m.at) + "<br>" + esc(m.text) + "</div>"; }).join("") + "</details>"; });
+    if (it.st === "sent") return;
+    var cur = function () { return { draft: $("rxdr").value, to: $("rxto") ? $("rxto").value.trim() : undefined, subj: $("rxsj") ? $("rxsj").value.trim() : undefined }; };
+    var upd = function (o, msg) { return api(Object.assign({ action: "vai-rx-save", id: it.id }, cur(), o)).then(function (r) { if (!r.ok) { toast(r.error); return null; } var k = RX.d.items.indexOf(it); RX.d.items[k] = r.item; if (msg) toast(msg); return r.item; }); };
+    var redo = function (hint) { var b = $("rxre"); b.disabled = true; b.textContent = "✍️ Writing…"; api({ action: "vai-rx-save", id: it.id, draft: $("rxdr").value }).then(function () { return api({ action: "vai-rx-redraft", id: it.id, hint: hint }); }).then(function (r) { if (!r.ok) { toast(r.error); b.disabled = false; b.textContent = "↻ Rewrite"; return; } RX.d.items[RX.d.items.indexOf(it)] = r.item; dReply(); }); };
+    [].forEach.call(VIEW.querySelectorAll("[data-rxh]"), function (b) { b.onclick = function () { redo(b.dataset.rxh); }; });
+    $("rxre").onclick = function () { redo($("rxhint").value.trim()); };
+    [].forEach.call(VIEW.querySelectorAll("[data-rxq]"), function (b) { b.onclick = function () { var q = b.dataset.rxq, at = /^\d+$/.test(q) ? Date.now() + q * 60000 : rxAt(q.slice(0, 10), q.slice(11)); var x = rxIst(at); $("rxdd").value = x.slice(0, 10); $("rxtt").value = x.slice(11, 16); }; });
+    $("rxsch").onclick = function () {
+      var at = rxAt($("rxdd").value, $("rxtt").value); if (!at) return toast("Pick the day and time"); if (at < Date.now() - 60000) return toast("That time has passed — pick a later one");
+      if (it.app === "outlook" && !/@/.test($("rxto").value)) return toast("Add the e-mail address in To");
+      upd({ st: "scheduled", sendAt: at }).then(function (x) { if (!x) return; if (RXB) { try { RXB.schedule(JSON.stringify(rxJob(x))); } catch (e) { } } toast("⏰ Will send " + rxNice(at) + (RXB ? "" : " — your phone picks it up within ~15 min")); dReply(); });
+    };
+    if ($("rxnow")) $("rxnow").onclick = function () { if (it.app === "outlook" && !/@/.test($("rxto").value)) return toast("Add the e-mail address in To"); if (!confirm("Send this now to " + it.thread + "?")) return;
+      upd({ st: "sending" }).then(function (x) { if (!x) return; RXB.sendNow(JSON.stringify(rxJob(x))); toast("📤 Sending…"); setTimeout(function () { rxLoad().then(function () { if (TAB === "reply") dReply(); }); }, 6000); }); };
+    $("rxsave").onclick = function () { upd({}, "💾 Saved"); };
+    if ($("rxunsch")) $("rxunsch").onclick = function () { upd({ st: "draft" }, "Schedule cancelled").then(function (x) { if (x && RXB) try { RXB.cancel(x.id); } catch (e) { } dReply(); }); };
+    $("rxcp").onclick = function () { copy($("rxdr").value); };
+    $("rxdis").onclick = function () { upd({ st: "dismissed" }).then(function (x) { if (x && RXB) try { RXB.cancel(x.id); } catch (e) { } RX.open = ""; dReply(); }); };
+  }
+
   // ---------------- 💬 Ask BI: one question over everything saved
   var ABH = [];
   function dAskBI() {
@@ -1405,6 +1513,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
     var HS = location.hash.replace("#", "");
     if (/^dash=/.test(HS)) { TAB = "hist"; load().then(function () { draw(); showDash(decodeURIComponent(HS.slice(5))); }); return; }
     if (HS === "askbi" || HS === "voice") TAB = "askbi";
+    if (/^reply/.test(HS)) { TAB = "reply"; RX.open = HS.split("=")[1] || ""; RX.f = "all"; }
     if (HS === "agent" || HS === "todo") { TAB = "agent"; if (HS === "todo") AG.sub = "tasks"; }
     if (HS === "run" || HS === "inbox") TAB = "auto";
     if (HS === "sites" || HS === "apps") TAB = "sites";
