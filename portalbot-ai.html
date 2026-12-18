@@ -735,11 +735,12 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
       var r = {}; try { r = JSON.parse(WC.watchNow() || "{}"); } catch (e) { }
       WSHADE = r.shade || null;
       var t0 = Date.now(), b = $("wnow"); b.disabled = true;
-      toast(r.listener === false ? "Notification access isn't connected yet — sending what was recorded…" : "📥 " + (r.notifs || 0) + " notifications read now · asking the AI…");
+      toast(r.apps ? "📲 Opening each ticked app to read it — don't touch the phone; BI comes back by itself with the result" : r.listener === false ? "Notification access isn't connected yet — sending what was recorded…" : "📥 " + (r.notifs || 0) + " notifications read · turn on the ✨ bubble so Read now can open and read each app");
       clearInterval(WPOLL); WPOLL = setInterval(function () {
         var ph = {}; try { ph = JSON.parse(WC.watchGet() || "{}"); } catch (e) { }
-        var done = ph.last && ph.last.at >= t0 - 1000, late = Date.now() - t0 > 120000;
-        if (b && document.body.contains(b)) b.textContent = "⏳ Reading… " + Math.round((Date.now() - t0) / 1000) + "s";
+        var rn = ph.rn || {}, mine = r.apps && rn.start >= t0 - 3000;
+        var done = r.apps ? (mine && rn.done && ph.last && ph.last.at >= (rn.start || t0)) : (ph.last && ph.last.at >= t0 - 1000), late = Date.now() - t0 > (r.apps ? 300000 : 120000);
+        if (b && document.body.contains(b)) b.textContent = mine && !rn.done ? "⏳ Reading " + (rn.app || "") + (rn.n ? " (" + Math.min(rn.i, rn.n) + "/" + rn.n + ")" : "") + "…" : "⏳ Asking the AI… " + Math.round((Date.now() - t0) / 1000) + "s";
         if (done || late || TAB !== "watch") { clearInterval(WPOLL); if (TAB !== "watch") return; if (late && !done) toast("Still working in the background — pull down / reopen in a minute"); else toast(ph.last.err ? "⚠️ " + ph.last.err : "✅ " + (ph.last.sent || 0) + " new lines · " + (ph.last.tasks || 0) + " need you"); wLoad().then(wDraw); }
       }, 3000);
     };
