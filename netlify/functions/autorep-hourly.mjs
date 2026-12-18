@@ -18,6 +18,7 @@ export default async () => {
     try { await runRewardsAuto(store, { SITE_URL: Netlify.env.get("URL") }); } catch (e) { }   // rewards: credit the period that just ended
     try { await runKhataDaily(store, { URL: Netlify.env.get("URL"), BREVO_API_KEY: Netlify.env.get("BREVO_API_KEY"), OTP_FROM_EMAIL: Netlify.env.get("OTP_FROM_EMAIL") }, Date.now(), fetch); } catch (e) { }   // Shop Khata: each shop's automatic reminders / alerts, once a day
     try { for (const d of (await dueFlows(store, Date.now(), store.list)).slice(0, 30)) await startJob(store, d.u, d.id, "schedule", { jobFetch: fetch, siteUrl: Netlify.env.get("URL") }); } catch (e) { }   // ✨ vWork AI workflows due this hour
+    try { const { dueAgentJobs, startAgentJob } = await import("../lib/vai-agent.mjs"); for (const d of (await dueAgentJobs(store, Date.now(), store.list)).slice(0, 30)) await startAgentJob(store, d.u, d.id, { jobFetch: fetch, siteUrl: Netlify.env.get("URL") }); } catch (e) { }   // 🤖 BI Agent jobs + reminders
     try { await startAuJob(store, await dueRecipes(store, Date.now()), { jobFetch: fetch, siteUrl: Netlify.env.get("URL") }); } catch (e) { }   // ⚙️ BI Automation Studio recipes due this hour
   } catch (e) { }
   const cfg = await blobs.get("config:autorep", { type: "json" });

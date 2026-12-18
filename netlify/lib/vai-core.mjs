@@ -415,6 +415,7 @@ export async function vaiOwner(b, ctx) {
     b.page = { title: it.title || "", url: it.url || "", crumbs: it.crumbs || it.title || "", text: d.text || "", tables: (d.tables || []).slice(0, 3) };
   }
   if (b.action === "vai-ask") return ask(ctx, who, b);
+  if (b.action === "vai-agent" || /^vai-ag-/.test(b.action)) { const { agentAction } = await import("./vai-agent.mjs"); return agentAction(b, ctx); }   // 🤖 BI Agent
   if (b.action === "vai-act") return act(ctx, who, b);   // 🤖 Do it (phone bubble)
   if (/^vai-me-(get|set|extract|doc-del)$/.test(b.action)) return meOp(ctx, who, b);   // 🪪 My info (form filler)
   if (/^vai-srch/.test(b.action)) return searchAction(b, ctx, who);   // 🔎 BI AI Search

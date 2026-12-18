@@ -261,4 +261,4 @@ export async function vaiFlowPublic(b, ctx, who) {
   return J(400, { ok: false, error: "Unknown action" });
 }
 // for the app's notification check: new Autopilot results
-export async function vaiNews(store, app, key) { const N = await store.get(`vai:news:${app}:${key}`); return N && N.items && N.items.length ? N : null; }
+export async function vaiNews(store, app, key) { try { const { agentDue } = await import("./vai-agent.mjs"); await agentDue(store, app + ":" + key, Date.now()); } catch (e) { } const N = await store.get(`vai:news:${app}:${key}`); return N && N.items && N.items.length ? N : null; }

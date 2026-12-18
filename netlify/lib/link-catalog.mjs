@@ -7912,6 +7912,14 @@ export const LINK_CATALOG = {
 "name": "vWork AI (summaries & chat on vWork)",
 "ho": false,
 "acts": [
+"vai-ag-chat",
+"vai-ag-get",
+"vai-ag-job",
+"vai-ag-mem",
+"vai-ag-note",
+"vai-ag-skill",
+"vai-ag-task",
+"vai-agent",
 "vai-ask",
 "vai-askbi",
 "vai-dash",
@@ -8059,6 +8067,34 @@ export const LINK_CATALOG = {
 "Cancel"
 ],
 [
+"agbk",
+"← Back"
+],
+[
+"agnew",
+"↺ New chat"
+],
+[
+"tka",
+"＋ Add — after “↺ New chat”"
+],
+[
+"mma",
+"＋ Add — after “↺ New chat” #2"
+],
+[
+"mmc",
+"Forget everything"
+],
+[
+"sksv",
+"Save skill"
+],
+[
+"nta",
+"＋ Save note"
+],
+[
 "vmic",
 "🎤 Speak"
 ],
@@ -8100,15 +8136,19 @@ export const LINK_CATALOG = {
 ],
 [
 "add",
-"＋ Add"
+"＋ Add — after “Save & ▶ run now”"
 ],
 [
 "sv",
-"Save — after “＋ Add”"
+"Save — after “Save & ▶ run now”"
 ],
 [
 "xx",
 "✕ Close"
+],
+[
+"agsg",
+"Go"
 ],
 [
 "rec",

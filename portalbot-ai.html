@@ -426,7 +426,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
     [].forEach.call(ov.querySelectorAll(".act"), function (b) { b.onclick = function () { if (b.dataset.x) return close(); var a = acts[+b.dataset.i]; if (a[2](ov) !== false) close(); }; });
     return ov;
   }
-  var VIEW = $("view"), TAB = "use", BB = window.BIBot && window.BIBot.version ? window.BIBot : null, VWURL = "https://in-vwork.vivo.xyz/vwork/#/home";
+  var VIEW = $("view"), TAB = "agent", BB = window.BIBot && window.BIBot.version ? window.BIBot : null, VWURL = "https://in-vwork.vivo.xyz/vwork/#/home";
   var HV = document.documentElement.getAttribute("data-bi-helper") || "", HOK = HV && vcmp(HV, "2.1.0") >= 0, HIST = null, USED = 0, LIMIT = 200, PROMPTS = [], PASTE = null, LASTANS = null;
   var MODES = [["sum", "📝 Summarise"], ["ins", "💡 Insights & actions"], ["top", "🏆 Top / bottom"], ["wa", "💬 vChat / WhatsApp message"], ["mail", "✉️ Email draft"]];
   function vcmp(a, b) { a = String(a).split(".").map(Number); b = String(b).split(".").map(Number); for (var i = 0; i < 3; i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) - (b[i] || 0); } return 0; }
@@ -447,7 +447,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
   function plain(t) { return String(t).replace(/\*\*(.+?)\*\*/g, "*$1*").replace(/^#{1,4}\s*/gm, ""); }
   function copy(t) { var v = plain(t); var done = function () { toast("Copied — paste it in vChat / WhatsApp"); }; if (navigator.clipboard) navigator.clipboard.writeText(v).then(done, fb); else fb(); function fb() { var a = document.createElement("textarea"); a.value = v; document.body.appendChild(a); a.select(); try { document.execCommand("copy"); done(); } catch (e) { } a.remove(); } }
   function tabs() {
-    var T = [["askbi", "💬 Ask BI"], ["watch", "⏱ AI Watch"], ["form", "📝 Form filler"], ["auto", "🌅 Autopilot"], ["use", "✨ Use in vWork"], ["ask", "📋 Ask about a report"], ["hist", "🕘 History"], ["pr", "⭐ My prompts"], ["vchat", "💬 vChat"], ["sites", "🌐 Apps & websites"], ["mcp", "🔌 Claude / ChatGPT"]];
+    var T = [["agent", "🤖 BI Agent"], ["askbi", "💬 Ask BI"], ["watch", "⏱ AI Watch"], ["form", "📝 Form filler"], ["auto", "🌅 Autopilot"], ["use", "✨ Use in vWork"], ["ask", "📋 Ask about a report"], ["hist", "🕘 History"], ["pr", "⭐ My prompts"], ["vchat", "💬 vChat"], ["sites", "🌐 Apps & websites"], ["mcp", "🔌 Claude / ChatGPT"]];
     $("tabs").innerHTML = T.map(function (x) { return '<button data-t="' + x[0] + '" class="' + (TAB === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join("");
     [].forEach.call($("tabs").querySelectorAll("button"), function (b) { b.onclick = function () { TAB = b.dataset.t; if (TAB === "hist") HIST = null; draw(); }; });
   }
@@ -464,7 +464,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
   window.addEventListener("message", function (e) { if (e.data && (e.data.biAi === "kept" || e.data.biAiKept)) histFresh(); });
   var LOGIC = [];
   function load() { return Promise.all([api({ action: "vai-hist" }), api({ action: "vai-meta" })]).then(function (rr) { var r = rr[0]; if (r.ok) { HIST = r.items; USED = r.used; LIMIT = r.limit; PROMPTS = r.prompts || []; } else HIST = HIST || []; if (rr[1].ok) { MODES = rr[1].modes; LOGIC = rr[1].logic; } }); }
-  function draw() { tabs(); if (TAB === "use") return dUse(); if (TAB === "ask") return dAsk(); if (TAB === "hist") return dHist(); if (TAB === "vchat") return dVchat(); if (TAB === "auto") return dAuto(); if (TAB === "askbi") return dAskBI(); if (TAB === "mcp") return dMcp(); if (TAB === "sites") return dSites(); if (TAB === "watch") return dWatch(); if (TAB === "form") return dForm(); return dPr(); }
+  function draw() { tabs(); if (TAB === "agent") return dAgent(); if (TAB === "use") return dUse(); if (TAB === "ask") return dAsk(); if (TAB === "hist") return dHist(); if (TAB === "vchat") return dVchat(); if (TAB === "auto") return dAuto(); if (TAB === "askbi") return dAskBI(); if (TAB === "mcp") return dMcp(); if (TAB === "sites") return dSites(); if (TAB === "watch") return dWatch(); if (TAB === "form") return dForm(); return dPr(); }
   var FEAT = '<div class="feat"><div><b>📝 Summary</b>Headline numbers, best &amp; weakest, what to do next</div><div><b>💡 Insights</b>Outliers, gaps and risks, ranked by impact</div><div><b>🏆 Top / bottom</b>Top 5 and bottom 5 with their numbers</div><div><b>💬 vChat message</b>Ready to paste in vChat or WhatsApp</div><div><b>📚 All pages</b>Turns every page (or scrolls the list) and reads all rows — up to 10,000</div><div><b>🧮 Formulas</b>14 exact templates: count, total, pivot, ageing, achievement %, growth…</div><div><b>📄 PDF · 📝 Word · 📊 Excel</b>Every answer as a file; the Excel keeps live formulas</div><div><b>➕ 18 questions</b>Status-wise, pending &amp; oldest, workload, trend, KPI table, HO summary, Hindi…</div><div><b>❓ Explain screen</b>What each filter and column means</div><div><b>⭐ Your prompts</b>Your own one-tap questions</div></div>';
 
   // ---------------- use inside vWork
@@ -976,6 +976,185 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
     }; });
   }
 
+  // ---------------- 🤖 BI Agent: one agent for web and phone — plans, uses tools (web, BI data, files, reminders, apps, screens) and follows up
+  var AG = { sub: "chat", data: null, msgs: [], busy: false, stop: false, screen: "", onApp: "", say: false, lang: "en-IN" };
+  var AGB = window.BIAgent || null;   // BI app 11.0+: open apps, work screens, call, WhatsApp, alarms, calendar, reminders, voice
+  function agPhone() { return !!(AGB && AGB.run); }
+  function agApps() { try { return AGB && AGB.apps ? JSON.parse(AGB.apps() || "[]").map(function (a) { return a.name; }) : []; } catch (e) { return []; } }
+  function agLink(h) { return h.replace(/(^|[\s(>])(https?:\/\/[^\s<)"]+)/g, function (_, p, u) { return p + '<a href="' + u + '" target="_blank" rel="noopener">' + (u.length > 60 ? u.slice(0, 57) + "…" : u) + "</a>"; }); }
+  function agLoad() { return api({ action: "vai-ag-get" }).then(function (r) { if (r.ok) { AG.data = r; agSync(); if (!AG.msgs.length) AG.msgs = (r.chat || []).slice(0, 6).reverse().map(function (c) { return { q: c.q, a: c.a, old: true }; }); } return r; }); }
+  function agSync() {   // reminders ring on this phone even with no internet (BI app 11.0+)
+    if (!AGB || !AGB.remind || !AG.data) return;
+    (AG.data.tasks || []).forEach(function (k) { try { if (!k.done && k.due && k.due > Date.now()) AGB.remind(k.id, k.due, "⏰ " + k.title, k.note || "Reminder from BI Agent"); else if (AGB.unremind) AGB.unremind(k.id); } catch (e) { } });
+  }
+  var AG_EX = ["Remind me every weekday at 5:30 PM to send the EMI report", "Search the web for vivo's newest phone launches in India and make a 5-line summary", "How did today's numbers change vs yesterday?", "Every Monday 9:30 AM: summarise last week's vChat messages and my pending tasks", "Make an Excel of the top 10 smartphone brands in India by market share", "Draft a WhatsApp to my team about tomorrow's review at 11", "Open vChat and read today's EMI report", "What did I read on vChat today? List the pending actions"];
+  function dAgent() {
+    if (!AG.data) { VIEW.innerHTML = '<div class="card"><div class="loading"><div class="spin"></div>Loading BI Agent…</div></div>'; return agLoad().then(function () { dAgent(); }, function () { VIEW.innerHTML = '<div class="card"><div class="help w">Couldn\'t load BI Agent — check the internet and reopen.</div></div>'; }); }
+    var D = AG.data, open = (D.tasks || []).filter(function (k) { return !k.done; }).length, SUB = [["chat", "💬 Chat"], ["tasks", "✅ To-dos" + (open ? " (" + open + ")" : "")], ["mem", "🧠 Memory (" + (D.mem || []).length + ")"], ["skills", "⚡ Skills & auto jobs"], ["notes", "🗒 Notes"], ["can", "🧰 What I can do"]];
+    var sheet = !!AG.inSheet;
+    VIEW.innerHTML = (sheet ? '<div class="row" style="margin:4px 0 8px"><button class="btn ghost" id="agbk">← Back</button><b style="font-size:17px">🤖 BI Agent</b><span class="muted2">· sees ' + esc(AG.onApp || "this screen") + "</span></div>" : "") +
+      '<div class="card"><div class="row" style="justify-content:space-between"><b>🤖 BI Agent</b><span class="muted2">' + (agPhone() ? "📱 Phone powers on" : "🌐 Web · phone actions in the BI app") + "</span></div>" +
+      '<p class="muted2" style="margin:4px 0 0">Tell it a goal — it plans, searches the web and your BI data, makes files, sets reminders and auto jobs, drafts messages, opens apps and works screens on your phone. It remembers what you tell it, the same on web and phone.</p>' +
+      '<div class="chips" id="agsub">' + SUB.map(function (x) { return '<button data-s="' + x[0] + '"' + (AG.sub === x[0] ? ' style="background:#3C3CD6;color:#fff;border-color:#3C3CD6"' : "") + ">" + x[1] + "</button>"; }).join("") + "</div></div><div id=\"agv\"></div>";
+    [].forEach.call($("agsub").querySelectorAll("button"), function (b) { b.onclick = function () { AG.sub = b.dataset.s; dAgent(); }; });
+    if ($("agbk")) $("agbk").onclick = function () { AG.inSheet = false; dSheet(); };
+    ({ chat: agChat, tasks: agTasks, mem: agMem, skills: agSkills, notes: agNotes, can: agCan })[AG.sub]();
+  }
+  function agChat() {
+    var V = $("agv");
+    V.innerHTML = '<div class="card"><div class="ab" id="agl"></div>' +
+      (AG.msgs.length ? "" : '<div class="chips" id="agx">' + AG_EX.map(function (x) { return "<button>" + esc(x) + "</button>"; }).join("") + "</div>") +
+      '<div class="row" style="margin-top:10px;align-items:flex-end"><textarea id="agq" rows="2" style="flex:1;min-width:200px;resize:vertical;font:inherit;padding:9px 11px;border:1px solid #DADCEE;border-radius:12px" placeholder="Tell the agent what to do… (Enter = send)"></textarea>' +
+      '<button class="btn ghost" id="agmic" title="Speak">🎤</button><button class="btn" id="aggo">' + (AG.busy ? "■ Stop" : "Send") + "</button></div>" +
+      '<div class="row" style="margin-top:6px"><select id="aglang"><option value="en-IN">English</option><option value="hi-IN">हिंदी</option></select><label class="muted2"><input type="checkbox" id="agsay"' + (AG.say ? " checked" : "") + "> 🔊 Read answers aloud</label>" +
+      (AG.msgs.length ? '<button class="btn ghost" id="agnew">↺ New chat</button>' : "") + (AG.screen ? '<span class="muted2">👀 Sees the ' + esc(AG.onApp || "screen") + " you came from</span>" : "") + "</div></div>";
+    $("aglang").value = AG.lang; $("aglang").onchange = function () { AG.lang = this.value; }; $("agsay").onchange = function () { AG.say = this.checked; };
+    AG.msgs.forEach(function (m, i) { agDrawMsg(m, i); });
+    if ($("agx")) [].forEach.call($("agx").querySelectorAll("button"), function (b) { b.onclick = function () { $("agq").value = b.textContent; $("agq").focus(); }; });
+    $("aggo").onclick = function () { if (AG.busy) { AG.stop = true; this.textContent = "Stopping…"; return; } var q = $("agq").value.trim(); if (!q) return toast("Type what to do"); $("agq").value = ""; agRun(q); };
+    $("agq").onkeydown = function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("aggo").click(); } };
+    $("agmic").onclick = function () { var b = this; b.textContent = "⏺"; if (!window.AIXV) return toast("Voice isn't available here"); AIXV.listen({ lang: AG.lang, onPartial: function (t) { $("agq").value = t; }, onFinal: function (t) { $("agq").value = t; b.textContent = "🎤"; if (t.trim()) $("aggo").click(); }, onEnd: function () { b.textContent = "🎤"; }, onError: function (e) { b.textContent = "🎤"; toast(e === "no-speech-service" ? "Voice needs Chrome or the BI app" : "Didn't catch that — try again"); } }); };
+    if ($("agnew")) $("agnew").onclick = function () { AG.msgs = []; api({ action: "vai-ag-chat", op: "clear" }); agChat(); };
+    var l = $("agl"); if (l && l.lastElementChild) setTimeout(function () { l.lastElementChild.scrollIntoView({ block: "end" }); }, 30);
+  }
+  function agDrawMsg(m, i) {
+    var L = $("agl"); if (!L) return; var id = "agm" + i, old = document.getElementById(id);
+    var h = '<div id="' + id + '" style="display:flex;flex-direction:column;gap:8px"><div class="u">' + esc(m.q) + "</div>";
+    var steps = (m.steps || []).map(function (s) { return '<div style="font-size:12px;color:#4A4F75;padding:3px 0;border-bottom:1px dashed #E4E6F3"><b>' + esc(AG_ICON[s.t] || "🔧") + " " + esc(s.t.replace(/_/g, " ")) + "</b> " + esc(agArg(s.a)) + '<div style="color:#7A7FA0;white-space:pre-wrap;max-height:90px;overflow:auto">' + esc(String(s.out || "").slice(0, 600)) + "</div></div>"; }).join("");
+    h += '<div class="a">' + (m.live ? '<div class="loading" style="margin:0 0 6px"><div class="spin"></div>' + esc(m.say || "Thinking…") + "</div>" : "") +
+      (m.a ? agLink(md(m.a)) : "") +
+      (steps ? '<details style="margin-top:6px"' + (m.live ? " open" : "") + '><summary class="muted2" style="cursor:pointer">🔧 ' + (m.steps.length) + " step" + (m.steps.length > 1 ? "s" : "") + "</summary>" + steps + "</details>" : "") +
+      (m.files || []).map(function (f, k) { return '<button class="btn" data-agf="' + i + ":" + k + '" style="margin:6px 6px 0 0">⬇ ' + esc(f.name) + "</button>"; }).join("") +
+      (m.cards || []).map(function (c, k) { return agCard(c, i, k); }).join("") +
+      (m.client || []).map(function (c, k) { return '<button class="btn ' + (c.st === "done" ? "ghost" : "") + '" data-agc="' + i + ":" + k + '" style="margin:6px 6px 0 0">' + (c.st === "done" ? "✅ " : c.st === "err" ? "⚠️ " : "▶ ") + esc(agClientLabel(c)) + "</button>" + (c.res ? '<span class="muted2"> ' + esc(c.res) + "</span>" : ""); }).join("") +
+      (m.err ? '<div class="help w" style="margin-top:6px">' + esc(m.err) + "</div>" : "") +
+      (!m.live && m.a ? '<div class="row" style="margin-top:6px"><button class="btn ghost" data-agcp="' + i + '">📋 Copy</button>' + (agPhone() && AGB.share ? '<button class="btn ghost" data-agsh="' + i + '">↗ Share</button>' : "") + "</div>" : "") + "</div></div>";
+    if (old) old.outerHTML = h; else L.insertAdjacentHTML("beforeend", h);
+    var el = document.getElementById(id);
+    [].forEach.call(el.querySelectorAll("[data-agf]"), function (b) { b.onclick = function () { var p = b.dataset.agf.split(":"), f = AG.msgs[+p[0]].files[+p[1]]; download(b64ToBlob(f.b64, f.mime), f.name); }; });
+    [].forEach.call(el.querySelectorAll("[data-agc]"), function (b) { b.onclick = function () { var p = b.dataset.agc.split(":"), M = AG.msgs[+p[0]]; agDo(M.client[+p[1]]).then(function (r) { M.client[+p[1]].st = r.ok ? "done" : "err"; M.client[+p[1]].res = r.msg; agDrawMsg(M, +p[0]); }); }; });
+    [].forEach.call(el.querySelectorAll("[data-agcd]"), function (b) { b.onclick = function () { var p = b.dataset.agcd.split(":"), c = AG.msgs[+p[0]].cards[+p[1]], how = p[2]; var txt = (el.querySelector('[data-agct="' + p[0] + ":" + p[1] + '"]') || {}).value || c.text;
+      if (how === "copy") return copy(txt);
+      agDo(how === "wa" ? { do: "whatsapp", number: c.to, text: txt } : how === "mail" ? { do: "email", to: c.to, subject: c.subject, text: txt } : how === "sms" ? { do: "sms", number: c.to, text: txt } : { do: "share", text: txt }).then(function (r) { if (!r.ok) toast(r.msg); }); }; });
+    var cp = el.querySelector("[data-agcp]"); if (cp) cp.onclick = function () { copy(m.a); };
+    var sh = el.querySelector("[data-agsh]"); if (sh) sh.onclick = function () { agDo({ do: "share", text: plain(m.a) }); };
+  }
+  var AG_ICON = { remember: "🧠", forget: "🧹", task_add: "⏰", task_list: "✅", task_done: "✅", task_del: "🗑", note_save: "🗒", note_find: "🗒", web_search: "🌐", web_read: "📄", ask_bi: "📊", history_search: "🔎", watch_day: "⏱", calc: "🧮", make_file: "📁", bi_tools: "🧰", flows: "⚙️", flow_run: "▶", job_add: "🗓", job_list: "🗓", job_del: "🗓", skill_save: "⚡", skill_del: "⚡", draft: "✍️", open_app: "📱", screen: "🤖", open_url: "🔗", open_tool: "🧰", call: "📞", sms: "💬", whatsapp: "🟢", email: "📧", share: "↗", alarm: "⏰", timer: "⏲", calendar: "📅", copy: "📋" };
+  function agArg(a) { a = a || {}; var v = a.q || a.text || a.title || a.cmd || a.url || a.app || a.name || a.expr || a.page || a.number || a.to || a.id || ""; return String(v).slice(0, 120); }
+  function agClientLabel(c) { var a = c; return ({ open_app: "Open " + a.app, screen: "Do on " + (a.app || "screen") + ": " + String(a.cmd || "").slice(0, 60), open_url: "Open link", open_tool: "Open BI tool", call: "Call " + a.number, sms: "SMS " + (a.number || ""), whatsapp: "WhatsApp " + (a.number || ""), email: "Mail " + (a.to || ""), share: "Share", alarm: "Alarm " + a.time, timer: "Timer " + a.minutes + " min", calendar: "Calendar: " + a.title, copy: "Copy" })[c.do] || c.do; }
+  function agCard(c, i, k) {
+    var ic = { email: "📧 Email", outlook: "📧 Outlook mail", whatsapp: "🟢 WhatsApp", vchat: "💬 vChat message", sms: "💬 SMS" }[c.kind] || "✍️ Draft", key = i + ":" + k;
+    return '<div style="border:1.5px solid #C9CCF4;border-radius:12px;padding:10px;margin-top:8px;background:#FAFAFF"><b>' + ic + "</b>" + (c.to ? '<span class="muted2"> · to ' + esc(c.to) + "</span>" : "") + (c.subject ? '<div class="muted2">Subject: ' + esc(c.subject) + "</div>" : "") +
+      '<textarea data-agct="' + key + '" rows="5" style="width:100%;box-sizing:border-box;margin-top:6px;font:inherit;font-size:13px;border:1px solid #E2E4F2;border-radius:8px;padding:8px">' + esc(c.text) + "</textarea>" +
+      '<div class="row" style="margin-top:6px"><button class="btn ghost" data-agcd="' + key + ':copy">📋 Copy</button>' + (/email|outlook/.test(c.kind) ? '<button class="btn" data-agcd="' + key + ':mail">📧 Open in mail</button>' : "") + (c.kind === "whatsapp" ? '<button class="btn" data-agcd="' + key + ':wa">🟢 Open WhatsApp</button>' : "") + (c.kind === "sms" ? '<button class="btn" data-agcd="' + key + ':sms">💬 Open SMS</button>' : "") + '<button class="btn ghost" data-agcd="' + key + ':share">↗ Share</button></div></div>';
+  }
+  // device actions: the BI app does them (BIAgent); on the web the ones a browser can do
+  function agDo(c) {
+    return new Promise(function (res) {
+      if (agPhone()) { try { var r = String(AGB.run(JSON.stringify(c)) || ""); return res({ ok: !/^⚠|^error/i.test(r), msg: r }); } catch (e) { return res({ ok: false, msg: "⚠ " + (e && e.message || e) }); } }
+      var enc = encodeURIComponent, num = String(c.number || "").replace(/[^\d+]/g, "").replace(/^\+/, "");
+      if (num.length === 10) num = "91" + num;
+      if (c.do === "open_url") { window.open(c.url, "_blank"); return res({ ok: true, msg: "Opened" }); }
+      if (c.do === "open_tool") { location.href = "/" + String(c.page || "").replace(/^\//, ""); return res({ ok: true, msg: "Opening" }); }
+      if (c.do === "whatsapp") { window.open("https://wa.me/" + num + "?text=" + enc(plain(c.text || "")), "_blank"); return res({ ok: true, msg: "WhatsApp opened" }); }
+      if (c.do === "email") { location.href = "mailto:" + enc(c.to || "").replace(/%40/g, "@").replace(/%2C/g, ",") + "?subject=" + enc(c.subject || "") + "&body=" + enc(plain(c.text || "")); return res({ ok: true, msg: "Mail opened" }); }
+      if (c.do === "share") { if (navigator.share) { navigator.share({ text: plain(c.text || "") }).then(function () { res({ ok: true, msg: "Shared" }); }, function () { res({ ok: false, msg: "Not shared" }); }); return; } copy(c.text || ""); return res({ ok: true, msg: "Copied" }); }
+      if (c.do === "copy") { copy(c.text || ""); return res({ ok: true, msg: "Copied" }); }
+      if (c.do === "call") { location.href = "tel:" + num; return res({ ok: true, msg: "Dialer" }); }
+      if (c.do === "sms") { location.href = "sms:" + num + "?body=" + enc(c.text || ""); return res({ ok: true, msg: "SMS opened" }); }
+      if (c.do === "screen") { copy(c.cmd || ""); return res({ ok: false, msg: "Screen work runs in the BI app bubble or the ✨ panel in vWork — the command is copied" }); }
+      res({ ok: false, msg: "Only in the BI phone app (11.0+)" });
+    });
+  }
+  function agRun(q) {
+    var m = { q: q, live: true, steps: [], files: [], cards: [], client: [], say: "Thinking…" }, i = AG.msgs.push(m) - 1, steps = [];
+    var hist = AG.msgs.slice(0, i).filter(function (x) { return x.a; }).slice(-6).map(function (x) { return { q: x.q, a: x.a }; });
+    AG.busy = true; AG.stop = false; if ($("aggo")) $("aggo").textContent = "■ Stop"; if ($("agx")) $("agx").remove();
+    agDrawMsg(m, i); document.getElementById("agm" + i).scrollIntoView({ block: "end", behavior: "smooth" });
+    var apps = agPhone() ? agApps() : [];
+    (function round(n) {
+      if (AG.stop) return fin("Stopped.");
+      api({ action: "vai-agent", msg: q, round: n, steps: steps, history: hist, phone: agPhone(), bubble: !!AG.screen, onApp: AG.onApp, screen: n === 1 ? AG.screen : AG.screen.slice(0, 3000), apps: n === 1 ? apps : [] }).then(function (r) {
+        if (!r.ok) { m.err = r.error || "Something went wrong"; return fin(); }
+        steps = steps.concat(r.steps || []); m.steps = steps; m.say = r.say || m.say;
+        m.files = m.files.concat(r.files || []); m.cards = m.cards.concat(r.cards || []);
+        if ((r.tasks || []).length && AGB && AGB.remind) r.tasks.forEach(function (k) { if (k.due > Date.now()) try { AGB.remind(k.id, k.due, "⏰ " + k.title, "Reminder from BI Agent"); } catch (e) { } });
+        if ((r.tasks || []).length || (r.steps || []).some(function (s) { return /^(remember|forget|job_|skill_|task_|note_save)/.test(s.t); })) AG.data = null;   // reload the lists next time
+        if (r.done) { m.a = r.reply; m.client = (r.client || []).map(function (c) { return Object.assign({ st: "" }, c); }); return fin(); }
+        agDrawMsg(m, i);
+        if (n >= 10) { m.a = "I stopped after 10 rounds — tell me how to continue."; return fin(); }
+        round(n + 1);
+      }, function () { m.err = "No connection — try again."; fin(); });
+    })(1);
+    function fin(why) {
+      m.live = false; AG.busy = false; if (why && !m.a) m.a = why; if (!AG.data) agLoad();
+      agDrawMsg(m, i); if ($("aggo")) $("aggo").textContent = "Send";
+      if (AG.say && m.a && window.AIXV) AIXV.speak(plain(m.a).split("\n").filter(function (x) { return x.trim() && !/^\s*\|/.test(x); }).slice(0, 6).join(". "), AG.lang);
+      if (m.client.length) {   // the first device action runs by itself (you can cancel), the rest are buttons
+        var c = m.client[0], el = document.getElementById("agm" + i), note = document.createElement("div"); note.className = "help"; note.style.marginTop = "6px";
+        note.innerHTML = "▶ " + esc(agClientLabel(c)) + ' in <b id="agcd' + i + '">3</b>s… <a style="cursor:pointer;color:#2B33A6;font-weight:700">Cancel</a>'; el.querySelector(".a").appendChild(note);
+        var left = 3, cancel = false; note.querySelector("a").onclick = function () { cancel = true; note.remove(); };
+        var tick = setInterval(function () { if (cancel) return clearInterval(tick); left--; var b = document.getElementById("agcd" + i); if (b) b.textContent = left; if (left > 0) return; clearInterval(tick); note.remove();
+          agDo(c).then(function (r) { c.st = r.ok ? "done" : "err"; c.res = r.msg; agDrawMsg(m, i); }); }, 1000);
+      }
+    }
+  }
+  function agTasks() {
+    var T = (AG.data.tasks || []).slice().sort(function (a, b) { return (a.done - b.done) || ((a.due || 9e15) - (b.due || 9e15)); }), now = Date.now();
+    var dts = function (t) { return t ? new Date(t + 19800000).toISOString().slice(0, 16).replace("T", " ") : ""; };
+    $("agv").innerHTML = '<div class="card"><b>✅ To-dos & reminders</b><p class="muted2">Reminders ring on your phone (BI app) at the time. Tell the agent "remind me…" or add here.</p>' +
+      '<div class="row"><input id="tkt" style="flex:1;min-width:180px" placeholder="What to do"><input id="tkd" type="datetime-local"><select id="tkr"><option value="none">Once</option><option value="daily">Daily</option><option value="weekdays">Mon–Sat</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select><button class="btn" id="tka">＋ Add</button></div>' +
+      (T.length ? T.map(function (k) { return '<div class="rp" style="opacity:' + (k.done ? ".5" : "1") + '"><input type="checkbox" data-tkd="' + k.id + '"' + (k.done ? " checked" : "") + '><div class="nm"><b' + (k.done ? ' style="text-decoration:line-through"' : "") + ">" + esc(k.title) + "</b><div>" + (k.due ? (k.due < now && !k.done ? "⚠️ " : "⏰ ") + dts(k.due) + (k.rep !== "none" ? " · 🔁 " + k.rep : "") : "No time") + (k.note ? " · " + esc(k.note) : "") + "</div></div>" + (k.done ? "" : '<button class="btn ghost" data-tks="' + k.id + '">+1 h</button>') + '<button class="btn ghost" data-tkx="' + k.id + '">🗑</button></div>'; }).join("") : '<div class="muted2" style="margin-top:8px">Nothing yet.</div>') + "</div>";
+    var op = function (o) { return api(Object.assign({ action: "vai-ag-task" }, o)).then(function (r) { if (!r.ok) return toast(r.error); AG.data.tasks = r.tasks; agSync(); agTasks(); }); };
+    $("tka").onclick = function () { var t = $("tkt").value.trim(); if (!t) return toast("Type the to-do"); var d = $("tkd").value; op({ op: "add", title: t, due: d ? d.replace("T", " ") : "", rep: $("tkr").value }); };
+    [].forEach.call($("agv").querySelectorAll("[data-tkd]"), function (c) { c.onchange = function () { op({ op: c.checked ? "done" : "undo", id: c.dataset.tkd }); }; });
+    [].forEach.call($("agv").querySelectorAll("[data-tks]"), function (b) { b.onclick = function () { op({ op: "snooze", id: b.dataset.tks, min: 60 }); }; });
+    [].forEach.call($("agv").querySelectorAll("[data-tkx]"), function (b) { b.onclick = function () { if (AGB && AGB.unremind) try { AGB.unremind(b.dataset.tkx); } catch (e) { } op({ op: "del", id: b.dataset.tkx }); }; });
+  }
+  function agMem() {
+    var M = AG.data.mem || [];
+    $("agv").innerHTML = '<div class="card"><b>🧠 What the agent remembers</b><p class="muted2">It uses these in every answer (web and phone). Say "remember …" in the chat or add here. Never put passwords or card / bank numbers.</p>' +
+      '<div class="row"><input id="mmf" style="flex:1;min-width:200px" placeholder="e.g. My manager is … · I look after Odisha and WB · Send reports in Hindi"><button class="btn" id="mma">＋ Add</button></div>' +
+      (M.length ? M.map(function (m) { return '<div class="rp"><div class="nm"><b>' + esc(m.f) + "</b><div>" + dt(m.at) + '</div></div><button class="btn ghost" data-mmx="' + m.id + '">🗑</button></div>'; }).join("") + '<button class="btn ghost" id="mmc" style="margin-top:8px">Forget everything</button>' : '<div class="muted2" style="margin-top:8px">Nothing yet.</div>') + "</div>";
+    var op = function (o) { return api(Object.assign({ action: "vai-ag-mem" }, o)).then(function (r) { if (!r.ok) return toast(r.error); AG.data.mem = r.mem; dAgent(); }); };
+    $("mma").onclick = function () { var f = $("mmf").value.trim(); if (f) op({ op: "add", f: f }); };
+    [].forEach.call($("agv").querySelectorAll("[data-mmx]"), function (b) { b.onclick = function () { op({ op: "del", id: b.dataset.mmx }); }; });
+    if ($("mmc")) $("mmc").onclick = function () { if (confirm("Forget everything the agent remembers?")) op({ op: "clear" }); };
+  }
+  function agSkills() {
+    var S = AG.data.skills || [], JB = AG.data.jobs || [], DW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    $("agv").innerHTML = '<div class="card"><b>⚡ Skills</b><p class="muted2">A skill is a named routine. Write the steps once; later just say “do my <i>skill name</i>”. Or tell the agent “save this as a skill called …”.</p>' +
+      S.map(function (k) { return '<div class="rp"><div class="nm"><b>⚡ ' + esc(k.name) + '</b><div style="white-space:pre-wrap">' + esc(k.steps.slice(0, 300)) + '</div></div><button class="btn ghost" data-skr="' + k.id + '">▶ Run</button><button class="btn ghost" data-ske="' + k.id + '">✏️</button><button class="btn ghost" data-skx="' + k.id + '">🗑</button></div>'; }).join("") +
+      '<details style="margin-top:8px"' + (S.length ? "" : " open") + '><summary class="muted2" style="cursor:pointer">＋ New skill</summary><input id="skn" placeholder="Name, e.g. Evening EMI check" style="width:100%;box-sizing:border-box;margin-top:6px"><textarea id="sks" rows="5" style="width:100%;box-sizing:border-box;margin-top:6px;font:inherit" placeholder="1. Open vChat → Reports → EMI validation report\n2. Read today\'s numbers\n3. Compare with yesterday (ask BI)\n4. Draft a 5-line WhatsApp for the state team"></textarea><input type="hidden" id="ski"><button class="btn" id="sksv" style="margin-top:6px">Save skill</button></details></div>' +
+      '<div class="card"><b>🗓 Auto jobs</b><p class="muted2">The agent works by itself at the time you set (web search, your BI data, AI Watch, notes…) and sends the result as a phone notification + 📬 Inbox. Tell it e.g. “every weekday 9:30 send me the top competitor news”.</p>' +
+      (JB.length ? JB.map(function (j) { return '<div class="rp"><input type="checkbox" data-jbo="' + j.id + '"' + (j.on ? " checked" : "") + '><div class="nm"><b>🗓 ' + esc(j.name) + "</b><div>" + String(j.hour).padStart(2, "0") + ":" + String(j.min).padStart(2, "0") + " · " + j.days.map(function (d) { return DW[d]; }).join(" ") + " · " + esc(j.prompt.slice(0, 160)) + (j.lastAt ? "<br>Last: " + dt(j.lastAt) + " — " + esc(j.lastMsg || "") : "") + '</div></div><button class="btn ghost" data-jbr="' + j.id + '">▶ Run now</button><button class="btn ghost" data-jbx="' + j.id + '">🗑</button></div>'; }).join("") : '<div class="muted2">No auto jobs yet — ask the agent in 💬 Chat.</div>') + "</div>";
+    var sk = function (o) { return api(Object.assign({ action: "vai-ag-skill" }, o)).then(function (r) { if (!r.ok) return toast(r.error); AG.data.skills = r.skills; agSkills(); }); };
+    var jb = function (o) { return api(Object.assign({ action: "vai-ag-job" }, o)).then(function (r) { if (!r.ok) return toast(r.error); AG.data.jobs = r.jobs; if (r.msg) toast(r.msg); agSkills(); }); };
+    $("sksv").onclick = function () { sk({ op: "save", id: $("ski").value, name: $("skn").value.trim(), steps: $("sks").value.trim() }); };
+    [].forEach.call($("agv").querySelectorAll("[data-skr]"), function (b) { b.onclick = function () { var k = S.filter(function (x) { return x.id === b.dataset.skr; })[0]; AG.sub = "chat"; dAgent(); agRun("Do my skill: " + k.name); }; });
+    [].forEach.call($("agv").querySelectorAll("[data-ske]"), function (b) { b.onclick = function () { var k = S.filter(function (x) { return x.id === b.dataset.ske; })[0]; $("agv").querySelector("details").open = true; $("skn").value = k.name; $("sks").value = k.steps; $("ski").value = k.id; $("skn").focus(); }; });
+    [].forEach.call($("agv").querySelectorAll("[data-skx]"), function (b) { b.onclick = function () { sk({ op: "del", id: b.dataset.skx }); }; });
+    [].forEach.call($("agv").querySelectorAll("[data-jbo]"), function (c) { c.onchange = function () { jb({ op: "on", id: c.dataset.jbo, on: c.checked }); }; });
+    [].forEach.call($("agv").querySelectorAll("[data-jbr]"), function (b) { b.onclick = function () { jb({ op: "run", id: b.dataset.jbr }); }; });
+    [].forEach.call($("agv").querySelectorAll("[data-jbx]"), function (b) { b.onclick = function () { if (confirm("Delete this auto job?")) jb({ op: "del", id: b.dataset.jbx }); }; });
+  }
+  function agNotes() {
+    var N = AG.data.notes || [];
+    $("agv").innerHTML = '<div class="card"><b>🗒 Notes</b><p class="muted2">Say “note this …” in the chat, or add here. The agent searches them when you ask.</p><input id="ntt" placeholder="Title" style="width:100%;box-sizing:border-box"><textarea id="ntx" rows="3" style="width:100%;box-sizing:border-box;margin-top:6px;font:inherit" placeholder="Note"></textarea><button class="btn" id="nta" style="margin-top:6px">＋ Save note</button>' +
+      N.map(function (n) { return '<div class="rp"><div class="nm"><b>' + esc(n.title) + '</b><div style="white-space:pre-wrap">' + esc(n.text) + "<br>" + dt(n.at) + '</div></div><button class="btn ghost" data-ntc="' + n.id + '">📋</button><button class="btn ghost" data-ntx="' + n.id + '">🗑</button></div>'; }).join("") + "</div>";
+    var op = function (o) { return api(Object.assign({ action: "vai-ag-note" }, o)).then(function (r) { if (!r.ok) return toast(r.error); AG.data.notes = r.notes; agNotes(); }); };
+    $("nta").onclick = function () { var x = $("ntx").value.trim(); if (x) op({ op: "add", title: $("ntt").value.trim(), text: x }); };
+    [].forEach.call($("agv").querySelectorAll("[data-ntx]"), function (b) { b.onclick = function () { op({ op: "del", id: b.dataset.ntx }); }; });
+    [].forEach.call($("agv").querySelectorAll("[data-ntc]"), function (b) { b.onclick = function () { var n = N.filter(function (x) { return x.id === b.dataset.ntc; })[0]; copy(n.title + "\n" + n.text); }; });
+  }
+  function agCan() {
+    var G = [["🧠 Memory & planning", ["remember", "forget", "skill_save", "skill_del"]], ["✅ To-dos, reminders, notes", ["task_add", "task_list", "task_done", "task_del", "note_save", "note_find"]], ["🌐 Internet", ["web_search", "web_read"]], ["📊 Your BI data", ["ask_bi", "history_search", "watch_day", "bi_tools", "flows", "flow_run", "calc"]], ["📁 Files & messages", ["make_file", "draft", "email", "whatsapp", "sms", "share", "copy"]], ["🗓 Works by itself", ["job_add", "job_list", "job_del"]], ["📱 Phone (BI app 11.0+)", ["open_app", "screen", "call", "alarm", "timer", "calendar", "open_url", "open_tool"]]];
+    var T = {}; (AG.data.tools || []).forEach(function (x) { T[x[0]] = x[1]; });
+    $("agv").innerHTML = '<div class="card"><b>🧰 What BI Agent can do</b><p class="muted2">Just say the goal — it picks these tools by itself, can chain many steps, and checks the results. Actions on your phone (call, send, delete, submit, pay) always wait for you.</p>' +
+      (agPhone() ? '<div class="help g">📱 Phone powers are on: ' + agApps().length + ' apps found. For screen work, the ✨ bubble needs Accessibility on (BI app → ✨ vWork AI → 💬 vChat AI).</div>' : '<div class="help">📱 Install / update the BI Admin app (11.0+) to let the agent open apps, work screens, call, set alarms and reminders on your phone.</div>') +
+      G.map(function (g) { return '<div style="margin-top:10px"><b>' + g[0] + "</b>" + g[1].map(function (k) { return '<div class="muted2" style="margin-top:3px">' + (AG_ICON[k] || "🔧") + " <b>" + esc(k.replace(/_/g, " ")) + "</b> — " + esc(T[k] || "") + "</div>"; }).join("") + "</div>"; }).join("") + "</div>";
+  }
+
   // ---------------- 💬 Ask BI: one question over everything saved
   var ABH = [];
   function dAskBI() {
@@ -1138,6 +1317,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
     var PG = VB.pages ? VB.pages() : 1, canMore = VB.canMore && VB.canMore(), FL = []; try { FL = JSON.parse(VB.getFiles ? VB.getFiles() : "[]"); } catch (e) { FL = []; }
     var txt = VB.getText() || "", src = VB.getSource() || "vChat", canPut = VB.canPut(), C = [["sum", "📝 Summarise this screen"], ["ux", "💡 Improve this app"], ["calc", "🧮 Count & totals"], ["csum", "💬 Summarise chat"], ["reply", "✍️ Draft a reply"], ["tasks", "✅ Action items"], ["tr", "🌐 Translate"], ["polish", "✨ Make it polite / professional"], ["kpi", "🎯 Key numbers table"], ["ins", "💡 Insights & actions"], ["top", "🏆 Top / bottom"], ["mgmt", "🧾 Short summary for HO"], ["hindi", "🇮🇳 Hindi summary"]];
     VIEW.innerHTML = '<div class="row" style="margin:4px 0 8px"><b style="font-size:17px">✨ BI AI</b><span class="muted2">· ' + esc(src) + '</span><span style="flex:1"></span><button class="btn ghost" id="xx">✕ Close</button></div>' +
+      '<div class="card" style="padding:11px 12px;border:1.5px solid #3C3CD6"><b>🤖 BI Agent</b> <span class="muted2">— sees this screen; can reply, remind, search, open apps, make files…</span><div class="row" style="margin-top:6px"><input id="agsq" style="flex:1;min-width:160px" placeholder="e.g. Reply to this chat politely · Remind me about this at 6 PM"><button class="btn" id="agsg">Go</button></div></div>' +
       '<div class="help ' + (SH.length || txt.length > 40 ? "g" : "w") + '">' + (SH.length ? "📸 " + SH.length + " screenshot" + (SH.length > 1 ? "s" : "") + " · " : "") + "📄 " + txt.length + " characters read" + (PG > 1 ? " · 📚 " + PG + " screens read" : "") + (!SH.length && txt.length < 40 ? " — very little could be read. Android 11+ adds a screenshot; switch the bubble off and on in Accessibility settings after updating the app." : "") + '</div>' +
       '<div id="fl" class="muted2" style="margin-top:6px"></div><label class="btn ghost" style="cursor:pointer;margin-top:6px;display:inline-block">📎 Add a file (Excel, Word, PDF, picture)<input type="file" id="af" multiple style="display:none"></label> ' +
       (VB.canRecord && VB.canRecord() ? '<button class="btn" id="rec" style="margin-top:6px">⏺ Read several screens (start → open chats, reports, pages → tap the red bubble to stop)</button> ' : "") +
@@ -1153,6 +1333,8 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
       '<div class="row" style="margin-top:8px"><input id="q" style="flex:1;min-width:180px" placeholder="Ask anything about this screen…"><button class="btn" id="ask">Ask</button></div><div id="out"></div>' +
       '<div class="card" style="margin-top:12px;padding:11px 12px"><b>🤖 Do it on this screen</b><div class="muted2" style="margin:2px 0 6px">Tell me what to do in ' + esc(src) + ' — I tap, type, scroll and go back for you. Tap the bubble to stop. I ask before send / pay / order / delete, and never type passwords or OTPs.</div><div class="row"><input id="dq" style="flex:1;min-width:180px" placeholder="e.g. Search Y29 and open the first result"><button class="btn" id="doit">🤖 Do it</button></div><button class="btn" id="dofill" style="margin-top:8px;background:#F59E0B">📝 Fill this form with my info</button><div class="muted2" style="margin-top:4px">Fills what BI knows (🪪 My info in ✨ vWork AI → 📝 Form filler), then shows what to put in the rest. Never submits.</div></div>';
     $("xx").onclick = function () { VB.close(); };
+    var agOpen = function (q) { AG.inSheet = true; AG.screen = ($("st") ? $("st").value : txt) || ""; AG.onApp = src; AG.sub = "chat"; Promise.resolve(AG.data || agLoad()).then(function () { dAgent(); if (q) agRun(q); }); };
+    $("agsg").onclick = function () { agOpen($("agsq").value.trim()); }; $("agsq").onkeydown = function (e) { if (e.key === "Enter") $("agsg").click(); };
     if ($("pgo")) {
       [].forEach.call(VIEW.querySelectorAll("#pgf,#pgt"), function (i) { i.onfocus = function () { VIEW.querySelector('input[name="pgm"][value="rng"]').checked = true; }; });
       $("pgo").onclick = function () { var m = VIEW.querySelector('input[name="pgm"]:checked').value, f = Math.max(1, +$("pgf").value || 1), t = Math.max(1, +$("pgt").value || 1); if (!VB.readPages) return toast("Update the BI app to 10.2 to read pages"); toast("📥 Reading… keep the phone still. Tap the bubble to stop."); VB.readPages(JSON.stringify({ mode: m, from: Math.min(f, t), to: Math.max(f, t) })); };
@@ -1223,6 +1405,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
     var HS = location.hash.replace("#", "");
     if (/^dash=/.test(HS)) { TAB = "hist"; load().then(function () { draw(); showDash(decodeURIComponent(HS.slice(5))); }); return; }
     if (HS === "askbi" || HS === "voice") TAB = "askbi";
+    if (HS === "agent" || HS === "todo") { TAB = "agent"; if (HS === "todo") AG.sub = "tasks"; }
     if (HS === "run" || HS === "inbox") TAB = "auto";
     if (HS === "sites" || HS === "apps") TAB = "sites";
     if (HS === "form") TAB = "form";
