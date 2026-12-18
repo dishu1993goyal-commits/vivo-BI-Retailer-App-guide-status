@@ -13,6 +13,10 @@
     <!-- 🤖 BI Agent: set an alarm / timer in the clock app when asked; put reminders back after a restart -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- 📨 AI Auto Reply: send at the exact time set (also 3 AM); SMS replies by itself only if the person allows it -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- In-app update: install the newer APK -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -97,6 +101,12 @@
             android:windowSoftInputMode="stateAlwaysHidden" />
 
         <!-- ✨ AI bubble on vChat (accessibility: reads the screen only when the bubble is tapped; never sends) -->
+        <receiver android:name=".AutoSendReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".AgentReminder" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

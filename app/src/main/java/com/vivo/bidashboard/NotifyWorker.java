@@ -171,7 +171,7 @@ public class NotifyWorker extends Worker {
                 if (res != null && res.optBoolean("ok")) handle(c, n, auth, res);
             } catch (Exception ignored) { }
         }
-        if (!BuildConfig.STATE_APP) { try { autopilotReminder(c); } catch (Throwable ignored) { } }
+        if (!BuildConfig.STATE_APP) { try { autopilotReminder(c); } catch (Throwable ignored) { } try { AutoReply.sync(c); } catch (Throwable ignored) { } }   // 📨 scheduled replies set on the web
         checkUpdate(c, n);
         return Result.success();
     }

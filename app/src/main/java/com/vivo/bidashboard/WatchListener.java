@@ -41,6 +41,7 @@ public class WatchListener extends NotificationListenerService {
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
         try {
+            AutoReply.onPosted(this, sbn);   // 📨 AI Auto Reply (its own chats and hours)
             if (sbn == null || !WatchStore.inWindow(this)) return;
             if (read(sbn)) WatchWorker.soon(this);
         } catch (Throwable ignored) { }

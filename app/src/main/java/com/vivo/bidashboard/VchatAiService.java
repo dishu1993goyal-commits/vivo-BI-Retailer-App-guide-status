@@ -48,8 +48,89 @@ public class VchatAiService extends AccessibilityService {
     private final HashMap<String, Boolean> isChat = new HashMap<>();
     private String fgPkg = "";
 
-    @Override protected void onServiceConnected() { instance = this; wm = (WindowManager) getSystemService(WINDOW_SERVICE); ui.postDelayed(screenTick, 20000); }
-    @Override public void onDestroy() { hide(); instance = null; super.onDestroy(); }
+    @Override protected void onServiceConnected() { instance = this; wm = (WindowManager) getSystemService(WINDOW_SERVICE); ui.postDelayed(screenTick, 20000);
+        try { registerReceiver(unlockRx, new android.content.IntentFilter(Intent.ACTION_USER_PRESENT)); } catch (Throwable ignored) { } }
+    @Override public void onDestroy() { hide(); instance = null; try { unregisterReceiver(unlockRx); } catch (Throwable ignored) { } super.onDestroy(); }
+    /** 📨 Auto Reply: messages that waited for the phone to be unlocked go now */
+    private final android.content.BroadcastReceiver unlockRx = new android.content.BroadcastReceiver() { @Override public void onReceive(android.content.Context c, Intent i) { AutoReply.unlockedNow(c); } };
+
+    // ---------------- 📨 Auto Reply: send one message by working the app's screen (chat: open it, type, tap Send · Outlook: a ready mail, tap Send)
+    interface SendCb { void done(boolean ok, String err); }
+    private boolean uiBusy;
+    void uiSend(org.json.JSONObject j, android.app.PendingIntent open, SendCb cb) {
+        if (uiBusy) { ui.postDelayed(() -> uiSend(j, open, cb), 8000); return; }
+        uiBusy = true; final SendCb done = (ok, err) -> { uiBusy = false; cb.done(ok, err); };
+        final String app = j.optString("app"), thread = j.optString("thread"), text = j.optString("text"), pkg = j.optString("pkg");
+        try {
+            if ("outlook".equals(app)) {
+                String to = j.optString("to"); if (!to.contains("@")) { done.done(false, "No e-mail address for " + thread + " — add it in BI and schedule again"); return; }
+                Intent i = new Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:" + android.net.Uri.encode(to).replace("%40", "@") + "?subject=" + android.net.Uri.encode(j.optString("subj")) + "&body=" + android.net.Uri.encode(text)))
+                        .putExtra(Intent.EXTRA_EMAIL, new String[]{to}).putExtra(Intent.EXTRA_SUBJECT, j.optString("subj")).putExtra(Intent.EXTRA_TEXT, text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                try { getPackageManager().getPackageInfo(AutoReply.OUTLOOK, 0); i.setPackage(AutoReply.OUTLOOK); } catch (Throwable ignored) { }
+                startActivity(i);
+                ui.postDelayed(() -> tapSend(null, 0, done, true), 4500);
+                return;
+            }
+            if (open != null) open.send();
+            else if (("whatsapp".equals(app) || "w4b".equals(app)) && j.optString("phone").replaceAll("\\D", "").length() >= 10) {
+                String n = j.optString("phone").replaceAll("\\D", ""); if (n.length() == 10) n = "91" + n;
+                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/" + n)).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } else {   // open the app and search the chat by name
+                Intent li = getPackageManager().getLaunchIntentForPackage(pkg); if (li == null) { done.done(false, "The app isn't on this phone"); return; }
+                startActivity(li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); ui.postDelayed(() -> searchChat(thread, 0, () -> typeAndSend(thread, text, done)), 3000); return;
+            }
+            ui.postDelayed(() -> typeAndSend(thread, text, done), 3000);
+        } catch (Throwable t) { done.done(false, "Couldn't open the chat: " + t.getMessage()); }
+    }
+    private java.util.List<AccessibilityNodeInfo> allNodes() {
+        java.util.ArrayList<AccessibilityNodeInfo> out = new java.util.ArrayList<>(); java.util.ArrayDeque<AccessibilityNodeInfo> q = new java.util.ArrayDeque<>();
+        for (AccessibilityNodeInfo r : appRoots()) { try { r.refresh(); } catch (Throwable ignored) { } q.add(r); }
+        while (!q.isEmpty() && out.size() < 3000) { AccessibilityNodeInfo n = q.poll(); if (n == null) continue; out.add(n); for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo ch = n.getChild(i); if (ch != null) q.add(ch); } }
+        return out;
+    }
+    private static String lbl(AccessibilityNodeInfo n) { return ((n.getText() == null ? "" : n.getText().toString()) + " " + (n.getContentDescription() == null ? "" : n.getContentDescription().toString())).trim(); }
+    private void searchChat(String name, int tries, Runnable then) {
+        java.util.List<AccessibilityNodeInfo> N = allNodes(); AccessibilityNodeInfo ed = null;
+        for (AccessibilityNodeInfo n : N) if (n.isEditable() && n.isVisibleToUser()) { ed = n; break; }
+        if (ed == null) { for (AccessibilityNodeInfo n : N) { String l = lbl(n).toLowerCase(java.util.Locale.ROOT); String vid = n.getViewIdResourceName() == null ? "" : n.getViewIdResourceName(); if (n.isVisibleToUser() && (l.equals("search") || l.startsWith("search ") || l.equals("搜索") || vid.contains("search"))) { tapNode(n); break; } }
+            if (tries < 3) ui.postDelayed(() -> searchChat(name, tries + 1, then), 1200); else then.run(); return; }
+        android.os.Bundle a = new android.os.Bundle(); a.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, name); ed.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, a);
+        ui.postDelayed(() -> {
+            for (AccessibilityNodeInfo n : allNodes()) { if (n.isEditable() || !n.isVisibleToUser() || n.getText() == null) continue; if (AutoReply.norm(n.getText().toString()).equalsIgnoreCase(name)) { tapNode(n); break; } }
+            ui.postDelayed(then, 2200);
+        }, 1800);
+    }
+    /** in the open chat: check it is the right chat, type the message, tap Send, check it went */
+    private void typeAndSend(String thread, String text, SendCb done) {
+        java.util.List<AccessibilityNodeInfo> N = allNodes(); boolean right = false; String tl = AutoReply.norm(thread).toLowerCase(java.util.Locale.ROOT);
+        for (AccessibilityNodeInfo n : N) { if (n.isEditable()) continue; String l = AutoReply.norm(n.getText() == null ? "" : n.getText().toString()).toLowerCase(java.util.Locale.ROOT); if (!l.isEmpty() && (l.equals(tl) || (l.length() > 2 && l.length() < 80 && (l.startsWith(tl) || tl.startsWith(l))))) { right = true; break; } }
+        if (!right) { done.done(false, "Couldn't open the chat “" + thread + "” on screen — nothing was sent"); return; }
+        AccessibilityNodeInfo ed = null; android.graphics.Rect r = new android.graphics.Rect(); int best = -1;
+        for (AccessibilityNodeInfo n : N) if (n.isEditable() && n.isVisibleToUser()) { n.getBoundsInScreen(r); if (r.top > best) { best = r.top; ed = n; } }   // the message box: the lowest text field
+        if (ed == null) { done.done(false, "No message box on the chat screen"); return; }
+        ed.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+        android.os.Bundle a = new android.os.Bundle(); a.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
+        if (!ed.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, a)) { done.done(false, "Couldn't type in the message box"); return; }
+        final AccessibilityNodeInfo box = ed;
+        ui.postDelayed(() -> tapSend(box, 0, done, false), 900);
+    }
+    private void tapSend(AccessibilityNodeInfo box, int tries, SendCb done, boolean mail) {
+        AccessibilityNodeInfo send = null; android.graphics.Rect r = new android.graphics.Rect(); int best = -1;
+        for (AccessibilityNodeInfo n : allNodes()) {
+            if (!n.isVisibleToUser() || n.isEditable()) continue;
+            String l = lbl(n).toLowerCase(java.util.Locale.ROOT), vid = n.getViewIdResourceName() == null ? "" : n.getViewIdResourceName().toLowerCase(java.util.Locale.ROOT);
+            boolean hit = l.equals("send") || l.equals("send message") || l.equals("发送") || l.equals("भेजें") || vid.endsWith("/send") || vid.endsWith(":id/send") || vid.contains("send_button") || vid.contains("sendbutton") || vid.endsWith("send_btn") || (mail && vid.contains("send"));
+            if (!hit) continue; n.getBoundsInScreen(r); if (r.top > best || mail) { best = r.top; send = n; if (mail) break; }
+        }
+        if (send == null) { if (tries < 3) { ui.postDelayed(() -> tapSend(box, tries + 1, done, mail), 1500); return; } done.done(false, mail ? "Couldn't find Send in Outlook — the mail is open, tap Send yourself" : "Couldn't find the Send button"); return; }
+        if (!tapNode(send)) { done.done(false, "Couldn't tap Send"); return; }
+        ui.postDelayed(() -> {
+            boolean ok = true;
+            if (box != null) { try { box.refresh(); CharSequence t = box.getText(); ok = t == null || t.length() == 0 || (android.os.Build.VERSION.SDK_INT >= 26 && t.toString().equals(String.valueOf(box.getHintText()))); } catch (Throwable ignored) { } }
+            if (ok) performGlobalAction(GLOBAL_ACTION_HOME);
+            done.done(ok, ok ? null : "The message stayed in the box — please check the chat");
+        }, 2000);
+    }
     @Override public void onInterrupt() { }
 
     /** vChat (and any app whose name says vChat), but never this app or the phone's launcher / system UI. */

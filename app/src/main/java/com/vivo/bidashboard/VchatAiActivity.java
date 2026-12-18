@@ -77,6 +77,7 @@ public class VchatAiActivity extends Activity {
         web.addJavascriptInterface(new SaveBridge(), "AndroidDL");
         agent = new AgentBridge(this, web);   // 🤖 BI Agent: apps, screens, calls, WhatsApp, mail, alarms, reminders; voice in / out
         web.addJavascriptInterface(agent, "BIAgent"); web.addJavascriptInterface(agent, "BISpeech"); web.addJavascriptInterface(agent, "BITTS");
+        if (!BuildConfig.STATE_APP) web.addJavascriptInterface(new AutoBridge(this), "BIAuto");   // 📨 AI Auto Reply
         setContentView(web);
         web.loadUrl(PAGE);
     }
