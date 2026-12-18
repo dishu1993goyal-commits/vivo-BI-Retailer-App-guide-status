@@ -1,6 +1,6 @@
 {
-  "versionCode": 83,
-  "versionName": "11.1",
+  "versionCode": 84,
+  "versionName": "11.2",
   "notes": [
     "New in 10.9: 📋 EMI validation report in Product permissions — the app opens vWork, sets your filters and reads every page and column (uses the saved vWork login); 🔀 compare it IMEI-wise with the EMI API logs.",
     "New in 10.8: 📝 AI Form Filler (✨ vWork AI → 📝 Form filler) — 🪪 My info saved in BI; open any https form link in the BI browser and tap ✨ → 📝, or tap the ✨ bubble → 📝 Fill this form in any phone app or Chrome; fields it can't fill come with what to put and where to find it; never submits. ⏱ AI Watch: 📌 Screens to monitor (record a path like vChat → Workplace → Reports, re-read every N minutes in your hours); Read now shows what is in the notification shade; ✅ Allow opens Android's own run-in-background box (vivo hides com.vivo apps from Background power control).",
