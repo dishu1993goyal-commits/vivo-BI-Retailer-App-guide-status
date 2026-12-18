@@ -3748,11 +3748,12 @@ public class MainActivity extends FragmentActivity {
         // of this portal view, so the page can pass the job on to the window that holds the report
         try {
             String bmode = "bot".equals(pKind) ? pJob.optString("mode") : "";
-            if (("vw".equals(bmode) || "ai".equals(bmode)) && androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            if (extMode(bmode) && !"mail".equals(bmode) && androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {   // 📋 EMI validation detail, EMI log… too
                 String hjs = assetJs(extName(bmode));
                 if (!hjs.isEmpty()) {
                     java.util.Set<String> rules = new java.util.HashSet<>(java.util.Arrays.asList("https://*.vivo.xyz", "https://*.vivo.com", "https://*.vivo.in"));
-                    androidx.webkit.WebViewCompat.addDocumentStartJavaScript(vivoWeb, "(function(){if(window.__biVwRun)return;" + hjs + "})();", rules);
+                    String guard = "vw".equals(bmode) || "ai".equals(bmode) ? "__biVwRun" : extFn(bmode);
+                    androidx.webkit.WebViewCompat.addDocumentStartJavaScript(vivoWeb, "(function(){if(window." + guard + ")return;" + hjs + "})();", rules);
                 }
             }
         } catch (Throwable ignored) { }
@@ -3796,7 +3797,8 @@ public class MainActivity extends FragmentActivity {
             String bm = bot ? pJob.optString("mode") : "";
             String fn = !bot ? "__biPermRun" : extMode(bm) ? extFn(bm) : "__biBotRun";
             String src = !bot ? permScript() : extMode(bm) ? assetJs(extName(bm)) : botScript();
-            String js = "(function(){try{if(!window." + fn + "){" + src + "}return window." + fn + "(" + c + ");}catch(e){return JSON.stringify({s:'wait',msg:String(e&&e.message||e)});}})()";
+            String hv = "h" + Integer.toHexString(src.hashCode());   // a newer reader replaces an older copy still loaded in the page
+            String js = "(function(){try{if(!window." + fn + "||window.__biH_" + fn + "!=='" + hv + "'){" + src + "\n;window.__biH_" + fn + "='" + hv + "';}return window." + fn + "(" + c + ");}catch(e){return JSON.stringify({s:'wait',msg:String(e&&e.message||e)});}})()";
             vivoWeb.evaluateJavascript(js, v -> {
                 try {
                     if (v == null || "null".equals(v) || pDone || !inPerm || pPull) return;
