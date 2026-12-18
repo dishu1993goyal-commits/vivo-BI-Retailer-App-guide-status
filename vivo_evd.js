@@ -127,8 +127,7 @@
     return O[i];
   }
   function searchIn(r, dd) {   // the “Please enter” box at the top of the pop-up first, else the select's own box
-    var b = [].filter.call(dd.querySelectorAll ? dd.querySelectorAll("input:not([type=checkbox]):not([type=radio])") : [], function (i) { return vis(i) && !i.readOnly && !i.disabled; })[0]; if (b) return b;
-    return [].filter.call(r.querySelectorAll("input:not([type=checkbox])"), function (i) { return vis(i) && !i.readOnly && !i.disabled; })[0] || null;
+    return [].filter.call(dd.querySelectorAll ? dd.querySelectorAll("input:not([type=checkbox]):not([type=radio])") : [], function (i) { return vis(i) && !i.readOnly && !i.disabled; })[0] || null;
   }
   function scrollBox(dd) { if (!dd.querySelectorAll) return null; var c = [dd].concat([].slice.call(dd.querySelectorAll(".rc-virtual-list-holder,.el-scrollbar__wrap,.el-select-dropdown__wrap,.vxe-select-option--wrapper,ul,div"))); return c.filter(function (e) { return e.scrollHeight > e.clientHeight + 8; })[0] || null; }
   function closeDrop() { esc0(); }
@@ -175,7 +174,7 @@
     });
   }
   function hdrObj(h) { var o = {}; try { if (!h) return o; if (typeof h.forEach === "function" && !Array.isArray(h)) h.forEach(function (v, k) { o[k] = v; }); else if (Array.isArray(h)) h.forEach(function (p) { o[p[0]] = p[1]; }); else Object.keys(h).forEach(function (k) { o[k] = h[k]; }); } catch (e) { } return o; }
-  function totalIn(j, d) { d = d || 0; if (!j || typeof j !== "object" || d > 5) return -1; for (var k in j) { if (/^(total|totalCount|totalNum|totalSize|totalElements|count|recordsTotal)$/i.test(k) && isFinite(+j[k]) && +j[k] >= 0) return +j[k]; } for (var k2 in j) { if (j[k2] && typeof j[k2] === "object" && !Array.isArray(j[k2])) { var t = totalIn(j[k2], d + 1); if (t >= 0) return t; } } return -1; }
+  function totalIn(j, d) { d = d || 0; if (!j || typeof j !== "object" || d > 5) return -1; for (var k in j) { if (/^(total|totalCount|totalNum|totalSize|totalElements|totalRecords?|totalRows?|totalItems|totalRecordCount|count|recordsTotal|records|rowCount|recordCount|rowTotal)$/i.test(k) && isFinite(+j[k]) && +j[k] >= 0) return +j[k]; } for (var k2 in j) { if (j[k2] && typeof j[k2] === "object" && !Array.isArray(j[k2])) { var t = totalIn(j[k2], d + 1); if (t >= 0) return t; } } return -1; }
   // ===== fast read: ask vWork's own list service (same filters, same login) for big pages, several at a time =====
   var PG_RX = /^(pageNum|pageNo|page|current|pageIndex|currentPage|pageNumber)$/i, SZ_RX = /^(pageSize|size|limit|rows|pageCount|perPage)$/i;
   function reqWith(rq, pg, sz) {   // the captured request with page / size changed (JSON body, form body or query string)
@@ -342,13 +341,14 @@
     return o;
   }
   function primV(v) { if (v == null) return ""; if (typeof v === "object") { var s = JSON.stringify(v); return s.length > 400 ? s.slice(0, 400) + "…" : s; } return String(v); }
-  function startFast(heads, screen, f) {
+  function startFast(heads, screen, f, scrTot) {
     var rq0 = W.__biEvdReq, rq = fixDates(rq0, f.from, f.to), chg = rq !== rq0 && (rq.body !== rq0.body || rq.url !== rq0.url); if (!chg) rq = rq0; var F = W.__biEvdFast = { on: 1, done: 0, err: "", rows: [], heads: heads, total: chg ? -1 : rq0.total, got: 0, dateFix: chg };
     var SZ = 1000, PAR = 8, pages = {}, size = 0, km = null, cols = null;
     var toRows = function (arr) { return arr.map(function (o) { return cols.map(function (k) { var v = o ? o[k] : ""; if (/time|date/i.test(k) && /^\d{12,13}$/.test(String(v))) v = fmtT(+v); return primV(v); }); }); };
     callList(rq, 1, SZ).then(function (a) {
       if (!a.arr.length) { F.err = "empty"; return; }
-      var tot = a.total >= 0 ? a.total : rq0.total; if (a.arr.length < SZ && tot > a.arr.length) SZ = a.arr.length;
+      var tot = a.total > 0 ? a.total : rq0.total > 0 ? rq0.total : -1; if (a.arr.length < SZ && (tot > a.arr.length || (tot < 0 && scrTot > a.arr.length))) SZ = a.arr.length;
+      if (tot < 0 && scrTot > 0 && !chg) tot = scrTot;   // “In total 27809 items” on the screen
       km = keyMap(heads, screen, a.arr);
       var ks0 = Object.keys(a.arr[0] || {}), taken = {}; km.forEach(function (k) { if (k) taken[k] = 1; });
       heads.forEach(function (h, i) { if (km[i] || !h || h === "#") return; var hn = nrm(h), w1 = (String(h).toLowerCase().match(/[a-z]{4,}/) || [""])[0];   // same name (Model ↔ modelName, Agent code ↔ agentCode)
@@ -360,17 +360,36 @@
       km.forEach(function (k, i) { if (k && !used[k] && heads[i] && heads[i] !== "#") { used[k] = 1; cols.push(k); hd.push(heads[i]); } });
       F.keys.forEach(function (k) { if (!used[k] && cols.length < 90 && a.arr.slice(0, 40).some(function (o) { return o[k] != null && o[k] !== ""; })) { used[k] = 1; cols.push(k); hd.push(k); } });
       F.heads = hd; F.total = tot; pages[1] = toRows(a.arr); F.got = a.arr.length; size += JSON.stringify(pages[1]).length;
-      var N = tot > 0 ? Math.ceil(tot / SZ) : 1, next = 2, live = 0;
+      var N = tot > 0 ? Math.ceil(tot / SZ) : (a.arr.length < SZ ? 1 : 400), next = 2, live = 0, first = JSON.stringify(a.arr[0] || {});   // 400 = until a short page
       var finish = function () { var L = []; for (var p = 1; p <= N; p++) if (pages[p]) L = L.concat(pages[p]); if (L.length > ROWMAX) { L = L.slice(0, ROWMAX); F.trunc = 1; } F.rows = L; F.done = 1; };
       if (N <= 1) return finish();
       var pump = function () {
         while (live < PAR && next <= N && !F.stop) {
-          (function (pg) { live++; var tryN = 0, go = function () { callList(rq, pg, SZ).then(function (b) { pages[pg] = toRows(b.arr); F.got += b.arr.length; size += JSON.stringify(pages[pg]).length; if (size > CAP || F.got >= ROWMAX) { F.trunc = 1; next = N + 1; } live--; pump(); }, function () { if (++tryN < 3) return setTimeout(go, 800 * tryN); live--; F.miss = (F.miss || 0) + 1; pump(); }); }; go(); })(next++);
+          (function (pg) { live++; var tryN = 0, go = function () { callList(rq, pg, SZ).then(function (b) {
+              if (pg === 2 && b.arr.length && JSON.stringify(b.arr[0]) === first) { F.samePage = 1; N = 1; next = 2; live--; pump(); return; }   // vWork ignores the page number: only one page
+              pages[pg] = toRows(b.arr); F.got += b.arr.length; size += JSON.stringify(pages[pg]).length;
+              if (tot <= 0 && b.arr.length < SZ) { N = Math.min(N, b.arr.length ? pg : pg - 1); F.total = -1; }   // the last page
+              if (tot > 0 && F.got > tot) F.total = F.got;
+              if (size > CAP || F.got >= ROWMAX) { F.trunc = 1; next = N + 1; } live--; pump(); }, function () { if (++tryN < 3) return setTimeout(go, 800 * tryN); live--; F.miss = (F.miss || 0) + 1; pump(); }); }; go(); })(next++);
         }
         if (!live && next > N) finish();
       };
       pump();
     }, function (e) { F.err = String(e); });
+  }
+  var LCOL = { company: /^(company|company\s*name|companyname|state\s*company)$/i, finance: /^(finance\s*company|finance|financename|financecompany|finance\s*name)$/i, ageing: /late\s*activation\s*ageing|ageing/i,
+    late: /^(late\s*activation|lateactivation|lateflag|late\s*flag)$/i, pre: /^(pre\s*activation|preactivation|preflag|pre\s*flag)$/i, agent: /^(agent\s*code|agent\s*name|agentcode|agentname|agent)$/i, channel: /retailer\s*channel|channel\s*type|channeltype/i, product: /^(model|product\s*name|productname|model\s*name|modelname|product)$/i };
+  function localFilter(heads, rows, f) {
+    var notes = [];
+    Object.keys(LCOL).forEach(function (k) {
+      var W2 = wants(f, k); if (!W2.length) return;
+      var ci = heads.findIndex(function (h) { return LCOL[k].test(String(h).trim()); }); if (ci < 0) { notes.push(k + ": no column"); return; }
+      var wn = W2.map(nrm), keep = rows.filter(function (r) { var v = nrm(r[ci]); return wn.some(function (w) { return v === w || (w.length > 3 && v.indexOf(w) >= 0); }); });
+      if (!keep.length && rows.length) { notes.push(k + ": no row matched " + W2.join("/")); return; }   // names differ: leave vWork's own result
+      if (keep.length < rows.length) notes.push(k + ": " + (rows.length - keep.length) + " rows outside " + W2.join("/") + " removed");
+      rows = keep;
+    });
+    return { rows: rows, notes: notes };
   }
   function cut(v) { v = String(v == null ? "" : v); return v.length > 1000 ? v.slice(0, 1000) + "…" : v; }
 
@@ -398,7 +417,7 @@
       if (!S) return out({ s: "err", msg: "No job" });
       if (S.done) return outDone(S.done, job);
       var X = W.__biEvdData || (W.__biEvdData = { heads: [], rows: [], seen: {}, size: 0, trunc: false });
-      var fin = function (s, msg) { var F0 = W.__biEvdFast || {}; S.done = { s: s, mode: "evd", id: S.id, msg: msg, heads: X.heads, rows: X.rows.map(function (r) { return r.map(cut); }), total: S.total || X.rows.length, trunc: X.trunc, f: S.f, cf: S.cf || [], diag: { dbg: S.dbg || [], fast: !!(F0.done && !F0.err), err: F0.err || (F0.on ? "" : "no list request seen"), keys: (F0.keys || []).slice(0, 90), dateFix: !!F0.dateFix, rv: 1 } }; W.__biEvdDone = S.done; try { sessionStorage.setItem(KEY, JSON.stringify({ id: S.id, done: { s: s, mode: "evd", id: S.id, msg: msg + " (open the tool again to see them)", heads: [], rows: [] } })); } catch (e) { } return outDone(S.done, job); };
+      var fin = function (s, msg) { var F0 = W.__biEvdFast || {}; S.done = { s: s, mode: "evd", id: S.id, msg: msg, heads: X.heads, rows: X.rows.map(function (r) { return r.map(cut); }), total: S.total || X.rows.length, trunc: X.trunc, f: S.f, cf: S.cf || [], diag: { dbg: S.dbg || [], lf: S.lf || [], fast: !!(F0.done && !F0.err), err: F0.err || (F0.on ? "" : "no list request seen"), keys: (F0.keys || []).slice(0, 90), dateFix: !!F0.dateFix, rv: 1 } }; W.__biEvdDone = S.done; try { sessionStorage.setItem(KEY, JSON.stringify({ id: S.id, done: { s: s, mode: "evd", id: S.id, msg: msg + " (open the tool again to see them)", heads: [], rows: [] } })); } catch (e) { } return outDone(S.done, job); };
       if (job && job.stop) { var FS0 = W.__biEvdFast; if (FS0) FS0.stop = 1; return fin("stopped", "Stopped — " + X.rows.length + " rows read"); }
       var lg = loginPage(job); if (lg) return out(lg);
       S.tick++; save(S);
@@ -497,9 +516,9 @@
         if (FS && FS.on) {
           if (FS.err) { FS.on = 0; S.slow = 1; save(S); }
           else if (!FS.done) return out({ s: "run", pct: Math.min(95, 42 + Math.round(53 * FS.got / Math.max(1, FS.total))), msg: "⚡ Fast read · " + FS.got + (FS.total > 0 ? " of " + FS.total : "") + " rows · " + (FS.heads || []).length + " columns" });
-          else { X.heads = FS.heads; X.rows = FS.rows; X.trunc = !!FS.trunc; S.total = FS.total; save(S); return fin("done", "⚡ Read " + X.rows.length + (FS.total > 0 ? " of " + FS.total : "") + " rows · " + X.heads.length + " columns" + (FS.miss ? " (" + FS.miss + " pages didn't answer)" : "") + (X.trunc ? " (limit of 50,000 rows — narrow the dates)" : "") + (S.cf && S.cf.length ? " · not set in vWork: " + S.cf.join(", ") : "")); }
+          else { X.heads = FS.heads; var LF = localFilter(FS.heads, FS.rows, f); X.rows = LF.rows; S.lf = LF.notes; X.trunc = !!FS.trunc; S.total = LF.rows.length < FS.rows.length ? LF.rows.length : FS.total > 0 ? FS.total : FS.rows.length; save(S); var cut0 = FS.rows.length - X.rows.length; return fin("done", "⚡ Read all " + FS.rows.length + (FS.total > 0 && FS.total !== FS.rows.length ? " of " + FS.total : "") + " rows · " + X.heads.length + " columns" + (cut0 > 0 ? " · " + X.rows.length + " match your filters" : "") + (FS.miss ? " (" + FS.miss + " pages didn't answer — read again)" : "") + (FS.samePage ? " (vWork sent only one page)" : "") + (X.trunc ? " (limit of 50,000 rows — narrow the dates)" : "")); }
         }
-        if (!S.slow && !S.fastTry && W.__biEvdReq) { S.fastTry = 1; save(S); startFast(R.heads, R.rows, f); return out({ s: "run", pct: 43, msg: "⚡ Fast read starting…" }); }
+        if (!S.slow && !S.fastTry && W.__biEvdReq) { S.fastTry = 1; save(S); startFast(R.heads, R.rows, f, S.total || totalNum()); return out({ s: "run", pct: 43, msg: "⚡ Fast read starting…" }); }
         if (!S.slow && !W.__biEvdReq && since() < 6) return out({ s: "run", pct: 42, msg: "Waiting for vWork's list…" });
         if (!R.rows.length) { if (since() > 20) return fin(X.rows.length ? "done" : "err", X.rows.length ? "Read " + X.rows.length + " rows" : "No rows for these filters"); return out({ s: "run", pct: 42, msg: "Waiting for rows…" }); }
         if (!X.heads.length) X.heads = R.heads;
