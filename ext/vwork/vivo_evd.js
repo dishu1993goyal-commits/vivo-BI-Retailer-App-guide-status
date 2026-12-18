@@ -41,7 +41,7 @@
     return { s: "login", u: us ? us.value : "", p: pw.value, cap: !!cap };
   }
   // ---------- the EMI log list ----------
-  function headCells() { return [].filter.call(qa("th,.vxe-header--column,.el-table__header th,.ant-table-thead th"), function (e) { return vis(e) && txt(e).length < 40; }); }
+  function headCells() { return [].filter.call(qa("th,.arco-table-th,.vxe-header--column,.el-table__header th,.ant-table-thead th"), function (e) { return vis(e) && txt(e).length < 40; }); }
   function head(re) { return headCells().filter(function (e) { return re.test(txt(e).replace(/\s*[▲▼↑↓⇅]\s*$/, "")); })[0] || null; }
   function onLog() { return !!(head(/^api\s*name/i) && (head(/^request\s*time/i) || head(/^request\s*param/i))); }
   function under(th, sel, maxD) {   // the filter box under a column heading (vWork puts a filter row below the headings)
@@ -242,15 +242,37 @@
   function sval(v) { return v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v); }
   // ======================= 📋 EMI validation detail (vWork → EMI Mgmt → Affordability Mgmt → EMI validation detail) =======================
   function onLog() { return !!(head(/^imei$/i) && (head(/product\s*series|^model$|business\s*status/i) || head(/^company$/i))); }
-  function tableEl() { var t = [].filter.call(qa(".vxe-table,.el-table,.ant-table"), function (x) { return vis(x) && /imei/i.test(txt(x.querySelector("thead,.vxe-table--header-wrapper,.el-table__header-wrapper") || x).slice(0, 3000)); })[0]; return t || null; }
-  function formOn() { return leaf(/^validation\s*period$/i, 30).length > 0; }
+  function tableEl() {   // Arco / vxe / Element / Ant — or any table whose heading row has IMEI
+    var t = [].filter.call(qa(".arco-table,.vxe-table,.el-table,.ant-table"), function (x) { return vis(x) && /imei/i.test(txt(x.querySelector("thead,.arco-table-header,.vxe-table--header-wrapper,.el-table__header-wrapper") || x).slice(0, 3000)); })[0];
+    if (t) return t;
+    var th = [].filter.call(qa("th,[role=columnheader],.arco-table-th"), function (e) { return vis(e) && /^imei$/i.test(txt(e)); })[0];
+    return th ? (th.closest(".arco-table,.vxe-table,.el-table,.ant-table") || th.closest("table")) : null;
+  }
+  // a form label as vWork draws it — often a bare text next to its box, so look at the text itself, not only at elements
+  function labRect(re) {
+    var ds = docs();
+    for (var d = 0; d < ds.length; d++) {
+      try {
+        var tw = ds[d].createTreeWalker(ds[d].body, 4, null), n;
+        while ((n = tw.nextNode())) {
+          var s = String(n.nodeValue || "").replace(/[\s*:：]+$/, "").replace(/^[\s*]+/, "").trim(); if (!s || s.length > 40 || !re.test(s)) continue;
+          var pe = n.parentElement; if (!pe || pe.closest("table,thead,tbody,.vxe-table,.el-table,.ant-table,.arco-table,[class*=menu],nav,aside")) continue;
+          var rg = ds[d].createRange(); rg.selectNodeContents(n); var r = rg.getBoundingClientRect(); if (!(r.width > 1 && r.height > 1) || !vis(pe)) continue;
+          return { r: r, el: pe };
+        }
+      } catch (x) { }
+    }
+    var L = leaf(re, 40).filter(function (l) { return !l.closest("table,thead,tbody,.vxe-table,.el-table,.ant-table,.arco-table,[class*=menu],nav,aside"); })[0];
+    return L ? { r: L.getBoundingClientRect(), el: L } : null;
+  }
+  function formOn() { return !!(labRect(/^validation\s*period$/i) || labRect(/^late\s*activation\s*ageing$/i) || [].some.call(qa("input,textarea"), function (i) { return vis(i) && /imei.*batch|batch.*imei/i.test(i.placeholder || ""); })); }
   // the control under a form label (vWork puts the label above its box)
   function boxFor(labelRe, sel) {
-    var L = leaf(labelRe, 40).filter(function (l) { return !l.closest("table,thead,tbody,.vxe-table,.el-table,.ant-table"); })[0]; if (!L) return null;
-    var r = L.getBoundingClientRect(), best = null, bd = 1e9;
-    [].forEach.call(qa(sel || (SELR + ",input,textarea")), function (e) { if (!vis(e) || L.contains(e)) return; var q = e.getBoundingClientRect(); var dy = q.top - r.bottom; if (dy < -6 || dy > 70) return; var dx = Math.abs(q.left - r.left); if (dx > 60) return; var d = dy * 2 + dx; if (d < bd) { bd = d; best = e; } });
+    var LR = labRect(labelRe); if (!LR) return null;
+    var L = LR.el, r = LR.r, best = null, bd = 1e9;
+    [].forEach.call(qa(sel || (SELR + ",.arco-select-view,.arco-picker,input,textarea")), function (e) { if (!vis(e) || e.closest("table,.arco-table,.el-table,.ant-table,.vxe-table")) return; if (L.contains(e) && !/^(INPUT|TEXTAREA)$/.test(e.tagName) && !e.matches(SELR)) return; var q = e.getBoundingClientRect(); var dy = q.top - r.bottom; if (dy < -6 || dy > 70) return; var dx = Math.abs(q.left - r.left); if (dx > 60) return; var d = dy * 2 + dx; if (d < bd) { bd = d; best = e; } });
     if (!best) return null;
-    return best.closest(".ant-select,.el-select,.el-select-v2,.vxe-select,.ivu-select,.arco-select,.ant-picker,.el-date-editor,.el-range-editor") || best;
+    return best.closest(".ant-select,.el-select,.el-select-v2,.vxe-select,.ivu-select,.arco-select,.arco-picker,.ant-picker,.el-date-editor,.el-range-editor") || best;
   }
   // the filters the BI app can set: label in vWork → key in job.f
   var FIELDS = [["company", /^company$/i], ["ageing", /^late\s*activation\s*ageing$/i], ["late", /^late\s*activation$/i], ["pre", /^pre\s*activation$/i], ["finance", /^finance\s*company$/i], ["agent", /^select\s*agent$/i], ["channel", /^retailer\s*channel\s*type$/i], ["product", /^select\s*product$/i]];
@@ -324,7 +346,7 @@
       if (S.st === "open") {   // Workbench → EMI Mgmt → Affordability Mgmt → EMI validation detail
         if (formOn()) { step("filters"); return out({ s: "run", pct: 10, msg: "EMI validation detail open" }); }
         var lk = leaf(/^emi\s*validation\s*detail$/i)[0];
-        if (lk && since() % 4 === 0) { tap(lk); return out({ s: "run", pct: 8, msg: "Opening EMI validation detail…" }); }
+        if (lk) { if (!S.tapLk || since() - S.tapLk > 12) { tap(lk); S.tapLk = since() || 1; save(S); } return out({ s: "run", pct: 8, msg: "Opening EMI validation detail… (waiting for its filters)" }); }
         var am = leaf(/^affordability\s*mgmt$/i)[0]; if (am && !lk && since() % 5 === 1) { tap(am); return out({ s: "run", pct: 6, msg: "Opening Affordability Mgmt…" }); }
         var app = leaf(/^emi\s*mgmt$/i)[0]; if (app && !am && !lk && since() % 6 === 2) { tap(app); return out({ s: "run", pct: 5, msg: "Opening EMI Mgmt…" }); }
         var srch = [].filter.call(qa("input"), function (i) { return vis(i) && /search for an app/i.test(i.placeholder || ""); })[0];
