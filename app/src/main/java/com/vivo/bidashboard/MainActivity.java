@@ -2817,7 +2817,7 @@ public class MainActivity extends FragmentActivity {
                 return new JSONObject().put("ok", !STATE_APP).put("on", p.getBoolean("on", false)).put("from", p.getInt("from", 720)).put("to", p.getInt("to", 960)).put("days", p.getString("days", "1,2,3,4,5,6"))
                         .put("apps", new org.json.JSONArray(p.getString("apps", WatchStore.DEFAULT_APPS))).put("me", p.getString("me", "")).put("notif", en != null && en.contains(getPackageName() + "/")).put("bubble", vchatAi().equals("on"))
                         .put("inWindow", WatchStore.inWindow(MainActivity.this)).put("today", WatchStore.countToday(MainActivity.this)).put("listener", WatchListener.live != null)
-                        .put("last", new JSONObject(p.getString("last", "{}"))).put("battery", ((android.os.PowerManager) getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(getPackageName())).toString(); } catch (Throwable t) { return "{}"; }
+                        .put("last", new JSONObject(p.getString("last", "{}"))).put("rn", new JSONObject(p.getString("rn", "{}"))).put("battery", ((android.os.PowerManager) getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(getPackageName())).toString(); } catch (Throwable t) { return "{}"; }
         }
         @JavascriptInterface
         public String watchSet(String json) {
@@ -2834,9 +2834,12 @@ public class MainActivity extends FragmentActivity {
         public String watchNow() {   // 🔄 Read now: notifications on the phone now + new lines → BI AI straight away (any time of day)
             if (STATE_APP) return "{}";
             int n = WatchListener.snapshot(MainActivity.this);
-            new Thread(() -> WatchWorker.runOnce(MainActivity.this, true)).start();
-            if (VchatAiService.instance != null) VchatAiService.instance.ui.post(() -> VchatAiService.instance.replayAll());   // 📌 saved screens too
-            try { return new JSONObject().put("notifs", n).put("listener", n >= 0).put("shade", WatchListener.shade(MainActivity.this)).toString(); } catch (Throwable t) { return "{}"; }
+            boolean apps = VchatAiService.instance != null;
+            if (apps) {   // open each ticked app, read it, then the 📌 saved screens, send, come back here
+                try { final org.json.JSONArray A = new org.json.JSONArray(WatchStore.prefs(MainActivity.this).getString("apps", WatchStore.DEFAULT_APPS)); VchatAiService.instance.ui.post(() -> VchatAiService.instance.readNow(A)); } catch (Throwable t) { apps = false; }
+            }
+            if (!apps) new Thread(() -> WatchWorker.runOnce(MainActivity.this, true)).start();   // without the bubble: what the notifications hold
+            try { return new JSONObject().put("notifs", n).put("listener", n >= 0).put("apps", apps).put("shade", WatchListener.shade(MainActivity.this)).toString(); } catch (Throwable t) { return "{}"; }
         }
         // 📌 screens inside apps that AI Watch re-reads in the hours
         @JavascriptInterface

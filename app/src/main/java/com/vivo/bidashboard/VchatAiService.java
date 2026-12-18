@@ -245,6 +245,71 @@ public class VchatAiService extends AccessibilityService {
             }
         } catch (Throwable ignored) { }
     }
+    // ---------------- 🔄 Read now: open every app ticked in AI Watch, read its first screen (chats / inbox) + 2 scrolls, then the 📌 saved screens,
+    // send it all to the BI AI and come back to BI → AI Watch with the result. Any time of day.
+    void readNow(final org.json.JSONArray apps) {
+        if (replaying) return;
+        final java.util.ArrayList<String> P = new java.util.ArrayList<>();
+        try {
+            java.util.List<android.content.pm.ResolveInfo> L = getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+            for (int i = 0; i < apps.length(); i++) {
+                String x = apps.optString(i);
+                if (x.equals("vchat")) { for (android.content.pm.ResolveInfo r : L) { String pk = r.activityInfo.packageName; if ((pk.toLowerCase().contains("vchat") || String.valueOf(r.loadLabel(getPackageManager())).toLowerCase().replace(" ", "").contains("vchat")) && !P.contains(pk)) P.add(pk); } }
+                else if (getPackageManager().getLaunchIntentForPackage(x) != null && !P.contains(x)) P.add(x);
+            }
+        } catch (Throwable ignored) { }
+        rnState(0, P.size(), "", false);
+        replaying = true;
+        readApp(P, 0);
+    }
+    private void rnState(int i, int n, String app, boolean done) {
+        try { android.content.SharedPreferences p = WatchStore.prefs(this); org.json.JSONObject o = new org.json.JSONObject(p.getString("rn", "{}"));
+            if (i == 0 && !done) o = new org.json.JSONObject().put("start", System.currentTimeMillis());
+            o.put("i", i).put("n", n).put("app", app).put("done", done); if (done) o.put("doneAt", System.currentTimeMillis());
+            p.edit().putString("rn", o.toString()).apply(); } catch (Throwable ignored) { }
+    }
+    private void readApp(final java.util.ArrayList<String> P, final int i) {
+        if (i >= P.size()) {   // then the 📌 saved screens, then send + back to BI
+            try { org.json.JSONArray a = new org.json.JSONArray(WatchStore.prefs(this).getString("screens", "[]")); rnState(i, P.size(), "📌 saved screens", false); readScreens(a, 0, this::readDone); } catch (Throwable t) { readDone(); }
+            return;
+        }
+        final String pkg = P.get(i), name = WatchStore.label(this, pkg);
+        rnState(i + 1, P.size(), name, false);
+        Intent li = getPackageManager().getLaunchIntentForPackage(pkg);
+        if (li == null) { readApp(P, i + 1); return; }
+        android.widget.Toast.makeText(this, "🔄 AI Watch is reading " + name + " (" + (i + 1) + "/" + P.size() + ")…", android.widget.Toast.LENGTH_SHORT).show();
+        li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { startActivity(li); } catch (Throwable t) { readApp(P, i + 1); return; }
+        final java.util.ArrayList<String> L = new java.util.ArrayList<>();
+        ui.postDelayed(() -> readAppScreen(P, i, pkg, name, L, 0), 3500);
+    }
+    private void readAppScreen(java.util.ArrayList<String> P, int i, String pkg, String name, java.util.ArrayList<String> L, int sc) {
+        try { java.util.ArrayList<String> now = new java.util.ArrayList<>(); for (AccessibilityNodeInfo r : appRoots()) { if (r.getPackageName() != null && !pkg.equals(String.valueOf(r.getPackageName()))) continue; watchWalk(r, now, 0); } for (String x : now) if (!L.contains(x)) L.add(x); } catch (Throwable ignored) { }
+        if (sc < 2) {
+            AccessibilityNodeInfo big = null; for (AccessibilityNodeInfo r : appRoots()) big = biggestScroller(r, big);
+            if (big != null && big.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) { ui.postDelayed(() -> readAppScreen(P, i, pkg, name, L, sc + 1), 1300); return; }
+        }
+        StringBuilder sb = new StringBuilder(); for (String x : L) { if (sb.length() > 5800) break; sb.append(x).append('\n'); }
+        if (sb.length() > 0) WatchStore.add(this, pkg, "screen", "🔄 " + name, "🔄 " + name + " (Read now)", sb.toString());
+        ui.postDelayed(() -> readApp(P, i + 1), 600);
+    }
+    private void readScreens(org.json.JSONArray a, int i, Runnable then) {
+        if (i >= a.length()) { then.run(); return; }
+        org.json.JSONObject s = a.optJSONObject(i);
+        if (s == null || !s.optBoolean("on", true)) { readScreens(a, i + 1, then); return; }
+        replay(s, () -> { replaying = true; ui.postDelayed(() -> readScreens(a, i + 1, then), 1200); });
+    }
+    private void readDone() {
+        final android.content.Context c = getApplicationContext();
+        android.widget.Toast.makeText(this, "🔄 AI Watch: sending to the BI AI…", android.widget.Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            WatchWorker.runOnce(c, true);
+            ui.post(() -> {
+                replaying = false; rnState(0, 0, "", true);
+                try { startActivity(new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("open", "watch:" + WatchStore.today())); } catch (Throwable ignored) { }
+            });
+        }).start();
+    }
     /** ▶ Read now from BI: every saved screen one after another, any time of day */
     void replayAll() {
         try { org.json.JSONArray a = new org.json.JSONArray(WatchStore.prefs(this).getString("screens", "[]")); replayFrom(a, 0); } catch (Throwable ignored) { }
@@ -295,7 +360,7 @@ public class VchatAiService extends AccessibilityService {
         StringBuilder sb = new StringBuilder(); for (String x : L) { if (sb.length() > 5800) break; sb.append(x).append('\n'); }
         WatchStore.add(this, pkg, "screen", "📌 " + s.optString("name"), "📌 " + s.optString("name"), sb.toString());
         WatchWorker.soon(this);
-        try {
+        if (!WatchStore.prefs(this).getString("rn", "{}").contains("\"done\":false")) try {
             Intent bi = back == null || back.equals(pkg) ? null : getPackageManager().getLaunchIntentForPackage(back);
             if (bi != null) { bi.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(bi); } else performGlobalAction(GLOBAL_ACTION_HOME);
         } catch (Throwable ignored) { performGlobalAction(GLOBAL_ACTION_HOME); }

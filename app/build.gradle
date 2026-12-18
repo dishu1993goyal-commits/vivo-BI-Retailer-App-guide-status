@@ -10,8 +10,8 @@ android {
         applicationId 'com.vivo.bidashboard'
         minSdk 24
         targetSdk 34
-        versionCode 83
-        versionName '11.1'
+        versionCode 84
+        versionName '11.2'
     }
 
     buildFeatures {
