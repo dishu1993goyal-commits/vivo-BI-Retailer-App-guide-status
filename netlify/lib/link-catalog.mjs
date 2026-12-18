@@ -6976,12 +6976,16 @@ export const LINK_CATALOG = {
 "📋 IMEIs — after “⬇ Excel (all)”"
 ],
 [
+"dsai",
+"🤖 Explain with AI"
+],
+[
 "dsimg",
-"🖼 Image — after “⬇ Excel (all)”"
+"🖼 Image — after “🤖 Explain with AI”"
 ],
 [
 "dqs",
-"Send — after “⬇ Excel (all)”"
+"Send — after “🤖 Explain with AI”"
 ],
 [
 "cmgo",
