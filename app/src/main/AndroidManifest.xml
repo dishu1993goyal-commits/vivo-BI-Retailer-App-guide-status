@@ -10,6 +10,9 @@
     <uses-permission android:name="android.permission.CALL_PHONE" android:maxSdkVersion="25" />
     <!-- Survey / support / update notifications -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 🤖 BI Agent: set an alarm / timer in the clock app when asked; put reminders back after a restart -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- In-app update: install the newer APK -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -42,6 +45,13 @@
             <action android:name="android.speech.RecognitionService" />
         </intent>
         <package android:name="com.microsoft.office.outlook" />
+        <intent><action android:name="android.intent.action.SENDTO" /><data android:scheme="mailto" /></intent>
+        <intent><action android:name="android.intent.action.SENDTO" /><data android:scheme="smsto" /></intent>
+        <intent><action android:name="android.intent.action.DIAL" /></intent>
+        <intent><action android:name="android.intent.action.SET_ALARM" /></intent>
+        <intent><action android:name="android.intent.action.SET_TIMER" /></intent>
+        <intent><action android:name="android.intent.action.INSERT" /><data android:mimeType="vnd.android.cursor.dir/event" /></intent>
+        <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent>
         <intent>
             <action android:name="android.intent.action.SEND" />
             <data android:mimeType="*/*" />
@@ -87,6 +97,12 @@
             android:windowSoftInputMode="stateAlwaysHidden" />
 
         <!-- ✨ AI bubble on vChat (accessibility: reads the screen only when the bubble is tapped; never sends) -->
+        <receiver android:name=".AgentReminder" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <service
             android:name=".VchatAiService"
             android:label="@string/vchat_ai_label"

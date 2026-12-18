@@ -75,12 +75,15 @@ public class VchatAiActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "BIApp");
         web.addJavascriptInterface(new VBridge(), "BIVchat");
         web.addJavascriptInterface(new SaveBridge(), "AndroidDL");
+        agent = new AgentBridge(this, web);   // 🤖 BI Agent: apps, screens, calls, WhatsApp, mail, alarms, reminders; voice in / out
+        web.addJavascriptInterface(agent, "BIAgent"); web.addJavascriptInterface(agent, "BISpeech"); web.addJavascriptInterface(agent, "BITTS");
         setContentView(web);
         web.loadUrl(PAGE);
     }
 
     @Override public void onBackPressed() { if (web != null && web.canGoBack()) web.goBack(); else finish(); }
-    @Override protected void onDestroy() { if (web != null) { try { web.destroy(); } catch (Throwable ignored) { } } super.onDestroy(); }
+    private AgentBridge agent;
+    @Override protected void onDestroy() { if (agent != null) agent.destroy(); if (web != null) { try { web.destroy(); } catch (Throwable ignored) { } } super.onDestroy(); }
 
     private class Bridge {
         @JavascriptInterface public String getAuth() {

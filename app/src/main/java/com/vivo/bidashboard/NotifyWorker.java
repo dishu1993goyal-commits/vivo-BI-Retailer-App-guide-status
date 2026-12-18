@@ -91,6 +91,10 @@ public class NotifyWorker extends Worker {
         JSONArray items = v.optJSONArray("items");
         JSONObject last = items == null || items.length() == 0 ? null : items.optJSONObject(items.length() - 1);
         if (last == null) return;
+        if ("task".equals(last.optString("kind"))) {   // 🤖 BI Agent reminder: skip it if it already rang on this phone
+            if (c.getSharedPreferences("agent_rem", Context.MODE_PRIVATE).getLong("fired_" + last.optString("id"), 0) > 0) return;
+            postHigh(c, 3000 + (last.optString("id").hashCode() & 0xfff), last.optString("title", "⏰ Reminder"), last.optString("text", ""), "autopilot:todo"); return;
+        }
         postHigh(c, 2700, last.optString("title", "🌅 Morning Autopilot is ready"), last.optString("text", "Tap to see it"), "autopilot:inbox");
     }
     // 🌅 the daily reminder to read today's vWork reports (time set in ✨ vWork AI → 🌅 Autopilot)

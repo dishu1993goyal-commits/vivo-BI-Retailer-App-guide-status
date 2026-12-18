@@ -3963,6 +3963,7 @@ public class MainActivity extends FragmentActivity {
             surveyWeb.addJavascriptInterface(new SurveyBridge(), "BIApp");
             surveyWeb.addJavascriptInterface(new DownloadBridge(), "AndroidDL");
             surveyWeb.addJavascriptInterface(new SpeechBridge(), "BISpeech");
+            surveyWeb.addJavascriptInterface(new AgentBridge(this, surveyWeb), "BIAgent");   // 🤖 BI Agent device actions
             surveyWeb.addJavascriptInterface(new TtsBridge(), "BITTS");
             surveyWeb.addJavascriptInterface(new SmsBridge(surveyWeb), "BISms");
             surveyWeb.addJavascriptInterface(new UnblockBridge(surveyWeb), "BIUnblock");
@@ -5167,6 +5168,7 @@ public class MainActivity extends FragmentActivity {
         webView.addJavascriptInterface(new DownloadBridge(), "AndroidDL");
         webView.addJavascriptInterface(new AIBridge(), "BIAI");
         webView.addJavascriptInterface(new SpeechBridge(), "BISpeech");
+        webView.addJavascriptInterface(new AgentBridge(this, webView), "BIAgent");   // 🤖 BI Agent device actions
         webView.addJavascriptInterface(new TtsBridge(), "BITTS");
         webView.addJavascriptInterface(new SmsBridge(webView), "BISms");
 
