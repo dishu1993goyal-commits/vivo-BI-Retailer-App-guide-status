@@ -374,6 +374,20 @@
   }
   function cut(v) { v = String(v == null ? "" : v); return v.length > 1000 ? v.slice(0, 1000) + "…" : v; }
 
+  // 🪟 vWork shows this report inside a window from another vivo site: the BI app / helper puts this reader in that window too,
+  // the page passes the job in each tick and relays the answer (rows included) back out.
+  function foreignFrame() {
+    var best = null, ba = 0, vw = (W.innerWidth || 800) * (W.innerHeight || 600);
+    docs().forEach(function (d) { [].forEach.call(d.querySelectorAll("iframe,frame"), function (f) {
+      var ok = false; try { ok = !!f.contentDocument && !!f.contentDocument.body; } catch (x) { } if (ok || !vis(f)) return;
+      var r = f.getBoundingClientRect(), a = r.width * r.height; if (r.width < 200 || r.height < 150 || a < vw * 0.15) return; if (a > ba) { ba = a; best = f; } }); });
+    return best;
+  }
+  if (!W.__biEvdL) { W.__biEvdL = 1; W.addEventListener("message", function (e) {
+    var d = e.data; if (!d || typeof d !== "object") return;
+    if (d.biEvdCmd === "tick" && W !== W.top && e.source === W.parent) { var r; try { r = JSON.parse(W.__biEvdRun(d.job)); } catch (x) { r = { s: "run", msg: String(x && x.message || x) }; } try { e.source.postMessage({ biEvdRes: 1, id: d.job && d.job.id, r: r }, "*"); } catch (x) { } }
+    if (d.biEvdRes) { W.__biEvdSub = d.r; W.__biEvdSubAt = Date.now(); }
+  }); }
   W.__biEvdRun = function (job) {
     try {
       CAP = bigOn(job) ? 60000000 : 4500000; ROWMAX = bigOn(job) ? 50000 : 1e9;
@@ -391,8 +405,21 @@
       var since = function () { return S.tick - S.t0; }, step = function (st) { S.st = st; S.t0 = S.tick; S.tries = 0; delete S.vi; delete S.typed; delete S.ow; save(S); };
       if (S.tick > 1200) return fin(X.rows.length ? "done" : "err", X.rows.length ? "Read " + X.rows.length + " rows (time limit)" : "vWork took too long");
       var f = S.f;
+      if (S.deleg) {   // the report runs inside the other vivo window: pass the job on, relay its answer
+        var fr = foreignFrame(), sub = W.__biEvdSub;
+        if (fr) try { fr.contentWindow.postMessage({ biEvdCmd: "tick", job: job && job.stop ? Object.assign({}, S.subJob, { stop: true }) : S.subJob }, "*"); } catch (x) { }
+        if (sub && /^(done|err|stopped)$/.test(sub.s)) { var M2 = Object.assign({}, sub, { id: S.id, mode: "evd" }); W.__biEvdDone = M2; S.done = { s: sub.s, mode: "evd", id: S.id, msg: sub.msg, rows: [], heads: [] }; save(S); return outDone(M2, job); }
+        if (sub && sub.s === "login") return out(sub);
+        if (!sub && since() > 20) return fin("err", fr ? "The report window didn't answer — update the BI app to 11.3 (computer: BI helper 2.8.6)" : "The report window closed");
+        return out(sub ? { s: "run", pct: sub.pct, msg: sub.msg } : { s: "run", pct: 10, msg: "Starting inside the report window…" });
+      }
       if (S.st === "open") {   // Workbench → EMI Mgmt → Affordability Mgmt → EMI validation detail
         if (formOn()) { step("filters"); return out({ s: "run", pct: 10, msg: "EMI validation detail open" }); }
+        var ff = W === W.top || true ? foreignFrame() : null;
+        if (ff && (S.tapLk || /emi\s*validation\s*detail/i.test(qa("[class*=active],[class*=selected],[aria-selected=true],[aria-current]").map(txt).join(" "))) && since() > 3) {
+          S.deleg = 1; S.subJob = { id: S.id + "f", mode: "evd", f: S.f, max: S.max, big: !!(job && job.big) }; S.t0 = S.tick; W.__biEvdSub = null; save(S);
+          return out({ s: "run", pct: 10, msg: "Working inside the report window…" });
+        }
         var lk = leaf(/^emi\s*validation\s*det(ail)?s?\.*…?$/i).filter(function (e) { return !e.closest("table,.arco-table,.el-table,.ant-table,.vxe-table"); })[0];
         if (lk) { if (!S.tapLk || since() - S.tapLk > 10) { tap(lk.closest("a,li,[role=menuitem],[class*=menu-item],[class*=item]") || lk); S.tapLk = since() || 1; save(S); } return out({ s: "run", pct: 8, msg: "Opening EMI validation detail… (waiting for its filters)" }); }
         var am = leaf(/^affordability\s*mgmt$/i)[0];

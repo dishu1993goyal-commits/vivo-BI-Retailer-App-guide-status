@@ -25,6 +25,16 @@ async function xInject(tabId, R) {
   // the newest reader from the BI site replaces an older copy still loaded in an open tab (no need to refresh the tab after an update)
   const hv = R.code ? R.code.length + ":" + R.code.slice(-200).split("").reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7) : "";
   const same = async () => { const [{ result } = {}] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", func: (f, h) => !!window[f] && (window.__biCodeV || {})[f] === h, args: [R.fn, hv] }).catch(() => [{}]); return !!result; };
+  if (R.kind === "bot" && R.code) {   // the report may sit in a window from another vivo site: the reader goes into every window of the tab
+    try {
+      const fr = await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: "MAIN", func: f => !!window[f] || window === window.top, args: [R.fn] }).catch(() => []);
+      const miss = (fr || []).filter(r => !r.result).map(r => r.frameId);
+      if (miss.length) await chrome.scripting.executeScript({ target: { tabId, frameIds: miss }, world: "MAIN", func: c => { try { const s = document.createElement("script"); s.textContent = c; (document.head || document.documentElement).appendChild(s); s.remove(); } catch (e) { } }, args: [R.code] }).catch(() => { });
+      const fr2 = await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: "MAIN", func: f => !!window[f] || window === window.top, args: [R.fn] }).catch(() => []);
+      const miss2 = (fr2 || []).filter(r => !r.result).map(r => r.frameId);
+      if (miss2.length) await chrome.scripting.executeScript({ target: { tabId, frameIds: miss2 }, world: "MAIN", files: [R.file] }).catch(() => { });   // pages that block inline code
+    } catch (e) { }
+  }
   if (R.code ? await same() : await has()) return true;
   if (R.code) await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", func: (c, f, h) => { const old = window[f]; try { delete window[f]; } catch (e) { window[f] = undefined; } const s = document.createElement("script"); s.textContent = c; (document.head || document.documentElement).appendChild(s); s.remove(); if (window[f]) { window.__biCodeV = window.__biCodeV || {}; window.__biCodeV[f] = h; } else if (old) window[f] = old; }, args: [R.code, R.fn, hv] }).catch(() => { });
   if (await has()) return true;
