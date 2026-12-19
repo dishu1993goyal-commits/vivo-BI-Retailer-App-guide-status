@@ -26,7 +26,7 @@ export async function plogAction(b, ctx) {
   if (b.action === "pp-log-list") return J(200, { ok: true, runs: await idx() });
   if (b.action === "pp-log-get") { const x = await store.get("pplog:" + s(b.id, 30)); return x ? J(200, { ok: true, run: x }) : J(404, { ok: false, error: "Not found" }); }
   const delRun = async (id) => { let n = 1; try { const x = await store.get("pplog:" + id); n = (x && +x.parts) || 1; } catch (e) { } try { await store.delete("pplog:" + id); } catch (e) { } for (let i = 1; i < Math.min(n, 40); i++) { try { await store.delete("pplog:" + id + ":p" + i); } catch (e) { } } };
-  const cleanRows = (R) => (Array.isArray(R) ? R : []).slice(0, 50000).map((r) => (Array.isArray(r) ? r : []).slice(0, 100).map((c) => String(c == null ? "" : c).slice(0, 4000)));
+  const cleanRows = (R) => (Array.isArray(R) ? R : []).slice(0, 1100000).map((r) => (Array.isArray(r) ? r : []).slice(0, 100).map((c) => String(c == null ? "" : c).slice(0, 4000)));
   if (b.action === "pp-log-del") { const L = (await idx()).filter((x) => x.id !== s(b.id, 30)); await store.set("pplog:idx", L); await delRun(s(b.id, 30)); return J(200, { ok: true, runs: L }); }
   // 📦 big reads (up to 50,000 rows) go up and come back in parts of ~3.5 MB — one request can't carry more than ~6 MB
   if (b.action === "pp-log-part") {
@@ -38,15 +38,15 @@ export async function plogAction(b, ctx) {
     await store.set("pplog:" + id + ":p" + i, { rows });
     return J(200, { ok: true });
   }
-  if (b.action === "pp-log-part-get") { const id = s(b.id, 30), i = Math.floor(+b.i); if (!(i >= 1 && i < 40)) return J(400, { ok: false, error: "Bad part" }); const x = await store.get("pplog:" + id + ":p" + i); return x ? J(200, { ok: true, rows: x.rows || [] }) : J(404, { ok: false, error: "Part not found" }); }
+  if (b.action === "pp-log-part-get") { const id = s(b.id, 30), i = Math.floor(+b.i); if (!(i >= 1 && i < 400)) return J(400, { ok: false, error: "Bad part" }); const x = await store.get("pplog:" + id + ":p" + i); return x ? J(200, { ok: true, rows: x.rows || [] }) : J(404, { ok: false, error: "Part not found" }); }
   if (b.action === "pp-log-save") {
-    const heads = (Array.isArray(b.heads) ? b.heads : []).slice(0, 100).map((h) => s(h, 60)), rows = cleanRows(b.rows), parts = Math.max(1, Math.min(30, Math.floor(+b.parts) || 1));
+    const heads = (Array.isArray(b.heads) ? b.heads : []).slice(0, 100).map((h) => s(h, 60)), rows = cleanRows(b.rows), parts = Math.max(1, Math.min(400, Math.floor(+b.parts) || 1));
     if (!heads.length || !rows.length) return J(400, { ok: false, error: "No log rows to keep" });
     const id = "lg" + t.toString(36) + Math.random().toString(36).slice(2, 6), src = b.src === "old" ? "old" : b.src === "evd" ? "evd" : "new";
-    const run = { id, at: t, by, src, f: b.f || {}, heads, rows, parts, msg: s(b.msg, 300), trunc: !!b.trunc, how: s(b.how, 30) || "portal", diag: b.diag && typeof b.diag === "object" ? { fast: !!b.diag.fast, err: s(b.diag.err, 60), keys: (Array.isArray(b.diag.keys) ? b.diag.keys : []).slice(0, 60).map((k) => s(k, 40)) } : null };
+    const run = { id, at: t, by, src, f: b.f || {}, heads, rows, parts, msg: s(b.msg, 300), trunc: !!b.trunc, how: s(b.how, 30) || "portal", nSample: b.nSample != null ? Math.max(0, Math.floor(+b.nSample) || 0) : undefined, sum: b.sum && typeof b.sum === "object" && Array.isArray(b.sum.heads) ? b.sum : undefined, diag: b.diag && typeof b.diag === "object" ? { fast: !!b.diag.fast, err: s(b.diag.err, 60), keys: (Array.isArray(b.diag.keys) ? b.diag.keys : []).slice(0, 60).map((k) => s(k, 40)) } : null };
     if (JSON.stringify(run).length > 5_500_000) return J(413, { ok: false, error: "Too many rows to keep at once — narrow the dates" });
     await store.set("pplog:" + id, run);
-    const L = await idx(); L.unshift({ id, at: t, by, src, n: parts > 1 ? Math.min(50000, +b.total || rows.length) : rows.length, ok: +b.okN || 0, fail: +b.failN || 0, f: b.f || {}, msg: run.msg, how: run.how });
+    const L = await idx(); L.unshift({ id, at: t, by, src, n: parts > 1 || b.sum ? Math.min(1100000, +b.total || rows.length) : rows.length, ok: +b.okN || 0, fail: +b.failN || 0, f: b.f || {}, msg: run.msg, how: run.how });
     for (const x of L.splice(KEEP)) await delRun(x.id);
     await store.set("pplog:idx", L);
     return J(200, { ok: true, id, runs: L });

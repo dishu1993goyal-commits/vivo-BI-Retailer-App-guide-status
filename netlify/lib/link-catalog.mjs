@@ -6960,12 +6960,20 @@ export const LINK_CATALOG = {
 "📊 Dashboard — after “💬 Ask AI about this report”"
 ],
 [
+"evxd",
+"📗 Excel dashboard (formulas) — after “💬 Ask AI about this report”"
+],
+[
 "evxl",
 "⬇ Excel (all)"
 ],
 [
-"evrx",
+"evsx",
 "⬇ Excel — after “⬇ Excel (all)”"
+],
+[
+"evrx",
+"⬇ Excel — after “⬇ Excel (all)” #2"
 ],
 [
 "evrp",
@@ -6974,6 +6982,10 @@ export const LINK_CATALOG = {
 [
 "evrc",
 "📋 IMEIs — after “⬇ Excel (all)”"
+],
+[
+"dsxl",
+"📗 Excel dashboard (formulas) — after “⬇ Excel (all)”"
 ],
 [
 "dsai",

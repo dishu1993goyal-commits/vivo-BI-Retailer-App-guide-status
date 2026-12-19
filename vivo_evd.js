@@ -18,14 +18,16 @@
   function save(S) { try { sessionStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
   function out(o) { return JSON.stringify(o); }
   function busy() { return [].some.call(qa(".el-loading-mask,.ant-spin-spinning,.vxe-loading.is--visible,.ant-spin-container.ant-spin-blur"), vis); }
-  var CAP = 4500000, ROWMAX = 1e9;   // normal: ~4.5 MB. Big reads (new app / helper): up to 50,000 rows
+  var CAP = 4500000, ROWMAX = 1e9, FULLMAX = 1e9;   // normal: ~4.5 MB. Big reads (new app / helper): up to 1,000,000 rows — 50,000 in full detail, every row in the summary
   // 📦 big reads: the app pulls the rows in parts (each ~2 MB), so up to 50,000 rows come back safely
   function bigOn(job) { return !!(job && job.big); }
   function outDone(M, job) {
-    if (!(job && job.parts) || !M || !M.rows || M.rows.length < 1500) return out(M);
-    var P = W.__biLogParts, cur = [], sz = 0;
-    if (!P || P.id !== M.id) { P = W.__biLogParts = { id: M.id, L: [] }; M.rows.forEach(function (r) { var j = JSON.stringify(r); if (sz + j.length > 2000000 && cur.length) { P.L.push(cur); cur = []; sz = 0; } cur.push(r); sz += j.length + 1; }); if (cur.length) P.L.push(cur); }
-    var h = {}; for (var k in M) if (k !== "rows") h[k] = M[k]; h.rows = []; h.n = M.rows.length; h.parts = P.L.length; return out(h);
+    if (!(job && job.parts) || !M || !M.rows || (M.rows.length < 1500 && !M.sum)) return out(M);
+    var P = W.__biLogParts, cur = [], sz = 0, all = M.sum ? M.rows.concat(M.sum.rows) : M.rows;
+    if (!P || P.id !== M.id) { P = W.__biLogParts = { id: M.id, L: [] }; all.forEach(function (r) { var j = JSON.stringify(r); if (sz + j.length > 2000000 && cur.length) { P.L.push(cur); cur = []; sz = 0; } cur.push(r); sz += j.length + 1; }); if (cur.length) P.L.push(cur); }
+    var h = {}; for (var k in M) if (k !== "rows" && k !== "sum") h[k] = M[k]; h.rows = []; h.n = M.rows.length; h.parts = P.L.length;
+    if (M.sum) { h.nSample = M.rows.length; h.sum = {}; for (var k2 in M.sum) if (k2 !== "rows") h.sum[k2] = M.sum[k2]; }
+    return out(h);
   }
   W.__biLogPart = function (i) { var P = W.__biLogParts; return P && P.L[i] ? JSON.stringify(P.L[i]) : ""; };
 
@@ -341,9 +343,35 @@
     return o;
   }
   function primV(v) { if (v == null) return ""; if (typeof v === "object") { var s = JSON.stringify(v); return s.length > 400 ? s.slice(0, 400) + "…" : s; } return String(v); }
+  var SDIM = [["Company", /^(company|company\s*name|companyname|state\s*company)$/i], ["Finance company", /^(finance\s*company|financecompany|finance\s*name|financename|finance)$/i], ["Retailer channel type", /channel\s*type|channeltype/i], ["Channel", /^(channel|channel\s*name|channelname)$/i],
+    ["Model", /^(model|model\s*name|modelname)$/i], ["Product series", /product\s*series|^series$/i], ["Business status", /business\s*status|^status$/i], ["Late Activation Ageing", /ageing|aging/i], ["Late Activation", /^(late\s*activation|lateactivation|is\s*late|lateflag)$/i], ["Pre Activation", /^(pre\s*activation|preactivation|is\s*pre|preflag)$/i],
+    ["Price Band", /price\s*band|priceband/i], ["Scheme Type", /scheme\s*type|schemetype/i], ["Area", /^(area|area\s*name|areaname)$/i], ["Validation time", /validation\s*(time|date)|validat\w*time|^create\s*time$|^createtime$/i], ["Activation Date", /^activation\s*(date|time)$|^activationdate$|^activat\w*time$/i]];
+  function sumNew(H) {
+    var fi = function (re, not) { for (var i = 0; i < H.length; i++) { var h = String(H[i]).trim(); if (re.test(h) && !(not && not.test(h))) return i; } return -1; };
+    var D = SDIM.map(function (d) { return { name: d[0], i: fi(d[1], /code|id$/i), day: /time|date/i.test(d[0]) }; }).filter(function (d) { return d.i >= 0; });
+    return { D: D, M: {}, n: 0, amt: fi(/invoice\s*amount|invoiceamount|invoice\s*value/i), sub: fi(/subvention/i), st: fi(/store\s*name|retailer\s*name|storename|dealer\s*name/i), ag: fi(/agent\s*name|agentname/i), im: fi(/^imei1?$/i),
+      stat: fi(/business\s*status|^status$/i), lt: fi(/^(late\s*activation|lateactivation|is\s*late|lateflag)$/i), pr: fi(/^(pre\s*activation|preactivation|is\s*pre|preflag)$/i), ag2: fi(/ageing|aging/i), S: {}, A: {}, I: new Set() };
+  }
+  function sumAdd(G, rows) {
+    var num = function (i, r) { if (i < 0) return 0; var v = parseFloat(String(r[i]).replace(/[^\d.-]/g, "")); return isFinite(v) ? v : 0; }, yes = function (i, r) { return i >= 0 && /^(yes|y|true|1)$/i.test(String(r[i]).trim()); };
+    rows.forEach(function (r) {
+      G.n++;
+      var k = G.D.map(function (d) { var v = String(r[d.i] == null ? "" : r[d.i]).trim(); return d.day ? (v.match(/\d{4}[-\/]\d{2}[-\/]\d{2}/) || [""])[0].replace(/\//g, "-") : v; }).join("\u0001");
+      var m = G.M[k] || (G.M[k] = [0, 0, 0]); m[0]++; m[1] += num(G.amt, r); m[2] += num(G.sub, r);
+      var stv = G.stat >= 0 ? String(r[G.stat]) : "", sold = /sold|sale|activated/i.test(stv) && !/not|in\s*stock/i.test(stv) ? 1 : 0, na = G.ag2 >= 0 && /not\s*activ|waiting/i.test(String(r[G.ag2])) ? 1 : 0, lt = yes(G.lt, r) ? 1 : 0, pr = yes(G.pr, r) ? 1 : 0, am = num(G.amt, r);
+      [[G.st, G.S], [G.ag, G.A]].forEach(function (p) { if (p[0] < 0) return; var nm = String(r[p[0]] == null ? "" : r[p[0]]).trim(); if (!nm) return; var e = p[1][nm] || (p[1][nm] = [0, 0, 0, 0, 0, 0]); e[0]++; e[1] += sold; e[2] += lt; e[3] += pr; e[4] += na; e[5] += am; });
+      if (G.im >= 0) { var iv = String(r[G.im]).replace(/\D/g, ""); if (iv) G.I.add(iv.length <= 15 ? +iv : iv); }
+    });
+  }
+  function sumOut(G) {   // compact: a value list per column + rows of numbers
+    var dict = G.D.map(function () { return []; }), ix = G.D.map(function () { return {}; }), rows = [];
+    Object.keys(G.M).forEach(function (k) { var p = k.split("\u0001"), m = G.M[k]; rows.push(p.map(function (v, j) { var x = ix[j][v]; if (x == null) { x = ix[j][v] = dict[j].length; dict[j].push(v); } return x; }).concat([m[0], Math.round(m[1]), Math.round(m[2])])); });
+    var top = function (O) { return Object.keys(O).map(function (k) { return [k].concat(O[k].map(Math.round)); }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 5000); };
+    return { heads: G.D.map(function (d) { return d.name; }), dict: dict, rows: rows, stores: top(G.S), agents: top(G.A), imeis: G.I.size, total: G.n };
+  }
   function startFast(heads, screen, f, scrTot) {
     var rq0 = W.__biEvdReq, rq = fixDates(rq0, f.from, f.to), chg = rq !== rq0 && (rq.body !== rq0.body || rq.url !== rq0.url); if (!chg) rq = rq0; var F = W.__biEvdFast = { on: 1, done: 0, err: "", rows: [], heads: heads, total: chg ? -1 : rq0.total, got: 0, dateFix: chg };
-    var SZ = 1000, PAR = 8, pages = {}, size = 0, km = null, cols = null;
+    var SZ = 1000, PAR = ROWMAX > FULLMAX ? 10 : 8, pages = {}, size = 0, km = null, cols = null;
     var toRows = function (arr) { return arr.map(function (o) { return cols.map(function (k) { var v = o ? o[k] : ""; if (/time|date/i.test(k) && /^\d{12,13}$/.test(String(v))) v = fmtT(+v); return primV(v); }); }); };
     callList(rq, 1, SZ).then(function (a) {
       if (!a.arr.length) { F.err = "empty"; return; }
@@ -359,18 +387,20 @@
       cols = []; var hd = [], used = {};
       km.forEach(function (k, i) { if (k && !used[k] && heads[i] && heads[i] !== "#") { used[k] = 1; cols.push(k); hd.push(heads[i]); } });
       F.keys.forEach(function (k) { if (!used[k] && cols.length < 90 && a.arr.slice(0, 40).some(function (o) { return o[k] != null && o[k] !== ""; })) { used[k] = 1; cols.push(k); hd.push(k); } });
-      F.heads = hd; F.total = tot; pages[1] = toRows(a.arr); F.got = a.arr.length; size += JSON.stringify(pages[1]).length;
-      var N = tot > 0 ? Math.ceil(tot / SZ) : (a.arr.length < SZ ? 1 : 400), next = 2, live = 0, first = JSON.stringify(a.arr[0] || {});   // 400 = until a short page
-      var finish = function () { var L = []; for (var p = 1; p <= N; p++) if (pages[p]) L = L.concat(pages[p]); if (L.length > ROWMAX) { L = L.slice(0, ROWMAX); F.trunc = 1; } F.rows = L; F.done = 1; };
+      F.heads = hd; F.total = tot; var G = ROWMAX > FULLMAX ? sumNew(hd) : null, kept = 0;
+      var take = function (pg, arr) { var R0 = toRows(arr); if (G) sumAdd(G, R0); if (kept < FULLMAX) { pages[pg] = R0; kept += R0.length; size += JSON.stringify(R0).length; } };
+      take(1, a.arr); F.got = a.arr.length;
+      var N = tot > 0 ? Math.ceil(Math.min(tot, ROWMAX) / SZ) : (a.arr.length < SZ ? 1 : Math.ceil(ROWMAX / SZ) + 1), next = 2, live = 0, first = JSON.stringify(a.arr[0] || {});   // unknown total: until a short page
+      var finish = function () { var L = []; for (var p = 1; p <= N; p++) if (pages[p]) L = L.concat(pages[p]); if (L.length > FULLMAX) L = L.slice(0, FULLMAX); F.rows = L; if (G && F.got > L.length) F.sum = sumOut(G); if (F.got >= ROWMAX && (tot < 0 || tot > F.got)) F.trunc = 1; F.done = 1; };
       if (N <= 1) return finish();
       var pump = function () {
         while (live < PAR && next <= N && !F.stop) {
           (function (pg) { live++; var tryN = 0, go = function () { callList(rq, pg, SZ).then(function (b) {
               if (pg === 2 && b.arr.length && JSON.stringify(b.arr[0]) === first) { F.samePage = 1; N = 1; next = 2; live--; pump(); return; }   // vWork ignores the page number: only one page
-              pages[pg] = toRows(b.arr); F.got += b.arr.length; size += JSON.stringify(pages[pg]).length;
+              take(pg, b.arr); F.got += b.arr.length;
               if (tot <= 0 && b.arr.length < SZ) { N = Math.min(N, b.arr.length ? pg : pg - 1); F.total = -1; }   // the last page
               if (tot > 0 && F.got > tot) F.total = F.got;
-              if (size > CAP || F.got >= ROWMAX) { F.trunc = 1; next = N + 1; } live--; pump(); }, function () { if (++tryN < 3) return setTimeout(go, 800 * tryN); live--; F.miss = (F.miss || 0) + 1; pump(); }); }; go(); })(next++);
+              if ((!G && size > CAP) || F.got >= ROWMAX) { F.trunc = 1; next = N + 1; } live--; pump(); }, function () { if (++tryN < 3) return setTimeout(go, 800 * tryN); live--; F.miss = (F.miss || 0) + 1; pump(); }); }; go(); })(next++);
         }
         if (!live && next > N) finish();
       };
@@ -409,7 +439,7 @@
   }); }
   W.__biEvdRun = function (job) {
     try {
-      CAP = bigOn(job) ? 60000000 : 4500000; ROWMAX = bigOn(job) ? 50000 : 1e9;
+      CAP = bigOn(job) ? 60000000 : 4500000; ROWMAX = bigOn(job) ? Math.min(1000000, Math.max(50000, +job.max || 1000000)) : 1e9; FULLMAX = bigOn(job) ? 50000 : 1e9;
       var M = W.__biEvdDone; if (M && (!job || !job.mode || job.id === M.id)) return outDone(M, job);
       var S = load();
       hookNet();
@@ -417,7 +447,7 @@
       if (!S) return out({ s: "err", msg: "No job" });
       if (S.done) return outDone(S.done, job);
       var X = W.__biEvdData || (W.__biEvdData = { heads: [], rows: [], seen: {}, size: 0, trunc: false });
-      var fin = function (s, msg) { var F0 = W.__biEvdFast || {}; S.done = { s: s, mode: "evd", id: S.id, msg: msg, heads: X.heads, rows: X.rows.map(function (r) { return r.map(cut); }), total: S.total || X.rows.length, trunc: X.trunc, f: S.f, cf: S.cf || [], diag: { dbg: S.dbg || [], lf: S.lf || [], fast: !!(F0.done && !F0.err), err: F0.err || (F0.on ? "" : "no list request seen"), keys: (F0.keys || []).slice(0, 90), dateFix: !!F0.dateFix, rv: 1 } }; W.__biEvdDone = S.done; try { sessionStorage.setItem(KEY, JSON.stringify({ id: S.id, done: { s: s, mode: "evd", id: S.id, msg: msg + " (open the tool again to see them)", heads: [], rows: [] } })); } catch (e) { } return outDone(S.done, job); };
+      var fin = function (s, msg) { var F0 = W.__biEvdFast || {}; S.done = { s: s, mode: "evd", id: S.id, msg: msg, heads: X.heads, rows: X.rows.map(function (r) { return r.map(cut); }), total: S.total || X.rows.length, trunc: X.trunc, sum: X.sum || null, f: S.f, cf: S.cf || [], diag: { dbg: S.dbg || [], lf: S.lf || [], fast: !!(F0.done && !F0.err), err: F0.err || (F0.on ? "" : "no list request seen"), keys: (F0.keys || []).slice(0, 90), dateFix: !!F0.dateFix, rv: 1 } }; W.__biEvdDone = S.done; try { sessionStorage.setItem(KEY, JSON.stringify({ id: S.id, done: { s: s, mode: "evd", id: S.id, msg: msg + " (open the tool again to see them)", heads: [], rows: [] } })); } catch (e) { } return outDone(S.done, job); };
       if (job && job.stop) { var FS0 = W.__biEvdFast; if (FS0) FS0.stop = 1; return fin("stopped", "Stopped — " + X.rows.length + " rows read"); }
       var lg = loginPage(job); if (lg) return out(lg);
       S.tick++; save(S);
@@ -516,7 +546,7 @@
         if (FS && FS.on) {
           if (FS.err) { FS.on = 0; S.slow = 1; save(S); }
           else if (!FS.done) return out({ s: "run", pct: Math.min(95, 42 + Math.round(53 * FS.got / Math.max(1, FS.total))), msg: "⚡ Fast read · " + FS.got + (FS.total > 0 ? " of " + FS.total : "") + " rows · " + (FS.heads || []).length + " columns" });
-          else { X.heads = FS.heads; var LF = localFilter(FS.heads, FS.rows, f); X.rows = LF.rows; S.lf = LF.notes; X.trunc = !!FS.trunc; S.total = LF.rows.length < FS.rows.length ? LF.rows.length : FS.total > 0 ? FS.total : FS.rows.length; save(S); var cut0 = FS.rows.length - X.rows.length; return fin("done", "⚡ Read all " + FS.rows.length + (FS.total > 0 && FS.total !== FS.rows.length ? " of " + FS.total : "") + " rows · " + X.heads.length + " columns" + (cut0 > 0 ? " · " + X.rows.length + " match your filters" : "") + (FS.miss ? " (" + FS.miss + " pages didn't answer — read again)" : "") + (FS.samePage ? " (vWork sent only one page)" : "") + (X.trunc ? " (limit of 50,000 rows — narrow the dates)" : "")); }
+          else { X.heads = FS.heads; X.sum = FS.sum || null; var LF = localFilter(FS.heads, FS.rows, f); X.rows = LF.rows; S.lf = LF.notes; X.trunc = !!FS.trunc; S.total = FS.sum ? FS.sum.total : LF.rows.length < FS.rows.length ? LF.rows.length : FS.total > 0 ? FS.total : FS.rows.length; save(S); var cut0 = FS.sum ? 0 : FS.rows.length - X.rows.length, nAll = FS.sum ? FS.sum.total : FS.rows.length; return fin("done", "⚡ Read all " + nAll + (FS.total > 0 && FS.total !== nAll ? " of " + FS.total : "") + " rows" + (FS.sum ? " (first " + X.rows.length + " in full detail, all in the analysis)" : "") + " · " + X.heads.length + " columns" + (cut0 > 0 ? " · " + X.rows.length + " match your filters" : "") + (FS.miss ? " (" + FS.miss + " pages didn't answer — read again)" : "") + (FS.samePage ? " (vWork sent only one page)" : "") + (X.trunc ? " (limit of 50,000 rows — narrow the dates)" : "")); }
         }
         if (!S.slow && !S.fastTry && W.__biEvdReq) { S.fastTry = 1; save(S); startFast(R.heads, R.rows, f, S.total || totalNum()); return out({ s: "run", pct: 43, msg: "⚡ Fast read starting…" }); }
         if (!S.slow && !W.__biEvdReq && since() < 6) return out({ s: "run", pct: 42, msg: "Waiting for vWork's list…" });
