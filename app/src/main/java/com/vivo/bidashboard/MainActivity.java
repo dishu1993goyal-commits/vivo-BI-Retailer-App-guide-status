@@ -3221,6 +3221,7 @@ public class MainActivity extends FragmentActivity {
     private void unblockBanner(String s, String color) {
         if (uBanner == null) return;
         uBanner.setText(s); uBanner.setBackgroundColor(Color.parseColor(color));
+        if (pCoverTxt != null) pCoverTxt.setText(s);
     }
 
     private class UnblockBridge {
@@ -3398,6 +3399,8 @@ public class MainActivity extends FragmentActivity {
     // the app then presses the same buttons a person would. The steps live in assets/vivo_perm.js.
     private boolean inPerm = false, pDone, pStop;
     private JSONObject pJob;
+    private android.widget.FrameLayout pCoverBox; private TextView pCoverTxt; private boolean pQuiet, pShowPortal;   // 🔎 quiet runs: the portal works behind a progress card
+    private void pCoverSet(boolean on) { if (pCoverBox != null) pCoverBox.setVisibility(pQuiet && on && !pShowPortal ? View.VISIBLE : View.GONE); }
     private String pJs, bJs, pLast = "", pKind = "perm";   // pKind: perm = product permissions, bot = portal task recorder
     private int pTick;
     private boolean permPageOk(WebView w) {
@@ -3777,8 +3780,21 @@ public class MainActivity extends FragmentActivity {
             else if (pDone && inPerm) permClose();
             else if ("bot".equals(pKind) && "rec".equals(pJob.optString("mode")) && !uOnLogin && !pStop) { pStop = true; unblockBanner("Finishing the recording…", "#E8F0FE"); }
         });
+        pQuiet = "bot".equals(pKind) && job.optInt("quiet") == 1; pShowPortal = false;
+        android.widget.FrameLayout fr = new android.widget.FrameLayout(this);
+        fr.addView(vivoWeb, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        pCoverBox = new android.widget.FrameLayout(this); pCoverBox.setBackgroundColor(Color.parseColor("#F4F5FB")); pCoverBox.setClickable(true);
+        LinearLayout cv = new LinearLayout(this); cv.setOrientation(LinearLayout.VERTICAL); cv.setGravity(android.view.Gravity.CENTER_HORIZONTAL); cv.setPadding(dp(24), dp(40), dp(24), dp(24));
+        TextView ct = new TextView(this); ct.setText(job.optString("qtitle", "🔎 Working in the background")); ct.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20); ct.setTextColor(Color.parseColor("#1B1F5E")); ct.setTypeface(null, android.graphics.Typeface.BOLD); ct.setGravity(android.view.Gravity.CENTER);
+        android.widget.ProgressBar pb = new android.widget.ProgressBar(this); pb.setIndeterminate(true);
+        pCoverTxt = new TextView(this); pCoverTxt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14); pCoverTxt.setTextColor(Color.parseColor("#3A3F6B")); pCoverTxt.setGravity(android.view.Gravity.CENTER); pCoverTxt.setPadding(0, dp(14), 0, dp(14));
+        TextView sh = new TextView(this); sh.setText("👁 Show the portal"); sh.setTextColor(Color.parseColor("#3C3CD6")); sh.setPadding(dp(16), dp(10), dp(16), dp(10)); sh.setOnClickListener(v -> { pShowPortal = true; pCoverSet(false); });
+        cv.addView(ct); cv.addView(pb); cv.addView(pCoverTxt); cv.addView(sh);
+        pCoverBox.addView(cv, new android.widget.FrameLayout.LayoutParams(-1, -2));
+        fr.addView(pCoverBox, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        pCoverSet(true);
         unblockBanner("Opening the vivo portal…", "#E8F0FE");
-        page.addView(vivoWeb, new LinearLayout.LayoutParams(-1, 0, 1f));
+        page.addView(fr, new LinearLayout.LayoutParams(-1, 0, 1f));
         setContentView(page);
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         unblockRestoreCookies(job.optString("url"));
@@ -3805,6 +3821,7 @@ public class MainActivity extends FragmentActivity {
                     String raw = new org.json.JSONTokener(v).nextValue().toString();
                     JSONObject r = new JSONObject(raw);
                     String s = r.optString("s"), msg = r.optString("msg");
+                    pCoverSet(!"login".equals(s) && !"you".equals(s));   // 🔎 quiet run: show the portal only when the person must do something (login / captcha)
                     if ("login".equals(s)) {
                         uOnLogin = true;
                         if (!r.optString("u").isEmpty() && !r.optString("p").isEmpty()) { uTypedU = r.optString("u"); uTypedP = r.optString("p"); try { uTypedH = String.valueOf(Uri.parse(vivoWeb.getUrl()).getHost()).toLowerCase(); } catch (Throwable ignored) { } }
@@ -3844,7 +3861,7 @@ public class MainActivity extends FragmentActivity {
             permPrefs().edit().putString(id, new JSONObject().put("id", id).put("state", state).put("status", pLast).put("at", System.currentTimeMillis()).toString()).apply();
         } catch (Throwable ignored) { }
         unblockBanner(banner, color);
-        if ("done".equals(state) || ("bot".equals(pKind) && "stopped".equals(state))) ui.postDelayed(() -> { if (inPerm && pDone) permClose(); }, "bot".equals(pKind) && "rec".equals(pJob.optString("mode")) ? 1200 : 2500);
+        if ("done".equals(state) || ("bot".equals(pKind) && "stopped".equals(state))) ui.postDelayed(() -> { if (inPerm && pDone) permClose(); }, "bot".equals(pKind) && "rec".equals(pJob.optString("mode")) ? 1200 : pQuiet ? 500 : 2500);
     }
     private void permAskClose() {
         if ("bot".equals(pKind) && pJob != null && "ai".equals(pJob.optString("mode"))) { if (!pDone) permFinish("stopped", "Closed", "#FFF4E5"); permClose(); return; }   // ✨ vWork AI: nothing is running, just close
@@ -3862,7 +3879,7 @@ public class MainActivity extends FragmentActivity {
         if (!uOnLogin) unblockKeepCookies();
         CookieManager.getInstance().flush();
         if (vivoWeb != null) { try { vivoWeb.stopLoading(); vivoWeb.destroy(); } catch (Throwable ignored) { } vivoWeb = null; }
-        uBanner = null;
+        uBanner = null; pCoverBox = null; pCoverTxt = null; pQuiet = false;
         if (unblockPrev != null) { if (unblockPrev.getParent() != null) ((ViewGroup) unblockPrev.getParent()).removeView(unblockPrev); setContentView(unblockPrev); }
         unblockPrev = null;
         final WebView w = unblockFrom; unblockFrom = null;
