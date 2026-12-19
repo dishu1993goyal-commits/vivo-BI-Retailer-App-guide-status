@@ -61,12 +61,30 @@ window.__biPermRun = function (c) {
       return [].some.call(d.querySelectorAll(".datagrid-mask-msg,.datagrid-mask,.messager-progress,.messager-p-msg"), vis);
     });
   }
-  async function settle(max) {   // wait until the portal has stopped showing "Processing / Loading, please wait"
-    var t0 = Date.now(), quiet = 0; await sleep(120);
-    while (Date.now() - t0 < (max || 30000)) { if (busy()) quiet = 0; else if ((quiet += 100) >= 300) return true; await sleep(100); }
+  // ⚡ watch the portal's own network calls, so we wait exactly as long as the portal is busy (not a fixed time)
+  var NET = W.__biNet || (W.__biNet = { pend: 0, log: [] });
+  function hookNet() {
+    docs().forEach(function (d) {
+      var w = d.defaultView; if (!w || w.__biNetH) return; var X = w.XMLHttpRequest && w.XMLHttpRequest.prototype; if (!X) return; w.__biNetH = 1;
+      var o = X.open, s = X.send, sh = X.setRequestHeader;
+      X.open = function (m, u) { this.__bi = { w: w, m: String(m || "GET").toUpperCase(), u: String(u), h: {} }; return o.apply(this, arguments); };
+      X.setRequestHeader = function (k, v) { if (this.__bi) this.__bi.h[k] = v; return sh.apply(this, arguments); };
+      X.send = function (b) {
+        var me = this, q = this.__bi;
+        if (q && !q.replay) { q.b = b == null ? "" : typeof b === "string" ? b : (w.URLSearchParams && b instanceof w.URLSearchParams) ? String(b) : null; q.t = Date.now(); NET.pend++; NET.log.push(q); if (NET.log.length > 400) NET.log.splice(0, 100);
+          var fin = function () { if (q.done) return; q.done = 1; NET.pend = Math.max(0, NET.pend - 1); q.st = me.status; try { q.r = String(me.responseText || "").slice(0, 3000); } catch (e) { q.r = ""; } };
+          me.addEventListener("loadend", fin); setTimeout(fin, 30000); }
+        return s.apply(this, arguments);
+      };
+    });
+  }
+  function jqBusy() { return docs().some(function (d) { var w = d.defaultView, $j = w && (w.jQuery || w.$); return !!($j && $j.active > 0); }); }
+  async function settle(max) {   // wait until the portal has no call running and no "Processing / Loading" on the screen
+    hookNet(); var t0 = Date.now(), quiet = 0; await sleep(40);
+    while (Date.now() - t0 < (max || 30000)) { if (busy() || NET.pend > 0 || jqBusy()) quiet = 0; else if ((quiet += 40) >= 120) return true; await sleep(40); }
     return false;
   }
-  async function until(fn, max, step) { var t0 = Date.now(), v; while (Date.now() - t0 < (max || 10000)) { chk(); try { v = fn(); } catch (e) { v = null; } if (v) return v; await sleep(step || 200); } return null; }
+  async function until(fn, max, step) { var t0 = Date.now(), v; while (Date.now() - t0 < (max || 10000)) { chk(); try { v = fn(); } catch (e) { v = null; } if (v) return v; await sleep(step || 80); } return null; }
   function tap(e) { try { e.scrollIntoView({ block: "center", inline: "center" }); } catch (x) { } e.click(); }
   function find(re, scope, after) {   // smallest visible element whose own text matches; optionally the first one after another element
     var best = null;
@@ -137,10 +155,10 @@ window.__biPermRun = function (c) {
       var inp = cands[ci], sb = nearBtn(/^(search|query|查询|搜索)$/i, g.d, inp);
       if (!sb) continue;
       for (var tries = 0; tries < 2; tries++) {
-        typeIn(inp, model); await sleep(150);
+        typeIn(inp, model); await sleep(60);
         if (tries === 1) pressEnter(inp); else tap(sb);
-        await settle(); await sleep(250);
-        if (await until(filtered, tries ? 5000 : 12000, 150)) { if (ci || tries) log("   (search worked with box #" + (ci + 1) + (tries ? " + Enter" : "") + ")"); return { ok: true }; }
+        await settle();
+        if (await until(filtered, tries ? 5000 : 12000, 80)) { if (ci || tries) log("   (search worked with box #" + (ci + 1) + (tries ? " + Enter" : "") + ")"); return { ok: true }; }
       }
       log("   ✗ box #" + (ci + 1) + " [" + [inp.id, inp.name, inp.className].filter(Boolean).join(" ").slice(0, 60) + "] value “" + inp.value + "” → list did not filter");
     }
@@ -183,16 +201,16 @@ window.__biPermRun = function (c) {
   async function biggestPage(get) {   // show as many rows per page as the portal allows
     var g = get(), p = g && g.pager(), sel = p && p.querySelector("select.pagination-page-list"); if (!sel || !sel.options.length) return;
     var mx = 0; [].forEach.call(sel.options, function (o) { if (+o.value > mx) mx = +o.value; });
-    if (mx && +sel.value !== mx) { sel.value = String(mx); sel.dispatchEvent(new (sel.ownerDocument.defaultView || W).Event("change", { bubbles: true })); await settle(); await sleep(300); }
+    if (mx && +sel.value !== mx) { sel.value = String(mx); sel.dispatchEvent(new (sel.ownerDocument.defaultView || W).Event("change", { bubbles: true })); await settle(); }
   }
   async function nextPage(get) {
     var g = get(), p = g && g.pager(), n = p && p.querySelector(".pagination-next"); if (!n) return false;
     var a = n.closest("a,.l-btn") || n; if (/l-btn-disabled/.test(a.className) || a.disabled) return false;
     var first = (g.rows()[0] || { trs: [] }).trs.map(function (t) { return txt(t); }).join("|");
-    tap(a); await settle(); await sleep(250);
+    tap(a); await settle();
     var g2 = get(); return !!g2 && (g2.rows()[0] || { trs: [] }).trs.map(function (t) { return txt(t); }).join("|") !== first;
   }
-  async function firstPage(get) { var g = get(), p = g && g.pager(), n = p && p.querySelector(".pagination-first"); if (!n) return; var a = n.closest("a,.l-btn") || n; if (!/l-btn-disabled/.test(a.className)) { tap(a); await settle(); await sleep(200); } }
+  async function firstPage(get) { var g = get(), p = g && g.pager(), n = p && p.querySelector(".pagination-first"); if (!n) return; var a = n.closest("a,.l-btn") || n; if (!/l-btn-disabled/.test(a.className)) { tap(a); await settle(); } }
   function diag() { return grids().map(function (g) { return (g.win ? "window:" : "") + "[" + Object.keys(g.H).join(",") + "] " + g.rows().length + " rows"; }).join(" · ") || "no tables found on the screen"; }
   function roleOnScreen() {   // 设置商品权限：当前角色 [12 : hdfc]
     var out = null;
@@ -205,7 +223,7 @@ window.__biPermRun = function (c) {
     for (var i = 0; i < 14; i++) {
       chk();
       if (roleGrid()) return true;
-      if (prodGrid()) { var b = find(/^back$/i); if (b) { tap(b); await settle(); await sleep(400); continue; } }
+      if (prodGrid()) { var b = find(/^back$/i); if (b) { tap(b); await settle(); continue; } }
       var a = find(/^role\s*permission$/i);
       if (a && !a.closest(".tabs")) { tap(a); await settle(); await sleep(900); continue; }
       var p = find(/^permissions?\s*config$/i); if (p && i % 2 === 0) { tap(p); await sleep(700); continue; }
@@ -227,13 +245,13 @@ window.__biPermRun = function (c) {
       chk();
       var g = roleGrid(); if (!g) return "Role list is not on the screen";
       var rows = g.rows(), hit = rows.filter(function (r) { return norm(r.cell("rolename")) === norm(role); })[0];
-      for (var i = 0; i < rows.length; i++) { var cb = rows[i].cb(); if (cb && cb.checked && rows[i] !== hit) { tap(cb); await sleep(120); } }   // only one role may be ticked
+      for (var i = 0; i < rows.length; i++) { var cb = rows[i].cb(); if (cb && cb.checked && rows[i] !== hit) { tap(cb); await sleep(50); } }   // only one role may be ticked
       if (hit) {
-        var hc = hit.cb(); if (hc && !hc.checked) { tap(hc); await sleep(250); } else if (!hc) { tap(hit.trs[hit.trs.length - 1]); await sleep(250); }
+        var hc = hit.cb(); if (hc && !hc.checked) { tap(hc); await sleep(80); } else if (!hc) { tap(hit.trs[hit.trs.length - 1]); await sleep(80); }
         var btn = find(/^set\s*product\s*permissions?$/i); if (!btn) return "Button “Set Product Permission” not found";
         tap(btn); await settle();
-        if (!(await until(prodGrid, 15000))) return "The product list did not open";
-        await settle(); await sleep(300);
+        if (!(await until(prodGrid, 15000, 80))) return "The product list did not open";
+        await settle();
         var on = await until(roleOnScreen, 5000);
         if (!on || norm(on) !== norm(role)) return "The portal shows role “" + (on || "?") + "” instead of “" + role + "” — nothing was changed";
         return "";
@@ -243,9 +261,9 @@ window.__biPermRun = function (c) {
     return "Role “" + role + "” is not in the portal's role list";
   }
   async function tickStates(x) {   // the window that opens after a product is ticked: tick every state
-    var g = await until(compGrid, 9000);
+    var g = await until(compGrid, 9000, 60);
     if (!g) return "state window did not open";
-    await settle(); await until(function () { var q = compGrid(); return q && q.rows().length; }, 8000);
+    await settle(); await until(function () { var q = compGrid(); return q && q.rows().length; }, 8000, 60);
     await biggestPage(compGrid);
     var err = "";
     for (var p = 0; p < 20; p++) {
@@ -253,9 +271,9 @@ window.__biPermRun = function (c) {
       var un = g.rows().filter(function (r) { var b = r.cb(); return b && !b.checked; });
       if (un.length) {
         var h = g.headCb();
-        if (h && vis(h) && !h.checked) { tap(h); await settle(); await sleep(350); }
+        if (h && vis(h) && !h.checked) { tap(h); await settle(); }
         g = compGrid(); un = g ? g.rows().filter(function (r) { var b = r.cb(); return b && !b.checked; }) : [];
-        for (var i = 0; i < un.length && i < 80; i++) { chk(); var b = un[i].cb(); if (b && !b.checked) { tap(b); await settle(); await sleep(150); } }
+        for (var i = 0; i < un.length && i < 80; i++) { chk(); var b = un[i].cb(); if (b && !b.checked) { tap(b); await settle(); } }
         g = compGrid(); var left = g ? g.rows().filter(function (r) { var b = r.cb(); return b && !b.checked; }).length : 0;
         if (left) err = left + " state(s) could not be ticked";
         x.states += g ? g.rows().length - left : 0;
@@ -267,7 +285,7 @@ window.__biPermRun = function (c) {
     if (g) {
       var w = g.v.closest(".window") || g.win, cl = w && w.querySelector(".panel-tool-close,.window-header .panel-tool a,.dialog-close");
       if (cl) tap(cl); else { var cb = find(/^(close|关闭)$/i, w); if (cb) tap(cb); }
-      await until(function () { return !compGrid(); }, 6000);
+      await until(function () { return !compGrid(); }, 6000, 60);
     }
     return err;
   }
@@ -303,6 +321,60 @@ window.__biPermRun = function (c) {
     }
     return err;
   }
+
+  // ---------- ⚡ TURBO: learn the portal's own "save" calls from the first product ticked by hand in a role, then send the same
+  // calls for the other products (only the product's own id changes). Every product is checked on the screen afterwards;
+  // anything that did not stick is done the normal way. Never used for Remove or Check only. ----------
+  var TB = W.__biTurbo || (W.__biTurbo = {}), TQ = [];
+  function rowVals(g, r) {   // every value the portal keeps for this row (its hidden ids too)
+    var o = {};
+    try { var w = g.d.defaultView, $j = w.jQuery, tb = g.v.querySelector("table.datagrid-f") || (g.wrap && g.wrap.querySelector("table.datagrid-f")) || (g.v.closest(".datagrid") || g.v.parentNode).querySelector("table.datagrid-f");
+      var rows = $j && tb ? $j(tb).datagrid("getRows") : null, ro = rows && rows[+r.trs[0].getAttribute("datagrid-row-index")];
+      if (ro) Object.keys(ro).forEach(function (k) { var v = ro[k]; if (v != null && typeof v !== "object" && String(v).trim()) o[k] = String(v).trim(); }); } catch (e) { }
+    r.trs.forEach(function (tr) { [].forEach.call(tr.querySelectorAll("td[field]"), function (td) { var f = td.getAttribute("field"), v = String(td.textContent || "").replace(/\s+/g, " ").trim(); if (v && o[f] == null) o[f] = v; }); });
+    return o;
+  }
+  var esc = function (s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); };
+  var tokRe = function (v) { return new RegExp("(^|[=&?:,\"'\\[{ /])" + esc(v) + "(?=$|[&,\"'\\]} ;/])", "g"); };
+  function tokIn(s, v) { if (!v) return 0; var a = (s.match(tokRe(v)) || []).length, e = encodeURIComponent(v); if (e !== v) a += (s.match(tokRe(e)) || []).length; return a; }
+  function tokSwap(s, v, v2) { s = s.replace(tokRe(v), function (m, p) { return p + v2; }); var e = encodeURIComponent(v); if (e !== v) s = s.replace(tokRe(e), function (m, p) { return p + encodeURIComponent(v2); }); return s; }
+  function isWrite(q) { return q.m !== "GET" ? !/(^|[?&])(page|rows)=\d+/.test((q.b || "") + "&" + (q.u.split("?")[1] || "")) || /save|add|insert|update|grant|bind|assign|set/i.test(q.u) : /save|add|insert|update|grant|bind|assign|setperm|edit/i.test(q.u); }
+  function okResp(a, b) {   // same answer shape as the learned call (success / code / flag …)
+    if (!(b.st >= 200 && b.st < 300)) return false;
+    var ja = null, jb = null; try { ja = JSON.parse(a.r); } catch (e) { } try { jb = JSON.parse(b.r); } catch (e) { }
+    if (ja && typeof ja === "object") { if (!jb || typeof jb !== "object") return false; return ["success", "code", "status", "flag", "result", "ok", "state", "errorCode", "errcode"].every(function (k) { return !(k in ja) || typeof ja[k] === "object" || String(ja[k]) === String(jb[k]); }); }
+    var bad = /error|exception|fail|失败|错误/i; return !(bad.test(b.r || "") && !bad.test(a.r || ""));
+  }
+  function learn(role, i0, vals, rid) {
+    var L = NET.log.slice(i0).filter(function (q) { return q.done && !q.replay; }), W2 = L.filter(isWrite);
+    if (!W2.length) { log("   ⚡ turbo: no save call seen — normal speed for " + role); return null; }
+    var keys = Object.keys(vals).filter(function (k) { var v = vals[k]; return v.length >= 2 || /id$/i.test(k); }), tpl = [];
+    for (var i = 0; i < W2.length; i++) {
+      var q = W2[i]; if (q.b === null || !(q.st >= 200 && q.st < 300)) { log("   ⚡ turbo: a save call can't be repeated (" + (q.b === null ? "form data" : "answer " + q.st) + ") — normal speed for " + role); return null; }
+      var s = q.u + " " + q.b, pf = keys.filter(function (k) { return tokIn(s, vals[k]) > 0 && !/^(true|false|null|on|off|yes|no|0|1|\d{4}-\d\d-\d\d.*)$/i.test(vals[k]); });
+      if (!pf.length) { log("   ⚡ turbo: the portal saves without naming the product — normal speed for " + role); return null; }
+      tpl.push({ w: q.w, m: q.m, u: q.u, b: q.b, h: q.h, st: q.st, r: q.r, pf: pf, rid: rid && tokIn(s, rid) ? rid : "" });
+    }
+    var T = { tpl: tpl, vals: vals, role: role, rid: rid, n: 0 }; if (rid && tpl.every(function (q) { return q.rid; })) TB.__x = T;
+    log("   ⚡ turbo learnt " + tpl.length + " save call(s) — the next products of " + role + " go straight to the portal");
+    return T;
+  }
+  function send(q, u, b) {
+    return new Promise(function (res) {
+      try { var x = new q.w.XMLHttpRequest(); x.__bi = { replay: 1 }; x.open(q.m, u, true); Object.keys(q.h || {}).forEach(function (k) { if (!/^content-length$/i.test(k)) try { x.setRequestHeader(k, q.h[k]); } catch (e) { } });
+        x.timeout = 30000; x.onloadend = function () { var r0 = ""; try { r0 = String(x.responseText || "").slice(0, 3000); } catch (e) { } res({ st: x.status, r: r0 }); }; x.send(q.m === "GET" ? null : b); } catch (e) { res({ st: 0, r: String(e) }); }
+    });
+  }
+  async function turboOne(T, vals2, rid2) {
+    for (var i = 0; i < T.tpl.length; i++) {
+      var q = T.tpl[i], u = q.u, b = q.b || "", same = true;
+      q.pf.forEach(function (k) { var v = T.vals[k], v2 = vals2[k]; if (v2 == null || v2 === "") { same = null; return; } if (v2 !== v) same = false; u = tokSwap(u, v, v2); b = tokSwap(b, v, v2); });
+      if (same === null || (same === true && !(q.rid && rid2 && rid2 !== q.rid))) return "no product id to change";
+      if (q.rid && rid2 && rid2 !== q.rid) { u = tokSwap(u, q.rid, rid2); b = tokSwap(b, q.rid, rid2); }
+      var a = await send(q, u, b); if (!okResp(q, a)) return "portal answered " + a.st + (a.r ? " " + String(a.r).slice(0, 80) : "");
+    }
+    return "";
+  }
   async function doModel(role, model) {
     var x = { role: role, model: model, found: 0, ticked: 0, already: 0, failed: 0, states: 0, note: "", names: [] }, g = prodGrid();
     if (!g) { x.note = "Product list is not on the screen"; x.failed = 1; return x; }
@@ -313,7 +385,8 @@ window.__biPermRun = function (c) {
     if (await morePages(prodGrid)) await biggestPage(prodGrid);   // only when the filtered list has more than one page
     await firstPage(prodGrid);
     { var gq = prodGrid(); log("🔎 " + role + " · " + model + ": " + (gq ? gq.rows().length : 0) + " product(s) on the list after search (" + ((Date.now() - t0) / 1000).toFixed(1) + " s)"); }
-    var seen = {};
+    var seen = {}; TQ = [];
+    if (!RM && !c.dry && c.turbo !== false && TB[norm(role)] == null && TB.__x && TB.__x.role !== role) { TB[norm(role)] = TB.__x; log("   ⚡ turbo: using the save calls learnt on " + TB.__x.role + " (role id swapped)"); }
     for (var p = 0; p < 60; p++) {
       for (var guard = 0; guard < 400; guard++) {
         chk(); g = prodGrid(); if (!g) { x.note = "Product list closed unexpectedly"; x.failed++; return x; }
@@ -329,23 +402,43 @@ window.__biPermRun = function (c) {
         if (RM ? !cb.checked : cb.checked) { x.already++; continue; }   // add: already ticked · remove: already not ticked
         if (c.dry) { x.ticked++; x.names.push(name); continue; }
         if (norm(roleOnScreen()) !== norm(role)) { x.failed++; x.note = "Role on the screen changed — stopped this role"; return x; }
+        var Tn = !RM && c.turbo !== false ? TB[norm(role)] : null;
+        if (Tn) { TQ.push({ id: id, name: name, vals: rowVals(g, row) }); continue; }   // ⚡ sent together after this page
         R.msg = role + " · " + name; paint();
-        tap(cb); await settle(); await sleep(200);
+        var i0 = NET.log.length, v0 = !RM && c.turbo !== false && !TB[norm(role)] ? rowVals(g, row) : null;
+        tap(cb); await settle();
         var e;
         if (RM) { await confirmBox(); await sleep(250); e = (await until(compGrid, 1500)) ? await untickStates(x) : ""; await confirmBox(); }
         else e = await tickStates(x);
-        await settle(); await sleep(250);
+        await settle();
         var g2 = prodGrid(), again = g2 && g2.rows().filter(function (r) { return (r.cell("typeid") || r.cell("typename")) === id; })[0], ok = again && again.cb() && (RM ? !again.cb().checked : again.cb().checked);
         if (!ok && RM && again && sr.ok) { var s3 = await searchModel(prodGrid(), model); g2 = prodGrid(); again = g2 && g2.rows().filter(function (r) { return (r.cell("typeid") || r.cell("typename")) === id; })[0]; ok = !again || (again.cb() && !again.cb().checked); }
         if (!ok) { x.failed++; x.note = name + (RM ? ": still ticked after untick" : ": tick did not stay"); log("✗ " + role + " · " + name + (RM ? " — still ticked after untick" : " — tick did not stay")); }
         else if (e) { x.ticked++; x.failed++; x.note = name + ": " + e; log("⚠ " + role + " · " + name + " — " + e); }
-        else { x.ticked++; x.names.push(name); log((RM ? "➖ " : "✓ ") + role + " · " + name); }
+        else { x.ticked++; x.names.push(name); log((RM ? "➖ " : "✓ ") + role + " · " + name); if (v0) { var T1 = learn(role, i0, v0, ridOnScreen()); TB[norm(role)] = T1 || false; if (T1) T1.states = x.states; } }
         if (x.failed >= 5) { x.note += " · too many problems, stopped this model"; return x; }
       }
+      if (TQ.length) { var bad = await flushTurbo(role, model, x, sr); if (bad.length) { bad.forEach(function (id) { delete seen[id]; }); x.found -= bad.length; TB[norm(role)] = false; log("   ⚡ turbo off for " + role + " — " + bad.length + " product(s) done the normal way"); p--; continue; } }
       if (!(await nextPage(prodGrid))) break;
     }
     if (!x.found) x.note = "No product found for “" + model + "”";
     return x;
+  }
+  function ridOnScreen() { var out = ""; docs().forEach(function (d) { [].forEach.call(d.querySelectorAll("span,div,td,b,font,label,p"), function (e) { if (out || !vis(e)) return; var tt = txt(e); if (tt.length > 80) return; var m = /\[\s*(\d+)\s*[:：]/.exec(tt); if (m) out = m[1]; }); }); return out; }
+  async function flushTurbo(role, model, x, sr) {   // send the learnt calls for every queued product, then check the ticks on the screen
+    var Q = TQ.splice(0), T = TB[norm(role)], rid = ridOnScreen(), bad = [], t0 = Date.now(), k = 0;
+    R.msg = role + " · ⚡ " + Q.length + " product(s) straight to the portal"; paint();
+    var errs = {};
+    await Promise.all([0, 1, 2, 3].map(async function () { while (k < Q.length) { chk(); var q = Q[k++]; var e = T ? await turboOne(T, q.vals, rid) : "off"; if (e) errs[q.id] = e; } }));
+    // reload the list from the portal and look at every tick
+    var g = prodGrid(); if (g) { var s2 = await searchModel(g, model); if (!s2.ok) await settle(); }
+    var on = {};
+    await firstPage(prodGrid);
+    for (var p = 0; p < 60; p++) { var g2 = prodGrid(); if (!g2) break; g2.rows().forEach(function (r) { var id = r.cell("typeid") || r.cell("typename"), b = r.cb(); if (b && b.checked) on[id] = 1; }); if (!(await nextPage(prodGrid))) break; }
+    await firstPage(prodGrid);
+    Q.forEach(function (q) { if (on[q.id] && !errs[q.id]) { x.ticked++; x.names.push(q.name); x.states += (T && T.states) || 0; log("⚡ " + role + " · " + q.name); } else { bad.push(q.id); if (errs[q.id]) log("   ⚡ " + q.name + ": " + errs[q.id]); } });
+    log("   ⚡ " + (Q.length - bad.length) + " of " + Q.length + " product(s) in " + ((Date.now() - t0) / 1000).toFixed(1) + " s");
+    return bad;
   }
   // ---------- READ: list what is already ticked for the role on screen (never clicks a tick box) ----------
   async function readTicked(role, model) {
@@ -395,7 +488,7 @@ window.__biPermRun = function (c) {
           var x = await readTicked(role, m); S.done[role + "|" + m] = x; save();
           log((x.failed ? "⚠ " : "● ") + role + (m ? " · " + m : "") + ": " + x.already + " ticked of " + x.found + " product(s)" + (x.note ? " — " + x.note : ""));
         }
-        var b = find(/^back$/i); if (b) { tap(b); await settle(); await sleep(500); }
+        var b = find(/^back$/i); if (b) { tap(b); await settle(); }
       }
       R.state = "done"; log("Finished reading — nothing was changed.");
     } catch (e) {
@@ -431,7 +524,7 @@ window.__biPermRun = function (c) {
           S.done[role + "|" + m] = x; save();
           log((x.failed ? "⚠ " : "● ") + role + " · " + m + ": " + x.found + " found, " + (RM ? (c.dry ? x.ticked + " to untick" : x.ticked + " unticked") + ", " + x.already + " not ticked" : (c.dry ? x.ticked + " to tick" : x.ticked + " ticked") + ", " + x.already + " already ticked") + (x.failed ? ", " + x.failed + " problem(s)" : "") + (x.note ? " — " + x.note : ""));
         }
-        var b = find(/^back$/i); if (b) { tap(b); await settle(); await sleep(500); }
+        var b = find(/^back$/i); if (b) { tap(b); await settle(); }
       }
       R.state = "done"; log(c.dry ? "Check finished — nothing was changed." : "Finished.");
     } catch (e) {

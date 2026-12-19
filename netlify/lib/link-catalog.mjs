@@ -6940,6 +6940,22 @@ export const LINK_CATALOG = {
 "📤 Upload an exported file — after “📥 Fetch logs from”"
 ],
 [
+"isgo",
+"🔎 Search everywhere"
+],
+[
+"isstop",
+"✕ Stop the queue"
+],
+[
+"isxl",
+"⬇ Excel (all columns)"
+],
+[
+"isai",
+"🤖 Explain"
+],
+[
 "evgo",
 "📥 Fetch from vWork"
 ],

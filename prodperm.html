@@ -411,12 +411,13 @@ td.n,th.n{text-align:right;white-space:nowrap}
       CFG = r.cfg; RUNS = r.runs; draw(); pending(); vwPending();
     });
   }
-  function modeBar() { return '<div class="card" style="padding:10px 12px"><div class="muted" style="font-size:12px;font-weight:700">Where to set the permissions</div><div class="chips" id="pmode"><button data-m="vw" class="' + (MODE === "vw" ? "on" : "") + '">🟦 vWork — EMI permissions (Import)</button><button data-m="portal" class="' + (MODE === "portal" ? "on" : "") + '">✅ vivo portal (as before)</button><button data-m="log" class="' + (MODE === "log" ? "on" : "") + '">📜 API logs (old & new)</button><button data-m="evd" class="' + (MODE === "evd" ? "on" : "") + '">📋 EMI validation report</button><button data-m="cmp" class="' + (MODE === "cmp" ? "on" : "") + '">🔀 Compare logs × validation</button></div></div>'; }
+  function modeBar() { return '<div class="card" style="padding:10px 12px"><div class="muted" style="font-size:12px;font-weight:700">Where to set the permissions</div><div class="chips" id="pmode"><button data-m="vw" class="' + (MODE === "vw" ? "on" : "") + '">🟦 vWork — EMI permissions (Import)</button><button data-m="portal" class="' + (MODE === "portal" ? "on" : "") + '">✅ vivo portal (as before)</button><button data-m="log" class="' + (MODE === "log" ? "on" : "") + '">📜 API logs (old & new)</button><button data-m="evd" class="' + (MODE === "evd" ? "on" : "") + '">📋 EMI validation report</button><button data-m="cmp" class="' + (MODE === "cmp" ? "on" : "") + '">🔀 Compare logs × validation</button><button data-m="imei" class="' + (MODE === "imei" ? "on" : "") + '">🔎 IMEI search (all portals)</button></div></div>'; }
   function bindMode() { [].forEach.call(VIEW.querySelectorAll("#pmode [data-m]"), function (b) { b.onclick = function () { MODE = b.dataset.m; try { localStorage.setItem("pp-mode", MODE); } catch (e) { } if (MODE === "vw") vwLoad(); else draw(); }; }); }
   function draw() {
     if (MODE === "log") return lgLoad();
     if (MODE === "evd") return evLoad();
     if (MODE === "cmp") return cmpDraw();
+    if (MODE === "imei") return isDraw();
     if (MODE === "vw") return vwLoad();
     var where = PB && PB.helper ? '<div class="help"><b>How it works on this computer (vivo BI helper)</b><br>1. Tap <b>Check only</b> first — it only counts what would be ticked, nothing changes.<br>2. Tap <b>Set permissions</b> (or Remove). The vivo portal opens in a new tab; log in there and type the captcha yourself.<br>3. The helper then does the ticking on that tab (role → Set Product Permission → search model → tick). Keep the tab open; a bar at the top shows progress and has a Stop button.<br>4. When it finishes you come back here with the result.</div>' : PB ? '<div class="help"><b>How it works here (Admin app)</b><br>1. Tap <b>Check only</b> first — it only counts what would be ticked, nothing changes.<br>2. Tap <b>Set permissions</b>. The vivo portal opens inside the app; type the captcha and log in.<br>3. The app then does the ticking: role → Set Product Permission → search model → tick each product → tick all states. Keep the app open.<br>4. When it finishes you come back here with the result.<br><b>📋 Read current permissions</b> works the same way but only looks — the list of ticked products per role appears below.</div>'
       : (window.BIHelper ? BIHelper.card("Check only, Set / Remove and Read permissions") : "");
@@ -435,7 +436,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     [].forEach.call(VIEW.querySelectorAll("#pact [data-a]"), function (b) { b.onclick = function () { var keepR = $("ro").value, keepM = $("mo").value, keepX = $("ex").checked; ACT = b.dataset.a; try { localStorage.setItem("pp-act", ACT); } catch (e) { } draw(); $("ro").value = keepR; $("mo").value = keepM; $("ex").checked = keepX; $("ro").oninput(); }; });
     var ro = $("ro"), mo = $("mo");
     var chips = function () { var rc = $("rc"); if (!rc) return; var cur = lines(ro.value).map(function (x) { return x.toLowerCase(); }); rc.innerHTML = CFG.roles.map(function (r, i) { return '<button data-r="' + i + '" class="' + (cur.indexOf(r.toLowerCase()) >= 0 ? "on" : "") + '">' + esc(r) + "</button>"; }).join(""); [].forEach.call(rc.querySelectorAll("[data-r]"), function (b) { b.onclick = function () { var r = CFG.roles[+b.dataset.r], L = lines(ro.value), i = L.map(function (x) { return x.toLowerCase(); }).indexOf(r.toLowerCase()); if (i >= 0) L.splice(i, 1); else L.push(r); ro.value = L.join("\n"); upd(); }; }); };
-    var upd = function () { var a = lines(ro.value).length, b = lines(mo.value).length; $("cnt").textContent = a && b ? a + " role(s) × " + b + " model(s) = " + a * b + " searches. Roughly 3 seconds per product variant that needs a tick." : ""; $("exh").textContent = $("ex").checked ? "" : "Now: “V70” ticks every product whose name contains V70 — same as searching V70 and ticking the whole list."; chips(); };
+    var upd = function () { var a = lines(ro.value).length, b = lines(mo.value).length; $("cnt").textContent = a && b ? a + " role(s) × " + b + " model(s) = " + a * b + " searches. ⚡ Turbo: the first product of a role is ticked on screen, the rest go straight to the portal (about 0.3 s each) and are checked on screen afterwards." : ""; $("exh").textContent = $("ex").checked ? "" : "Now: “V70” ticks every product whose name contains V70 — same as searching V70 and ticking the whole list."; chips(); };
     ro.oninput = mo.oninput = $("ex").onchange = upd; upd();
     $("dry").onclick = function () { start(true); }; $("go").onclick = function () { start(false); }; $("rd").onclick = function () { start(true, true); };
     loadPerms();
@@ -1043,7 +1044,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
       '<div class="chips" id="lgq" style="margin-top:6px"><button data-q="0">Today</button><button data-q="1">Yesterday</button><button data-q="7">Last 7 days</button><button data-q="30">Last 30 days</button><button data-q="m">This month</button></div>' +
       '<label class="lb">' + (o ? "imei" : "IMEI (supports batch)") + ' <span style="font-weight:400">— several: separated by , or a new line</span></label><textarea class="tx" id="lgi" rows="2" placeholder="Please enter the IMEI you want to query, multiple IMEI used [,] to separated or press Enter…">' + esc((F.imeis || []).join("\n")) + '</textarea>' +
       '<div class="bar2"><button class="btn sec" id="lgx">📎 Choose an excel file (IMEIs)</button><label class="muted" style="font-size:12px">Pages to read <input id="lgp" type="number" min="1" max="400" value="' + (F.max || 200) + '" style="width:70px"></label></div>' +
-      (function () { var hv = document.documentElement.getAttribute("data-bi-helper") || "", old = !hv || hv.split(".").map(Number).reduce(function (a, n, i) { return a + n * [10000, 100, 1][i]; }, 0) < 20809; return window.AndroidBot || window.BIBot && !window.BIBot.helper ? "" : '<div class="help' + (old ? " w" : "") + '" style="font-size:12.5px">💻 vivo BI helper ' + (hv ? "— you have <b>" + esc(hv) + "</b>" : "") + (old ? ' · <a href="/vivo-bi-helper.zip" download><b>⬇ Download 2.8.8</b></a>, unzip over the old folder, then chrome://extensions → ⟳ Reload' : " ✅ latest") + "</div>"; })() +
+      (function () { var hv = document.documentElement.getAttribute("data-bi-helper") || "", old = !hv || hv.split(".").map(Number).reduce(function (a, n, i) { return a + n * [10000, 100, 1][i]; }, 0) < 20900; return window.AndroidBot || window.BIBot && !window.BIBot.helper ? "" : '<div class="help' + (old ? " w" : "") + '" style="font-size:12.5px">💻 vivo BI helper ' + (hv ? "— you have <b>" + esc(hv) + "</b>" : "") + (old ? ' · <a href="/vivo-bi-helper.zip" download><b>⬇ Download 2.8.8</b></a>, unzip over the old folder, then chrome://extensions → ⟳ Reload' : " ✅ latest") + "</div>"; })() +
       '<div class="bar2"><button class="btn pri" id="lggo" style="flex:1">📥 Fetch logs from ' + (o ? "IMEI Query System" : "vWork") + '</button><button class="btn sec" id="lgup">📤 Upload an exported file</button></div>' +
       '<div class="help">' + (BB ? (BB.helper ? "🧩 The vivo BI helper opens the portal in a new tab" : "📱 The app opens the portal") + " — the saved login is filled in, <b>you type the captcha</b>, then it types these filters, reads every page and brings the logs back here. Nothing on the portal is changed." : (window.BIHelper ? BIHelper.card("reading the API logs") : "Open this tool in the Admin app or install the vivo BI helper to fetch automatically. Or export the logs on the portal and use 📤 Upload.")) + "</div></div>";
   }
@@ -1128,6 +1129,111 @@ td.n,th.n{text-align:right;white-space:nowrap}
   }
   var prevBotDone2 = window.__biBotDone; window.__biBotDone = function () { setTimeout(lgPending, 350); if (prevBotDone2) try { prevBotDone2(); } catch (e) { } };
 
+
+
+  // =================== 🔎 IMEI search — vWork EMI validation detail + new API logs + old API logs, read in the background ===================
+  var ISRC = [["evd", "📋 EMI validation detail", "vWork"], ["elog", "📜 New API logs", "vWork · EMI log"], ["ilog", "📜 Old API logs", "IMEI Query System"]];
+  var IS = (function () { try { return JSON.parse(localStorage.getItem("pp-is") || "null"); } catch (e) { return null; } })() || { imeis: [], q: [], res: {}, src: { evd: 1, elog: 1, ilog: 1 }, f: {} };
+  function isSave() { try { localStorage.setItem("pp-is", JSON.stringify(IS)); } catch (e) { try { Object.keys(IS.res).forEach(function (k) { IS.res[k].rows = (IS.res[k].rows || []).slice(0, 800); }); localStorage.setItem("pp-is", JSON.stringify(IS)); } catch (e2) { } } }
+  function isDay(n) { var d = new Date(Date.now() + 19800000 - n * 864e5); return d.toISOString().slice(0, 10); }
+  function isDraw() {
+    var F = IS.f || {}, run = IS.q && IS.q.length;
+    VIEW.innerHTML = modeBar() + '<div class="card"><b style="font-size:16px">🔎 IMEI search — vWork + API portals</b><div class="muted" style="font-size:12.5px;margin:2px 0 8px">Type IMEIs once: the app reads <b>EMI validation detail</b>, the <b>new API logs</b> (vWork) and the <b>old API logs</b> (IMEI Query System) in the background — every column — and shows everything here, IMEI by IMEI. The portal is only shown if it needs your login / captcha.</div>' +
+      '<label class="lb">IMEIs (one per line, or paste a list — up to 500)</label><textarea id="isi" rows="4" placeholder="861633081581031&#10;868695084065588">' + esc((IS.imeis || []).join("\n")) + "</textarea>" +
+      '<div class="chips" id="issrc" style="margin:6px 0">' + ISRC.map(function (s) { return '<button data-s="' + s[0] + '" class="' + (IS.src[s[0]] ? "on" : "") + '">' + s[1] + ' <span class="muted" style="font-size:11px">· ' + s[2] + "</span></button>"; }).join("") + "</div>" +
+      '<details style="margin:4px 0"><summary class="muted" style="cursor:pointer;font-size:12.5px">📅 Dates (optional — wider is slower)</summary><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;margin-top:6px">' +
+        '<label style="font-size:12px">Validation from<input type="date" id="isef" value="' + esc(F.ef || isDay(365)) + '"></label><label style="font-size:12px">Validation to<input type="date" id="iset" value="' + esc(F.et || isDay(0)) + '"></label>' +
+        '<label style="font-size:12px">API logs from<input type="date" id="islf" value="' + esc(F.lf || isDay(60)) + '"></label><label style="font-size:12px">API logs to<input type="date" id="islt" value="' + esc(F.lt || isDay(0)) + '"></label></div></details>' +
+      '<div class="bar2" style="margin-top:8px"><button class="btn pri" id="isgo" style="flex:2">🔎 Search everywhere</button>' + (run ? '<button class="btn sec" id="isstop">✕ Stop the queue</button>' : "") + "</div>" +
+      '<div id="isst" class="muted" style="font-size:12.5px;margin-top:6px">' + isStatus() + "</div></div>" + '<div id="isres"></div>';
+    bindMode();
+    [].forEach.call(VIEW.querySelectorAll("#issrc [data-s]"), function (b) { b.onclick = function () { IS.src[b.dataset.s] = IS.src[b.dataset.s] ? 0 : 1; b.classList.toggle("on"); isSave(); }; });
+    $("isgo").onclick = isGo; if ($("isstop")) $("isstop").onclick = function () { IS.q = []; isSave(); isDraw(); };
+    isPending(); isShow();
+  }
+  function isStatus() {
+    return ISRC.filter(function (s) { return IS.res[s[0]] || (IS.q || []).indexOf(s[0]) >= 0; }).map(function (s) { var r = IS.res[s[0]], i = (IS.q || []).indexOf(s[0]);
+      return s[1] + ": " + (r ? (r.s === "done" ? "✅ " + (r.rows || []).length + " row(s)" : "⚠ " + esc(r.msg || r.s)) : i === 0 ? "⏳ reading…" : "⏳ waiting"); }).join(" · ") || "Results show here.";
+  }
+  function isGo() {
+    var ims = String($("isi").value).split(/[\s,;]+/).map(function (x) { return x.replace(/\D/g, ""); }).filter(function (x) { return x.length >= 14 && x.length <= 16; });
+    ims = ims.filter(function (x, i) { return ims.indexOf(x) === i; }).slice(0, 500);
+    if (!ims.length) return toast("Type at least one IMEI (15 digits)");
+    var q = ISRC.map(function (s) { return s[0]; }).filter(function (k) { return IS.src[k]; }); if (!q.length) return toast("Pick at least one place to search");
+    IS = { imeis: ims, q: q, res: {}, src: IS.src, f: { ef: $("isef").value, et: $("iset").value, lf: $("islf").value, lt: $("islt").value }, at: Date.now() }; isSave();
+    if (!BB) return lgDesk();
+    isNext(); isDraw();
+  }
+  function isNext() {
+    if (!IS.q || !IS.q.length) return;
+    var k = IS.q[0], F = IS.f || {}, f, url, job = { id: "is" + { evd: "V", elog: "N", ilog: "O" }[k] + Date.now().toString(36), quiet: 1, max: 200000, qtitle: "🔎 IMEI search · " + ISRC.filter(function (s) { return s[0] === k; })[0][1] };
+    if (k === "evd") { f = { imeis: IS.imeis, from: F.ef || "", to: F.et || "" }; url = EVD_URL; }
+    else if (k === "elog") { f = { imeis: IS.imeis, company: "", api: "", from: F.lf ? F.lf + " 00:00:00" : "", to: F.lt ? F.lt + " 23:59:59" : "" }; url = VWURL; }
+    else { f = { imeis: IS.imeis, username: "", method: "", from: F.lf || "", to: F.lt || "" }; url = ILOG_URL; }
+    job.mode = k; job.f = f;
+    if (BB && (BB.helper || typeof BB.part === "function")) job.big = 1;
+    if (BB && typeof BB.part === "function") job.parts = 1;
+    IS.job = job.id; isSave();
+    var r = BB.run(JSON.stringify(job), url);
+    if (r !== "ok") { if (r === "busy") return toast("Another portal window is open — finish it first, then tap Search again"); IS.res[k] = { s: "err", msg: r === "bad" ? "update the vivo BI app" : "couldn't open (" + r + ")" }; IS.q.shift(); isSave(); return isNext(); }
+  }
+  function isPending() {
+    if (!BB || !BB.pending) return;
+    var L = []; try { L = JSON.parse(BB.pending() || "[]"); } catch (e) { }
+    var got = 0;
+    L.filter(function (p) { return /^is/.test(p.id); }).forEach(function (p) {
+      var st = null; try { st = JSON.parse(p.status || "null"); } catch (e) { }
+      if (st && st.parts > 0 && typeof BB.part === "function") { var all = []; for (var i = 0; i < st.parts; i++) { var s1 = ""; try { s1 = BB.part(p.id, i) || ""; } catch (e) { } if (!s1) break; try { all = all.concat(JSON.parse(s1)); } catch (e) { break; } } st.rows = st.nSample ? all.slice(0, st.nSample) : all; }
+      BB.ack(p.id); got++;
+      var k = { V: "evd", N: "elog", O: "ilog" }[p.id.charAt(2)] || (st && st.mode) || (IS.q || [])[0];
+      IS.res[k] = { s: st ? st.s : "stopped", msg: st ? st.msg || "" : "", heads: st && st.heads || [], rows: (st && st.rows || []).slice(0, 20000), at: Date.now() };
+      IS.q = (IS.q || []).filter(function (x) { return x !== k; });
+    });
+    if (got) { isSave(); if (IS.q.length) setTimeout(isNext, 500); if (MODE === "imei") { if ($("isst")) $("isst").innerHTML = isStatus(); isShow(); } }
+  }
+  var prevBotDone3 = window.__biBotDone; window.__biBotDone = function () { setTimeout(isPending, 420); if (prevBotDone3) try { prevBotDone3(); } catch (e) { } };
+  function isShow() {
+    var el = $("isres"); if (!el) return; var ims = IS.imeis || [];
+    if (!Object.keys(IS.res || {}).length) { el.innerHTML = ""; return; }
+    var hit = function (row, im) { return row.some(function (c) { return String(c).indexOf(im) >= 0; }); };
+    var E = IS.res.evd, N = IS.res.elog, O = IS.res.ilog;
+    var eC = E && E.heads && E.heads.length ? evColsFix(E.heads, sniffCols(E.heads, E.rows || [], evCols(E.heads))) : null, eg = function (r, k) { return eC && eC[k] >= 0 ? String(r[eC[k]] == null ? "" : r[eC[k]]) : ""; };
+    var nR = N && N.rows && N.rows.length ? lgRecs({ src: "new", heads: N.heads, rows: N.rows }) : [], oR = O && O.rows && O.rows.length ? lgRecs({ src: "old", heads: O.heads, rows: O.rows }) : [];
+    var per = ims.map(function (im) {
+      var ev = E && E.rows ? E.rows.filter(function (r) { return hit(r, im); }) : [], nl = nR.filter(function (x) { return String(x.imei).indexOf(im) >= 0 || hit(x.row, im); }).sort(function (a, b) { return a.time < b.time ? 1 : -1; }), ol = oR.filter(function (x) { return String(x.imei).indexOf(im) >= 0 || hit(x.row, im); }).sort(function (a, b) { return a.time < b.time ? 1 : -1; });
+      var e0 = ev[0] || [];
+      return { im: im, ev: ev, nl: nl, ol: ol, company: eg(e0, "company"), finance: eg(e0, "finance"), model: eg(e0, "model"), store: eg(e0, "store"), vt: eg(e0, "date"), at: eg(e0, "act"), status: eg(e0, "status"), late: eg(e0, "late"), pre: eg(e0, "pre") };
+    });
+    var cnt = function (a, f) { return per.filter(f).length; };
+    var S = [["IMEI", function (p) { return p.im; }], ["In EMI validation", function (p) { return p.ev.length ? "✓ " + p.ev.length : E ? "✗ not found" : "—"; }], ["Company", function (p) { return p.company; }], ["Finance", function (p) { return p.finance; }], ["Model", function (p) { return p.model; }], ["Store", function (p) { return p.store; }],
+      ["Validation time", function (p) { return p.vt; }], ["Activation date", function (p) { return p.at; }], ["Business status", function (p) { return p.status; }], ["Late act.", function (p) { return p.late; }], ["Pre act.", function (p) { return p.pre; }],
+      ["New API calls", function (p) { return N ? p.nl.length : "—"; }], ["Last new API", function (p) { var x = p.nl[0]; return x ? x.time + " · " + x.api + " · " + (x.st === "ok" ? "✓" : x.st === "fail" ? "✗ " + (x.msg || "") : "?") : ""; }],
+      ["Old API logs", function (p) { return O ? p.ol.length : "—"; }], ["Last old API", function (p) { var x = p.ol[0]; return x ? x.time + " · " + x.api + " · " + (x.st === "ok" ? "✓" : x.st === "fail" ? "✗ " + (x.msg || "") : "?") : ""; }]];
+    var kp = function (l, v, c) { return '<div><b style="' + (c ? "color:" + c : "") + '">' + v + "</b><span>" + l + "</span></div>"; };
+    var tbl = function (head, rows, max) { return '<div class="plist" style="max-height:' + (max || 360) + 'px"><table class="tb"><tr>' + head.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr>" + rows.slice(0, 400).map(function (r) { return "<tr>" + r.map(function (c) { return "<td>" + esc(String(c == null ? "" : c).slice(0, 300)) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div>"; };
+    var h = '<div class="card" style="margin-top:10px;border-top:4px solid #3C3CD6"><div class="tbh"><b style="font-size:15px">🔎 ' + ims.length + " IMEI(s) · " + new Date(IS.at || Date.now()).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + '</b><span class="tbx"><button class="btn sec" style="padding:3px 8px;font-size:11.5px" id="isxl">⬇ Excel (all columns)</button><button class="btn sec" style="padding:3px 8px;font-size:11.5px" id="isai">🤖 Explain</button></span></div>' +
+      '<div class="kp" style="flex-wrap:wrap">' + kp("IMEIs", ims.length) + (E ? kp("in EMI validation", cnt(0, function (p) { return p.ev.length; }), "#13693F") + kp("not in EMI validation", cnt(0, function (p) { return !p.ev.length; }), "#B42318") + kp("activated", cnt(0, function (p) { return ymdAny(p.at); }), "#13693F") : "") +
+        (N ? kp("with new API calls", cnt(0, function (p) { return p.nl.length; })) + kp("last new API failed", cnt(0, function (p) { return p.nl[0] && p.nl[0].st === "fail"; }), "#B42318") : "") + (O ? kp("with old API logs", cnt(0, function (p) { return p.ol.length; })) : "") + "</div>" +
+      '<div id="isaio"></div>' + tbl(S.map(function (c) { return c[0]; }), per.map(function (p) { return S.map(function (c) { return c[1](p); }); }), 420) + "</div>";
+    h += per.slice(0, 60).map(function (p) {
+      return '<details class="card" style="margin-top:8px"><summary style="cursor:pointer"><b>' + esc(p.im) + "</b> " + (p.ev.length ? '<span style="color:#13693F">✓ validated</span>' : E ? '<span style="color:#B42318">✗ not in EMI validation</span>' : "") + (p.finance ? " · " + esc(p.finance) : "") + (p.company ? " · " + esc(p.company) : "") + (p.model ? " · " + esc(p.model) : "") + ' <span class="muted" style="font-size:12px">· ' + p.nl.length + " new API · " + p.ol.length + " old API</span></summary>" +
+        (p.ev.length ? '<div style="margin-top:6px"><b style="font-size:13px">📋 EMI validation detail — every column</b>' + tbl(["Column"].concat(p.ev.map(function (_, i) { return "Row " + (i + 1); })), E.heads.map(function (hh, j) { return [hh].concat(p.ev.map(function (r) { return r[j]; })); }).filter(function (r) { return r.slice(1).some(function (v) { return String(v || "").trim(); }); }), 420) + "</div>" : "") +
+        (p.nl.length ? '<div style="margin-top:6px"><b style="font-size:13px">📜 New API logs (' + p.nl.length + ")</b>" + tbl(["Time", "API", "Partner", "Result", "Why", "Request", "Response"], p.nl.map(function (x) { return [x.time, x.api, x.partner, x.st, x.why || x.msg || "", x.req, x.res]; })) + "</div>" : "") +
+        (p.ol.length ? '<div style="margin-top:6px"><b style="font-size:13px">📜 Old API logs (' + p.ol.length + ")</b>" + tbl(O.heads, p.ol.map(function (x) { return x.row; })) + "</div>" : "") + "</details>";
+    }).join("") + (per.length > 60 ? '<div class="muted" style="font-size:12px;margin-top:6px">Details for the first 60 IMEIs here — ⬇ Excel has every IMEI.</div>' : "");
+    el.innerHTML = h;
+    $("isxl").onclick = function () {
+      var sh = [{ name: "Summary", rows: [S.map(function (c) { return c[0]; })].concat(per.map(function (p) { return S.map(function (c) { return String(c[1](p)); }); })) }];
+      if (E && E.rows && E.rows.length) sh.push({ name: "EMI validation detail", rows: [E.heads].concat(E.rows) });
+      if (N && N.rows && N.rows.length) sh.push({ name: "New API logs", rows: [N.heads].concat(N.rows) });
+      if (O && O.rows && O.rows.length) sh.push({ name: "Old API logs", rows: [O.heads].concat(O.rows) });
+      download(xlsx(sh), "IMEI_search_" + new Date().toISOString().slice(0, 10) + ".xlsx");
+    };
+    $("isai").onclick = function () {
+      var DS = { title: "IMEI search", heads: S.map(function (c) { return c[0]; }), rows: per.map(function (p) { return S.map(function (c) { return String(c[1](p)); }); }), recs: [], keyCols: ["Finance", "Company", "In EMI validation"], extra: ims.length + " IMEIs searched in EMI validation detail, new and old API logs" };
+      dataAskFull(DS, $("isaio"), "For each IMEI (or group of IMEIs) explain what happened: was it validated in vWork, which finance partner / company, activated or not, what the partner's API calls show (blocked, released, failed and why), and what to do next.", null, "imeisearch");
+    };
+  }
 
   // =================== 📋 EMI validation detail (vWork report) · 🔀 Compare with the EMI API logs ===================
   var EV = { runs: [], run: null, q: "", fl: {}, view: null, chat: {} }, EVD_URL = VWURL;
