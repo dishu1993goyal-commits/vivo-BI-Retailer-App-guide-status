@@ -346,9 +346,31 @@
   var SDIM = [["Company", /^(company|company\s*name|companyname|state\s*company)$/i], ["Finance company", /^(finance\s*company|financecompany|finance\s*name|financename|finance)$/i], ["Retailer channel type", /channel\s*type|channeltype/i], ["Channel", /^(channel|channel\s*name|channelname)$/i],
     ["Model", /^(model|model\s*name|modelname)$/i], ["Product series", /product\s*series|^series$/i], ["Business status", /business\s*status|^status$/i], ["Late Activation Ageing", /ageing|aging/i], ["Late Activation", /^(late\s*activation|lateactivation|is\s*late|lateflag)$/i], ["Pre Activation", /^(pre\s*activation|preactivation|is\s*pre|preflag)$/i],
     ["Price Band", /price\s*band|priceband/i], ["Scheme Type", /scheme\s*type|schemetype/i], ["Area", /^(area|area\s*name|areaname)$/i], ["Validation time", /validation\s*(time|date)|validat\w*time|^create\s*time$|^createtime$/i], ["Activation Date", /^activation\s*(date|time)$|^activationdate$|^activat\w*time$/i]];
-  function sumNew(H) {
+  // 🔎 dates in any form (2026-12-18, 18/12/2026, 20261218, epoch ms) → YYYY-MM-DD (India time)
+  function ymdAny(v) { v = String(v == null ? "" : v).trim(); if (!v) return ""; var m, p = function (x) { return ("0" + x).slice(-2); };
+    if (/^\d{13}$|^\d{10}$/.test(v)) { var d = new Date(+v * (v.length === 10 ? 1000 : 1) + 19800000); return isNaN(d) ? "" : d.toISOString().slice(0, 10); }
+    if ((m = v.match(/(20\d{2})[-\/.](\d{1,2})[-\/.](\d{1,2})/))) return m[1] + "-" + p(m[2]) + "-" + p(m[3]);
+    if ((m = v.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](20\d{2})/))) return m[3] + "-" + p(m[2]) + "-" + p(m[1]);
+    if ((m = v.match(/^(20\d{2})(\d{2})(\d{2})(?!\d)/))) return m[1] + "-" + m[2] + "-" + m[3];
+    return ""; }
+  // 🔎 when a column's name is unusual, find it by what is in it
+  var FINRE = /bajaj|\bbfl\b|pine\s*lab|pinelab|\bpfl\b|poonawalla|benow|\bhdb|tvs\s*credit|idfc|home\s*credit|paytail|kotak|hdfc|icici|axis|\bsbi\b|zest|snapmint|cashe|\bdmi\b|chola|iifl|shriram|mswipe|innoviti|paytm|razorpay|easebuzz|bharatpe|finance|capital|fincorp|credit/i;
+  function sniffCols(H, rows, C) {
+    var S = rows.slice(0, 400), rate = function (i, fn) { var n = 0, k = 0; S.forEach(function (r) { var v = String(r[i] == null ? "" : r[i]).trim(); if (!v) return; n++; if (fn(v)) k++; }); return n ? k / n : 0; };
+    var best = function (fn, okH, min) { var bi = -1, bs = min; H.forEach(function (h, i) { if (okH && !okH(String(h))) return; var s = rate(i, fn); if (s > bs) { bs = s; bi = i; } }); return bi; };
+    var isD = function (v) { return !!ymdAny(v); };
+    if (C.date < 0 || rate(C.date, isD) < 0.5) { var i1 = best(isD, function (h) { return /valid|creat|submit|apply|order|request/i.test(h) && !/activ/i.test(h); }, 0.5); if (i1 < 0) i1 = best(isD, function (h) { return /time|date/i.test(h) && !/activ|update|modif/i.test(h); }, 0.5); if (i1 >= 0) C.date = i1; }
+    if (C.act < 0 || rate(C.act, isD) < 0.05) { var i2 = best(isD, function (h) { return /activ/i.test(h) && !/late|pre|ageing|aging|flag/i.test(h); }, 0.05); if (i2 >= 0) C.act = i2; }
+    if (C.company < 0) C.company = best(function (v) { return /^\([A-Z]{2,3}\)\s*\S/.test(v); }, function (h) { return !/finance|partner|bank/i.test(h); }, 0.5);
+    if (C.company < 0) C.company = best(function () { return true; }, function (h) { return /compan|state|branch/i.test(h) && !/finance|partner|code|id$/i.test(h); }, 0.5);
+    if (C.finance < 0) C.finance = best(function (v) { return FINRE.test(v); }, function (h) { return !/code|id$|imei|scheme/i.test(h); }, 0.4);
+    return C;
+  }
+  function sumNew(H, sample) {
     var fi = function (re, not) { for (var i = 0; i < H.length; i++) { var h = String(H[i]).trim(); if (re.test(h) && !(not && not.test(h))) return i; } return -1; };
-    var D = SDIM.map(function (d) { return { name: d[0], i: fi(d[1], /code|id$/i), day: /time|date/i.test(d[0]) }; }).filter(function (d) { return d.i >= 0; });
+    var D = SDIM.map(function (d) { return { name: d[0], i: fi(d[1], /code|id$/i), day: /time|date/i.test(d[0]) }; });
+    if (sample && sample.length) { var K = { Company: "company", "Finance company": "finance", "Validation time": "date", "Activation Date": "act" }, C0 = {}; D.forEach(function (d) { if (K[d.name]) C0[K[d.name]] = d.i; }); sniffCols(H, sample, C0); D.forEach(function (d) { if (K[d.name] && d.i < 0 && C0[K[d.name]] >= 0 && !D.some(function (e) { return e.i === C0[K[d.name]]; })) d.i = C0[K[d.name]]; }); }
+    D = D.filter(function (d) { return d.i >= 0; });
     return { D: D, M: {}, n: 0, amt: fi(/invoice\s*amount|invoiceamount|invoice\s*value/i), sub: fi(/subvention/i), st: fi(/store\s*name|retailer\s*name|storename|dealer\s*name/i), ag: fi(/agent\s*name|agentname/i), im: fi(/^imei1?$/i),
       stat: fi(/business\s*status|^status$/i), lt: fi(/^(late\s*activation|lateactivation|is\s*late|lateflag)$/i), pr: fi(/^(pre\s*activation|preactivation|is\s*pre|preflag)$/i), ag2: fi(/ageing|aging/i), S: {}, A: {}, I: new Set() };
   }
@@ -356,7 +378,7 @@
     var num = function (i, r) { if (i < 0) return 0; var v = parseFloat(String(r[i]).replace(/[^\d.-]/g, "")); return isFinite(v) ? v : 0; }, yes = function (i, r) { return i >= 0 && /^(yes|y|true|1)$/i.test(String(r[i]).trim()); };
     rows.forEach(function (r) {
       G.n++;
-      var k = G.D.map(function (d) { var v = String(r[d.i] == null ? "" : r[d.i]).trim(); return d.day ? (v.match(/\d{4}[-\/]\d{2}[-\/]\d{2}/) || [""])[0].replace(/\//g, "-") : v; }).join("\u0001");
+      var k = G.D.map(function (d) { var v = String(r[d.i] == null ? "" : r[d.i]).trim(); return d.day ? ymdAny(v) : v; }).join("\u0001");
       var m = G.M[k] || (G.M[k] = [0, 0, 0]); m[0]++; m[1] += num(G.amt, r); m[2] += num(G.sub, r);
       var stv = G.stat >= 0 ? String(r[G.stat]) : "", sold = /sold|sale|activated/i.test(stv) && !/not|in\s*stock/i.test(stv) ? 1 : 0, na = G.ag2 >= 0 && /not\s*activ|waiting/i.test(String(r[G.ag2])) ? 1 : 0, lt = yes(G.lt, r) ? 1 : 0, pr = yes(G.pr, r) ? 1 : 0, am = num(G.amt, r);
       [[G.st, G.S], [G.ag, G.A]].forEach(function (p) { if (p[0] < 0) return; var nm = String(r[p[0]] == null ? "" : r[p[0]]).trim(); if (!nm) return; var e = p[1][nm] || (p[1][nm] = [0, 0, 0, 0, 0, 0]); e[0]++; e[1] += sold; e[2] += lt; e[3] += pr; e[4] += na; e[5] += am; });
@@ -387,9 +409,36 @@
       cols = []; var hd = [], used = {};
       km.forEach(function (k, i) { if (k && !used[k] && heads[i] && heads[i] !== "#") { used[k] = 1; cols.push(k); hd.push(heads[i]); } });
       F.keys.forEach(function (k) { if (!used[k] && cols.length < 90 && a.arr.slice(0, 40).some(function (o) { return o[k] != null && o[k] !== ""; })) { used[k] = 1; cols.push(k); hd.push(k); } });
-      F.heads = hd; F.total = tot; var G = ROWMAX > FULLMAX ? sumNew(hd) : null, kept = 0;
+      F.heads = hd; F.total = tot; var G = ROWMAX > FULLMAX ? sumNew(hd, toRows(a.arr)) : null, kept = 0;
       var take = function (pg, arr) { var R0 = toRows(arr); if (G) sumAdd(G, R0); if (kept < FULLMAX) { pages[pg] = R0; kept += R0.length; size += JSON.stringify(R0).length; } };
       take(1, a.arr); F.got = a.arr.length;
+      // vWork answers at most ~50,000 rows for one query: a long period is read one day at a time (then half-days are not needed — one day is far below that)
+      var days = function (a1, b1) { var L = [], d = Date.parse(a1 + "T00:00:00Z"), e = Date.parse(b1 + "T00:00:00Z"); if (!(d <= e)) return L; for (; d <= e && L.length < 400; d += 864e5) L.push(new Date(d).toISOString().slice(0, 10)); return L; };
+      var DL = G && f.from && f.to ? days(f.from, f.to) : [], dayRq = DL.length > 1 && (tot < 0 || tot >= 45000) ? DL.map(function (d) { var r1 = fixDates(rq0, d, d); return r1 !== rq0 && (r1.body !== rq0.body || r1.url !== rq0.url) ? r1 : null; }) : [];
+      if (dayRq.length && dayRq.every(Boolean)) {
+        F.byDay = 1; F.days = DL.length; F.dayN = 0; F.capDays = []; F.got = 0; pages = {}; kept = 0; size = 0; G = sumNew(hd, toRows(a.arr)); F.total = tot > 0 ? tot : -1; var P0 = {}, seq = 0;
+        var take2 = function (arr) { var R0 = toRows(arr); sumAdd(G, R0); if (kept < FULLMAX) { P0[seq++] = R0; kept += R0.length; } };
+        var oneDay = function (di) {
+          if (di >= DL.length || F.stop || F.got >= ROWMAX) { var L = []; for (var q = 0; q < seq; q++) L = L.concat(P0[q]); if (L.length > FULLMAX) L = L.slice(0, FULLMAX); F.rows = L; if (F.got > L.length) F.sum = sumOut(G); F.total = F.got; if (F.got >= ROWMAX) F.trunc = 1; F.done = 1; return; }
+          F.dayN = di + 1; F.day = DL[di]; var rqd = dayRq[di];
+          callList(rqd, 1, SZ).then(function (c) {
+            var dt = c.total > 0 ? c.total : -1; if (!c.arr.length) return oneDay(di + 1);
+            take2(c.arr); F.got += c.arr.length; var got1 = c.arr.length, sz1 = c.arr.length < SZ && dt > c.arr.length ? c.arr.length : SZ;
+            var N1 = dt > 0 ? Math.ceil(dt / sz1) : (c.arr.length < sz1 ? 1 : 2000), nx = 2, lv = 0, f1 = JSON.stringify(c.arr[0] || {}), ord = {}, flushed = 1;
+            var flush = function () { while (ord[flushed + 1]) { flushed++; take2(ord[flushed]); delete ord[flushed]; } };
+            var pump2 = function () {
+              while (lv < PAR && nx <= N1 && !F.stop && F.got < ROWMAX) { (function (pg) { lv++; var tryN = 0, go = function () { callList(rqd, pg, sz1).then(function (b) {
+                  if (pg === 2 && b.arr.length && JSON.stringify(b.arr[0]) === f1) { N1 = 1; lv--; pump2(); return; }
+                  ord[pg] = b.arr; flush(); F.got += b.arr.length; got1 += b.arr.length;
+                  if (dt <= 0 && b.arr.length < sz1) N1 = Math.min(N1, b.arr.length ? pg : pg - 1);
+                  lv--; pump2(); }, function () { if (++tryN < 3) return setTimeout(go, 800 * tryN); lv--; F.miss = (F.miss || 0) + 1; ord[pg] = []; flush(); pump2(); }); }; go(); })(nx++); }
+              if (!lv && (nx > N1 || F.stop || F.got >= ROWMAX)) { for (var q = flushed + 1; q < nx; q++) if (ord[q]) take2(ord[q]); if (got1 >= 45000 && got1 % 1000 === 0) F.capDays.push(DL[di]); oneDay(di + 1); }
+            };
+            pump2();
+          }, function () { F.miss = (F.miss || 0) + 1; oneDay(di + 1); });
+        };
+        return oneDay(0);
+      }
       var N = tot > 0 ? Math.ceil(Math.min(tot, ROWMAX) / SZ) : (a.arr.length < SZ ? 1 : Math.ceil(ROWMAX / SZ) + 1), next = 2, live = 0, first = JSON.stringify(a.arr[0] || {});   // unknown total: until a short page
       var finish = function () { var L = []; for (var p = 1; p <= N; p++) if (pages[p]) L = L.concat(pages[p]); if (L.length > FULLMAX) L = L.slice(0, FULLMAX); F.rows = L; if (G && F.got > L.length) F.sum = sumOut(G); if (F.got >= ROWMAX && (tot < 0 || tot > F.got)) F.trunc = 1; F.done = 1; };
       if (N <= 1) return finish();
@@ -545,8 +594,8 @@
         var FS = W.__biEvdFast;
         if (FS && FS.on) {
           if (FS.err) { FS.on = 0; S.slow = 1; save(S); }
-          else if (!FS.done) return out({ s: "run", pct: Math.min(95, 42 + Math.round(53 * FS.got / Math.max(1, FS.total))), msg: "⚡ Fast read · " + FS.got + (FS.total > 0 ? " of " + FS.total : "") + " rows · " + (FS.heads || []).length + " columns" });
-          else { X.heads = FS.heads; X.sum = FS.sum || null; var LF = localFilter(FS.heads, FS.rows, f); X.rows = LF.rows; S.lf = LF.notes; X.trunc = !!FS.trunc; S.total = FS.sum ? FS.sum.total : LF.rows.length < FS.rows.length ? LF.rows.length : FS.total > 0 ? FS.total : FS.rows.length; save(S); var cut0 = FS.sum ? 0 : FS.rows.length - X.rows.length, nAll = FS.sum ? FS.sum.total : FS.rows.length; return fin("done", "⚡ Read all " + nAll + (FS.total > 0 && FS.total !== nAll ? " of " + FS.total : "") + " rows" + (FS.sum ? " (first " + X.rows.length + " in full detail, all in the analysis)" : "") + " · " + X.heads.length + " columns" + (cut0 > 0 ? " · " + X.rows.length + " match your filters" : "") + (FS.miss ? " (" + FS.miss + " pages didn't answer — read again)" : "") + (FS.samePage ? " (vWork sent only one page)" : "") + (X.trunc ? " (limit of 50,000 rows — narrow the dates)" : "")); }
+          else if (!FS.done) return out({ s: "run", pct: FS.byDay ? Math.min(95, 42 + Math.round(53 * (FS.dayN - 1) / Math.max(1, FS.days))) : Math.min(95, 42 + Math.round(53 * FS.got / Math.max(1, FS.total))), msg: FS.byDay ? "⚡ Fast read day by day · day " + FS.dayN + " of " + FS.days + " (" + FS.day + ") · " + FS.got.toLocaleString("en-IN") + " rows so far" : "⚡ Fast read · " + FS.got + (FS.total > 0 ? " of " + FS.total : "") + " rows · " + (FS.heads || []).length + " columns" });
+          else { X.heads = FS.heads; X.sum = FS.sum || null; var LF = localFilter(FS.heads, FS.rows, f); X.rows = LF.rows; S.lf = LF.notes; X.trunc = !!FS.trunc; S.total = FS.sum ? FS.sum.total : LF.rows.length < FS.rows.length ? LF.rows.length : FS.total > 0 ? FS.total : FS.rows.length; save(S); var cut0 = FS.sum ? 0 : FS.rows.length - X.rows.length, nAll = FS.sum ? FS.sum.total : FS.rows.length; return fin("done", "⚡ Read all " + nAll + (FS.total > 0 && FS.total !== nAll ? " of " + FS.total : "") + " rows" + (FS.sum ? " (first " + X.rows.length + " in full detail, all in the analysis)" : "") + " · " + X.heads.length + " columns" + (cut0 > 0 ? " · " + X.rows.length + " match your filters" : "") + (FS.miss ? " (" + FS.miss + " pages didn't answer — read again)" : "") + (FS.samePage ? " (vWork sent only one page)" : "") + (FS.byDay ? " · read day by day (" + FS.days + " days)" : "") + (FS.capDays && FS.capDays.length ? " · ⚠ vWork stopped at 50,000 on " + FS.capDays.join(", ") : "") + (X.trunc ? " (limit of 1,000,000 rows — narrow the dates)" : "")); }
         }
         if (!S.slow && !S.fastTry && W.__biEvdReq) { S.fastTry = 1; save(S); startFast(R.heads, R.rows, f, S.total || totalNum()); return out({ s: "run", pct: 43, msg: "⚡ Fast read starting…" }); }
         if (!S.slow && !W.__biEvdReq && since() < 6) return out({ s: "run", pct: 42, msg: "Waiting for vWork's list…" });
