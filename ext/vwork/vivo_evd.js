@@ -515,7 +515,7 @@
         if (formOn()) { step("filters"); return out({ s: "run", pct: 10, msg: "EMI validation detail open" }); }
         var ff = W === W.top || true ? foreignFrame() : null;
         if (ff && (S.tapLk || /emi\s*validation\s*detail/i.test(qa("[class*=active],[class*=selected],[aria-selected=true],[aria-current]").map(txt).join(" "))) && since() > 3) {
-          S.deleg = 1; S.subJob = { id: S.id + "f", mode: "evd", f: S.f, max: S.max, big: !!(job && job.big) }; S.t0 = S.tick; W.__biEvdSub = null; save(S);
+          S.deleg = 1; S.subJob = { id: S.id + "f", mode: "evd", f: S.f, max: (job && +job.max) || 1000000, big: !!(job && job.big) }; S.t0 = S.tick; W.__biEvdSub = null; save(S);   // max = the full row limit (not the screen-page count) — else the report window stopped at 50,000
           return out({ s: "run", pct: 10, msg: "Working inside the report window…" });
         }
         var lk = leaf(/^emi\s*validation\s*det(ail)?s?\.*…?$/i).filter(function (e) { return !e.closest("table,.arco-table,.el-table,.ant-table,.vxe-table"); })[0];
