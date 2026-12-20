@@ -47,18 +47,40 @@
       next();
     });
   }
+  // 🗺 state of a row from the retailer number: first 2 letters (Maharashtra: first 3 — MHA Aurangabad, MHN Nagpur, MHM Mumbai, MHP Pune)
+  var RETST_M = { BR: "Bihar", GJ: "Gujarat", AP: "Telangana (AP & TS)", TS: "Telangana (AP & TS)", TG: "Telangana (AP & TS)", NE: "North East", DL: "Delhi", UP: "Uttar Pradesh", RJ: "Rajasthan", PB: "Punjab", HR: "Haryana", HP: "Himachal Pradesh", JK: "Jammu & Kashmir", UK: "Uttarakhand", UT: "Uttarakhand", MP: "Madhya Pradesh", CG: "Chhattisgarh", CT: "Chhattisgarh", OD: "Odisha", OR: "Odisha", WB: "West Bengal", JH: "Jharkhand", KA: "Karnataka", KL: "Kerala", TN: "Tamil Nadu", GA: "Goa", AS: "Assam", CH: "Chandigarh" };
+  var RETST_MH = { MHA: "Maharashtra - Aurangabad", MHN: "Maharashtra - Nagpur", MHM: "Maharashtra - Mumbai", MHP: "Maharashtra - Pune" };
+  function retState(v) { var p = String(v == null ? "" : v).trim().toUpperCase().replace(/[^A-Z0-9]/g, ""); if (!/^[A-Z]{2}/.test(p)) return ""; if (p.slice(0, 2) === "MH") return RETST_MH[p.slice(0, 3)] || "Maharashtra"; return RETST_M[p.slice(0, 2)] || p.slice(0, 2); }
+  var PLACE = { "Maharashtra - Aurangabad": [19.88, 75.34], "Maharashtra - Nagpur": [21.15, 79.09], "Maharashtra - Mumbai": [19.08, 72.88], "Maharashtra - Pune": [18.52, 73.86], "North East": [26.14, 91.74], "Telangana (AP & TS)": [17.39, 78.49], "Chandigarh": [30.73, 76.78] };
+  function xy(name) {   // where a state company sits on the India map
+    if (PLACE[name]) return [(PLACE[name][1] - 68.1) / 29.3 * 1000, (37.1 - PLACE[name][0]) / 30.4 * 1122];
+    var Lb = MAP && MAP.labels; if (!Lb) return null; if (Lb[name]) return Lb[name]; var s = stateOf(name); if (s && Lb[s]) return Lb[s];
+    var c = STC[String(name).toUpperCase()]; return c && Lb[c] ? Lb[c] : null;
+  }
+  function short(n) { return String(n).replace(/^Maharashtra - /, "MH ").replace(/ \(AP & TS\)/, "").replace("Jammu & Kashmir", "J&K").replace("Himachal Pradesh", "Himachal").replace("Madhya Pradesh", "MP").replace("Uttar Pradesh", "UP").replace("Andhra Pradesh", "AP"); }
   function build() {
     if (!SEL) return toast("Pick a saved read");
     $("film").innerHTML = '<div class="card">⏳ Reading the month…</div>';
     getRun(SEL, function (run) {
-      var day = {}, co = {}, fin = {}, cd = {}, fd = {}, act = {}, tot = 0, add = function (d, c, f, a, w) { if (!d) return; tot += w; day[d] = (day[d] || 0) + w; if (c) { co[c] = 1; (cd[d] = cd[d] || {})[c] = (cd[d][c] || 0) + w; } if (f) { fin[f] = (fin[f] || 0) + w; (fd[d] = fd[d] || {})[f] = (fd[d][f] || 0) + w; } if (a) act[a] = (act[a] || 0) + w; };
-      if (run.sum && run.sum.rows) { var H = run.sum.heads, ix = function (re) { return H.findIndex(function (h) { return re.test(h); }); }, ic = ix(/^state$/i) >= 0 ? ix(/^state$/i) : ix(/^company$/i), ifn = ix(/finance/i), iv = ix(/validation/i), ia = ix(/activation date/i), nh = H.length, dic = run.sum.dict;
-        run.sum.rows.forEach(function (r) { var g = function (i) { return i >= 0 ? dic[i][r[i]] : ""; }; add(ymd(g(iv)), g(ic), g(ifn), ymd(g(ia)), r[nh] || 1); }); }
-      else { var hd = run.heads.map(function (h) { return String(h); }), f = function (re, not) { return hd.findIndex(function (h) { return re.test(h) && !(not && not.test(h)); }); }, ic2 = f(/compan|state/i, /finance/i), if2 = f(/financ|partner/i), iv2 = f(/valid|creat|time|date/i, /activ/i), ia2 = f(/activ\w*\s*(date|time)/i);
-        run.rows.forEach(function (r) { add(ymd(r[iv2]), ic2 >= 0 ? r[ic2] : "", if2 >= 0 ? r[if2] : "", ia2 >= 0 ? ymd(r[ia2]) : "", 1); }); }
+      var day = {}, co = {}, fin = {}, cd = {}, fd = {}, act = {}, tot = 0, ST = {}, note = "";
+      var add = function (d, c, f, a, w) { if (!d) return; tot += w; day[d] = (day[d] || 0) + w; if (c) { co[c] = 1; (cd[d] = cd[d] || {})[c] = (cd[d][c] || 0) + w; var s = ST[c] || (ST[c] = { n: 0, act: 0, fin: {}, day: {} }); s.n += w; if (a) s.act += w; if (f) s.fin[f] = (s.fin[f] || 0) + w; s.day[d] = (s.day[d] || 0) + w; } if (f) { fin[f] = (fin[f] || 0) + w; (fd[d] = fd[d] || {})[f] = (fd[d][f] || 0) + w; } if (a) act[a] = (act[a] || 0) + w; };
+      var full = function (rows) {   // row-by-row: the state comes from the retailer number
+        var hd = run.heads.map(function (h) { return String(h); }), nz = hd.map(function (h) { return h.toLowerCase().replace(/[^a-z0-9]/g, ""); }), f = function (re, not) { return hd.findIndex(function (h) { return re.test(h) && !(not && not.test(h)); }); };
+        var irn = nz.findIndex(function (h) { return /^(retailer(number|no|code|id|num)|storecode|dealercode|shopcode)$/.test(h); });
+        if (irn < 0) { var best = -1, bs = 0.6; hd.forEach(function (h, i) { if (!/retail|store|dealer|shop|code|number/i.test(h) || /imei|mobile|phone/i.test(h)) return; var k = 0, n = 0; rows.slice(0, 300).forEach(function (r) { var v = String(r[i] || "").trim(); if (!v) return; n++; if (/^[A-Z]{2}[A-Z]{0,3}\d{4,}$/i.test(v)) k++; }); if (n && k / n > bs) { bs = k / n; best = i; } }); irn = best; }
+        var ic2 = irn >= 0 ? -1 : f(/compan|^state$/i, /finance/i), if2 = f(/financ|partner/i), iv2 = f(/valid|creat|time|date/i, /activ/i), ia2 = f(/activ\w*\s*(date|time)|^activat/i);
+        rows.forEach(function (r) { add(ymd(r[iv2]), irn >= 0 ? retState(r[irn]) : ic2 >= 0 ? r[ic2] : "", if2 >= 0 ? r[if2] : "", ia2 >= 0 ? ymd(r[ia2]) : "", 1); });
+        return irn >= 0 || ic2 >= 0;
+      };
+      if (run.sum && run.sum.rows) {
+        var H = run.sum.heads, ix = function (re) { return H.findIndex(function (h) { return re.test(h); }); }, is = ix(/^state$/i), ic = is >= 0 ? is : ix(/^company$/i), ifn = ix(/finance/i), iv = ix(/validation/i), ia = ix(/activation date/i), nh = H.length, dic = run.sum.dict;
+        if (ic >= 0) run.sum.rows.forEach(function (r) { var g = function (i) { return i >= 0 ? dic[i][r[i]] : ""; }; add(ymd(g(iv)), g(ic), g(ifn), ymd(g(ia)), r[nh] || 1); });
+        else { full(run.rows); note = "This read was made before states were added — the map uses its first " + fmt(run.rows.length) + " rows. Read the report again for every row."; }
+      } else full(run.rows);
       var days = Object.keys(day).sort(); if (days.length < 2) { $("film").innerHTML = '<div class="card">This read has fewer than 2 days with validations — read a longer period.</div>'; return; }
       var cos = Object.keys(co), st = {}; cos.forEach(function (c) { st[c] = stateOf(c); });
-      D = { days: days, day: day, cos: cos, st: st, cd: cd, fd: fd, fin: fin, act: act, tot: tot, f: run.f || {} };
+      var off = cos.filter(function (c) { return !xy(c); });
+      D = { days: days, day: day, cos: cos, st: st, cd: cd, fd: fd, fin: fin, act: act, tot: tot, f: run.f || {}, ST: ST, note: note, off: off, hasAct: Object.keys(act).length > 0 };
       D.hl = highlights(); film();
     });
   }
@@ -81,10 +103,21 @@
   function film() {
     var tall = OPT.ratio === "9:16", W = tall ? 1080 : 1280, H = tall ? 1920 : 720;
     $("film").innerHTML = '<div class="card"><div class="rp"><canvas id="cv" width="' + W + '" height="' + H + '"></canvas></div><div class="bar2" style="margin-top:8px"><button class="btn pri" id="play">▶ Play</button><button class="btn sec" id="rec">⏺ Save as video</button><button class="btn sec" id="png">🖼 Poster</button></div><div class="mut" id="rst" style="margin-top:6px">' + D.days.length + " days · " + fmt(D.tot) + " validations · " + D.cos.length + " companies</div></div>";
+    $("film").insertAdjacentHTML("beforeend", analysis());
+    if ($("axl")) $("axl").onclick = function () { var SL = Object.keys(D.ST).sort(function (a, b) { return D.ST[b].n - D.ST[a].n; }); var rows = [["State", "Validations", "Share %", "Activated", "Activation %", "Top finance partner", "Best day", "Best day validations"]].concat(SL.map(function (s) { var o = D.ST[s], tf = Object.keys(o.fin).sort(function (a, b) { return o.fin[b] - o.fin[a]; })[0] || "", bd = Object.keys(o.day).sort(function (a, b) { return o.day[b] - o.day[a]; })[0] || ""; return [s, Math.round(o.n), Math.round(o.n / D.tot * 1000) / 10, Math.round(o.act), o.n ? Math.round(o.act / o.n * 1000) / 10 : 0, tf, bd, bd ? Math.round(o.day[bd]) : 0]; }));
+      var days = [["Day"].concat(SL)].concat(D.days.map(function (d) { return [d].concat(SL.map(function (s) { return Math.round((D.cd[d] || {})[s] || 0); })); })); download(xlsx([{ name: "States", rows: rows }, { name: "State x day", rows: days }]), "EMI_validation_states_" + D.days[0] + "_" + D.days[D.days.length - 1] + ".xlsx"); };
     var cv = $("cv"); frame(cv.getContext("2d"), W, H, 0);
     $("play").onclick = function () { run(cv, false); };
     $("rec").onclick = function () { run(cv, true); };
     $("png").onclick = function () { frame(cv.getContext("2d"), W, H, 1); cv.toBlob(function (b) { download(b, "Month_in_60s_poster.png"); }); };
+  }
+  function analysis() {   // the state-wise picture under the film
+    var SL = Object.keys(D.ST).sort(function (a, b) { return D.ST[b].n - D.ST[a].n; }); if (!SL.length) return '<div class="card" style="color:#B42318">No state found in this read — it needs the Retailer number column.</div>';
+    var amx = Math.max.apply(null, SL.map(function (s) { return D.ST[s].n ? D.ST[s].act / D.ST[s].n : 0; }));
+    return '<div class="card"><b>🗺 State-wise EMI validation · ' + SL.length + " states · " + fmt(D.tot) + " validations · " + D.days[0] + " → " + D.days[D.days.length - 1] + "</b>" + (D.note ? '<div class="mut" style="color:#B54708">' + esc(D.note) + "</div>" : "") + (D.off.length ? '<div class="mut">Not on the map (unknown code): ' + esc(D.off.join(", ")) + "</div>" : "") +
+      '<div style="overflow:auto;margin-top:8px"><table class="tb"><tr><th>#</th><th>State</th><th>Validations</th><th>Share</th>' + (D.hasAct ? "<th>Activated</th><th>Activation %</th>" : "") + "<th>Top finance partner</th><th>Best day</th></tr>" +
+      SL.map(function (s, i) { var o = D.ST[s], ap = o.n ? o.act / o.n : 0, tf = Object.keys(o.fin).sort(function (a, b) { return o.fin[b] - o.fin[a]; })[0] || "—", bd = Object.keys(o.day).sort(function (a, b) { return o.day[b] - o.day[a]; })[0] || ""; return "<tr><td>" + (i + 1) + "</td><td><b>" + esc(s) + '</b></td><td class="n">' + fmt(o.n) + '</td><td class="n">' + Math.round(o.n / D.tot * 1000) / 10 + "%</td>" + (D.hasAct ? '<td class="n">' + fmt(o.act) + '</td><td class="n" style="color:' + (ap >= amx * 0.9 ? "#13693F" : ap < amx * 0.6 ? "#B42318" : "#B54708") + ';font-weight:700">' + Math.round(ap * 1000) / 10 + "%</td>" : "") + "<td>" + esc(tf) + (o.fin[tf] ? ' <span class="mut">' + Math.round(o.fin[tf] / o.n * 100) + "%</span>" : "") + "</td><td>" + esc(bd) + (bd ? ' <span class="mut">' + fmt(o.day[bd]) + "</span>" : "") + "</td></tr>"; }).join("") +
+      '</table></div><div class="bar2" style="margin-top:8px"><button class="btn sec" id="axl">⬇ Excel (states + state × day)</button></div></div>';
   }
   var PATHS = null;
   function mapPaths(sc, ox, oy) { if (!MAP) return []; return Object.keys(MAP.paths).map(function (k) { var p = new Path2D(); try { var m = new DOMMatrix([sc, 0, 0, sc, ox, oy]); p.addPath(new Path2D(MAP.paths[k]), m); } catch (e) { } return p; }); }
@@ -101,18 +134,19 @@
     var mx = tall ? 40 : 30, my = tall ? 380 : 120, mw = tall ? W - 80 : W * 0.46, mh = tall ? 980 : H - 150, sc = MAP ? Math.min(mw / MAP.w, mh / MAP.h) : 1, ox = mx + (mw - (MAP ? MAP.w * sc : 0)) / 2, oy = my;
     if (!PATHS || PATHS.sc !== sc) { PATHS = mapPaths(sc, ox, oy); PATHS.sc = sc; }
     g.fillStyle = "#262B6B"; g.strokeStyle = "#4A50A8"; g.lineWidth = 1; PATHS.forEach(function (p) { g.fill(p); g.stroke(p); });
-    var sv = {}; Object.keys(cum).forEach(function (c) { var s = D.st[c]; if (s) sv[s] = (sv[s] || 0) + cum[c]; }); var smax = Math.max.apply(null, Object.keys(sv).map(function (k) { return sv[k]; }).concat([1])), today = D.cd[D.days[di]] || {}, st2 = {};
-    Object.keys(today).forEach(function (c) { var s = D.st[c]; if (s) st2[s] = (st2[s] || 0) + today[c]; });
-    Object.keys(sv).forEach(function (s) { var L = MAP && MAP.labels[s]; if (!L) return; var x = ox + L[0] * sc, y = oy + L[1] * sc, r = 4 + Math.sqrt(sv[s] / smax) * (tall ? 70 : 44), pulse = st2[s] ? (1 - fr) * 14 : 0;
-      if (pulse) { g.beginPath(); g.arc(x, y, r + pulse, 0, 6.283); g.fillStyle = "rgba(255,183,77," + (0.35 * (1 - fr)).toFixed(2) + ")"; g.fill(); }
-      g.beginPath(); g.arc(x, y, r, 0, 6.283); g.fillStyle = "rgba(124,135,255,.75)"; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 1.5; g.stroke();
-      if (r > 16) { g.fillStyle = "#fff"; g.font = "700 " + (tall ? 22 : 13) + "px system-ui"; var lb = fmt(sv[s]); g.fillText(lb, x - g.measureText(lb).width / 2, y + 5); } });
+    var smax = Math.max.apply(null, Object.keys(cum).map(function (k) { return cum[k]; }).concat([1])), today = D.cd[D.days[di]] || {};
+    var bubbles = Object.keys(cum).map(function (c) { var L0 = xy(c); return L0 ? { c: c, x: ox + L0[0] * sc, y: oy + L0[1] * sc, v: cum[c], r: (tall ? 7 : 5) + Math.sqrt(cum[c] / smax) * (tall ? 62 : 38) } : null; }).filter(Boolean).sort(function (a, b) { return b.v - a.v; });
+    bubbles.slice().reverse().forEach(function (b) { var pulse = today[b.c] ? (1 - fr) * 12 : 0;
+      if (pulse) { g.beginPath(); g.arc(b.x, b.y, b.r + pulse, 0, 6.283); g.fillStyle = "rgba(255,183,77," + (0.4 * (1 - fr)).toFixed(2) + ")"; g.fill(); }
+      g.beginPath(); g.arc(b.x, b.y, b.r, 0, 6.283); g.fillStyle = "rgba(124,135,255,.72)"; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 1.4; g.stroke(); });
+    bubbles.forEach(function (b, i) { var fs = tall ? (i < 8 ? 24 : 19) : (i < 8 ? 13 : 11), lb = short(b.c), nv = fmt(b.v); g.font = "700 " + fs + "px system-ui"; var w = Math.max(g.measureText(lb).width, g.measureText(nv).width), lx = b.x + b.r + 4, ly = b.y; if (lx + w > ox + MAP.w * sc + 60) lx = b.x - b.r - 4 - w;
+      g.fillStyle = "rgba(14,18,48,.65)"; g.fillRect(lx - 3, ly - fs - 1, w + 6, fs * 2 + 4); g.fillStyle = "#fff"; g.fillText(lb, lx, ly - 2); g.fillStyle = "#FFB74D"; g.fillText(nv, lx, ly + fs); });
     // league (bar race)
     var bx = tall ? 50 : W * 0.52, by = tall ? 1400 : 130, bw = tall ? W - 100 : W * 0.44, rows = tall ? 8 : 10, bh = tall ? 46 : 38, L = Object.keys(cum).sort(function (a, b) { return cum[b] - cum[a]; }).slice(0, rows), lmax = cum[L[0]] || 1;
-    g.fillStyle = "#fff"; g.font = "800 " + (tall ? 34 : 20) + "px system-ui"; g.fillText("🏆 State company league", bx, by - 10);
+    g.fillStyle = "#fff"; g.font = "800 " + (tall ? 34 : 20) + "px system-ui"; g.fillText("🏆 State league — validations so far", bx, by - 10);
     var COL = ["#7C87FF", "#12B76A", "#F79009", "#EE46BC", "#0BA5EC", "#7A5AF8", "#F04438", "#15B79E", "#B54708", "#667085"];
     L.forEach(function (c, i) { var y = by + 12 + i * (bh + 8), w = Math.max(6, bw * 0.62 * cum[c] / lmax); g.fillStyle = COL[i % COL.length]; g.beginPath(); if (g.roundRect) g.roundRect(bx + bw * 0.36, y, w, bh, 8); else g.rect(bx + bw * 0.36, y, w, bh); g.fill();
-      g.fillStyle = "#E4E6FF"; g.font = "600 " + (tall ? 26 : 15) + "px system-ui"; var nm = String(c).slice(0, tall ? 22 : 24); g.fillText(nm, bx, y + bh * 0.66); g.fillStyle = "#fff"; g.font = "800 " + (tall ? 26 : 15) + "px system-ui"; g.fillText(fmt(cum[c]), bx + bw * 0.36 + w + 8, y + bh * 0.66); });
+      g.fillStyle = "#E4E6FF"; g.font = "600 " + (tall ? 26 : 15) + "px system-ui"; var nm = short(c).slice(0, tall ? 22 : 24); g.fillText(nm, bx, y + bh * 0.66); g.fillStyle = "#fff"; g.font = "800 " + (tall ? 26 : 15) + "px system-ui"; g.fillText(fmt(cum[c]), bx + bw * 0.36 + w + 8, y + bh * 0.66); });
     // finance share strip
     var fy = tall ? 1800 : H - 70, fx = tall ? 50 : W * 0.52, fw = tall ? W - 100 : W * 0.44, FL = Object.keys(cf).sort(function (a, b) { return cf[b] - cf[a]; }), ftot = FL.reduce(function (s, k) { return s + cf[k]; }, 0) || 1, xx = fx;
     g.fillStyle = "#B9BEF7"; g.font = "700 " + (tall ? 24 : 13) + "px system-ui"; g.fillText("💳 Finance partners", fx, fy - 10);
@@ -123,6 +157,18 @@
     // highlight caption
     var hl = D.hl.filter(function (h) { return h.i <= di && h.i > di - Math.max(2, n / 10); }).slice(-1)[0];
     if (hl) { var cw = tall ? W - 100 : W * 0.44, cx = tall ? 50 : 36, cy = tall ? 1260 : H - 118; g.fillStyle = "rgba(255,183,77,.95)"; g.beginPath(); if (g.roundRect) g.roundRect(cx, cy, cw, tall ? 70 : 42, 12); else g.rect(cx, cy, cw, tall ? 70 : 42); g.fill(); g.fillStyle = "#1B1F3B"; g.font = "800 " + (tall ? 32 : 19) + "px system-ui"; g.fillText(hl.t.slice(0, 48), cx + 16, cy + (tall ? 46 : 28)); }
+    if (t > 0.88 && D.ST) {   // 📊 closing state scorecard
+      var al = Math.min(1, (t - 0.88) / 0.05), SL = Object.keys(D.ST).sort(function (a, b) { return D.ST[b].n - D.ST[a].n; }).slice(0, tall ? 16 : 12), px = tall ? 40 : 60, py = tall ? 380 : 70, pw = W - px * 2, rh = tall ? 72 : 44;
+      g.globalAlpha = al; g.fillStyle = "rgba(14,18,48,.96)"; g.fillRect(px - 20, py - 50, pw + 40, rh * (SL.length + 1) + 70);
+      g.fillStyle = "#fff"; g.font = "800 " + (tall ? 40 : 24) + "px system-ui"; g.fillText("📊 State scorecard — " + fmt(D.tot) + " validations", px, py - 12);
+      var cols = D.hasAct ? [["State", 0], ["Validations", 0.42], ["Share", 0.6], ["Activation %", 0.74]] : [["State", 0], ["Validations", 0.5], ["Share", 0.75]];
+      g.font = "700 " + (tall ? 24 : 14) + "px system-ui"; g.fillStyle = "#8C93F0"; cols.forEach(function (c) { g.fillText(c[0], px + pw * c[1], py + rh * 0.6); });
+      var amx = Math.max.apply(null, SL.map(function (s) { return D.ST[s].n ? D.ST[s].act / D.ST[s].n : 0; }).concat([0.01]));
+      SL.forEach(function (s, i) { var y = py + rh * (i + 1.6), o = D.ST[s], ap = o.n ? o.act / o.n : 0; g.fillStyle = i % 2 ? "rgba(255,255,255,.04)" : "rgba(255,255,255,.09)"; g.fillRect(px - 10, y - rh * 0.68, pw + 20, rh);
+        g.fillStyle = "#fff"; g.font = "700 " + (tall ? 28 : 16) + "px system-ui"; g.fillText((i + 1) + ". " + short(s), px, y); g.fillText(fmt(o.n), px + pw * cols[1][1], y); g.fillText(Math.round(o.n / D.tot * 1000) / 10 + "%", px + pw * cols[2][1], y);
+        if (D.hasAct) { g.fillStyle = ap >= amx * 0.9 ? "#12B76A" : ap < amx * 0.6 ? "#F97066" : "#FFB74D"; g.fillText(Math.round(ap * 1000) / 10 + "%", px + pw * cols[3][1], y); } });
+      g.globalAlpha = 1;
+    }
     g.fillStyle = "rgba(255,255,255,.45)"; g.font = "600 " + (tall ? 22 : 12) + "px system-ui"; g.fillText("vivo Business Innovation · Month in 60 seconds", tall ? 50 : 36, H - (tall ? 30 : 10));
   }
   function voice() {   // AI voice-over (same engines as the decks); empty when not set up

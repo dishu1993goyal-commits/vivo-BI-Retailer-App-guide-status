@@ -7341,6 +7341,10 @@ export const LINK_CATALOG = {
 [
 "png",
 "🖼 Poster"
+],
+[
+"axl",
+"⬇ Excel (states + state × day)"
 ]
 ]
 },
