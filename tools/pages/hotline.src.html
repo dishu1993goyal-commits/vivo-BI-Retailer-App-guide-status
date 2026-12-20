@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>BI Hotline</title>
+<style>
+/*@@CSS@@*/
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px}.tabs button{flex:0 0 auto;border:0;background:#fff;border-radius:99px;padding:8px 13px;font:inherit;font-weight:800;font-size:13px;cursor:pointer;box-shadow:0 1px 6px rgba(20,24,51,.06)}.tabs button.on{background:#1F2347;color:#fff}
+.mic{width:140px;height:140px;border-radius:50%;border:0;background:linear-gradient(135deg,#3C3CD6,#7A5AF8);color:#fff;font-size:54px;box-shadow:0 10px 30px rgba(60,60,214,.35);cursor:pointer;display:block;margin:14px auto 6px}
+.mic.rec{background:linear-gradient(135deg,#D92D20,#F79009);animation:pu 1.1s infinite}@keyframes pu{50%{transform:scale(1.06)}}
+.ans{background:linear-gradient(135deg,#F4F2FF,#EEF7FF);border:1px solid #D9D6FF;border-radius:14px;padding:12px 14px;margin-top:10px;font-size:15px;line-height:1.6}
+.q{font-size:13px;color:var(--mut);margin-top:8px}.mut{color:var(--mut);font-size:12px}textarea,input[type=text]{width:100%;box-sizing:border-box;font:inherit;font-size:14px;border:1px solid #DDE1EE;border-radius:10px;padding:9px}
+.chipq{display:inline-block;margin:4px 4px 0 0;padding:6px 10px;border-radius:99px;background:#EEF0FF;font-size:12.5px;cursor:pointer}
+code{background:#F1F2F6;border-radius:6px;padding:1px 5px;font-size:12px;word-break:break-all}
+</style>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">📞</span></div>
+<h1>📞 BI Hotline</h1><p>Ask in Hindi or English — by voice or text — “Aurangabad mein kal kitne EMI validation hue?” — and get the answer spoken back in a second. State teams can also ask on WhatsApp with a voice note.</p></div>
+<div class="wrap"><div class="tabs" id="tabs"></div><div id="view"><div class="card">⏳ Loading…</div></div></div>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var V = $("view"), TAB = "ask", HO = false, INFO = null, CFG = null, H = [], REC = null, AUD = null;
+  try { HO = (JSON.parse(localStorage.getItem("biw-auth") || "{}").app || "") === "admin"; } catch (e) { }
+  function tabs() { var T = [["ask", "🎙 Ask"]].concat(HO ? [["wa", "💬 WhatsApp"], ["log", "🗒 Log"]] : []); $("tabs").innerHTML = T.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (TAB === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join(""); [].forEach.call($("tabs").children, function (b) { b.onclick = function () { TAB = b.dataset.t; draw(); }; }); }
+  function draw() { tabs(); if (TAB === "ask") return dAsk(); if (TAB === "wa") return dWa(); return dLog(); }
+  function dAsk() {
+    V.innerHTML = '<div class="card" style="text-align:center"><div class="mut">' + (INFO && INFO.pack ? "Data from " + new Date(INFO.pack.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + " · published by " + esc(INFO.pack.by || "HO") : "⚠ No data published yet — HO: Product permissions → ⚖️ Partner Court → 📞 Publish to BI Hotline") + '</div><button class="mic" id="mic">🎙</button><div class="mut" id="mst">Tap and speak · tap again to send</div>' +
+      '<div style="display:flex;gap:6px;margin-top:10px"><input type="text" id="qt" placeholder="…or type: Delhi mein Benow ke kitne validation hue?"><button class="btn pri" id="qs">Ask</button></div>' +
+      '<div style="text-align:left;margin-top:6px">' + ["Aurangabad mein kal kitne EMI validation hue?", "Which finance partner has the most validations?", "Kis state mein activation sabse kam hai?", "Benow ki API failure kitni hai?", "Top 5 companies by validations"].map(function (q) { return '<span class="chipq">' + esc(q) + "</span>"; }).join("") + "</div></div>" +
+      '<div id="ans">' + H.slice(0, 10).map(function (x) { return '<div class="q">🗣 ' + esc(x.q) + '</div><div class="ans">' + esc(x.a) + ' <a href="#" data-sp="' + esc(x.a) + '" style="text-decoration:none">🔊</a></div>'; }).join("") + "</div>";
+    $("mic").onclick = mic; $("qs").onclick = function () { var q = $("qt").value.trim(); if (q) ask({ q: q }); };
+    $("qt").onkeydown = function (e) { if (e.key === "Enter") $("qs").click(); };
+    [].forEach.call(V.querySelectorAll(".chipq"), function (c) { c.onclick = function () { ask({ q: c.textContent }); }; });
+    [].forEach.call(V.querySelectorAll("[data-sp]"), function (a) { a.onclick = function (e) { e.preventDefault(); speak(a.dataset.sp); }; });
+  }
+  function mic() {
+    if (REC) { try { REC.stop(); } catch (e) { } return; }
+    if (!navigator.mediaDevices || !window.MediaRecorder) return toast("Voice isn't available here — type the question");
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
+      var ch = [], mt = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].filter(function (m) { return MediaRecorder.isTypeSupported(m); })[0];
+      REC = new MediaRecorder(s, mt ? { mimeType: mt } : {}); REC.ondataavailable = function (e) { if (e.data.size) ch.push(e.data); };
+      REC.onstop = function () { s.getTracks().forEach(function (t) { t.stop(); }); $("mic").classList.remove("rec"); var b = new Blob(ch, { type: REC.mimeType || "audio/webm" }); REC = null; if (b.size < 1500) { $("mst").textContent = "Too short — hold on a little longer"; return; } var rd = new FileReader(); rd.onload = function () { ask({ audio: rd.result }); }; rd.readAsDataURL(b); };
+      REC.start(); $("mic").classList.add("rec"); $("mst").textContent = "🔴 Listening… tap to send"; setTimeout(function () { if (REC) REC.stop(); }, 30000);
+    }, function () { toast("Allow the microphone to ask by voice"); });
+  }
+  function ask(body) {
+    $("mst") && ($("mst").textContent = "⏳ Thinking…");
+    api(Object.assign({ action: "hot-ask" }, body)).then(function (r) {
+      if (!r.ok) { toast(r.error || "Try again"); if ($("mst")) $("mst").textContent = r.error || "Try again"; return; }
+      H.unshift({ q: r.q, a: r.a }); dAsk(); speak(r.a);
+    });
+  }
+  function speak(text) {
+    if (AUD) { try { AUD.pause(); } catch (e) { } }
+    var hi = /[\u0900-\u097F]/.test(text);
+    api({ action: "ar-tts", text: text, lang: hi ? "hi" : "en" }).then(function (r) {
+      if (r.ok && r.b64) { AUD = new Audio("data:audio/wav;base64," + r.b64); AUD.play().catch(function () { }); return; }
+      if (window.speechSynthesis) { var u = new SpeechSynthesisUtterance(text); u.lang = hi ? "hi-IN" : "en-IN"; speechSynthesis.speak(u); }
+    });
+  }
+  function dWa() {
+    V.innerHTML = '<div class="card">⏳</div>';
+    api({ action: "hot-get" }).then(function (r) {
+      if (!r.ok) { V.innerHTML = '<div class="card">' + esc(r.error) + "</div>"; return; } CFG = r;
+      var hook = location.origin + "/api/wa-hook";
+      V.innerHTML = '<div class="card"><b>💬 BI Hotline on WhatsApp</b><div class="mut" style="margin-top:2px">State teams send a text or a <b>voice note</b> to your WhatsApp Business number; the hotline replies with the answer in their language. Only the numbers below can ask.</div>' +
+        '<div style="margin-top:10px;font-size:13px"><b>WhatsApp number:</b> ' + (r.wa.ready ? "✅ connected (Meta Cloud API, same number as Retailer payout links)" : "⚠ not connected — add the Meta token + phone number ID in 💸 Retailer pay → WhatsApp first") + (r.wa.provider === "periskope" ? '<div style="color:#B54708;font-size:12px">The payout links use Periskope; the hotline needs the Meta Cloud API number (Coexistence works).</div>' : "") + "</div>" +
+        '<label class="lb" style="margin-top:10px">Allowed numbers (state BI members — one per line)</label><textarea id="wal" rows="5">' + esc((r.cfg.allow || []).join("\n")) + "</textarea>" +
+        '<label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:13px"><input type="checkbox" id="waon"' + (r.cfg.on ? " checked" : "") + "> Hotline answers on WhatsApp</label>" +
+        '<div class="bar2" style="margin-top:8px"><button class="btn pri" id="was">💾 Save</button></div>' +
+        '<div class="help" style="margin-top:10px;font-size:12.5px"><b>One-time set-up in Meta (developers.facebook.com → your app → WhatsApp → Configuration → Webhook)</b><br>1. Callback URL: <code>' + esc(hook) + '</code><br>2. Verify token: <code>' + esc(r.cfg.verify || "(tap Save to create one)") + "</code><br>3. Subscribe to <b>messages</b>.<br>Replies are free-form text inside WhatsApp's 24-hour window (the member messages first). Voice notes are turned into text by the AI voice engine before answering.</div></div>";
+      $("was").onclick = function () { api({ action: "hot-save", allow: $("wal").value, on: $("waon").checked, verify: (CFG.cfg && CFG.cfg.verify) || "" }).then(function (x) { toast(x.ok ? "✓ Saved" : x.error); if (x.ok) dWa(); }); };
+    });
+  }
+  function dLog() {
+    api({ action: "hot-get" }).then(function (r) {
+      if (!r.ok) { V.innerHTML = '<div class="card">' + esc(r.error) + "</div>"; return; }
+      V.innerHTML = '<div class="card"><b>🗒 Questions asked (' + r.log.length + ")</b>" + (r.pack ? '<div class="mut">Data pack: ' + Math.round(r.pack.size / 1000) + " KB · " + new Date(r.pack.at).toLocaleString("en-IN") + "</div>" : "") + r.log.map(function (x) { return '<div style="margin-top:8px;font-size:13px"><b>' + esc(x.who || "") + '</b> <span class="mut">· ' + (x.via === "whatsapp" ? "💬 WhatsApp" : "🎙 app") + " · " + new Date(x.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + "</span><br>🗣 " + esc(x.q) + "<br>💡 " + esc(x.a) + "</div>"; }).join("") + "</div>";
+    });
+  }
+  api({ action: "hot-info" }).then(function (r) { INFO = r.ok ? r : null; draw(); });
+})();
+</script>
+</body>
+</html>

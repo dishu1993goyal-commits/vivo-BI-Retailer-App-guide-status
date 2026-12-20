@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Partner AI Desk</title>
+<style>
+/*@@CSS@@*/
+.mut{color:var(--mut);font-size:12px}textarea,input[type=text]{width:100%;box-sizing:border-box;font:inherit;font-size:14px;border:1px solid #DDE1EE;border-radius:10px;padding:9px}
+.ans{background:linear-gradient(135deg,#F4F2FF,#EEF7FF);border:1px solid #D9D6FF;border-radius:14px;padding:12px 14px;margin-top:10px;font-size:14px;line-height:1.6;white-space:pre-wrap}
+.lk{border:1px solid #E4E6F3;border-radius:12px;padding:10px;margin-top:8px}.pill{display:inline-block;font-size:11px;font-weight:700;border-radius:99px;padding:2px 8px;margin:2px;background:#EEF0FF;color:#3346C9}
+</style>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo"></span><span class="sp"></span><span class="hic">🤝</span></div>
+<h1 id="h1">🤝 Partner AI Desk</h1><p id="hp">A secure link for each finance partner (BFL, Pine Labs, HDB…). They type an IMEI and ask “why was this rejected?” — the answer comes from their own API calls and vivo's EMI validation, with the next step. No more mails and calls for every IMEI.</p></div>
+<div class="wrap"><div id="view"><div class="card">⏳ Loading…</div></div></div>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var V = $("view"), TOK = "";
+  try { TOK = (new URLSearchParams(location.search).get("p") || "").replace(/[^a-f0-9]/g, ""); } catch (e) { }
+  function papi(body) { return fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json", "X-BI-App": "1" }, body: JSON.stringify(Object.assign({ app: "state", p: TOK }, body)) }).then(function (r) { return r.json(); }).catch(function () { return { ok: false, error: "Network problem — try again" }; }); }
+  // ================= partner view (secure link) =================
+  function partner() {
+    papi({ action: "pdk-p-info" }).then(function (r) {
+      if (!r.ok) { V.innerHTML = '<div class="card">' + esc(r.error) + "</div>"; return; }
+      $("h1").textContent = "🤝 vivo EMI desk · " + r.partner; $("hp").textContent = "Type one or more IMEIs (up to 25) and your question. The answer is based on your API calls to vivo and vivo's EMI validation record" + (r.data ? " (data " + (r.data.from || "") + " → " + (r.data.to || "") + ")." : ".");
+      V.innerHTML = '<div class="card"><label class="lb">IMEI(s)</label><textarea id="im" rows="3" placeholder="861633081581031"></textarea><label class="lb">Your question (optional)</label><input type="text" id="q" placeholder="Why was this IMEI rejected? What should we do?"><div class="bar2" style="margin-top:8px"><button class="btn pri" id="go">Ask vivo</button></div></div><div id="out"></div>';
+      $("go").onclick = function () {
+        var ims = $("im").value; if (!ims.trim()) return toast("Type an IMEI"); $("out").innerHTML = '<div class="card">⏳ Checking your API calls and vivo\'s records…</div>';
+        papi({ action: "pdk-p-ask", imeis: ims, q: $("q").value }).then(function (x) {
+          if (!x.ok) { $("out").innerHTML = '<div class="card">' + esc(x.error) + "</div>"; return; }
+          var F = x.facts || {};
+          $("out").innerHTML = (x.answer ? '<div class="ans">' + esc(x.answer) + "</div>" : '<div class="card mut">' + esc(x.aiError || "The assistant is busy — the facts are below.") + "</div>") +
+            Object.keys(F).map(function (im) { var f = F[im]; return '<div class="card" style="margin-top:8px"><b>' + esc(im) + "</b> " + (f ? (f.v ? '<span class="pill">vivo EMI validation ' + esc(f.v.date || "") + (f.v.activated ? " · activated " + esc(f.v.act || "") : " · not activated") + "</span>" : '<span class="pill">no EMI validation</span>') : '<span class="pill">no record from you in this period</span>') +
+              (f && f.e && f.e.length ? '<div style="overflow:auto"><table class="tb" style="margin-top:6px"><tr><th>Time</th><th>API</th><th>Result</th><th>vivo answered</th><th>Fix</th></tr>' + f.e.map(function (e) { return "<tr><td>" + esc(e[0]) + "</td><td>" + esc(e[1]) + "</td><td>" + (e[2] === "ok" ? "✅" : e[2] === "fail" ? "❌" : esc(e[2])) + "</td><td>" + esc(e[3]) + "</td><td>" + esc(e[4]) + "</td></tr>"; }).join("") + "</table></div>" : "") + "</div>"; }).join("");
+        });
+      };
+    });
+  }
+  // ================= HO view =================
+  var R = null;
+  function ho() {
+    api({ action: "pdk-get" }).then(function (r) {
+      if (!r.ok) { V.innerHTML = '<div class="card">' + esc(r.error) + "</div>"; return; } R = r;
+      var base = location.origin + location.pathname;
+      V.innerHTML = '<div class="card"><b>📦 Data the desk answers from</b><div class="mut" style="margin-top:2px">' + (r.pub ? "Published " + new Date(r.pub.at).toLocaleString("en-IN") + " by " + esc(r.pub.by) + " · " + esc(r.pub.from || "") + " → " + esc(r.pub.to || "") + " · " + Object.keys(r.pub.partners || {}).map(function (k) { return k + " " + r.pub.partners[k]; }).join(" · ") : "Nothing published yet.") + '</div><div class="mut" style="margin-top:4px">To refresh: Product permissions → ⚖️ Partner Court → Load & analyse → <b>🤝 Publish to Partner AI Desk</b>. Only each partner\'s own IMEIs and calls are shown to that partner.</div></div>' +
+        '<div class="card"><b>🔗 Partner links</b><div class="mut">Matching names = how the partner appears in the API logs / EMI validation (e.g. “bajajnew, Bajaj Finance”).</div>' +
+        r.links.map(function (l, i) { return '<div class="lk"><b>' + esc(l.name) + "</b> " + (l.active === false ? '<span class="pill" style="background:#FDECEC;color:#B42318">off</span>' : "") + '<div class="mut">matches: ' + esc(l.match.join(", ")) + '</div><div style="font-size:12px;word-break:break-all;margin-top:4px">' + esc(base + "?p=" + l.token) + '</div><div class="bar2" style="margin-top:6px"><button class="btn sec sm" data-cp="' + i + '">📋 Copy link</button><button class="btn sec sm" data-on="' + i + '">' + (l.active === false ? "▶ Turn on" : "⏸ Turn off") + '</button><button class="btn sec sm" data-nt="' + i + '">🔄 New link</button><button class="btn sec sm" data-del="' + i + '">🗑</button></div></div>'; }).join("") +
+        '<div class="lk"><b>➕ New partner link</b><input type="text" id="nn" placeholder="Partner name, e.g. Bajaj Finance" style="margin-top:6px"><input type="text" id="nm" placeholder="Matching names, e.g. bajajnew, bajaj" style="margin-top:6px"><div class="bar2" style="margin-top:6px"><button class="btn pri" id="na">Create link</button></div></div></div>' +
+        '<div class="card"><b>🗒 Questions from partners (' + r.qs.length + ")</b>" + r.qs.slice(0, 40).map(function (q) { return '<div style="margin-top:6px;font-size:13px"><b>' + esc(q.name) + '</b> <span class="mut">· ' + new Date(q.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + " · " + q.imeis + " IMEI(s), " + (q.found || 0) + " found</span><br>" + esc(q.q || "(IMEI check)") + "</div>"; }).join("") + "</div>";
+      var L = r.links, save = function (l, extra) { return api(Object.assign({ action: "pdk-link-save", id: l.id, name: l.name, match: l.match }, extra || {})).then(function (x) { toast(x.ok ? "✓ Saved" : x.error); ho(); }); };
+      [].forEach.call(V.querySelectorAll("[data-cp]"), function (b) { b.onclick = function () { var u = base + "?p=" + L[+b.dataset.cp].token; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { toast("✓ Link copied"); }, function () { prompt("Copy the link", u); }); }; });
+      [].forEach.call(V.querySelectorAll("[data-on]"), function (b) { b.onclick = function () { var l = L[+b.dataset.on]; save(l, { active: l.active === false }); }; });
+      [].forEach.call(V.querySelectorAll("[data-nt]"), function (b) { b.onclick = function () { if (confirm("Make a new link? The old one stops working.")) save(L[+b.dataset.nt], { newToken: true }); }; });
+      [].forEach.call(V.querySelectorAll("[data-del]"), function (b) { b.onclick = function () { if (confirm("Delete this link?")) api({ action: "pdk-link-del", id: L[+b.dataset.del].id }).then(ho); }; });
+      $("na").onclick = function () { api({ action: "pdk-link-save", name: $("nn").value, match: $("nm").value }).then(function (x) { toast(x.ok ? "✓ Link created" : x.error); if (x.ok) ho(); }); };
+    });
+  }
+  if (TOK) partner(); else ho();
+})();
+</script>
+</body>
+</html>

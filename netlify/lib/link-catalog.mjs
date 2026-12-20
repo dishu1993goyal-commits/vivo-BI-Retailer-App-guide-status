@@ -6796,6 +6796,9 @@ export const LINK_CATALOG = {
 "aid-del",
 "aid-get",
 "aid-list",
+"hot-pack",
+"pdk-pub",
+"pdk-pub-done",
 "pp-data-chat",
 "pp-draft",
 "pp-get",
@@ -6940,6 +6943,78 @@ export const LINK_CATALOG = {
 "📤 Upload an exported file — after “📥 Fetch logs from”"
 ],
 [
+"fxgo",
+"⚡ Load & analyse"
+],
+[
+"fxdesk",
+"🤝 Publish to Partner AI Desk"
+],
+[
+"fxhot",
+"📞 Publish to BI Hotline"
+],
+[
+"cspdf",
+"📄 Case report PDF"
+],
+[
+"csxl",
+"⬇ Proof Excel"
+],
+[
+"csai",
+"🤖 Write the notice"
+],
+[
+"rgxl",
+"⬇ Excel (rings + proof)"
+],
+[
+"rgpdf",
+"📄 PDF — after “⬇ Excel (rings + proof)”"
+],
+[
+"rgai",
+"🤖 Explain the rings"
+],
+[
+"geoxl",
+"⬇ Excel (every diverted IMEI)"
+],
+[
+"geopdf",
+"📄 PDF — after “⬇ Excel (every diverted IMEI)”"
+],
+[
+"gpgo",
+"🧭 Find the gaps"
+],
+[
+"gprd",
+"📋 Read all roles again"
+],
+[
+"gpfix",
+"🔧 Fix"
+],
+[
+"gpxl",
+"⬇ Excel — after “🔧 Fix”"
+],
+[
+"lastop",
+"✕ Stop the autopilot"
+],
+[
+"lago",
+"🚀 Start the launch"
+],
+[
+"larew",
+"🔄 Refresh the live watch"
+],
+[
 "isgo",
 "🔎 Search everywhere"
 ],
@@ -6954,6 +7029,10 @@ export const LINK_CATALOG = {
 [
 "isai",
 "🤖 Explain"
+],
+[
+"iscfa",
+"📁 Case files (PDF)"
 ],
 [
 "evgo",
@@ -7078,54 +7157,136 @@ export const LINK_CATALOG = {
 [
 "lgpdf",
 "📄 PDF — after “📋 Copy IMEIs”"
+]
+]
+},
+"consent.html": {
+"id": "consent",
+"icon": "🔐",
+"name": "Device-lock consent ledger",
+"ho": true,
+"acts": [
+"cl-add",
+"cl-export",
+"cl-get",
+"cl-imei",
+"cl-key-new",
+"cl-key-off",
+"cl-set",
+"cl-verify"
+],
+"tabs": [],
+"feats": [
+[
+"add",
+"🔐 Seal into the ledger"
 ],
 [
-"lgfxl",
-"⬇ Excel — after “📋 Copy IMEIs”"
+"tpl",
+"⬇ Template"
 ],
 [
-"lgcs",
-"Send — after “📋 Copy IMEIs”"
+"go",
+"Show"
 ],
 [
-"lgdbai",
-"🤖 AI summary for developers"
+"cert",
+"📄 Certificate PDF"
 ],
 [
-"lgdbc",
-"📋 Copy — after “🤖 AI summary for developers”"
+"run",
+"▶ Run the report"
 ],
 [
-"lgdbx",
-"⬇ Excel — after “🤖 AI summary for developers”"
+"rx",
+"⬇ Excel"
 ],
 [
-"lgdbp",
-"⬇ PDF — after “🤖 AI summary for developers”"
+"rp",
+"📄 PDF report"
 ],
 [
-"lgdc",
-"📋 Copy text"
+"pk",
+"Create key"
+]
+]
+},
+"pdesk.html": {
+"id": "pdesk",
+"icon": "🤝",
+"name": "Partner AI Desk",
+"ho": true,
+"acts": [
+"pdk-get",
+"pdk-link-del",
+"pdk-link-save",
+"pdk-p-ask",
+"pdk-p-info"
+],
+"tabs": [],
+"feats": [
+[
+"go",
+"Ask vivo"
 ],
 [
-"lgdx",
-"⬇ Excel — after “📋 Copy text”"
+"na",
+"Create link"
+]
+]
+},
+"hotline.html": {
+"id": "hotline",
+"icon": "📞",
+"name": "BI Hotline (voice + WhatsApp)",
+"ho": false,
+"acts": [
+"ar-tts",
+"hot-ask",
+"hot-get",
+"hot-info",
+"hot-save"
+],
+"tabs": [],
+"feats": [
+[
+"qs",
+"Ask"
 ],
 [
-"lgdp",
-"⬇ PDF — after “📋 Copy text”"
+"was",
+"💾 Save"
+]
+]
+},
+"replay.html": {
+"id": "replay",
+"icon": "🎬",
+"name": "Month in 60 Seconds",
+"ho": true,
+"acts": [
+"ar-tts",
+"pp-log-get",
+"pp-log-list",
+"pp-log-part-get"
+],
+"tabs": [],
+"feats": [
+[
+"go",
+"🎬 Build the film"
 ],
 [
-"lgaic",
-"📋 Copy for the partner"
+"play",
+"▶ Play"
 ],
 [
-"aidgo",
-"✨ Build AI dashboard"
+"rec",
+"⏺ Save as video"
 ],
 [
-"aidback",
-"← Back to options"
+"png",
+"🖼 Poster"
 ]
 ]
 },

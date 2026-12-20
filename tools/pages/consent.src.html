@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Device-Lock Consent Ledger</title>
+<style>
+/*@@CSS@@*/
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px}.tabs button{flex:0 0 auto;border:0;background:#fff;border-radius:99px;padding:8px 13px;font:inherit;font-weight:800;font-size:13px;cursor:pointer;box-shadow:0 1px 6px rgba(20,24,51,.06)}.tabs button.on{background:#1F2347;color:#fff}
+.mut{color:var(--mut);font-size:12px}textarea,input[type=text]{width:100%;box-sizing:border-box;font:inherit;font-size:13px;border:1px solid #DDE1EE;border-radius:10px;padding:8px}
+.kp{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}.kt{background:var(--card);border-radius:14px;padding:10px 12px;box-shadow:0 2px 10px rgba(20,24,51,.06)}.kt .l{font-size:11px;color:var(--mut);font-weight:700}.kt .v{font-size:20px;font-weight:900}
+.ev{border-left:3px solid #3C3CD6;padding:6px 10px;margin:6px 0;font-size:13px}.ev.lock{border-color:#D92D20}.ev.unlock{border-color:#12B76A}.ev.revoke{border-color:#F79009}
+code{background:#F1F2F6;border-radius:6px;padding:1px 5px;font-size:12px;word-break:break-all}pre{background:#0E1230;color:#E4E6FF;border-radius:10px;padding:10px;font-size:11.5px;overflow:auto;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🔐</span></div>
+<h1>🔐 Device-Lock Consent Ledger</h1><p>A record of every customer consent, lock, unlock, revoke and erase request per IMEI. Nobody can quietly edit it: each batch is sealed with a code (hash) linked to the batch before it, so any change shows up. Partners such as the device-lock app post events with their own key, and one tap gives a compliance report under India's data protection law (DPDP Act) for legal and partner audits.</p></div>
+<div class="wrap"><div class="tabs" id="tabs"></div><div id="view"><div class="card">⏳ Loading…</div></div></div>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var V = $("view"), TAB = "led", G = null, ALL = null;
+  var ACTS = { consent: "✅ Consent", lock: "🔒 Lock", unlock: "🔓 Unlock", revoke: "↩️ Consent revoked", closure: "🏁 Loan closed / paid", "erase-request": "🧽 Erase request", "erase-done": "🧽 Erased" };
+  function tabs() { $("tabs").innerHTML = [["led", "📒 Ledger"], ["imei", "🔎 IMEI history"], ["rep", "✅ Compliance report"], ["api", "🔑 Partners & API"]].map(function (t) { return '<button data-t="' + t[0] + '" class="' + (TAB === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join(""); [].forEach.call($("tabs").children, function (b) { b.onclick = function () { TAB = b.dataset.t; draw(); }; }); }
+  function load() { api({ action: "cl-get" }).then(function (r) { if (!r.ok) { V.innerHTML = '<div class="card">' + esc(r.error) + "</div>"; return; } G = r; draw(); }); }
+  function draw() { tabs(); ({ led: dLed, imei: dImei, rep: dRep, api: dApi })[TAB](); }
+  function dt(t) { return new Date(t).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }); }
+  function dLed() {
+    V.innerHTML = '<div class="kp">' + [["Sealed batches", G.n], ["Events", G.count], ["Partners posting", G.partners.filter(function (p) { return p.active; }).length], ["Chain head", String(G.head).slice(0, 10) + "…"]].map(function (k) { return '<div class="kt"><div class="l">' + k[0] + '</div><div class="v">' + esc(String(k[1])) + "</div></div>"; }).join("") + "</div>" +
+      '<div class="card"><b>➕ Add events</b><div class="mut">Paste rows (one per line): <code>IMEI, action, partner, date-time, consent ref, channel, purpose</code> — action = consent · lock · unlock · revoke · closure · erase-request · erase-done. Or import an Excel file with those columns.</div><textarea id="tx" rows="5" placeholder="861633081581031, consent, Bajaj Finance, 2026-12-18 10:20, OTP-77812, app OTP, EMI device lock until loan closure&#10;861633081581031, lock, Bajaj Finance, 2026-12-25 09:00, , , EMI overdue 7 days"></textarea>' +
+      '<div class="bar2" style="margin-top:8px"><button class="btn pri" id="add">🔐 Seal into the ledger</button><label class="btn sec" style="cursor:pointer">📂 Import Excel<input type="file" id="xf" accept=".xlsx,.xls,.csv" style="display:none"></label><button class="btn sec" id="tpl">⬇ Template</button></div></div>' +
+      '<div class="card"><b>🕘 Latest events</b>' + (G.recent.length ? '<div style="overflow:auto"><table class="tb"><tr><th>IMEI</th><th>Action</th><th>Partner</th><th>When</th><th>Ref</th><th>Batch</th><th>Source</th></tr>' + G.recent.map(function (e) { return "<tr><td>" + esc(e.imei) + "</td><td>" + (ACTS[e.act] || esc(e.act)) + "</td><td>" + esc(e.partner) + "</td><td>" + dt(e.at) + "</td><td>" + esc(e.ref || "") + '</td><td class="n">#' + e.blk + "</td><td>" + esc(e.src || "") + "</td></tr>"; }).join("") + "</table></div>" : '<div class="mut">No events yet.</div>') + "</div>";
+    $("add").onclick = function () { var E = $("tx").value.split("\n").map(function (ln) { var a = ln.split(/\t|,/).map(function (x) { return x.trim(); }); return a[0] ? { imei: a[0], act: a[1], partner: a[2], at: a[3], ref: a[4], ch: a[5], purpose: a.slice(6).join(", ") } : null; }).filter(Boolean); send(E); };
+    $("tpl").onclick = function () { download(xlsx([{ name: "Events", rows: [["IMEI", "Action", "Partner", "Date time", "Consent ref", "Channel", "Purpose", "Note"], ["861633081581031", "consent", "Bajaj Finance", "2026-12-18 10:20", "OTP-77812", "app OTP", "EMI device lock until loan closure", ""]] }]), "Consent_ledger_template.xlsx"); };
+    $("xf").onchange = function () { var f = this.files[0]; if (!f) return; lib("/vendor/xlsx.full.min.js", function () { return !!window.XLSX; }).then(function () { var rd = new FileReader(); rd.onload = function () { var wb = window.XLSX.read(new Uint8Array(rd.result), { type: "array" }), A = window.XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false }), H = (A[0] || []).map(function (h) { return String(h || "").toLowerCase(); }), ix = function (re) { return H.findIndex(function (h) { return re.test(h); }); };
+      var c = { imei: ix(/imei/), act: ix(/action|event|type/), partner: ix(/partner|finance|lender/), at: ix(/date|time|when/), ref: ix(/ref|consent\s*id|otp/), ch: ix(/channel|mode/), purpose: ix(/purpose/), note: ix(/note|remark/) };
+      send(A.slice(1).map(function (r) { var o = {}; Object.keys(c).forEach(function (k) { if (c[k] >= 0) o[k] = r[c[k]]; }); return o; }).filter(function (o) { return o.imei; })); }; rd.readAsArrayBuffer(f); }); };
+  }
+  function lib(src, test) { return test() ? Promise.resolve() : new Promise(function (res) { var s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = res; document.head.appendChild(s); }); }
+  function send(E) { if (!E.length) return toast("Nothing to add"); var i = 0, add = 0, bad = 0, next = function () { if (i >= E.length) { toast("✓ " + add + " event(s) sealed" + (bad ? " · " + bad + " skipped" : "")); ALL = null; return load(); } var part = E.slice(i, i + 4000); i += 4000; api({ action: "cl-add", entries: part }).then(function (r) { if (r.ok) { add += r.added; bad += r.skipped; } else { bad += part.length; toast(r.error); } next(); }); }; next(); }
+  function dImei() {
+    V.innerHTML = '<div class="card"><b>🔎 One IMEI — full history</b><div style="display:flex;gap:6px;margin-top:6px"><input type="text" id="im" placeholder="15-digit IMEI"><button class="btn pri" id="go">Show</button></div></div><div id="out"></div>';
+    $("go").onclick = function () { api({ action: "cl-imei", imei: $("im").value }).then(function (r) {
+      if (!r.ok) return toast(r.error); var ok = r.blocks.every(function (b) { return b.ok; });
+      $("out").innerHTML = '<div class="card"><b>' + esc(r.imei) + "</b> · " + r.events.length + ' event(s) · <span style="color:' + (ok ? "#13693F" : "#B42318") + '">' + (r.blocks.length ? (ok ? "🔐 Seal verified — not edited" : "⚠ A batch was changed after sealing!") : "no record") + "</span>" + r.events.map(function (e) { return '<div class="ev ' + e.act + '"><b>' + (ACTS[e.act] || esc(e.act)) + "</b> · " + esc(e.partner) + " · " + dt(e.at) + (e.ref ? " · ref " + esc(e.ref) : "") + (e.ch ? " · " + esc(e.ch) : "") + (e.purpose ? '<div class="mut">Purpose: ' + esc(e.purpose) + "</div>" : "") + '<div class="mut">Sealed in batch #' + e.blk + " (" + esc(e.src) + ") on " + dt(e.saved) + "</div></div>"; }).join("") + (r.events.length ? '<div class="bar2"><button class="btn sec" id="cert">📄 Certificate PDF</button></div>' : "") + "</div>";
+      if ($("cert")) $("cert").onclick = function () { cert(r, ok); };
+    }); };
+  }
+  function cert(r, ok) {
+    lib("/vendor/jspdf/jspdf.umd.min.js", function () { return !!window.jspdf; }).then(function () {
+      var P = new window.jspdf.jsPDF({ unit: "pt", format: "a4" }), y = 56, put = function (t, s, b, c) { P.setFont("helvetica", b ? "bold" : "normal"); P.setFontSize(s); P.setTextColor(c || "#1B1F3B"); P.splitTextToSize(String(t).replace(/[^\x20-\x7E]/g, ""), 515).forEach(function (l) { if (y > 790) { P.addPage(); y = 56; } P.text(l, 40, y); y += s * 1.35; }); };
+      put("Consent & device-lock record - IMEI " + r.imei, 17, 1); put("vivo India - Affordability - generated " + new Date().toLocaleString("en-IN"), 9, 0, "#667085"); y += 6;
+      put(ok ? "Integrity: every batch holding this IMEI matches its seal (SHA-256 chain) - the record was not edited after it was written." : "Integrity WARNING: a batch does not match its seal.", 10, 1, ok ? "#13693F" : "#B42318"); y += 6;
+      r.events.forEach(function (e, i) { put((i + 1) + ". " + (ACTS[e.act] || e.act).replace(/[^\x20-\x7E]/g, "").trim() + " - " + e.partner + " - " + dt(e.at), 11, 1); put("Ref: " + (e.ref || "-") + "   Channel: " + (e.ch || "-") + "   Purpose: " + (e.purpose || "-"), 9); put("Sealed in batch #" + e.blk + " by " + e.src + " on " + dt(e.saved), 8, 0, "#667085"); y += 4; });
+      y += 6; put("Seals:", 10, 1); r.blocks.forEach(function (b) { put("#" + b.n + "  " + b.hash + (b.ok ? "  OK" : "  CHANGED"), 7.5, 0, b.ok ? "#344054" : "#B42318"); });
+      download(P.output("blob"), "Consent_record_" + r.imei + ".pdf");
+    });
+  }
+  function dRep() {
+    V.innerHTML = '<div class="card"><b>✅ DPDP compliance report</b><div class="mut">Checks every IMEI in the ledger: lock without consent · lock after consent was revoked · loan closed but not unlocked within ' + G.unlockHrs + " h · erase request not done within " + G.eraseDays + ' days · consent without a stated purpose. Also checks the whole seal chain.</div><div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><label class="mut">Unlock within (hours) <input type="number" id="uh" value="' + G.unlockHrs + '" style="width:70px"></label><label class="mut">Erase within (days) <input type="number" id="ed" value="' + G.eraseDays + '" style="width:70px"></label></div><div class="bar2" style="margin-top:8px"><button class="btn pri" id="run">▶ Run the report</button></div></div><div id="out"></div>';
+    $("run").onclick = function () {
+      var uh = +$("uh").value || 48, ed = +$("ed").value || 30; api({ action: "cl-set", unlockHrs: uh, eraseDays: ed }); G.unlockHrs = uh; G.eraseDays = ed;
+      $("out").innerHTML = '<div class="card">⏳ Reading the ledger and checking the seals…</div>';
+      var rows = [], from = 1, chain = { broken: 0 }, step = function () { api({ action: "cl-export", from: from }).then(function (r) { if (!r.ok) return toast(r.error); rows = rows.concat(r.rows); if (r.next) { from = r.next; return step(); } verify(1); }); }, verify = function (f) { api({ action: "cl-verify", from: f }).then(function (v) { if (v.broken) chain.broken = v.broken; if (!v.broken && v.to < v.n) return verify(v.to + 1); report(rows, chain, uh, ed); }); };
+      step();
+    };
+  }
+  function report(rows, chain, uh, ed) {
+    var by = {}; rows.forEach(function (r) { (by[r[0]] = by[r[0]] || []).push({ imei: r[0], partner: r[1], act: r[2], at: r[3], ref: r[4], ch: r[5], purpose: r[6] }); });
+    var V2 = [], P = {}, now = Date.now(), rule = function (k, e, t) { V2.push({ k: k, imei: e.imei, partner: e.partner, at: e.at, t: t }); var p = P[e.partner] = P[e.partner] || { locks: 0, v: {} }; p.v[k] = (p.v[k] || 0) + 1; };
+    Object.keys(by).forEach(function (im) { var L = by[im].sort(function (a, b) { return a.at - b.at; }), consent = {}, revoked = {};
+      L.forEach(function (e, i) { var pk = e.partner.toLowerCase();
+        if (e.act === "consent") { consent[pk] = e; revoked[pk] = 0; if (!e.purpose) rule("purpose", e, "Consent without a stated purpose"); }
+        if (e.act === "revoke") revoked[pk] = e;
+        if (e.act === "lock") { (P[e.partner] = P[e.partner] || { locks: 0, v: {} }).locks++; if (!consent[pk]) rule("noconsent", e, "Locked with no consent on record"); else if (revoked[pk]) rule("afterrevoke", e, "Locked after the customer revoked consent (" + dt(revoked[pk].at) + ")"); }
+        if (e.act === "closure") { var un = L.slice(i + 1).filter(function (z) { return z.act === "unlock"; })[0], lockedBefore = L.slice(0, i).some(function (z) { return z.act === "lock"; }) && !L.slice(0, i).filter(function (z) { return z.act === "lock" || z.act === "unlock"; }).slice(-1).some(function (z) { return z.act === "unlock"; }); if (lockedBefore && (!un ? now - e.at > uh * 36e5 : un.at - e.at > uh * 36e5)) rule("unlock", e, un ? "Unlocked " + Math.round((un.at - e.at) / 36e5) + " h after closure (limit " + uh + " h)" : "Still locked " + Math.round((now - e.at) / 36e5) + " h after loan closure"); }
+        if (e.act === "erase-request") { var done = L.slice(i + 1).filter(function (z) { return z.act === "erase-done"; })[0]; if (!done ? now - e.at > ed * 864e5 : done.at - e.at > ed * 864e5) rule("erase", e, done ? "Erased after " + Math.round((done.at - e.at) / 864e5) + " days (limit " + ed + ")" : "Erase request pending " + Math.round((now - e.at) / 864e5) + " days"); }
+      }); });
+    var K = { noconsent: "Lock without consent", afterrevoke: "Lock after revoke", unlock: "Late / no unlock after closure", erase: "Erase request overdue", purpose: "Consent without purpose" }, bad = V2.filter(function (v) { return v.k !== "purpose"; }).length;
+    var html = '<div class="kp">' + [["IMEIs", Object.keys(by).length], ["Events", rows.length], ["Breaches", bad], ["Seal chain", chain.broken ? "⚠ broken at #" + chain.broken : "✅ intact"]].map(function (k, i) { return '<div class="kt"><div class="l">' + k[0] + '</div><div class="v" style="color:' + (i === 2 && k[1] ? "#B42318" : i === 3 && chain.broken ? "#B42318" : "#1F2347") + '">' + k[1] + "</div></div>"; }).join("") + "</div>" +
+      '<div class="card"><b>By partner</b><div style="overflow:auto"><table class="tb"><tr><th>Partner</th><th>Locks</th>' + Object.keys(K).map(function (k) { return "<th>" + K[k] + "</th>"; }).join("") + "</tr>" + Object.keys(P).map(function (p) { return "<tr><td>" + esc(p) + '</td><td class="n">' + P[p].locks + "</td>" + Object.keys(K).map(function (k) { var n = P[p].v[k] || 0; return '<td class="n" style="' + (n && k !== "purpose" ? "color:#B42318;font-weight:800" : "") + '">' + n + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div></div>" +
+      '<div class="card"><b>Breaches (' + V2.length + ')</b><div style="overflow:auto;max-height:420px"><table class="tb"><tr><th>IMEI</th><th>Partner</th><th>When</th><th>Finding</th></tr>' + V2.slice(0, 500).map(function (v) { return "<tr><td>" + esc(v.imei) + "</td><td>" + esc(v.partner) + "</td><td>" + dt(v.at) + "</td><td>" + esc(v.t) + "</td></tr>"; }).join("") + "</table></div>" +
+      '<div class="bar2" style="margin-top:8px"><button class="btn sec" id="rx">⬇ Excel</button><button class="btn sec" id="rp">📄 PDF report</button></div></div>';
+    $("out").innerHTML = html;
+    $("rx").onclick = function () { download(xlsx([{ name: "Breaches", rows: [["IMEI", "Partner", "When", "Rule", "Finding"]].concat(V2.map(function (v) { return [v.imei, v.partner, dt(v.at), K[v.k], v.t]; })) }, { name: "All events", rows: [["IMEI", "Partner", "Action", "When", "Ref", "Channel", "Purpose", "Note", "Batch", "Source"]].concat(rows.map(function (r) { return [r[0], r[1], r[2], dt(r[3]), r[4], r[5], r[6], r[7], r[8], r[9]]; })) }]), "DPDP_consent_report_" + new Date().toISOString().slice(0, 10) + ".xlsx"); };
+    $("rp").onclick = function () { lib("/vendor/jspdf/jspdf.umd.min.js", function () { return !!window.jspdf; }).then(function () { var Pd = new window.jspdf.jsPDF({ unit: "pt", format: "a4" }), y = 56, put = function (t, s, b, c) { Pd.setFont("helvetica", b ? "bold" : "normal"); Pd.setFontSize(s); Pd.setTextColor(c || "#1B1F3B"); Pd.splitTextToSize(String(t).replace(/[^\x20-\x7E]/g, ""), 515).forEach(function (l) { if (y > 790) { Pd.addPage(); y = 56; } Pd.text(l, 40, y); y += s * 1.35; }); };
+      put("Device-lock consent - DPDP compliance report", 17, 1); put("vivo India - Affordability - " + new Date().toLocaleString("en-IN"), 9, 0, "#667085"); y += 6;
+      put("IMEIs: " + Object.keys(by).length + "   Events: " + rows.length + "   Breaches: " + bad + "   Seal chain: " + (chain.broken ? "BROKEN at batch #" + chain.broken : "intact (SHA-256)"), 10, 1); y += 4;
+      put("Rules: lock needs a prior consent for that partner; no lock after the customer revoked consent; unlock within " + uh + " h of loan closure; erase requests done within " + ed + " days; consent must state its purpose.", 9); y += 6;
+      Object.keys(P).forEach(function (p) { put(p + " - locks " + P[p].locks + " - " + Object.keys(K).map(function (k) { return K[k] + ": " + (P[p].v[k] || 0); }).join(", "), 9.5); }); y += 6; put("Breaches", 12, 1);
+      V2.slice(0, 400).forEach(function (v) { put(v.imei + " - " + v.partner + " - " + dt(v.at) + " - " + v.t, 8.5); });
+      download(Pd.output("blob"), "DPDP_consent_report.pdf"); }); };
+  }
+  function dApi() {
+    var base = location.origin + "/api/auth";
+    V.innerHTML = '<div class="card"><b>🔑 Partner keys</b><div class="mut">Give each device-lock / finance partner its own key. Their system posts consent, lock and unlock events straight into the ledger; the partner name is fixed by the key.</div>' +
+      G.partners.map(function (p) { return '<div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid #EEF0F6;padding:8px 0;font-size:13px"><span><b>' + esc(p.name) + '</b> <span class="mut">· ' + (p.sent || 0) + " events · last " + (p.last ? dt(p.last) : "never") + '</span></span><button class="btn sec sm" data-k="' + p.id + '" data-on="' + (p.active ? 0 : 1) + '">' + (p.active ? "⏸ Turn off" : "▶ Turn on") + "</button></div>"; }).join("") +
+      '<div style="display:flex;gap:6px;margin-top:8px"><input type="text" id="pn" placeholder="Partner name, e.g. Seqrite / Bajaj Finance"><button class="btn pri" id="pk">Create key</button></div><div id="kout"></div></div>' +
+      '<div class="card"><b>📡 API for partners</b><div class="mut">POST JSON to <code>' + esc(base) + '</code> (up to 5,000 events per call).</div><pre>' + esc('{\n  "action": "cl-p-add",\n  "key": "cl_…your key…",\n  "entries": [\n    { "imei": "861633081581031", "act": "consent", "at": "2026-12-18 10:20", "ref": "OTP-77812", "ch": "app OTP", "purpose": "EMI device lock until loan closure" },\n    { "imei": "861633081581031", "act": "lock", "at": "2026-12-25 09:00", "note": "EMI overdue 7 days" }\n  ]\n}') + '</pre><div class="mut">act = consent · lock · unlock · revoke · closure · erase-request · erase-done. The answer gives the batch number and its seal (hash).</div></div>';
+    [].forEach.call(V.querySelectorAll("[data-k]"), function (b) { b.onclick = function () { api({ action: "cl-key-off", id: b.dataset.k, on: b.dataset.on === "1" }).then(load); }; });
+    $("pk").onclick = function () { api({ action: "cl-key-new", name: $("pn").value }).then(function (r) { if (!r.ok) return toast(r.error); $("kout").innerHTML = '<div class="help" style="margin-top:8px">Copy this key now — it is shown only once:<br><code>' + esc(r.key) + "</code></div>"; api({ action: "cl-get" }).then(function (x) { if (x.ok) G = x; }); }); };
+  }
+  load();
+})();
+</script>
+</body>
+</html>

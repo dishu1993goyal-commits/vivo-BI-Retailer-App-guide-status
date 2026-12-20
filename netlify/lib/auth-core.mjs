@@ -575,6 +575,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
   if (/^ux-p-/.test(b.action)) return uxPublic(b, { store, t });
   if (b.action === "vg-p-get") return vgPublic(b, { store, t });
   if (/^cs-p-/.test(b.action)) return csPublic(b, { store, t });   // shared lesson link (no login)   // shared step-by-step guide link   // shared UI prototype: play + user-test results   // one-tool link: sign a device in to that tool only
+  if (/^(cl|pdk)-p-/.test(b.action)) { const { fxPublic } = await import("./fx-core.mjs"); return fxPublic(b, { store, t, pool, env, askAI, aiFetch }); }   // 🔐 device-lock partners post consent events (key) · 🤝 partner AI desk (secure link)
   if (/^iub-p-/.test(b.action)) return iubPublic(b, { store, t, pool, env, mailFetch });   // finance partner's secure link (no login)   // retailer's read-only link (no login)
   const uKeyOf = (k) => `user:${app}:${k}`;
   const pKeyOf = (p) => `phone:${app}:${p}`;
@@ -1130,6 +1131,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
     if (/^oa-/.test(b.action)) return oaAction(b, surveyCtx());
     if (/^st-/.test(b.action)) return stAction(b, surveyCtx());
     if (/^pp-/.test(b.action)) return ppAction(b, surveyCtx());
+    if (/^(cl|pdk|hot)-/.test(b.action)) { const { fxAction } = await import("./fx-core.mjs"); return fxAction(b, surveyCtx()); }   // 🔐 consent ledger · 🤝 partner desk · 📞 BI hotline
     if (/^vbm-/.test(b.action)) return vbmAction(b, surveyCtx());
     if (/^vmis-/.test(b.action)) return vmisAction(b, surveyCtx());
     if (/^sq-/.test(b.action)) return sqAction(b, surveyCtx());

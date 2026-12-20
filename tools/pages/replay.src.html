@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Month in 60 Seconds</title>
+<style>
+/*@@CSS@@*/
+.rp{background:#0E1230;border-radius:16px;overflow:hidden;margin-top:8px}.rp canvas{width:100%;display:block}
+.mut{color:var(--mut);font-size:12px}.row2{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row2 label{font-size:12.5px;display:flex;gap:6px;align-items:center}
+.pick{display:flex;gap:8px;align-items:center;font-size:12.5px;margin-top:6px}
+</style>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🎬</span></div>
+<h1>🎬 Month in 60 Seconds</h1><p>Replays a whole month of EMI validation data as a moving film — validations growing state by state on the India map, a racing league of state companies, finance-partner shares and narrated highlights. Play it to open a review, or save it as a video.</p></div>
+<div class="wrap"><div id="view"><div class="card">⏳ Loading…</div></div></div>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var V = $("view"), RUNS = [], SEL = "", D = null, MAP = null, OPT = { secs: 60, ratio: "16:9", voice: true, lang: "en" }, PLAY = null;
+  var STC = { AP: "Andhra Pradesh", AS: "Assam", BR: "Bihar", CG: "Chhattisgarh", CH: "Chhattisgarh", DL: "Delhi", GJ: "Gujarat", GA: "Goa", HR: "Haryana", HP: "Himachal Pradesh", JK: "Jammu & Kashmir", JH: "Jharkhand", KA: "Karnataka", KL: "Kerala", MP: "Madhya Pradesh", MH: "Maharashtra", MHA: "Maharashtra", MHM: "Maharashtra", MHN: "Maharashtra", MHP: "Maharashtra", OD: "Odisha", OR: "Odisha", PB: "Punjab", RJ: "Rajasthan", TN: "Tamil Nadu", TS: "Telangana", TG: "Telangana", UP: "Uttar Pradesh", UK: "Uttarakhand", UT: "Uttarakhand", WB: "West Bengal", NE: "Assam" };
+  var NAMES = ["Andhra Pradesh", "Assam", "Bihar", "Chhattisgarh", "Delhi", "Gujarat", "Goa", "Haryana", "Himachal Pradesh", "Jammu & Kashmir", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Odisha", "Punjab", "Rajasthan", "Tamil Nadu", "Telangana", "Uttar Pradesh", "Uttarakhand", "West Bengal"];
+  var CITY = { aurangabad: "Maharashtra", mumbai: "Maharashtra", pune: "Maharashtra", nagpur: "Maharashtra", nashik: "Maharashtra", lucknow: "Uttar Pradesh", kanpur: "Uttar Pradesh", noida: "Uttar Pradesh", bangalore: "Karnataka", bengaluru: "Karnataka", chennai: "Tamil Nadu", hyderabad: "Telangana", kolkata: "West Bengal", patna: "Bihar", jaipur: "Rajasthan", ahmedabad: "Gujarat", bhopal: "Madhya Pradesh", indore: "Madhya Pradesh", raipur: "Chhattisgarh", bhubaneswar: "Odisha", ranchi: "Jharkhand", chandigarh: "Punjab", guwahati: "Assam", dehradun: "Uttarakhand", kochi: "Kerala", vijayawada: "Andhra Pradesh" };
+  function stateOf(co) { var s = String(co || ""), m = /^\(([A-Za-z]{2,3})\)/.exec(s); if (m && STC[m[1].toUpperCase()]) return STC[m[1].toUpperCase()]; if (STC[s.toUpperCase()]) return STC[s.toUpperCase()]; var l = s.toLowerCase(), hit = ""; NAMES.forEach(function (n) { if (!hit && l.indexOf(n.toLowerCase()) >= 0) hit = n; }); if (!hit && /north\s*east/.test(l)) hit = "Assam"; Object.keys(CITY).forEach(function (c) { if (!hit && l.indexOf(c) >= 0) hit = CITY[c]; }); return hit; }
+  function ymd(v) { v = String(v == null ? "" : v).trim(); var m = v.match(/(20\d{2})[-\/.](\d{1,2})[-\/.](\d{1,2})/); if (m) return m[1] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[3]).slice(-2); m = v.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](20\d{2})/); if (m) return m[3] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[1]).slice(-2); if (/^\d{13}$/.test(v)) return new Date(+v + 19800000).toISOString().slice(0, 10); return ""; }
+  function fmt(n) { return Math.round(n).toLocaleString("en-IN"); }
+  function load() {
+    Promise.all([api({ action: "pp-log-list" }), fetch("india-states.json?v=1").then(function (r) { return r.json(); }).catch(function () { return null; })]).then(function (x) {
+      RUNS = (x[0].ok ? x[0].runs : []).filter(function (r) { return r.src === "evd"; }); MAP = x[1]; if (!SEL && RUNS[0]) SEL = RUNS[0].id; draw();
+    });
+  }
+  function draw() {
+    V.innerHTML = '<div class="card"><b>1 · Pick the month</b><div class="mut">Saved EMI validation reads (Product permissions → 📋 EMI validation report). Read a full month there first — up to 1 million rows.</div>' +
+      (RUNS.length ? RUNS.slice(0, 20).map(function (r) { return '<label class="pick"><input type="radio" name="rr" value="' + esc(r.id) + '"' + (SEL === r.id ? " checked" : "") + "> <span><b>" + fmt(r.n || 0) + " rows</b> · " + esc((r.f && (r.f.from || "") + " → " + (r.f.to || "")) || "") + ' <span class="mut">· ' + new Date(r.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + "</span></span></label>"; }).join("") : '<div class="mut" style="margin-top:6px">No saved EMI validation read yet.</div>') +
+      '<div class="row2" style="margin-top:10px"><label>Length <select id="osec"><option value="30">30 s</option><option value="60">60 s</option><option value="90">90 s</option></select></label><label>Shape <select id="orat"><option value="16:9">16:9 (meeting screen)</option><option value="9:16">9:16 (phone / reel)</option></select></label><label><input type="checkbox" id="ovo"' + (OPT.voice ? " checked" : "") + '> 🔊 AI voice-over</label><label>Voice <select id="olang"><option value="en">English</option><option value="hi">हिन्दी</option></select></label></div>' +
+      '<div class="bar2" style="margin-top:10px"><button class="btn pri" id="go">🎬 Build the film</button></div></div><div id="film"></div>';
+    $("osec").value = OPT.secs; $("orat").value = OPT.ratio; $("olang").value = OPT.lang;
+    [].forEach.call(V.querySelectorAll("[name=rr]"), function (r) { r.onchange = function () { SEL = r.value; }; });
+    $("go").onclick = function () { OPT.secs = +$("osec").value; OPT.ratio = $("orat").value; OPT.voice = $("ovo").checked; OPT.lang = $("olang").value; build(); };
+  }
+  function getRun(id, cb) {
+    api({ action: "pp-log-get", id: id }).then(function (y) {
+      if (!y.ok) return toast(y.error); var run = y.run, n = +run.parts || 1, i = 1;
+      var next = function () { if (i >= n) { if (run.sum && !run.sum.rows && run.nSample != null) { run.sum.rows = run.rows.slice(run.nSample); run.rows = run.rows.slice(0, run.nSample); } return cb(run); } toast("📥 Part " + (i + 1) + " of " + n); api({ action: "pp-log-part-get", id: id, i: i++ }).then(function (p) { if (p.ok && p.rows) run.rows = run.rows.concat(p.rows); next(); }); };
+      next();
+    });
+  }
+  function build() {
+    if (!SEL) return toast("Pick a saved read");
+    $("film").innerHTML = '<div class="card">⏳ Reading the month…</div>';
+    getRun(SEL, function (run) {
+      var day = {}, co = {}, fin = {}, cd = {}, fd = {}, act = {}, tot = 0, add = function (d, c, f, a, w) { if (!d) return; tot += w; day[d] = (day[d] || 0) + w; if (c) { co[c] = 1; (cd[d] = cd[d] || {})[c] = (cd[d][c] || 0) + w; } if (f) { fin[f] = (fin[f] || 0) + w; (fd[d] = fd[d] || {})[f] = (fd[d][f] || 0) + w; } if (a) act[a] = (act[a] || 0) + w; };
+      if (run.sum && run.sum.rows) { var H = run.sum.heads, ix = function (re) { return H.findIndex(function (h) { return re.test(h); }); }, ic = ix(/^company$/i), ifn = ix(/finance/i), iv = ix(/validation/i), ia = ix(/activation date/i), nh = H.length, dic = run.sum.dict;
+        run.sum.rows.forEach(function (r) { var g = function (i) { return i >= 0 ? dic[i][r[i]] : ""; }; add(ymd(g(iv)), g(ic), g(ifn), ymd(g(ia)), r[nh] || 1); }); }
+      else { var hd = run.heads.map(function (h) { return String(h); }), f = function (re, not) { return hd.findIndex(function (h) { return re.test(h) && !(not && not.test(h)); }); }, ic2 = f(/compan|state/i, /finance/i), if2 = f(/financ|partner/i), iv2 = f(/valid|creat|time|date/i, /activ/i), ia2 = f(/activ\w*\s*(date|time)/i);
+        run.rows.forEach(function (r) { add(ymd(r[iv2]), ic2 >= 0 ? r[ic2] : "", if2 >= 0 ? r[if2] : "", ia2 >= 0 ? ymd(r[ia2]) : "", 1); }); }
+      var days = Object.keys(day).sort(); if (days.length < 2) { $("film").innerHTML = '<div class="card">This read has fewer than 2 days with validations — read a longer period.</div>'; return; }
+      var cos = Object.keys(co), st = {}; cos.forEach(function (c) { st[c] = stateOf(c); });
+      D = { days: days, day: day, cos: cos, st: st, cd: cd, fd: fd, fin: fin, act: act, tot: tot, f: run.f || {} };
+      D.hl = highlights(); film();
+    });
+  }
+  function highlights() {   // the story: milestones the film narrates
+    var H = [], cum = {}, total = 0, best = 0, lead = "", miles = [1000, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000];
+    D.days.forEach(function (d, i) { var o = D.cd[d] || {}, dt = D.day[d]; total += dt; Object.keys(o).forEach(function (c) { cum[c] = (cum[c] || 0) + o[c]; });
+      var top = Object.keys(cum).sort(function (a, b) { return cum[b] - cum[a]; })[0]; if (top && top !== lead && i > 0) H.push({ i: i, t: "🏁 " + top + " takes the lead" }); lead = top;
+      if (dt > best && i > 2) H.push({ i: i, t: "📈 Record day: " + fmt(dt) + " validations" }); best = Math.max(best, dt);
+      miles.forEach(function (m) { if (total >= m && total - dt < m) H.push({ i: i, t: "🎯 " + fmt(m) + " validations crossed" }); });
+      var w = Object.keys(o).sort(function (a, b) { return o[b] - o[a]; })[0]; if (w && o[w] > dt * 0.25 && i % 5 === 3) H.push({ i: i, t: "⭐ " + w + " — " + fmt(o[w]) + " in a day" });
+    });
+    return H;
+  }
+  function script() {   // what the voice-over says
+    var top = Object.keys(D.fin).sort(function (a, b) { return D.fin[b] - D.fin[a]; })[0], cum = {}; D.days.forEach(function (d) { var o = D.cd[d] || {}; Object.keys(o).forEach(function (c) { cum[c] = (cum[c] || 0) + o[c]; }); });
+    var lead = Object.keys(cum).sort(function (a, b) { return cum[b] - cum[a]; }), best = D.days.reduce(function (a, d) { return D.day[d] > D.day[a] ? d : a; }, D.days[0]);
+    if (OPT.lang === "hi") return "पेश है महीने का सफ़र, साठ सेकंड में। " + D.days[0] + " से " + D.days[D.days.length - 1] + " तक कुल " + fmt(D.tot) + " ई एम आई वैलिडेशन हुए। सबसे आगे रहा " + (lead[0] || "") + ", उसके बाद " + (lead[1] || "") + " और " + (lead[2] || "") + "। सबसे बड़ा दिन था " + best + ", जब " + fmt(D.day[best]) + " वैलिडेशन हुए। फाइनेंस पार्टनर में सबसे आगे " + (top || "") + " रहा। शानदार काम, टीम!";
+    return "Here is the month in sixty seconds. From " + D.days[0] + " to " + D.days[D.days.length - 1] + ", " + fmt(D.tot) + " EMI validations. " + (lead[0] || "") + " led the country, followed by " + (lead[1] || "") + " and " + (lead[2] || "") + ". The biggest day was " + best + " with " + fmt(D.day[best]) + " validations, and " + (top || "") + " was the top finance partner. Great work, team.";
+  }
+  function film() {
+    var tall = OPT.ratio === "9:16", W = tall ? 1080 : 1280, H = tall ? 1920 : 720;
+    $("film").innerHTML = '<div class="card"><div class="rp"><canvas id="cv" width="' + W + '" height="' + H + '"></canvas></div><div class="bar2" style="margin-top:8px"><button class="btn pri" id="play">▶ Play</button><button class="btn sec" id="rec">⏺ Save as video</button><button class="btn sec" id="png">🖼 Poster</button></div><div class="mut" id="rst" style="margin-top:6px">' + D.days.length + " days · " + fmt(D.tot) + " validations · " + D.cos.length + " companies</div></div>";
+    var cv = $("cv"); frame(cv.getContext("2d"), W, H, 0);
+    $("play").onclick = function () { run(cv, false); };
+    $("rec").onclick = function () { run(cv, true); };
+    $("png").onclick = function () { frame(cv.getContext("2d"), W, H, 1); cv.toBlob(function (b) { download(b, "Month_in_60s_poster.png"); }); };
+  }
+  var PATHS = null;
+  function mapPaths(sc, ox, oy) { if (!MAP) return []; return Object.keys(MAP.paths).map(function (k) { var p = new Path2D(); try { var m = new DOMMatrix([sc, 0, 0, sc, ox, oy]); p.addPath(new Path2D(MAP.paths[k]), m); } catch (e) { } return p; }); }
+  function frame(g, W, H, t) {   // t = 0..1 through the month
+    var tall = H > W, n = D.days.length, pos = Math.min(n - 1, t * (n - 1)), di = Math.floor(pos), fr = pos - di, cum = {}, ctot = 0, cf = {};
+    D.days.forEach(function (d, i) { if (i > di + 1) return; var k = i <= di ? 1 : fr, o = D.cd[d] || {}; Object.keys(o).forEach(function (c) { cum[c] = (cum[c] || 0) + o[c] * k; }); ctot += (D.day[d] || 0) * k; var f0 = D.fd[d] || {}; Object.keys(f0).forEach(function (f) { cf[f] = (cf[f] || 0) + f0[f] * k; }); });
+    var bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, "#0E1230"); bg.addColorStop(1, "#1B1F5E"); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    // header
+    g.fillStyle = "#fff"; g.font = "800 " + (tall ? 52 : 34) + "px system-ui,sans-serif"; g.fillText("EMI validations · " + (D.f.from || D.days[0]).slice(0, 10) + " → " + (D.f.to || D.days[n - 1]).slice(0, 10), tall ? 50 : 36, tall ? 100 : 56);
+    var dd = D.days[Math.min(n - 1, Math.round(pos))]; g.fillStyle = "#8C93F0"; g.font = "700 " + (tall ? 40 : 24) + "px system-ui"; g.fillText(new Date(dd + "T00:00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }), tall ? 50 : 36, tall ? 160 : 92);
+    g.fillStyle = "#fff"; g.font = "900 " + (tall ? 110 : 64) + "px system-ui"; var tt = fmt(ctot); g.fillText(tt, tall ? 50 : W - 36 - g.measureText(tt).width, tall ? 300 : 80);
+    g.fillStyle = "#B9BEF7"; g.font = "600 " + (tall ? 30 : 18) + "px system-ui"; g.fillText("validations so far", tall ? 50 : W - 36 - g.measureText("validations so far").width, tall ? 345 : 104);
+    // map with growing bubbles
+    var mx = tall ? 40 : 30, my = tall ? 380 : 120, mw = tall ? W - 80 : W * 0.46, mh = tall ? 980 : H - 150, sc = MAP ? Math.min(mw / MAP.w, mh / MAP.h) : 1, ox = mx + (mw - (MAP ? MAP.w * sc : 0)) / 2, oy = my;
+    if (!PATHS || PATHS.sc !== sc) { PATHS = mapPaths(sc, ox, oy); PATHS.sc = sc; }
+    g.fillStyle = "#262B6B"; g.strokeStyle = "#4A50A8"; g.lineWidth = 1; PATHS.forEach(function (p) { g.fill(p); g.stroke(p); });
+    var sv = {}; Object.keys(cum).forEach(function (c) { var s = D.st[c]; if (s) sv[s] = (sv[s] || 0) + cum[c]; }); var smax = Math.max.apply(null, Object.keys(sv).map(function (k) { return sv[k]; }).concat([1])), today = D.cd[D.days[di]] || {}, st2 = {};
+    Object.keys(today).forEach(function (c) { var s = D.st[c]; if (s) st2[s] = (st2[s] || 0) + today[c]; });
+    Object.keys(sv).forEach(function (s) { var L = MAP && MAP.labels[s]; if (!L) return; var x = ox + L[0] * sc, y = oy + L[1] * sc, r = 4 + Math.sqrt(sv[s] / smax) * (tall ? 70 : 44), pulse = st2[s] ? (1 - fr) * 14 : 0;
+      if (pulse) { g.beginPath(); g.arc(x, y, r + pulse, 0, 6.283); g.fillStyle = "rgba(255,183,77," + (0.35 * (1 - fr)).toFixed(2) + ")"; g.fill(); }
+      g.beginPath(); g.arc(x, y, r, 0, 6.283); g.fillStyle = "rgba(124,135,255,.75)"; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 1.5; g.stroke();
+      if (r > 16) { g.fillStyle = "#fff"; g.font = "700 " + (tall ? 22 : 13) + "px system-ui"; var lb = fmt(sv[s]); g.fillText(lb, x - g.measureText(lb).width / 2, y + 5); } });
+    // league (bar race)
+    var bx = tall ? 50 : W * 0.52, by = tall ? 1400 : 130, bw = tall ? W - 100 : W * 0.44, rows = tall ? 8 : 10, bh = tall ? 46 : 38, L = Object.keys(cum).sort(function (a, b) { return cum[b] - cum[a]; }).slice(0, rows), lmax = cum[L[0]] || 1;
+    g.fillStyle = "#fff"; g.font = "800 " + (tall ? 34 : 20) + "px system-ui"; g.fillText("🏆 State company league", bx, by - 10);
+    var COL = ["#7C87FF", "#12B76A", "#F79009", "#EE46BC", "#0BA5EC", "#7A5AF8", "#F04438", "#15B79E", "#B54708", "#667085"];
+    L.forEach(function (c, i) { var y = by + 12 + i * (bh + 8), w = Math.max(6, bw * 0.62 * cum[c] / lmax); g.fillStyle = COL[i % COL.length]; g.beginPath(); if (g.roundRect) g.roundRect(bx + bw * 0.36, y, w, bh, 8); else g.rect(bx + bw * 0.36, y, w, bh); g.fill();
+      g.fillStyle = "#E4E6FF"; g.font = "600 " + (tall ? 26 : 15) + "px system-ui"; var nm = String(c).slice(0, tall ? 22 : 24); g.fillText(nm, bx, y + bh * 0.66); g.fillStyle = "#fff"; g.font = "800 " + (tall ? 26 : 15) + "px system-ui"; g.fillText(fmt(cum[c]), bx + bw * 0.36 + w + 8, y + bh * 0.66); });
+    // finance share strip
+    var fy = tall ? 1800 : H - 70, fx = tall ? 50 : W * 0.52, fw = tall ? W - 100 : W * 0.44, FL = Object.keys(cf).sort(function (a, b) { return cf[b] - cf[a]; }), ftot = FL.reduce(function (s, k) { return s + cf[k]; }, 0) || 1, xx = fx;
+    g.fillStyle = "#B9BEF7"; g.font = "700 " + (tall ? 24 : 13) + "px system-ui"; g.fillText("💳 Finance partners", fx, fy - 10);
+    FL.slice(0, 8).forEach(function (f, i) { var w = fw * cf[f] / ftot; g.fillStyle = COL[(i + 3) % COL.length]; g.fillRect(xx, fy, w, tall ? 34 : 22); if (w > 70) { g.fillStyle = "#0E1230"; g.font = "700 " + (tall ? 20 : 11) + "px system-ui"; g.fillText(String(f).slice(0, 12) + " " + Math.round(cf[f] / ftot * 100) + "%", xx + 6, fy + (tall ? 24 : 15)); } xx += w; });
+    // daily sparkline
+    var sx = tall ? 50 : 36, sy = tall ? 1340 : H - 30, sw = tall ? W - 100 : W * 0.44, sh = tall ? 0 : 0, dmax = Math.max.apply(null, D.days.map(function (d) { return D.day[d]; }));
+    if (!tall) { g.strokeStyle = "rgba(255,255,255,.25)"; g.beginPath(); D.days.forEach(function (d, i) { var x = sx + sw * i / (n - 1), y = sy - 40 * D.day[d] / dmax; if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); g.strokeStyle = "#FFB74D"; g.lineWidth = 2.5; g.beginPath(); D.days.forEach(function (d, i) { if (i > di + 1) return; var k = i <= di ? 1 : fr, x = sx + sw * Math.min(pos, i) / (n - 1), y = sy - 40 * D.day[d] * (i <= di ? 1 : k) / dmax; if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.stroke(); g.lineWidth = 1; }
+    // highlight caption
+    var hl = D.hl.filter(function (h) { return h.i <= di && h.i > di - Math.max(2, n / 10); }).slice(-1)[0];
+    if (hl) { var cw = tall ? W - 100 : W * 0.44, cx = tall ? 50 : 36, cy = tall ? 1260 : H - 118; g.fillStyle = "rgba(255,183,77,.95)"; g.beginPath(); if (g.roundRect) g.roundRect(cx, cy, cw, tall ? 70 : 42, 12); else g.rect(cx, cy, cw, tall ? 70 : 42); g.fill(); g.fillStyle = "#1B1F3B"; g.font = "800 " + (tall ? 32 : 19) + "px system-ui"; g.fillText(hl.t.slice(0, 48), cx + 16, cy + (tall ? 46 : 28)); }
+    g.fillStyle = "rgba(255,255,255,.45)"; g.font = "600 " + (tall ? 22 : 12) + "px system-ui"; g.fillText("vivo Business Innovation · Month in 60 seconds", tall ? 50 : 36, H - (tall ? 30 : 10));
+  }
+  function voice() {   // AI voice-over (same engines as the decks); empty when not set up
+    if (!OPT.voice) return Promise.resolve(null);
+    return api({ action: "ar-tts", text: script(), lang: OPT.lang }).then(function (r) { if (!r.ok || !r.b64) { toast(r.error ? "Voice-over: " + r.error : "No voice-over"); return null; } var bin = atob(r.b64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; }, function () { return null; });
+  }
+  function run(cv, rec) {
+    if (PLAY) return; var g = cv.getContext("2d"), W = cv.width, H = cv.height, dur = OPT.secs * 1000;
+    $("rst").textContent = OPT.voice ? "🔊 Preparing the voice-over…" : "▶ Playing…";
+    voice().then(function (buf) {
+      var AC = window.AudioContext || window.webkitAudioContext, ac = buf && AC ? new AC() : null, dest = null, start = function (abuf) {
+        var stream = null, mr = null, chunks = [];
+        if (rec) { try { stream = cv.captureStream(30); if (dest) dest.stream.getAudioTracks().forEach(function (t) { stream.addTrack(t); }); var mt = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4"].filter(function (m) { return window.MediaRecorder && MediaRecorder.isTypeSupported(m); })[0]; mr = new MediaRecorder(stream, mt ? { mimeType: mt, videoBitsPerSecond: 6e6 } : {}); mr.ondataavailable = function (e) { if (e.data.size) chunks.push(e.data); }; mr.onstop = function () { var b = new Blob(chunks, { type: mr.mimeType || "video/webm" }); download(b, "Month_in_60s." + (/mp4/.test(b.type) ? "mp4" : "webm")); $("rst").textContent = "✓ Video saved"; }; mr.start(500); } catch (e) { toast("This device can't record video — playing instead"); rec = false; } }
+        if (abuf && ac) { var src = ac.createBufferSource(); src.buffer = abuf; src.connect(ac.destination); if (dest) src.connect(dest); src.start(); }
+        var t0 = performance.now(); PLAY = true; $("rst").textContent = rec ? "⏺ Recording…" : "▶ Playing…";
+        var step = function (now) { var t = Math.min(1, (now - t0) / dur); frame(g, W, H, t); if (t < 1) requestAnimationFrame(step); else { PLAY = null; setTimeout(function () { if (mr) mr.stop(); else $("rst").textContent = "✓ Done"; }, 600); } };
+        requestAnimationFrame(step);
+      };
+      if (ac) { dest = ac.createMediaStreamDestination ? ac.createMediaStreamDestination() : null; ac.decodeAudioData(buf, function (ab) { start(ab); }, function () { start(null); }); } else start(null);
+    });
+  }
+  load();
+})();
+</script>
+</body>
+</html>
