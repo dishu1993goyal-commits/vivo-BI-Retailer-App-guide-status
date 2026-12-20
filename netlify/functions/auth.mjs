@@ -20,7 +20,7 @@ export default async (req) => {
     },
   };
   try {
-    return await handle(req, { store, env: { GEMINI_API_KEY: Netlify.env.get("GEMINI_API_KEY"), GEMINI_MODEL: Netlify.env.get("GEMINI_MODEL"),
+    return await handle(req, { store, env: { GEMINI_API_KEY: Netlify.env.get("GEMINI_API_KEY"), GEMINI_MODEL: Netlify.env.get("GEMINI_MODEL"), GEMINI_IMAGE_MODEL: Netlify.env.get("GEMINI_IMAGE_MODEL"),
       BREVO_API_KEY: Netlify.env.get("BREVO_API_KEY"), OTP_FROM_EMAIL: Netlify.env.get("OTP_FROM_EMAIL"), OTP_FROM_NAME: Netlify.env.get("OTP_FROM_NAME"),
       SITE_URL: Netlify.env.get("URL") || new URL(req.url).origin, AFF_DAILY_CAP: Netlify.env.get("AFF_DAILY_CAP"),
       GROQ_API_KEY: Netlify.env.get("GROQ_API_KEY"), TAVILY_API_KEY: Netlify.env.get("TAVILY_API_KEY") } });

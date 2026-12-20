@@ -2259,6 +2259,55 @@ export const LINK_CATALOG = {
 ]
 ]
 },
+"faceswap.html": {
+"id": "faceswap",
+"icon": "🎭",
+"name": "Face Swap Studio (AI)",
+"ho": true,
+"acts": [
+"fsw-job",
+"fsw-log",
+"fsw-part",
+"fsw-start",
+"fsw-status"
+],
+"tabs": [
+[
+"make",
+"🎭 Create"
+],
+[
+"how",
+"💡 Tips"
+]
+],
+"feats": [
+[
+"pk",
+"🖼️Choose the high-resolution photoJPG or"
+],
+[
+"chg",
+"Change photo"
+],
+[
+"go",
+"✨ Replace face"
+],
+[
+"dj",
+"⬇ JPG (full resolution)"
+],
+[
+"dp",
+"⬇ PNG"
+],
+[
+"ag",
+"🔁 Make new variations"
+]
+]
+},
 "deckstudio.html": {
 "id": "deckstudio",
 "icon": "🎬",
