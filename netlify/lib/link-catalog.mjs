@@ -6529,6 +6529,60 @@ export const LINK_CATALOG = {
 ]
 ]
 },
+"esign.html": {
+"id": "esign",
+"icon": "✍️",
+"name": "Sign a document (no printer)",
+"ho": false,
+"acts": [],
+"tabs": [],
+"feats": [
+[
+"pclr",
+"↺ Clear"
+],
+[
+"psave",
+"✓ Use this signature"
+],
+[
+"bk",
+"← Document"
+],
+[
+"nx2",
+"Place it on the document →"
+],
+[
+"asig",
+"✍️ Signature"
+],
+[
+"adate",
+"📅 Date"
+],
+[
+"aname",
+"👤 Name"
+],
+[
+"atext",
+"Aa Text"
+],
+[
+"aall",
+"✍️ Initial every page"
+],
+[
+"back3",
+"← Signature"
+],
+[
+"save",
+"💾 Save signed PDF"
+]
+]
+},
 "xlmacro.html": {
 "id": "xlmacro",
 "icon": "🧮",
