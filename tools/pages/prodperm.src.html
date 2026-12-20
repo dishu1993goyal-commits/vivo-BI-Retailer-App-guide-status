@@ -818,11 +818,17 @@
     };
     next();
   }
-  function fxPrep(out, after) {   // every log row → one record; every validation row → one record (with partner keys to join them)
+  function fxPrep(out, after) { try { fxPrep0(out, after); } catch (e) { toast("⚠ " + (e && e.message || e)); var el0 = $("fxo"); if (el0) el0.innerHTML = '<div class="card" style="margin-top:10px;color:#B42318">⚠ Couldn\'t read these reads: ' + esc(e && e.message || e) + "</div>"; } }
+  function fxPrep0(out, after) {   // every log row → one record; every validation row → one record (with partner keys to join them)
     var L = [], E = [], ev = null;
     out.new.concat(out.old).forEach(function (run) { lgRecs(run).forEach(function (x) { x.pk = fxPk(x.partner); x.ms = lgDtMs(x.time); L.push(x); }); });
-    out.evd.forEach(function (run) { var e = evRecs(run); ev = ev || e; e.R.forEach(function (x) { x.pk = fxPk(x.finance); E.push(x); }); });
-    var full = E.filter(function (x) { return x.imei; });   // rows kept in full detail (the summary has no IMEIs)
+    var full = [];
+    out.evd.forEach(function (run) {
+      // big reads: the summary counts every row (no IMEIs); the first rows are also kept in full detail (with IMEIs) — use both
+      var e = evRecs(run), fd = run.sum && run.sum.rows ? evRecs({ src: "evd", heads: run.heads, rows: run.rows || [] }) : e;
+      ev = ev || fd; e.R.forEach(function (x) { x.pk = fxPk(x.finance); E.push(x); });
+      fd.R.forEach(function (x) { if (fd !== e) x.pk = fxPk(x.finance); if (x.imei) full.push(x); });
+    });
     FX.D = { L: L, E: E, EF: full, out: out, evC: ev && ev.C, at: Date.now() };
     toast("✓ " + L.length.toLocaleString("en-IN") + " API calls · " + E.reduce(function (s, x) { return s + (x.w || 1); }, 0).toLocaleString("en-IN") + " validations");
     after();
@@ -901,7 +907,8 @@
     VIEW.innerHTML = modeBar() + '<div class="card"><b style="font-size:16px">⚖️ Partner Court — scorecard, misconduct proof & blacklist case</b><div class="muted" style="font-size:12.5px;margin-top:2px">Scores every finance / POS partner from the saved <b>old & new API logs</b> and <b>EMI validation</b> reads — any time, any period you read — against 13 rules from the EMI API policy (pre-activated phones on EMI, validated-never-activated, blocked-then-undone, blind processing, ineligible IMEIs…). Each charge carries numbers, the comparison with every other partner and the IMEI-level proof. Pick a partner for the full blacklist case report.</div></div>' + fxPicker("API logs + EMI validation") + '<div id="fxo"></div>';
     bindMode(); if (!FX.runs) return fxRunsList(courtDraw); fxBindPicker(courtShow); if (FX.D) courtShow();
   }
-  function courtShow() {
+  function courtShow() { try { return courtShow0(); } catch (e) { var el0 = $("fxo"); if (el0) el0.innerHTML = '<div class="card" style="margin-top:10px;color:#B42318">⚠ Analysis failed: ' + esc(e && e.message || e) + '</div>'; } }
+  function courtShow0() {
     var el = $("fxo"); if (!el || !FX.D) return; var C = FX.C = fxCourt(), L = C.L;
     if (!L.length) { el.innerHTML = '<div class="card">No partner found in these reads — the partner / finance column may be missing.</div>'; return; }
     var ch = window.AIDASH ? function (c) { return AIDASH.chart(c); } : function () { return ""; };
@@ -1027,7 +1034,8 @@
     VIEW.innerHTML = modeBar() + '<div class="card"><b style="font-size:16px">🕸️ EMI fraud ring map</b><div class="muted" style="font-size:12.5px;margin-top:2px">Links stores that share the <b>same IMEI</b> (validated at two stores) or the <b>same agent</b> while showing bad activation patterns (pre-activated on EMI, never / late activated). Connected stores form a <b>ring</b> — patterns no single report shows. Uses the full-detail rows of the EMI validation read.</div></div>' + fxPicker("EMI validation (+ logs)") + '<div id="fxo"></div>';
     bindMode(); if (!FX.runs) return fxRunsList(ringDraw); fxBindPicker(ringShow); if (FX.D) ringShow();
   }
-  function ringShow() {
+  function ringShow() { try { return ringShow0(); } catch (e) { var el0 = $("fxo"); if (el0) el0.innerHTML = '<div class="card" style="margin-top:10px;color:#B42318">⚠ Analysis failed: ' + esc(e && e.message || e) + '</div>'; } }
+  function ringShow0() {
     var el = $("fxo"); if (!el || !FX.D) return; if (!FX.D.EF.length) { el.innerHTML = '<div class="card">This needs an 📋 EMI validation read with IMEI-level rows — tick one above.</div>'; return; }
     var R = FX.R = fxRings(), rg = R.rings; if (FX.ringSel >= rg.length) FX.ringSel = -1;
     var kp = function (l, v, c) { return '<div><b style="' + (c ? "color:" + c : "") + '">' + v + "</b><span>" + l + "</span></div>"; };
@@ -1096,17 +1104,23 @@
       FX.geoFile = { name: f.name, M: M, n: n }; toast("✓ " + n + " IMEIs with an activation place"); geoDraw(); if (FX.D) geoShow(); } catch (e) { toast("Couldn't read the file"); } }; rd.readAsArrayBuffer(f); }); };
     if (FX.D) geoShow();
   }
-  function geoShow() {
+  function geoShow() { try { return geoShow0(); } catch (e) { var el0 = $("fxo"); if (el0) el0.innerHTML = '<div class="card" style="margin-top:10px;color:#B42318">⚠ Analysis failed: ' + esc(e && e.message || e) + '</div>'; } }
+  function geoShow0() {
     var el = $("fxo"); if (!el || !FX.D) return;
     if (!FX.map) { el.innerHTML = '<div class="card">⏳ Loading the India map…</div>'; fetch("india-states.json?v=1").then(function (r) { return r.json(); }).then(function (m) { FX.map = m; geoShow(); }, function () { FX.map = { paths: {}, labels: {} }; geoShow(); }); return; }
-    var D = FX.D, hd = (D.out.evd[0] || {}).heads || [], ai = hd.findIndex(function (h) { return /activ\w*\s*(city|state|province|circle|region|location|place|area|district)|first.*(city|state|location)|(city|state|circle|location)\s*of\s*activ/i.test(h); }), places = {}, src = {};
+    var D = FX.D, hd = (D.out.evd[0] || {}).heads || [], ai = FX.geoCol ? hd.indexOf(FX.geoCol) : hd.findIndex(function (h) { return /activ\w*\s*(city|state|province|circle|region|location|place|area|district)|first.*(city|state|location)|(city|state|circle|location)\s*of\s*activ/i.test(h); }), places = {}, src = {};
     if (ai >= 0) D.out.evd.forEach(function (run) { run.rows.forEach(function (r) { var C = D.evC || {}, im = String(r[C.imei] || "").replace(/\D/g, ""), st = fxState(r[ai]); if (im && st) { places[im] = { st: st, raw: r[ai], via: "EMI validation column" }; } }); });
     D.L.forEach(function (x) { if (!x.imei || places[x.imei]) return; var q = x.q || {}, a = obj0(pj(x.res)) || {}, la = q.latitude || q.lat || deep(a, "latitude") || deep(a, "lat"), lo = q.longitude || q.lng || q.lon || deep(a, "longitude") || deep(a, "lng"), c = q.city || q.state || deep(a, "city") || deep(a, "state") || deep(a, "activationCity"); var st = c ? fxState(c) : ""; if (!st && la && lo) st = fxLatLng(la, lo); if (st) places[x.imei] = { st: st, raw: c || la + "," + lo, via: "API log (" + x.partner + ")" }; });
     if (FX.geoFile) Object.keys(FX.geoFile.M).forEach(function (im) { places[im] = { st: FX.geoFile.M[im].st, raw: FX.geoFile.M[im].raw, via: "uploaded file" }; });
     var R = [], flow = {}, byStore = {}, byFin = {}, byCo = {};
     D.EF.forEach(function (x) { var p = places[x.imei] || places[x.imei2]; if (!p) return; var sold = fxState(x.company) || x.company; var bad = sold && p.st && sold !== p.st; R.push({ x: x, sold: sold, act: p.st, raw: p.raw, via: p.via, bad: bad }); var k = sold + "→" + p.st; flow[k] = (flow[k] || 0) + 1;
       [[byStore, x.store], [byFin, x.finance], [byCo, x.company]].forEach(function (z) { if (!z[1]) return; var a = z[0][z[1]] || (z[0][z[1]] = { n: 0, bad: 0, to: {} }); a.n++; if (bad) { a.bad++; a.to[p.st] = (a.to[p.st] || 0) + 1; } }); });
-    if (!R.length) { el.innerHTML = '<div class="card" style="margin-top:10px">No activation place found yet for the IMEIs in these reads. Upload the activation file above (IMEI + activation city / state / circle / lat-long), or read API logs from a partner that sends the device location.</div>'; return; }
+    if (!R.length) {
+      el.innerHTML = '<div class="card" style="margin-top:10px"><b>No activation place found yet</b><div style="font-size:13px;margin-top:4px">Checked ' + D.EF.length.toLocaleString("en-IN") + " validation(s) with IMEIs and " + D.L.length.toLocaleString("en-IN") + " API call(s) — none carries the place where the phone was activated" + (D.EF.length ? "" : " (tick an 📋 EMI validation read too)") + '.</div><div class="mut" style="font-size:12.5px;margin-top:6px">Upload the activation file above (IMEI + activation city / state / circle / lat-long), or pick the column of your EMI validation read that holds the activation place:</div>' +
+        (hd.length ? '<select id="geocol" style="margin-top:6px;width:100%"><option value="">— pick a column —</option>' + hd.map(function (h) { return "<option" + (FX.geoCol === h ? " selected" : "") + ">" + esc(h) + "</option>"; }).join("") + "</select>" : "") + "</div>";
+      if ($("geocol")) $("geocol").onchange = function () { FX.geoCol = this.value; geoShow(); };
+      return;
+    }
     var B = R.filter(function (r) { return r.bad; }), kp = function (l, v, c) { return '<div><b style="' + (c ? "color:" + c : "") + '">' + v + "</b><span>" + l + "</span></div>"; };
     var tbl = function (o, t) { var L = Object.keys(o).map(function (k) { return [k, o[k]]; }).filter(function (z) { return z[1].bad; }).sort(function (a, b) { return b[1].bad - a[1].bad; }); return '<div class="card" style="margin:0"><b style="font-size:13px">' + t + '</b><div class="plist" style="max-height:280px"><table class="tb"><tr><th>' + t.replace(/^\S+\s/, "") + '</th><th>With place</th><th>Activated elsewhere</th><th>%</th><th>Went to</th></tr>' + L.slice(0, 80).map(function (z) { return "<tr><td>" + esc(z[0]) + '</td><td class="n">' + z[1].n + '</td><td class="n"><b style="color:#B42318">' + z[1].bad + '</b></td><td class="n">' + fxPct(z[1].bad / z[1].n) + "</td><td>" + esc(Object.keys(z[1].to).sort(function (a, b) { return z[1].to[b] - z[1].to[a]; }).slice(0, 3).join(", ")) + "</td></tr>"; }).join("") + "</table></div></div>"; };
     el.innerHTML = '<div class="card" style="margin-top:10px"><div class="kp" style="flex-wrap:wrap">' + kp("IMEIs with both places", R.length.toLocaleString("en-IN")) + kp("activated in another state", B.length.toLocaleString("en-IN"), B.length ? "#B42318" : "") + kp("diversion rate", fxPct(B.length / R.length), B.length / R.length > 0.05 ? "#B42318" : "") + kp("stores involved", Object.keys(byStore).filter(function (k) { return byStore[k].bad; }).length) + "</div>" +
