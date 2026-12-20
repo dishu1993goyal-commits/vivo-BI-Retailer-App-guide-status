@@ -478,6 +478,106 @@
     q("textarea").onkeydown = function (e) { e.stopPropagation(); if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); q(".in .snd").click(); } };
     q("textarea").onkeyup = q("textarea").onkeypress = function (e) { e.stopPropagation(); };
     chips(); hello();
+    try { fmStart(); } catch (e) { try { console.warn("biai fm", e); } catch (e2) { } }   // 💾 form memory
+  }
+  // ================================================================ 💾 Form memory — remembers what you type in any form (every field, every page)
+  // and fills it all back in one tap when the site freezes / errors / logs you out. Never submits. Passwords, OTP, captcha and files are never kept;
+  // Aadhaar / PAN / bank / card numbers stay only on this device (not sent to BI).
+  var FMX = /pass(word)?|otp|captcha|verif\w*\s*code|cvv|\bpin\b|验证码/i, FML = /aadha?ar|\buid\b|\bpan\b|pan\s*(no|number|card)|account\s*(no|number)|a\/c|ifsc|card\s*(no|number)|upi/i;
+  var FM = { host: location.hostname, f: null, rec: false, t: 0, up: 0, n: 0 };
+  function fmLabel(el) {
+    var d = el.ownerDocument, t = "";
+    try { if (el.id) { var l = d.querySelector('label[for="' + (W.CSS && CSS.escape ? CSS.escape(el.id) : el.id) + '"]'); if (l) t = l.textContent; } } catch (e) { }
+    if (!t && el.getAttribute("aria-label")) t = el.getAttribute("aria-label");
+    if (!t && el.getAttribute("aria-labelledby")) { var lb = d.getElementById(el.getAttribute("aria-labelledby").split(" ")[0]); if (lb) t = lb.textContent; }
+    if (!t) { var pl = el.closest("label"); if (pl) t = pl.textContent; }
+    if (!t) { var p = el, k = 0; while (p && k++ < 4 && !t) { var pr = p.previousElementSibling; while (pr && !t) { var tx = (pr.textContent || "").trim(); if (tx && tx.length < 80 && !pr.querySelector("input,select,textarea")) t = tx; pr = pr.previousElementSibling; } p = p.parentElement; } }
+    return String(t || el.placeholder || el.title || "").replace(/\s+/g, " ").replace(/[*:：]+\s*$/, "").trim().slice(0, 120);
+  }
+  function fmTyp(el) { var tg = el.tagName.toLowerCase(); return tg === "input" ? String(el.type || "text").toLowerCase() : tg; }
+  function fmFields() {   // every fillable field on the page (all same-site frames)
+    var out = [];
+    sameDocs(D, 0).forEach(function (d) { [].forEach.call(d.querySelectorAll("input,select,textarea,[contenteditable=true]"), function (el) {
+      if (host && (el === host || (host.contains && host.contains(el)))) return;
+      var ty = el.isContentEditable && !/input|select|textarea/i.test(el.tagName) ? "rich" : fmTyp(el); if (/^(hidden|submit|button|reset|image|file|password)$/.test(ty)) return;
+      if (!vis(el) && !/radio|checkbox/.test(ty)) return;
+      var lab = fmLabel(el), nm = el.getAttribute("name") || "", id = /\d{5,}|^:r|mui-|react-select/i.test(el.id || "") ? "" : (el.id || "");
+      if (FMX.test(lab + " " + nm + " " + id + " " + (el.autocomplete || ""))) return;
+      out.push({ el: el, ty: ty, lab: lab, nm: nm, id: id, ph: el.placeholder || "" });
+    }); });
+    var seen = {}; out.forEach(function (f) { var b = [f.ty === "radio" ? "radio" : f.ty, f.nm, f.id, f.lab || f.ph].join("|"); seen[b] = (seen[b] || 0) + 1; f.k = b + (f.ty === "radio" || f.ty === "checkbox" && f.nm ? "" : "#" + seen[b]); if (f.ty === "checkbox") f.k = b + "|" + (f.el.value || "") + "#" + seen[b]; });
+    return out;
+  }
+  function fmVal(f) {
+    var el = f.el;
+    if (f.ty === "select") { var o = el.options[el.selectedIndex]; return o && el.selectedIndex > 0 || (o && o.value) ? { v: el.value, vt: o ? o.text.trim() : "" } : null; }
+    if (f.ty === "checkbox") return { v: !!el.checked };
+    if (f.ty === "radio") return el.checked ? { v: el.value, vt: f.lab } : null;
+    if (f.ty === "rich") return el.textContent.trim() ? { v: el.textContent.trim() } : null;
+    return String(el.value || "").trim() ? { v: el.value } : null;
+  }
+  function fmLoad() { if (FM.f) return FM.f; try { FM.f = JSON.parse(localStorage.getItem("__bi_fm") || "null"); } catch (e) { } if (!FM.f || FM.f.host !== FM.host) FM.f = { host: FM.host, fields: {} }; return FM.f; }
+  function fmSnap() {   // keep every field that has something in it
+    var M = fmLoad(), n = 0, now = Date.now(), page = location.pathname.slice(0, 120);
+    fmFields().forEach(function (f) { var x = fmVal(f); if (f.ty === "radio") { if (!x) return; f.k = "radio|" + f.nm + "|" + (f.nm ? "" : f.lab); } if (!x) return; var o = M.fields[f.k], sens = FML.test(f.lab + " " + f.nm + " " + f.id);
+      if (!o || o.v !== x.v) { M.fields[f.k] = { k: f.k, lab: f.lab || f.ph || f.nm || f.id, v: x.v, vt: x.vt || "", typ: f.ty, page: page, at: now, loc: sens ? 1 : 0 }; M.dirty = 1; } n++; });
+    M.title = D.title; M.url = location.href;
+    try { localStorage.setItem("__bi_fm", JSON.stringify(M)); } catch (e) { }
+    FM.n = Object.keys(M.fields).length; fmPill();
+    if (M.dirty && now - FM.up > 4000 && CFG.tok) { FM.up = now; M.dirty = 0; var L = Object.keys(M.fields).map(function (k) { return M.fields[k]; }).filter(function (x) { return !x.loc; });
+      call({ action: "vai-p-fm-save", host: FM.host, title: D.title, url: location.href, fields: L }).then(function (r) { if (!r || !r.ok) M.dirty = 1; }); }
+  }
+  function fmStart() {
+    if (FM.rec) return; FM.rec = true; fmLoad(); FM.n = Object.keys(FM.f.fields).length;
+    var on = function () { clearTimeout(FM.t); FM.t = setTimeout(fmSnap, 700); };
+    var hook = function () { sameDocs(D, 0).forEach(function (d) { if (d.__biFmH) return; d.__biFmH = 1; ["input", "change", "blur"].forEach(function (ev) { d.addEventListener(ev, on, true); }); }); };
+    hook(); setInterval(function () { hook(); if (FM.f && FM.f.dirty) fmSnap(); }, 5000);
+    W.addEventListener("pagehide", fmSnap); W.addEventListener("beforeunload", fmSnap);
+    fmPill();
+  }
+  function fmPill() {
+    if (!R || !R.querySelector) return; var p = R.querySelector(".fmp");
+    var hasForm = fmFields().length >= 2; if (!p && !(FM.n || hasForm)) return;
+    if (!p) { p = D.createElement("div"); p.className = "fmp"; p.style.cssText = "position:fixed;right:84px;bottom:22px;z-index:2147483646;background:#1F2347;color:#fff;border-radius:99px;padding:7px 12px;font:700 12px system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer;display:flex;gap:8px;align-items:center"; R.appendChild(p); p.onclick = fmMenu; }
+    p.innerHTML = "💾 " + FM.n + " field" + (FM.n === 1 ? "" : "s") + ' saved <span style="background:#FFB74D;color:#1B1F3B;border-radius:99px;padding:2px 8px">♻️ Refill</span>';
+  }
+  function fmMenu() {
+    if (!open) toggle(true);
+    var M = fmLoad(), L = Object.keys(M.fields).map(function (k) { return M.fields[k]; }).sort(function (a, b) { return (a.page + a.k).localeCompare(b.page + b.k); });
+    var box = msg("a", "<b>💾 Form memory — " + esc(FM.host) + "</b><br>" + (L.length ? L.length + " field(s) remembered as you typed. <b>♻️ Refill</b> puts them all back (also on the next pages of the form). Nothing is submitted." : "Nothing typed yet — fill the form once; every field is kept as you type.") +
+      '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><button class="fmgo" style="border:0;background:#3C3CD6;color:#fff;border-radius:10px;padding:6px 10px;cursor:pointer">♻️ Refill this page</button><button class="fmsee" style="border:0;background:#EEF0FF;border-radius:10px;padding:6px 10px;cursor:pointer">👁 See what is saved</button><button class="fmsrv" style="border:0;background:#EEF0FF;border-radius:10px;padding:6px 10px;cursor:pointer">☁️ Use the copy saved in BI</button><button class="fmclr" style="border:0;background:#FDECEC;border-radius:10px;padding:6px 10px;cursor:pointer">🗑 Forget</button></div>', true);
+    box.querySelector(".fmgo").onclick = function () { fmFill(M); };
+    box.querySelector(".fmsee").onclick = function () { msg("n", L.length ? L.map(function (x) { return "• <b>" + esc(x.lab || x.k.split("|")[1] || "field") + "</b>: " + esc(x.typ === "checkbox" ? (x.v ? "☑ ticked" : "☐ not ticked") : x.vt || String(x.v)).slice(0, 120) + (x.loc ? " 🔒" : ""); }).join("<br>") + "<br><i>🔒 = kept only on this device</i>" : "Nothing saved yet.", true); };
+    box.querySelector(".fmsrv").onclick = function () { call({ action: "vai-p-fm-get", host: FM.host }).then(function (r) { if (!r.ok || !r.form) return msg("e", r.error || "Nothing saved in BI for this site yet."); var M2 = { host: FM.host, fields: {} }; r.form.fields.forEach(function (x) { M2.fields[x.k] = x; }); Object.keys(M.fields).forEach(function (k) { if (M.fields[k].loc || !M2.fields[k] || (M.fields[k].at || 0) > (M2.fields[k].at || 0)) M2.fields[k] = M.fields[k]; }); FM.f = M2; M2.dirty = 0; try { localStorage.setItem("__bi_fm", JSON.stringify(M2)); } catch (e) { } FM.n = Object.keys(M2.fields).length; fmPill(); fmFill(M2); }); };
+    box.querySelector(".fmclr").onclick = function () { FM.f = { host: FM.host, fields: {} }; try { localStorage.removeItem("__bi_fm"); } catch (e) { } FM.n = 0; fmPill(); call({ action: "vai-p-fm-save", host: FM.host, fields: [], replace: true }); msg("n", "🗑 Forgotten for " + esc(FM.host) + "."); };
+  }
+  function fmSet(el, v) {
+    var pr = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : el.tagName === "SELECT" ? HTMLSelectElement.prototype : HTMLInputElement.prototype, ds = Object.getOwnPropertyDescriptor(pr, "value");
+    try { el.focus(); } catch (e) { } if (ds && ds.set) ds.set.call(el, v); else el.value = v;
+    ["input", "change"].forEach(function (t) { el.dispatchEvent(new Event(t, { bubbles: true })); }); try { el.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true })); el.blur(); } catch (e) { }
+  }
+  function fmFill(M) {
+    var mem = Object.keys(M.fields).map(function (k) { return M.fields[k]; }), done = {}, pass = 0, filled = 0, skipped = [];
+    var norm = function (s0) { return String(s0 || "").toLowerCase().replace(/[^a-z0-9\u0900-\u097f]/g, ""); };
+    var match = function (f) {   // exact key, else same name / id / label
+      var k = f.ty === "radio" ? "radio|" + f.nm + "|" + (f.nm ? "" : f.lab) : f.k; if (M.fields[k]) return M.fields[k];
+      var best = null, bs = 0; mem.forEach(function (m) { if (done[m.k]) return; var p = m.k.split("|"), sc = 0; if ((m.typ === "radio") !== (f.ty === "radio")) return; if (f.nm && p[1] === f.nm) sc += 3; if (f.id && p[2] === f.id) sc += 3; if (f.lab && norm(m.lab) === norm(f.lab)) sc += 3; if (f.ph && norm(m.lab) === norm(f.ph)) sc += 2; if (p[0] === f.ty) sc += 1; if (sc > bs) { bs = sc; best = m; } }); return bs >= 3 ? best : null; };
+    var step = function () {
+      pass++; var left = 0;
+      fmFields().forEach(function (f) {
+        var m = match(f); if (!m) return; var el = f.el, key = m.k + "@" + (f.ty === "radio" ? el.value : "");
+        if (done[key]) return;
+        if (f.ty === "radio") { if (String(el.value) === String(m.v) || (!el.value && norm(f.lab) === norm(m.vt))) { if (!el.checked) el.click(); done[key] = 1; filled++; } return; }
+        if (f.ty === "checkbox") { if (!!el.checked !== !!m.v) el.click(); done[key] = 1; filled++; return; }
+        if (f.ty === "select") { var o = [].filter.call(el.options, function (o0) { return o0.value === m.v; })[0] || [].filter.call(el.options, function (o0) { return norm(o0.text) === norm(m.vt); })[0]; if (!o) { left++; return; } if (el.value !== o.value) fmSet(el, o.value); done[key] = 1; filled++; return; }   // options may load after the field above is filled → next pass
+        if (f.ty === "rich") { el.focus(); el.textContent = m.v; el.dispatchEvent(new Event("input", { bubbles: true })); done[key] = 1; filled++; return; }
+        if (String(el.value) !== String(m.v)) { if (el.readOnly || el.disabled) { left++; return; } fmSet(el, m.v); } done[key] = 1; filled++;
+      });
+      if (left && pass < 10) return setTimeout(step, 700);
+      var all = fmFields().filter(function (f) { return !fmVal(f) && f.ty !== "checkbox" && f.ty !== "radio"; }).map(function (f) { return f.lab || f.ph || f.nm; }).filter(Boolean);
+      msg("a", "♻️ <b>Refilled " + filled + " field(s).</b>" + (all.length ? "<br>Still empty here: " + esc(all.slice(0, 12).join(", ")) + (all.length > 12 ? "…" : "") + " (captcha / OTP / password / photo uploads are never filled — type those yourself)." : "") + "<br>Check everything, then submit yourself.", true);
+    };
+    step();
   }
   function saveRep() {
     if (!CFG.tok) return hello();

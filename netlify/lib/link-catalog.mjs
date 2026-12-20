@@ -8121,6 +8121,10 @@ export const LINK_CATALOG = {
 "vai-flow-del",
 "vai-flow-run",
 "vai-flow-save",
+"vai-fm-del",
+"vai-fm-get",
+"vai-fm-list",
+"vai-fm-save",
 "vai-get",
 "vai-hist",
 "vai-keep",
@@ -8207,6 +8211,10 @@ export const LINK_CATALOG = {
 [
 "fext",
 "✨ Pick out details"
+],
+[
+"fmsv",
+"💾 Save changes"
 ],
 [
 "wpick",

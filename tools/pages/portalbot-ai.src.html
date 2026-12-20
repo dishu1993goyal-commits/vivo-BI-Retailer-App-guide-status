@@ -277,6 +277,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
     var h = '<div class="card"><b>📝 AI Form Filler</b><p class="muted2">Open any form — a website in the BI browser, a website in Chrome / Edge, or an app on this phone — and tap <b>📝</b>. The AI fills every field it knows from <b>🪪 My info</b> and your BI profile (name, mobile, email, designation, state), and for the rest tells you <b>what to put and where to find it</b>. It never types passwords / OTP / card / Aadhaar / PAN numbers and never submits — you check and submit.</p>' +
       '<div class="row" style="margin-top:8px"><input id="furl" style="flex:1;min-width:180px" placeholder="https://… form link"><button class="btn" id="fgo">🌐 Open in BI browser</button></div>' +
       '<div class="help">📱 <b>Apps on this phone & Chrome on the phone:</b> open the form, tap the ✨ bubble → <b>📝 Fill this form</b>. The bubble shows on the apps in <b>🌐 Apps & websites → Phone apps</b> — add Chrome or any app there (➕ Pick from this phone).<br>💻 <b>Computer:</b> with the vivo BI helper, the ✨ panel has <b>📝</b> next to 🤖 on the websites in your list.</div></div>';
+    h += '<div class="card" id="fmc"><b>💾 Form memory</b><div class="muted2">Loading…</div></div>';
     h += '<div class="card"><b>🪪 My info</b><div class="muted2">Saved in BI — used by the app, the phone bubble and the computer panel. Don\'t save passwords, OTPs or card / bank / Aadhaar / PAN numbers (they are never typed anyway).</div><div id="frows">' +
       it.map(function (x, i) { return '<div class="row" style="margin-top:6px"><input data-fk="' + i + '" value="' + esc(x.k) + '" placeholder="Field" style="width:38%"><input data-fv="' + i + '" value="' + esc(x.v) + '" placeholder="Value" style="flex:1"><button class="btn sm ghost" data-fx="' + i + '">✕</button></div>'; }).join("") +
       '</div><div class="row" style="margin-top:8px"><button class="btn sm ghost" id="fadd">➕ Add field</button><button class="btn" id="fsave">💾 Save</button></div>' +
@@ -286,6 +287,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
       ((ME.docs || []).length ? (ME.docs || []).map(function (d) { return '<div class="srow"><div style="flex:1;min-width:0"><b>📄 ' + esc(d.name) + '</b><div class="muted2" style="white-space:pre-wrap">' + esc(String(d.facts || "").slice(0, 220)) + (String(d.facts || "").length > 220 ? "…" : "") + '</div></div><button class="btn sm ghost" data-fdd="' + esc(d.id) + '">✕</button></div>'; }).join("") : '<div class="muted2" style="margin-top:4px">No documents yet.</div>') +
       '<label class="muted2" style="display:block;margin-top:10px;font-weight:700">📝 Or paste text from a document (visiting card, resume, offer letter, GST certificate…) — the AI picks out the details</label><textarea class="paste" id="fdoc" style="height:80px" placeholder="Paste here…"></textarea><button class="btn sm" id="fext" style="margin-top:6px">✨ Pick out details</button></div>';
     VIEW.innerHTML = h;
+    fmList();
     var rows = function () { var L = []; [].forEach.call(VIEW.querySelectorAll("[data-fk]"), function (k) { var v = VIEW.querySelector('[data-fv="' + k.dataset.fk + '"]'); L.push({ k: k.value.trim(), v: v ? v.value.trim() : "" }); }); return L; };
     $("fadd").onclick = function () { ME.items = rows().concat([{ k: "", v: "" }]); ME.notes = $("fnotes").value; fDraw(); };
     [].forEach.call(VIEW.querySelectorAll("[data-fx]"), function (b) { b.onclick = function () { var L = rows(); L.splice(+b.dataset.fx, 1); ME.items = L; ME.notes = $("fnotes").value; fDraw(); }; });
@@ -318,6 +320,31 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
       var b = this; b.disabled = true;
       api({ action: "vai-tok-ff" }).then(function (t) { b.disabled = false; if (!t.ok) return toast(t.error); var res = BB.run(JSON.stringify({ id: "ff" + Date.now().toString(36), mode: "ai", ff: 1, tok: t.tok, api: location.origin + "/api/auth" }), u); toast(res === "ok" ? "Opening… tap ✨ → 📝 on the form" : res === "busy" ? "Another portal window is open — close it first" : res === "bad" ? "Update the BI Admin app to 10.8 for any website" : "Open this from the BI Admin app"); });
     };
+  }
+  // ---------------- 💾 Form memory: every field typed on a website's form is kept (as you type); ♻️ Refill puts it all back after the site froze
+  function fmOpen(u) { if (!u) return; $("furl").value = u; $("fgo").click(); }
+  function fmList() {
+    var el = $("fmc"); if (!el) return;
+    api({ action: "vai-fm-list" }).then(function (r) {
+      if (!$("fmc")) return; var L = r.ok ? r.forms || [] : [];
+      el.innerHTML = '<b>💾 Form memory — fill a form once, refill it any time</b><div class="muted2">Open the form (📱 in the BI browser above, 💻 in Chrome with the vivo BI helper) and fill it once: every field is saved <b>as you type</b> — even if the site freezes before you submit. Next time tap <b>💾 … ♻️ Refill</b> at the bottom of the form and all fields come back (dropdowns like State → District too). Passwords, OTP, captcha and photo uploads are never kept; Aadhaar / PAN / bank numbers stay only on that phone or computer.</div>' +
+        (L.length ? L.map(function (f, i) { return '<div class="srow"><div style="flex:1;min-width:0"><b>' + esc(f.title || f.host) + '</b><div class="muted2">' + esc(f.host) + " · " + f.n + " fields · " + new Date(f.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + '</div></div><button class="btn sm" data-fmo="' + i + '">🌐 Open & refill</button><button class="btn sm ghost" data-fmv="' + i + '">👁 Fields</button><button class="btn sm ghost" data-fmd="' + i + '">✕</button></div>'; }).join("") : '<div class="muted2" style="margin-top:6px">No form remembered yet.</div>') + '<div id="fmv"></div>';
+      [].forEach.call(el.querySelectorAll("[data-fmo]"), function (b) { b.onclick = function () { fmOpen(L[+b.dataset.fmo].url || "https://" + L[+b.dataset.fmo].host); }; });
+      [].forEach.call(el.querySelectorAll("[data-fmd]"), function (b) { b.onclick = function () { if (confirm("Forget the saved fields of " + L[+b.dataset.fmd].host + "?")) api({ action: "vai-fm-del", host: L[+b.dataset.fmd].host }).then(fmList); }; });
+      [].forEach.call(el.querySelectorAll("[data-fmv]"), function (b) { b.onclick = function () { fmView(L[+b.dataset.fmv].host); }; });
+    });
+  }
+  function fmView(host) {
+    api({ action: "vai-fm-get", host: host }).then(function (r) {
+      if (!r.ok || !r.form) return toast(r.error || "Nothing saved"); var F = r.form.fields;
+      $("fmv").innerHTML = '<div style="margin-top:10px;font-weight:800">👁 ' + esc(r.form.title || host) + " — " + F.length + ' fields (edit and save; ♻️ Refill uses these)</div>' +
+        F.map(function (x, i) { return '<div class="row" style="margin-top:6px"><span class="muted2" style="width:40%;overflow:hidden;text-overflow:ellipsis">' + esc(x.lab || x.k.split("|")[1] || "field") + (x.page ? ' <i style="opacity:.6">' + esc(x.page) + "</i>" : "") + "</span>" + (x.typ === "checkbox" ? '<label style="flex:1"><input type="checkbox" data-fme="' + i + '"' + (x.v === true || x.v === "true" ? " checked" : "") + "> ticked</label>" : '<input data-fme="' + i + '" value="' + esc(x.vt && x.typ === "select" ? x.vt : x.v) + '" style="flex:1"' + (x.typ === "select" ? ' title="dropdown — the option with this text is picked"' : "") + ">") + "</div>"; }).join("") +
+        '<div class="row" style="margin-top:8px"><button class="btn" id="fmsv">💾 Save changes</button></div>';
+      $("fmsv").onclick = function () {
+        [].forEach.call($("fmv").querySelectorAll("[data-fme]"), function (inp) { var x = F[+inp.dataset.fme]; if (x.typ === "checkbox") x.v = inp.checked; else if (x.typ === "select") { if (inp.value !== x.vt) { x.vt = inp.value; x.v = inp.value; } } else x.v = inp.value; x.at = Date.now(); });
+        api({ action: "vai-fm-save", host: host, fields: F.filter(function (x) { return x.v !== ""; }), replace: true }).then(function (y) { toast(y.ok ? "✓ Saved — ♻️ Refill uses these values" : y.error); });
+      };
+    });
   }
   // ---------------- ⏱ AI Watch: set hours → the app reads vChat / Outlook / WhatsApp… (notifications + screens) and the helper re-reads vWork pages;
   // the AI keeps the action plan, pending items and reply drafts; the phone pops a notification for what needs you
@@ -490,7 +517,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
         // ---- websites
         '<div class="card"><b>🌐 Websites (' + W.length + ')</b> <span class="muted2">— ✨ panel in Chrome / Edge</span>' +
         (helper ? '<div class="row" style="margin-top:8px"><button class="btn" id="hset">⚙️ Open helper settings (Allow in Chrome)</button><span class="muted2" id="hneed"></span></div>' :
-          '<div class="help w" style="margin-top:8px"><b>On the computer: vivo BI helper 2.9.2</b>' + (HV ? " — you have " + esc(HV) : "") + '. <a href="/vivo-bi-helper.zip" download>⬇ Download 2.9.2</a>, unzip over the old folder, then chrome://extensions → ⟳ Reload.</div>') +
+          '<div class="help w" style="margin-top:8px"><b>On the computer: vivo BI helper 2.9.3</b>' + (HV ? " — you have " + esc(HV) : "") + '. <a href="/vivo-bi-helper.zip" download>⬇ Download 2.9.3</a>, unzip over the old folder, then chrome://extensions → ⟳ Reload.</div>') +
         (W.length ? W.map(rowOf).join("") : '<p class="muted2">None yet.</p>') + "</div>" +
         // ---- add / edit
         '<div class="card" id="sform"><b>' + (E.id ? "✏️ Edit " + esc(E.name) : "➕ Add") + '</b>' + (E.id ? "" : '<div class="seg2" style="margin-top:8px"><button data-k="app" class="' + (K === "app" ? "on" : "") + '">📱 Phone app</button><button data-k="web" class="' + (K !== "app" ? "on" : "") + '">🌐 Website</button></div>') +

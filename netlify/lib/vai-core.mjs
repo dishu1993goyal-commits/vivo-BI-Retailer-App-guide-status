@@ -350,6 +350,33 @@ async function ask(ctx, who, b) {
 async function prompts(store, who) { const p = await store.get(`vai:pr:${who.app}:${who.key}`); return Array.isArray(p) ? p : []; }
 
 // ---- the ✨ panel inside vWork (token, no BI session) ----
+
+// 💾 Form memory: what the person typed in a website's form, kept per site, so a form that froze can be filled again in one tap
+//   vai:fm:<app>:<key>:<host>  { host, title, url, at, fields:[{ k, lab, v, typ, page, at }] }   ·   vai:fmidx:<app>:<key>  [{ host, title, n, at }]
+const fmHost = (h) => String(h || "").toLowerCase().replace(/[^a-z0-9.:-]/g, "").slice(0, 120);
+function fmClean(L) {
+  return (Array.isArray(L) ? L : []).slice(0, 600).map((x) => ({ k: s(x && x.k, 400), lab: s(x && x.lab, 160), v: typeof (x && x.v) === "boolean" ? x.v : String(x && x.v == null ? "" : x.v).slice(0, 2000), vt: s(x && x.vt, 300), typ: s(x && x.typ, 20), page: s(x && x.page, 200), at: +(x && x.at) || 0 })).filter((x) => x.k && x.v !== "");
+}
+async function fmOp(ctx, who, b) {
+  const { store, t } = ctx, base = `vai:fm:${who.app}:${who.key}:`, ik = `vai:fmidx:${who.app}:${who.key}`;
+  const idx = (await store.get(ik)) || [];
+  const op = b.action.replace(/^vai-(p-)?fm-/, "");
+  if (op === "list") return J(200, { ok: true, forms: idx });
+  const host = fmHost(b.host); if (!host) return J(400, { ok: false, error: "Which website?" });
+  if (op === "get") return J(200, { ok: true, form: (await store.get(base + host)) || null });
+  if (op === "del") { await store.delete(base + host); await store.set(ik, idx.filter((x) => x.host !== host)); return J(200, { ok: true }); }
+  if (op === "save") {   // merge: newest value of each field wins (the editor in BI sends the whole list with replace:true)
+    const old = (await store.get(base + host)) || { host, fields: [] }, M = {};
+    if (!b.replace) old.fields.forEach((f) => { M[f.k] = f; });
+    fmClean(b.fields).forEach((f) => { if (!M[f.k] || (f.at || t) >= (M[f.k].at || 0) || b.replace) M[f.k] = Object.assign({}, f, { at: f.at || t }); });
+    const fields = Object.keys(M).map((k) => M[k]).slice(0, 600), doc = { host, title: s(b.title, 160) || old.title || host, url: s(b.url, 400) || old.url || "", at: t, fields };
+    if (JSON.stringify(doc).length > 400000) return J(400, { ok: false, error: "Too much to keep for one site" });
+    await store.set(base + host, doc);
+    const i2 = idx.filter((x) => x.host !== host); i2.unshift({ host, title: doc.title, url: doc.url, n: fields.length, at: t }); await store.set(ik, i2.slice(0, 100));
+    return J(200, { ok: true, n: fields.length, at: t });
+  }
+  return J(400, { ok: false, error: "Unknown action" });
+}
 export async function vaiPublic(b, ctx) {
   const { store, t } = ctx;
   const tok = String(b.tok || "");
@@ -359,6 +386,7 @@ export async function vaiPublic(b, ctx) {
   const rec = await store.get(`user:${T.app}:${T.key}`);
   if (!rec || rec.disabled) return J(401, { ok: false, needTok: true, error: "Your BI account is not active." });
   const who = { app: T.app, key: T.key };
+  if (/^vai-p-fm-(get|save|list)$/.test(b.action)) return fmOp(ctx, who, b);   // 💾 form memory (allowed on every website the panel is on)
   if (T.scope === "ff" && b.action !== "vai-p-ping" && b.action !== "vai-p-act") return J(403, { ok: false, error: "On other websites the ✨ panel can only fill forms (📝)." });
   if (b.action === "vai-p-ping") return J(200, { ok: true, name: rec.fullName || rec.username || "", prompts: await prompts(store, who), modes: MODE_LIST, logic: LOGIC, sites: (await userSites(store, who)).filter((x) => x.on && x.kind !== "app").map((x) => ({ name: x.name, host: x.host, type: x.type })) });
   if (b.action === "vai-p-sites") return sitesOp(store, who, b, t);   // the helper's 🌐 settings page (list / add / switch / remove)
@@ -393,6 +421,7 @@ async function keepTable(ctx, who, b) {
 export async function vaiOwner(b, ctx) {
   const { store, t, app, key, rec } = ctx;
   const who = { app, key };
+  if (/^vai-fm-(list|get|save|del)$/.test(b.action)) return fmOp(ctx, who, b);   // 💾 form memory — seen and edited in BI → ✨ vWork AI → 📝 Form filler
   if (b.action === "vai-tok-ff") {   // 📝 form filler on any website in the BI browser: a 3-hour token that can only read the screen and plan fills (vai-p-ping / vai-p-act)
     const tok = randomBytes(24).toString("base64url");
     await store.set("vaitok:" + sha(tok), { app, key, name: rec.fullName || rec.username || "", exp: t + 3 * 3600000, scope: "ff" });
