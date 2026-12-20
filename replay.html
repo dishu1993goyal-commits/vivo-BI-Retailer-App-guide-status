@@ -417,7 +417,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     $("film").innerHTML = '<div class="card">⏳ Reading the month…</div>';
     getRun(SEL, function (run) {
       var day = {}, co = {}, fin = {}, cd = {}, fd = {}, act = {}, tot = 0, add = function (d, c, f, a, w) { if (!d) return; tot += w; day[d] = (day[d] || 0) + w; if (c) { co[c] = 1; (cd[d] = cd[d] || {})[c] = (cd[d][c] || 0) + w; } if (f) { fin[f] = (fin[f] || 0) + w; (fd[d] = fd[d] || {})[f] = (fd[d][f] || 0) + w; } if (a) act[a] = (act[a] || 0) + w; };
-      if (run.sum && run.sum.rows) { var H = run.sum.heads, ix = function (re) { return H.findIndex(function (h) { return re.test(h); }); }, ic = ix(/^company$/i), ifn = ix(/finance/i), iv = ix(/validation/i), ia = ix(/activation date/i), nh = H.length, dic = run.sum.dict;
+      if (run.sum && run.sum.rows) { var H = run.sum.heads, ix = function (re) { return H.findIndex(function (h) { return re.test(h); }); }, ic = ix(/^state$/i) >= 0 ? ix(/^state$/i) : ix(/^company$/i), ifn = ix(/finance/i), iv = ix(/validation/i), ia = ix(/activation date/i), nh = H.length, dic = run.sum.dict;
         run.sum.rows.forEach(function (r) { var g = function (i) { return i >= 0 ? dic[i][r[i]] : ""; }; add(ymd(g(iv)), g(ic), g(ifn), ymd(g(ia)), r[nh] || 1); }); }
       else { var hd = run.heads.map(function (h) { return String(h); }), f = function (re, not) { return hd.findIndex(function (h) { return re.test(h) && !(not && not.test(h)); }); }, ic2 = f(/compan|state/i, /finance/i), if2 = f(/financ|partner/i), iv2 = f(/valid|creat|time|date/i, /activ/i), ia2 = f(/activ\w*\s*(date|time)/i);
         run.rows.forEach(function (r) { add(ymd(r[iv2]), ic2 >= 0 ? r[ic2] : "", if2 >= 0 ? r[if2] : "", ia2 >= 0 ? ymd(r[ia2]) : "", 1); }); }

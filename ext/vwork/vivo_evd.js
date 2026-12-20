@@ -345,7 +345,12 @@
   function primV(v) { if (v == null) return ""; if (typeof v === "object") { var s = JSON.stringify(v); return s.length > 400 ? s.slice(0, 400) + "…" : s; } return String(v); }
   var SDIM = [["Company", /^(company|company\s*name|companyname|state\s*company)$/i], ["Finance company", /^(finance\s*company|financecompany|finance\s*name|financename|finance)$/i], ["Retailer channel type", /channel\s*type|channeltype/i], ["Channel", /^(channel|channel\s*name|channelname)$/i],
     ["Model", /^(model|model\s*name|modelname)$/i], ["Product series", /product\s*series|^series$/i], ["Business status", /business\s*status|^status$/i], ["Late Activation Ageing", /ageing|aging/i], ["Late Activation", /^(late\s*activation|lateactivation|is\s*late|lateflag)$/i], ["Pre Activation", /^(pre\s*activation|preactivation|is\s*pre|preflag)$/i],
-    ["Price Band", /price\s*band|priceband/i], ["Scheme Type", /scheme\s*type|schemetype/i], ["Area", /^(area|area\s*name|areaname)$/i], ["Validation time", /validation\s*(time|date)|validat\w*time|^create\s*time$|^createtime$/i], ["Activation Date", /^activation\s*(date|time)$|^activationdate$|^activat\w*time$/i]];
+    ["Price Band", /price\s*band|priceband/i], ["Scheme Type", /scheme\s*type|schemetype/i], ["Area", /^(area|area\s*name|areaname)$/i], ["Validation time", /validation\s*(time|date)|validat\w*time|^create\s*time$|^createtime$/i], ["Activation Date", /^activation\s*(date|time)$|^activationdate$|^activat\w*time$/i], ["State", /^(retailer\s*(number|no|code|id)|retailernumber|retailerno|retailercode|retailerid|store\s*code|storecode|dealer\s*code|dealercode|shop\s*code|shopcode)$/i]];
+  // 🗺 state of a row from the retailer number: first 2 letters = state (Maharashtra: first 3 — MHA Aurangabad, MHN Nagpur, MHM Mumbai, MHP Pune)
+  var RETST_M = { BR: "Bihar", GJ: "Gujarat", AP: "Telangana (AP & TS)", TS: "Telangana (AP & TS)", TG: "Telangana (AP & TS)", NE: "North East", DL: "Delhi", UP: "Uttar Pradesh", RJ: "Rajasthan", PB: "Punjab", HR: "Haryana", HP: "Himachal Pradesh", JK: "Jammu & Kashmir", UK: "Uttarakhand", UT: "Uttarakhand", MP: "Madhya Pradesh", CG: "Chhattisgarh", CT: "Chhattisgarh", OD: "Odisha", OR: "Odisha", WB: "West Bengal", JH: "Jharkhand", KA: "Karnataka", KL: "Kerala", TN: "Tamil Nadu", GA: "Goa", AS: "Assam", CH: "Chandigarh" };
+  var RETST_MH = { MHA: "Maharashtra - Aurangabad", MHN: "Maharashtra - Nagpur", MHM: "Maharashtra - Mumbai", MHP: "Maharashtra - Pune" };
+  function retState(v) { var p = String(v == null ? "" : v).trim().toUpperCase().replace(/[^A-Z0-9]/g, ""); if (!/^[A-Z]{2}/.test(p)) return ""; if (p.slice(0, 2) === "MH") return RETST_MH[p.slice(0, 3)] || "Maharashtra"; return RETST_M[p.slice(0, 2)] || p.slice(0, 2); }
+
   // 🔎 dates in any form (2026-12-18, 18/12/2026, 20261218, epoch ms) → YYYY-MM-DD (India time)
   function ymdAny(v) { v = String(v == null ? "" : v).trim(); if (!v) return ""; var m, p = function (x) { return ("0" + x).slice(-2); };
     if (/^\d{13}$|^\d{10}$/.test(v)) { var d = new Date(+v * (v.length === 10 ? 1000 : 1) + 19800000); return isNaN(d) ? "" : d.toISOString().slice(0, 10); }
@@ -378,7 +383,7 @@
     var num = function (i, r) { if (i < 0) return 0; var v = parseFloat(String(r[i]).replace(/[^\d.-]/g, "")); return isFinite(v) ? v : 0; }, yes = function (i, r) { return i >= 0 && /^(yes|y|true|1)$/i.test(String(r[i]).trim()); };
     rows.forEach(function (r) {
       G.n++;
-      var k = G.D.map(function (d) { var v = String(r[d.i] == null ? "" : r[d.i]).trim(); return d.day ? ymdAny(v) : v; }).join("\u0001");
+      var k = G.D.map(function (d) { var v = String(r[d.i] == null ? "" : r[d.i]).trim(); return d.day ? ymdAny(v) : d.name === "State" ? retState(v) : v; }).join("\u0001");
       var m = G.M[k] || (G.M[k] = [0, 0, 0]); m[0]++; m[1] += num(G.amt, r); m[2] += num(G.sub, r);
       var stv = G.stat >= 0 ? String(r[G.stat]) : "", sold = /sold|sale|activated/i.test(stv) && !/not|in\s*stock/i.test(stv) ? 1 : 0, na = G.ag2 >= 0 && /not\s*activ|waiting/i.test(String(r[G.ag2])) ? 1 : 0, lt = yes(G.lt, r) ? 1 : 0, pr = yes(G.pr, r) ? 1 : 0, am = num(G.amt, r);
       [[G.st, G.S], [G.ag, G.A]].forEach(function (p) { if (p[0] < 0) return; var nm = String(r[p[0]] == null ? "" : r[p[0]]).trim(); if (!nm) return; var e = p[1][nm] || (p[1][nm] = [0, 0, 0, 0, 0, 0]); e[0]++; e[1] += sold; e[2] += lt; e[3] += pr; e[4] += na; e[5] += am; });
