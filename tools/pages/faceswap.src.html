@@ -41,13 +41,16 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
 .badge{display:inline-block;border-radius:99px;padding:2px 9px;font-size:11.5px;font-weight:800}
 .prog{font-size:13px;color:var(--ink2);margin-top:8px}
 .zoom{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.err{overflow-wrap:anywhere}
+.bar{height:8px;border-radius:99px;background:#E6E8F4;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:linear-gradient(90deg,#4B3FE0,#27C281);width:0}
+.vprev{width:100%;border-radius:12px;margin-top:8px;background:#111;display:block}
 .zoom figure{margin:0}.zoom img{width:100%;border-radius:10px;display:block}.zoom figcaption{font-size:11px;color:var(--mut);text-align:center;margin-top:2px}
 </style>
 </head>
 <body>
 <div class="hero">
   <div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🎭</span></div>
-  <h1>Face Swap Studio</h1><p id="h2">Replace a face in a high-resolution photo with AI — natural light, skin and detail</p>
+  <h1>Face Swap Studio</h1><p id="h2">Replace a face in a photo or video — free on this phone, or Gemini AI</p>
 </div>
 <div class="wrap" id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
 <script src="/vendor/faceapi/face-api.js" defer></script>
@@ -58,8 +61,8 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
   var VIEW = $("view"), TAB = (location.hash || "").replace("#", "") || "make", READY = null, STATUS = null;
   var MAXPX = 5000, RATIOS = [[1, 1], [2, 3], [3, 2], [3, 4], [4, 3], [4, 5], [5, 4], [9, 16], [16, 9]];
   var S = { orig: null, prev: null, pk: 1, faces: [], name: "", out: null, busy: false };
-  var O = Object.assign({ hair: "keep", expr: "keep", n: 2, area: "face", tag: true, note: "", purpose: "" }, ls("fsw-opts") || {});
-  if (!/^(make|log|how)$/.test(TAB)) TAB = "make";
+  var O = Object.assign({ engine: "local", hair: "keep", expr: "keep", n: 2, area: "face", tag: true, note: "", purpose: "" }, ls("fsw-opts") || {});
+  if (!/^(make|video|log|how)$/.test(TAB)) TAB = "make";
 
   // ---------- helpers ----------
   function ic(x) { return x ? x + " " : ""; }   // card() titles: plain emoji
@@ -81,10 +84,10 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
     return READY;
   }
   // faces in canvas c (any size) → boxes / landmarks / descriptors in c's pixels
-  function detect(c, maxS, thr) {
+  function detect(c, maxS, thr, noDesc, inSize) {
     var k = Math.min(1, (maxS || 1280) / Math.max(c.width, c.height)), s = k < 1 ? scaled(c, k) : c;
-    return engine().then(function () { return faceapi.detectAllFaces(s, new faceapi.TinyFaceDetectorOptions({ inputSize: 608, scoreThreshold: thr || 0.35 })).withFaceLandmarks(true).withFaceDescriptors(); })
-      .then(function (a) { return a.map(function (f) { var b = f.detection.box; return { x: b.x / k, y: b.y / k, w: b.width / k, h: b.height / k, score: f.detection.score, pts: f.landmarks.positions.map(function (p) { return { x: p.x / k, y: p.y / k }; }), desc: Array.from(f.descriptor) }; }).sort(function (a, b) { return a.x - b.x; }); });
+    return engine().then(function () { var q = faceapi.detectAllFaces(s, new faceapi.TinyFaceDetectorOptions({ inputSize: inSize || 608, scoreThreshold: thr || 0.35 })).withFaceLandmarks(true); return noDesc ? q : q.withFaceDescriptors(); })
+      .then(function (a) { return a.map(function (f) { var b = f.detection.box; return { x: b.x / k, y: b.y / k, w: b.width / k, h: b.height / k, score: f.detection.score, pts: f.landmarks.positions.map(function (p) { return { x: p.x / k, y: p.y / k }; }), desc: f.descriptor ? Array.from(f.descriptor) : null }; }).sort(function (a, b) { return a.x - b.x; }); });
   }
   function dist(a, b) { var s = 0; for (var i = 0; i < 128; i++) { var d = a[i] - b[i]; s += d * d; } return Math.sqrt(s); }
   function matchOf(d) { return d == null ? null : Math.max(0, Math.min(99, Math.round((1 - d / 1.1) * 100))); }
@@ -216,15 +219,17 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
 
   // ---------- pages ----------
   function render() {
-    var tabs = [["make", "🎭 Create"], ["how", "💡 Tips"]]; if (ADMIN) tabs.push(["log", "🕒 Usage log"]);
+    var tabs = [["make", "🖼 Photo"], ["video", "🎬 Video"], ["how", "💡 Tips"]]; if (ADMIN) tabs.push(["log", "🕒 Usage log"]);
     VIEW.innerHTML = '<div class="seg" style="overflow-x:auto">' + tabs.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (TAB === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + '</div><div id="pane"></div>';
-    [].forEach.call(VIEW.querySelectorAll(".seg button"), function (b) { b.onclick = function () { if (S.busy && b.dataset.t !== "make") return toast("Wait until the AI finishes"); TAB = b.dataset.t; history.replaceState(null, "", "#" + TAB); render(); }; });
-    ({ make: make, how: how, log: logs })[TAB]();
+    [].forEach.call(VIEW.querySelectorAll(".seg button"), function (b) { b.onclick = function () { if ((S.busy && b.dataset.t !== "make") || (V.busy && b.dataset.t !== "video")) return toast("Wait until it finishes"); TAB = b.dataset.t; history.replaceState(null, "", "#" + TAB); render(); }; });
+    ({ make: make, video: video, how: how, log: logs })[TAB]();
   }
   function how() {
     $("pane").innerHTML = card("💡", "Getting a result that looks real", "", '<div style="font-size:13.5px;line-height:1.6">' +
       "<b>Main photo</b><br>• Use the original, full-size photo (not a WhatsApp-compressed copy). Faces should be at least 150 px wide.<br>• Faces turned more than about 45° sideways, covered by hands or hair, or in very dark light give weaker results.<br><br>" +
       "<b>New person's photos</b><br>• Add 2-3 clear photos: one straight to the camera, one slightly turned. Good daylight, no sunglasses, no filters or beauty mode.<br>• A similar age, hairstyle and skin tone to the person being replaced looks the most natural when you keep the original hair.<br><br>" +
+      "<b>Which engine?</b><br>• <b>Free (on this phone)</b> — unlimited, nothing is uploaded. It places the new person's real face onto the photo following the eyes, nose, mouth and jaw, then matches light, colour and grain. Best when both faces look in a similar direction and the new person's photo is sharp and at least as big as the face being replaced. Hair, head shape and expression stay from the original.<br>• <b>Gemini AI</b> — redraws the face (can also change hair and expression). Needs billing on the Google account of the Gemini key; on Google's free tier it fails with 'quota … limit: 0'.<br><br>" +
+      "<b>Video</b><br>• Up to 60 seconds; processed on the phone frame by frame (roughly 3-6 minutes for a 30-second clip). Keep the screen on.<br>• A clear, mostly front-facing face all through the clip works best; frames where the face is turned away or covered keep the original face. The sound is kept.<br><br>" +
       "<b>How it stays natural</b><br>• Only the area around the face is sent to the AI; everything else in your photo stays exactly the original pixels at full resolution.<br>• The tool lines the AI result up with the original, matches colour and grain, and blends only the face with soft edges.<br>• Every face is checked against the new person's photos (Strong / Good / Weak match). With 2-3 variations the best match is picked for you, and you can switch.<br><br>" +
       "<b>Rules</b><br>• Only use photos of people who agreed, for vivo work or with your own team / family.<br>• Every file is marked as AI-edited inside the file; the small visible label can be switched off. Don't present an edited photo as a real event.</div>");
   }
@@ -232,12 +237,12 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
     $("pane").innerHTML = '<div class="loading"><div class="spin"></div>Loading…</div>';
     api({ action: "fsw-log" }).then(function (r) {
       if (!r.ok) { $("pane").innerHTML = '<div class="err">' + esc(r.error) + "</div>"; return; }
-      $("pane").innerHTML = card("🕒", "Face Swap usage", r.log.length + " runs (latest 300). No photos are kept — only who, when and the purpose.", r.log.length ? table(["When", "By", "State", "Purpose", "Ref photos"], r.log.map(function (x) { return [dt(x.at), esc(x.name || x.user), esc(x.state || "HO"), esc(x.purpose || "—"), x.refs]; })) : '<div class="muted">No runs yet.</div>');
+      $("pane").innerHTML = card("🕒", "Face Swap usage", r.log.filter(function (x) { return x.engine !== "gemini-call"; }).length + " runs (latest 300). No photos are kept — only who, when and the purpose.", r.log.length ? table(["When", "By", "State", "What", "Purpose"], r.log.filter(function (x) { return x.engine !== "gemini-call"; }).map(function (x) { return [dt(x.at), esc(x.name || x.user), esc(x.state || "HO"), (x.kind === "video" ? "🎬 Video" : "🖼 Photo") + " · " + (x.engine === "gemini" ? "Gemini" : x.engine === "free" ? "Free" : "Gemini"), esc(x.purpose || "—")]; })) : '<div class="muted">No runs yet.</div>');
     });
   }
   function make() {
     var P = $("pane");
-    if (STATUS && !STATUS.ai) P.insertAdjacentHTML("beforeend", '<div class="notice info">AI image editing is not set up yet: add <b>GEMINI_API_KEY</b> in Netlify (Site configuration → Environment variables) and redeploy.</div>');
+    if (STATUS && !STATUS.ai && O.engine === "gemini") P.insertAdjacentHTML("beforeend", '<div class="notice info">AI image editing is not set up yet: add <b>GEMINI_API_KEY</b> in Netlify (Site configuration → Environment variables) and redeploy.</div>');
     P.insertAdjacentHTML("beforeend", '<div class="card"><h3 style="margin:0 0 6px">1 · Main photo</h3><div id="main"></div></div><div class="card" id="c2" style="display:none"><h3 style="margin:0 0 6px">2 · New person for each selected face</h3><div id="who"></div></div><div class="card" id="c3" style="display:none"><h3 style="margin:0 0 6px">3 · Options</h3><div id="opt"></div></div><div id="res"></div>' +
       '<div class="priv">🔒 Only the area around each selected face and the new person\'s face photos are sent to Google Gemini to make the edit. They are deleted from the BI server as soon as the result reaches your phone; nothing is stored. Each run is logged (who, when, purpose) for HO.</div>');
     mainCard(); if (S.out) showResult();
@@ -293,7 +298,7 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
     });
     optCard();
   }
-  function addRefs(f, files) {
+  function addRefs(f, files, done) {
     toast("Reading the face…");
     files.reduce(function (p, file) {
       return p.then(function () {
@@ -301,27 +306,31 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
           return detect(c, 1200, 0.3).then(function (fs) {
             if (!fs.length) { toast("No face found in " + (file.name || "that photo") + " — use a clearer photo"); return; }
             var m = fs.sort(function (a, b) { return b.w * b.h - a.w * a.h; })[0], mg = 0.75, x = Math.max(0, m.x - m.w * mg), y = Math.max(0, m.y - m.h * (mg + 0.15)), w = Math.min(c.width - x, m.w * (1 + 2 * mg)), h = Math.min(c.height - y, m.h * (1 + 2 * mg + 0.15));
-            var cr = sub(c, x, y, w, h, 1024);
-            f.refs.push({ img: jpeg(cr, 0.92), thumb: jpeg(sub(c, x, y, w, h, 160), 0.8), desc: m.desc, small: m.w < 90 });
+            var cr = sub(c, x, y, w, h, 1024), kk = cr.width / w;
+            f.refs.push({ img: jpeg(cr, 0.92), thumb: jpeg(sub(c, x, y, w, h, 160), 0.8), desc: m.desc, small: m.w < 90, cv: cr, pts: m.pts.map(function (p) { return { x: (p.x - x) * kk, y: (p.y - y) * kk }; }) });
             if (m.w < 90) toast("That face is small — a closer photo gives a better result");
             if (fs.length > 1) toast("More than one face in that photo — used the biggest one");
           });
         });
       }).catch(function (e) { toast(e.message || "Couldn't read that photo"); });
-    }, Promise.resolve()).then(whoCard);
+    }, Promise.resolve()).then(done || whoCard);
   }
   function optCard() {
     var sel = function (id, cur, list) { return '<select class="tx" id="' + id + '">' + list.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] == cur ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>"; };
-    $("opt").innerHTML = '<div class="opts"><div><label class="lb">Hairstyle</label>' + sel("oh", O.hair, [["keep", "Keep the original hair"], ["ref", "Use the new person's hair"]]) + '</div>' +
+    var loc = O.engine !== "gemini";
+    $("opt").innerHTML = '<label class="lb">Engine</label>' + sel("oen", O.engine, [["local", "Free — runs on this phone (unlimited)"], ["gemini", "Gemini AI — most realistic (needs Google billing)"]]) +
+      '<div class="mini" style="margin-top:4px">' + (loc ? "Free engine: copies the new person's real face onto the photo and matches light and colour. Best when both faces look in a similar direction. Hair and expression stay from the original photo." : "Gemini redraws the face with matching light and skin. Needs billing on the Google account of the Gemini key (about ₹3-4 per image).") + "</div>" +
+      (loc ? '<div class="opts" style="display:none">' : '<div class="opts">') + '<div><label class="lb">Hairstyle</label>' + sel("oh", O.hair, [["keep", "Keep the original hair"], ["ref", "Use the new person's hair"]]) + '</div>' +
       '<div><label class="lb">Expression</label>' + sel("oe", O.expr, [["keep", "Keep the original expression"], ["ref", "Use the new person's expression"]]) + '</div>' +
       '<div><label class="lb">Variations per face</label>' + sel("on", O.n, [[1, "1 (fastest)"], [2, "2 — best one picked"], [3, "3 — best one picked"]]) + '</div>' +
       '<div><label class="lb">Blend area</label>' + sel("oa", O.area, [["face", "Face only (most natural)"], ["all", "Head & surroundings"]]) + '</div></div>' +
+      (loc ? '<label class="cbx"><input type="checkbox" id="omo"' + (O.mouth !== false ? " checked" : "") + '> <span>Keep the original mouth inside (teeth, open smile) — looks more natural when the mouths differ</span></label>' : "") +
       '<label class="lb">Extra instruction (optional)</label><input class="tx" id="ox" maxlength="300" placeholder="e.g. keep the glasses, slight smile" value="' + esc(O.note) + '">' +
       '<label class="lb">Used for</label><input class="tx" id="op" maxlength="120" placeholder="e.g. Diwali poster — Bihar team" value="' + esc(O.purpose) + '">' +
       '<label class="cbx"><input type="checkbox" id="otg"' + (O.tag ? " checked" : "") + '> <span>Add a small "AI-edited" label in the corner (the file is always marked as AI-edited inside)</span></label>' +
       '<label class="cbx"><input type="checkbox" id="ok1"> <span>Everyone whose face is in this photo or the new person\'s photos has agreed to this edit and how it will be used.</span></label>' +
       '<button class="btn pri block" id="go" style="margin-top:12px;padding:12px">✨ Replace face' + (S.faces.filter(function (f) { return f.sel; }).length > 1 ? "s" : "") + "</button><div id='prog'></div>";
-    ["oh", "oe", "on", "oa", "ox", "op", "otg"].forEach(function (id) { $(id).onchange = function () { O.hair = $("oh").value; O.expr = $("oe").value; O.n = +$("on").value; O.area = $("oa").value; O.note = $("ox").value.trim(); O.purpose = $("op").value.trim(); O.tag = $("otg").checked; ls("fsw-opts", O); if (id === "otg" && S.out) showResult(); }; });
+    ["oen", "oh", "oe", "on", "oa", "ox", "op", "otg", "omo"].forEach(function (id) { if ($(id)) $(id).onchange = function () { if (id === "oen") { O.engine = $("oen").value; ls("fsw-opts", O); return optCard(); } if ($("omo")) O.mouth = $("omo").checked; O.hair = $("oh").value; O.expr = $("oe").value; O.n = +$("on").value; O.area = $("oa").value; O.note = $("ox").value.trim(); O.purpose = $("op").value.trim(); O.tag = $("otg").checked; ls("fsw-opts", O); if (id === "otg" && S.out) showResult(); }; });
     $("go").onclick = run;
   }
 
@@ -331,6 +340,8 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
     if (!sel.length) return toast("Tap a face to replace");
     var miss = sel.filter(function (f) { return !f.refs.length; }); if (miss.length) return toast("Add the new person's photo for Face " + (S.faces.indexOf(miss[0]) + 1));
     if (!$("ok1").checked) return toast("Tick the box to confirm everyone agreed");
+    api({ action: "fsw-note", kind: "photo", engine: O.engine, purpose: O.purpose, consent: true, refs: sel.reduce(function (n, f) { return n + f.refs.length; }, 0) });
+    if (O.engine !== "gemini") return runLocal(sel);
     S.busy = true; $("go").disabled = true;
     var total = sel.length * O.n, done = 0, prog = function (m) { $("prog").innerHTML = '<div class="prog"><span class="spin" style="display:inline-block;width:14px;height:14px;vertical-align:-2px;margin-right:6px"></span>' + esc(m) + " · " + done + "/" + total + " ready</div>"; };
     prog("Sending to the AI…");
@@ -351,12 +362,42 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
     queue(tasks, 3).then(function () {
       S.busy = false; $("go").disabled = false; $("prog").innerHTML = "";
       sel.forEach(function (f) { var bi = -1, bd = 9; f.vars.forEach(function (v, i) { if (v && v.b && (v.d == null ? 1 : v.d) < bd) { bd = v.d == null ? 1 : v.d; bi = i; } }); f.pick = bi; });
-      if (!sel.some(function (f) { return f.pick >= 0; })) { var er = (sel[0].vars.filter(function (v) { return v && v.err; })[0] || {}).err; $("prog").innerHTML = '<div class="err" style="margin-top:10px">' + esc(er || "The AI couldn't make this edit") + "</div>"; return; }
+      if (!sel.some(function (f) { return f.pick >= 0; })) {
+        var er = (sel[0].vars.filter(function (v) { return v && v.err; })[0] || {}).err || "The AI couldn't make this edit", quota = /quota|billing|limit: ?0|RESOURCE_EXHAUSTED/i.test(er);
+        $("prog").innerHTML = '<div class="err" style="margin-top:10px">' + (quota ? "<b>Gemini image editing isn't available on this key.</b> Google's free tier allows 0 image edits — it needs billing on the Google account (Google AI Studio → Billing). Meanwhile use the free engine:" : esc(er)) + '</div><button class="btn pri block" id="gofree" style="margin-top:8px">⚡ Use the free engine now</button>';
+        $("gofree").onclick = function () { O.engine = "local"; ls("fsw-opts", O); optCard(); $("ok1").checked = true; run(); }; return;
+      }
       compose(); showResult(); setTimeout(function () { $("res").scrollIntoView({ behavior: "smooth" }); }, 50);
     });
   }
+  function runLocal(sel) {
+    S.busy = true; $("go").disabled = true; $("prog").innerHTML = '<div class="prog"><span class="spin" style="display:inline-block;width:14px;height:14px;vertical-align:-2px;margin-right:6px"></span>Swapping on this phone…</div>';
+    var chain = Promise.resolve();
+    sel.forEach(function (f) {
+      chain = chain.then(function () { return f.pts ? f : landmarksFor(f); }).then(function () {
+        f.vars = []; f.pick = 0; f.origDesc = f.desc || null;
+        if (!f.pts) { f.vars.push({ err: "Couldn't find the eyes, nose and mouth of this face — choose a clearer photo or use Gemini" }); return; }
+        return f.refs.reduce(function (p, r) { return p.then(function () { return new Promise(function (ok) { setTimeout(ok, 30); }); }).then(function () {
+          if (!r.pts) { f.vars.push({ err: "Add this person's photo again" }); return; }
+          var src = bestSrc(srcSet([r]), yawOf(f.pts)), b = swapLocal(S.orig, f.pts, src, O.mouth !== false);
+          return check(f, b).then(function (d) { f.vars.push({ b: b, d: d, model: "Free engine (on this phone)" + (src.flip ? " · mirrored photo" : ""), ms: 0 }); });
+        }); }, Promise.resolve());
+      });
+    });
+    chain.then(function () {
+      S.busy = false; $("go").disabled = false; $("prog").innerHTML = "";
+      sel.forEach(function (f) { var bi = -1, bd = 9; f.vars.forEach(function (v, i) { if (v && v.b && (v.d == null ? 1 : v.d) < bd) { bd = v.d == null ? 1 : v.d; bi = i; } }); f.pick = bi; });
+      if (!sel.some(function (f) { return f.pick >= 0; })) { $("prog").innerHTML = '<div class="err" style="margin-top:10px">' + esc((sel[0].vars[0] || {}).err || "Couldn't swap this face") + "</div>"; return; }
+      compose(); showResult(); setTimeout(function () { $("res").scrollIntoView({ behavior: "smooth" }); }, 50);
+    }).catch(function (e) { S.busy = false; $("go").disabled = false; $("prog").innerHTML = '<div class="err" style="margin-top:10px">' + esc(e.message || e) + "</div>"; });
+  }
+  function landmarksFor(f) {   // a face marked by hand: find its landmarks in a crop around the mark
+    var m = Math.max(f.w, f.h), x = Math.max(0, f.x - m), y = Math.max(0, f.y - m), C = sub(S.orig, x, y, Math.min(S.orig.width - x, f.w + 2 * m), Math.min(S.orig.height - y, f.h + 2 * m), 1200), k = C.width / Math.min(S.orig.width - x, f.w + 2 * m);
+    return detect(C, 1200, 0.2).then(function (fs) { if (!fs.length) return; var g = fs.sort(function (a, b) { return b.w * b.h - a.w * a.h; })[0]; f.pts = g.pts.map(function (p) { return { x: x + p.x / k, y: y + p.y / k }; }); f.desc = g.desc; });
+  }
   function check(f, b) {   // identity check on the blended face: distance to the new person's photos
-    var R = b.R, C = mkc(R.w, R.h), g = C.getContext("2d"); g.drawImage(S.orig, R.x, R.y, R.w, R.h, 0, 0, R.w, R.h); g.drawImage(b.A, 0, 0);
+    var R0 = b.R, pd = Math.max(R0.w, R0.h) * 0.5, R = { x: Math.max(0, Math.round(R0.x - pd)), y: Math.max(0, Math.round(R0.y - pd)) }; R.w = Math.min(S.orig.width, Math.round(R0.x + R0.w + pd)) - R.x; R.h = Math.min(S.orig.height, Math.round(R0.y + R0.h + pd)) - R.y;
+    var C = mkc(R.w, R.h), g = C.getContext("2d"); g.drawImage(S.orig, R.x, R.y, R.w, R.h, 0, 0, R.w, R.h); g.drawImage(b.A, R0.x - R.x, R0.y - R.y);
     return detect(C, 900, 0.3).then(function (fs) {
       if (!fs.length) return null; var cx = f.x - R.x + f.w / 2, cy = f.y - R.y + f.h / 2;
       var m = fs.sort(function (a, c) { return Math.hypot(a.x + a.w / 2 - cx, a.y + a.h / 2 - cy) - Math.hypot(c.x + c.w / 2 - cx, c.y + c.h / 2 - cy); })[0];
@@ -375,7 +416,7 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
       h += '<div class="fcard"><h4>Face ' + (i + 1) + ' <span class="badge" style="background:' + bd[0] + ";color:" + bd[1] + '">' + bd[2] + (v.d != null ? " · " + matchOf(v.d) + "%" : "") + "</span></h4>";
       if (f.vars.length > 1) h += '<div class="mini">Variations — tap to use another one:</div><div class="vars">' + f.vars.map(function (x, j) { if (!x || !x.b) return '<div class="v" style="cursor:default"><div style="height:112px;display:flex;align-items:center;justify-content:center;color:#A31919;font-size:11px;padding:6px">' + esc((x && x.err || "Failed").slice(0, 90)) + "</div><div>#" + (j + 1) + "</div></div>"; var b2 = band(x.d); return '<div class="v' + (j === f.pick ? " on" : "") + '" data-f="' + i + '" data-j="' + j + '"><img src="' + thumbOf(f, x) + '" alt=""><div style="color:' + b2[1] + '">#' + (j + 1) + " · " + (x.d != null ? matchOf(x.d) + "%" : "—") + "</div></div>"; }).join("") + "</div>";
       if (v.b) h += '<div class="zoom"><figure><img src="' + zoomOf(f, false) + '" alt=""><figcaption>Original</figcaption></figure><figure><img src="' + zoomOf(f, true) + '" alt=""><figcaption>New (100% detail)</figcaption></figure></div>' +
-        '<div class="mini" style="margin-top:4px">' + esc([v.model, v.ms ? Math.round(v.ms / 1000) + " s" : "", v.b.up > 1.3 ? "AI returned less detail than your photo here — sharpened to match" : ""].filter(Boolean).join(" · ")) + (v.d != null && v.d >= 0.52 ? ' · <b style="color:#A31919">Try clearer photos of the new person or make new variations.</b>' : "") + "</div>";
+        '<div class="mini" style="margin-top:4px">' + esc([v.model, v.ms ? Math.round(v.ms / 1000) + " s" : "", v.b.up > 1.3 ? "less detail came back than this face has — a closer, sharper photo of the new person helps" : ""].filter(Boolean).join(" · ")) + (v.d != null && v.d >= 0.52 ? ' · <b style="color:#A31919">Try clearer photos of the new person or make new variations.</b>' : "") + "</div>";
       h += "</div>";
     });
     $("res").innerHTML = h + "</div>";
@@ -388,6 +429,221 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
   }
   function thumbOf(f, x) { var R = x.b.R, w = f.w * 1.6, C = mkc(160, 160), g = C.getContext("2d"), sx = f.x + f.w / 2 - w / 2, sy = f.y + f.h / 2 - w / 2; g.drawImage(S.orig, sx, sy, w, w, 0, 0, 160, 160); g.drawImage(x.b.A, sx - R.x, sy - R.y, w, w, 0, 0, 160, 160); return jpeg(C, 0.85); }
   function zoomOf(f, after) { var w = Math.max(f.w, f.h) * 1.5, s = Math.min(600, w), C = mkc(s, s), g = C.getContext("2d"), sx = f.x + f.w / 2 - w / 2, sy = f.y + f.h / 2 - w / 2; g.drawImage(after ? S.out : S.orig, sx, sy, w, w, 0, 0, s, s); return jpeg(C, 0.9); }
+
+  // ================= free engine (runs on this phone): landmark warp + light/colour transfer + soft blend =================
+  var MIR = [16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 27, 28, 29, 30, 35, 34, 33, 32, 31, 45, 44, 43, 42, 47, 46, 39, 38, 37, 36, 41, 40, 54, 53, 52, 51, 50, 49, 48, 59, 58, 57, 56, 55, 64, 63, 62, 61, 60, 67, 66, 65];
+  function yawOf(P) { var ex = (P[36].x + P[45].x) / 2, ed = Math.hypot(P[45].x - P[36].x, P[45].y - P[36].y) || 1; return (P[30].x - ex) / ed; }
+  function srcSet(refs) {   // each photo + its mirror image, with the head turn of each
+    var out = [];
+    refs.forEach(function (r) {
+      if (!r.cv || !r.pts) return;
+      out.push({ cv: r.cv, pts: r.pts, yaw: yawOf(r.pts), flip: false });
+      var M = mkc(r.cv.width, r.cv.height), g = M.getContext("2d"); g.translate(M.width, 0); g.scale(-1, 1); g.drawImage(r.cv, 0, 0);
+      var mp = MIR.map(function (j) { return { x: M.width - r.pts[j].x, y: r.pts[j].y }; });
+      out.push({ cv: M, pts: mp, yaw: yawOf(mp), flip: true });
+    });
+    return out;
+  }
+  function bestSrc(set, yaw, cur) {
+    var b = null; set.forEach(function (s) { var d = Math.abs(s.yaw - yaw) + (s.flip ? 0.04 : 0); if (!b || d < b.d) b = { s: s, d: d }; });
+    if (cur && Math.abs(cur.yaw - yaw) < b.d + 0.12) return cur;   // don't flicker between photos in a video
+    return b && b.s;
+  }
+  function delaunay(P) {
+    var n = P.length, mx = 1e9, my = 1e9, Mx = -1e9, My = -1e9; P.forEach(function (p) { mx = Math.min(mx, p.x); my = Math.min(my, p.y); Mx = Math.max(Mx, p.x); My = Math.max(My, p.y); });
+    var d = Math.max(Mx - mx, My - my) * 10, cx = (mx + Mx) / 2, cy = (my + My) / 2, V = P.concat([{ x: cx - d, y: cy - d }, { x: cx + d, y: cy - d }, { x: cx, y: cy + d }]);
+    var cc = function (t) { var a = V[t[0]], b = V[t[1]], c = V[t[2]], D = 2 * (a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y)); if (!D) return { x: 0, y: 0, r: Infinity }; var A = a.x * a.x + a.y * a.y, B = b.x * b.x + b.y * b.y, C = c.x * c.x + c.y * c.y, ux = (A * (b.y - c.y) + B * (c.y - a.y) + C * (a.y - b.y)) / D, uy = (A * (c.x - b.x) + B * (a.x - c.x) + C * (b.x - a.x)) / D; return { x: ux, y: uy, r: (ux - a.x) * (ux - a.x) + (uy - a.y) * (uy - a.y) }; };
+    var T = [[n, n + 1, n + 2]]; T[0].c = cc(T[0]);
+    for (var i = 0; i < n; i++) {
+      var p = V[i], bad = [], keep = [];
+      T.forEach(function (t) { var dx = p.x - t.c.x, dy = p.y - t.c.y; (dx * dx + dy * dy < t.c.r ? bad : keep).push(t); });
+      var E = {}; bad.forEach(function (t) { [[t[0], t[1]], [t[1], t[2]], [t[2], t[0]]].forEach(function (e) { var k = Math.min(e[0], e[1]) + "_" + Math.max(e[0], e[1]); E[k] = E[k] ? null : e; }); });
+      T = keep; Object.keys(E).forEach(function (k) { if (E[k]) { var t = [E[k][0], E[k][1], i]; t.c = cc(t); T.push(t); } });
+    }
+    return T.filter(function (t) { return t[0] < n && t[1] < n && t[2] < n; }).map(function (t) { return [t[0], t[1], t[2]]; });
+  }
+  function warpTri(g, img, s0, s1, s2, d0, d1, d2) {
+    var den = s0.x * (s1.y - s2.y) + s1.x * (s2.y - s0.y) + s2.x * (s0.y - s1.y); if (Math.abs(den) < 1e-6) return;
+    var f = function (a, b, c) { return [(a * (s1.y - s2.y) + b * (s2.y - s0.y) + c * (s0.y - s1.y)) / den, (a * (s2.x - s1.x) + b * (s0.x - s2.x) + c * (s1.x - s0.x)) / den, (a * (s1.x * s2.y - s2.x * s1.y) + b * (s2.x * s0.y - s0.x * s2.y) + c * (s0.x * s1.y - s1.x * s0.y)) / den]; };
+    var X = f(d0.x, d1.x, d2.x), Y = f(d0.y, d1.y, d2.y), mx = (d0.x + d1.x + d2.x) / 3, my = (d0.y + d1.y + d2.y) / 3, ex = function (p) { var dx = p.x - mx, dy = p.y - my, l = Math.hypot(dx, dy) || 1; return { x: p.x + dx / l * 0.9, y: p.y + dy / l * 0.9 }; };
+    var a = ex(d0), b = ex(d1), c = ex(d2);
+    g.save(); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.lineTo(c.x, c.y); g.closePath(); g.clip();
+    g.setTransform(X[0], Y[0], X[1], Y[1], X[2], Y[2]); g.drawImage(img, 0, 0); g.restore();
+  }
+  function blurC(c, r) {
+    var o = mkc(c.width, c.height), g = o.getContext("2d");
+    if (typeof g.filter === "string") { g.filter = "blur(" + Math.max(0.5, r).toFixed(1) + "px)"; g.drawImage(c, 0, 0); if (g.filter !== "none") return o; }
+    var k = Math.max(1, r / 2), s = mkc(c.width / k, c.height / k); s.getContext("2d").drawImage(c, 0, 0, s.width, s.height); g.imageSmoothingQuality = "high"; g.drawImage(s, 0, 0, o.width, o.height); return o;
+  }
+  // tgt: canvas with the face, P: its 68 landmarks (tgt pixels), src: {cv, pts}; returns {A (soft-edged face, crop size), R (crop)}
+  function swapLocal(tgt, P, src, keepMouth) {
+    var mx = 1e9, my = 1e9, Mx = -1e9, My = -1e9; P.forEach(function (p) { mx = Math.min(mx, p.x); my = Math.min(my, p.y); Mx = Math.max(Mx, p.x); My = Math.max(My, p.y); });
+    var fw = Mx - mx, fh = My - my, pad = Math.max(fw, fh) * 0.35, R = { x: Math.max(0, Math.floor(mx - pad)), y: Math.max(0, Math.floor(my - pad * 1.3)) };
+    R.w = Math.min(tgt.width, Math.ceil(Mx + pad)) - R.x; R.h = Math.min(tgt.height, Math.ceil(My + pad)) - R.y;
+    var L = P.map(function (p) { return { x: p.x - R.x, y: p.y - R.y }; }), S2 = src.pts;
+    var TRI = delaunay(L);
+    var W = mkc(R.w, R.h), g = W.getContext("2d"); g.imageSmoothingQuality = "high";
+    TRI.forEach(function (t) { warpTri(g, src.cv, S2[t[0]], S2[t[1]], S2[t[2]], L[t[0]], L[t[1]], L[t[2]]); });
+    // light & colour: keep the new face's detail, take the low-frequency light/colour from the original face
+    var ed = Math.hypot(L[45].x - L[36].x, L[45].y - L[36].y), br = Math.max(3, ed * 0.32), T0 = sub(tgt, R.x, R.y, R.w, R.h);
+    var Tb = blurC(T0, br).getContext("2d").getImageData(0, 0, R.w, R.h).data, Wb = blurC(W, br).getContext("2d").getImageData(0, 0, R.w, R.h).data, wd = g.getImageData(0, 0, R.w, R.h), w = wd.data;
+    // grain: add the original's fine noise if the new face is cleaner
+    var hpT = 0, hpW = 0, nh = 0, td = T0.getContext("2d").getImageData(0, 0, R.w, R.h).data, cx0 = Math.round((L[30].x)), cy0 = Math.round(L[30].y), rr = Math.round(ed * 0.6);
+    for (var yy = Math.max(1, cy0 - rr); yy < Math.min(R.h - 1, cy0 + rr); yy += 2) for (var xx = Math.max(1, cx0 - rr); xx < Math.min(R.w - 1, cx0 + rr); xx += 2) { var q = (yy * R.w + xx) * 4; if (!w[q + 3]) continue; var a1 = td[q + 1] - (td[q - 3] + td[q + 5] + td[q + 1 - R.w * 4] + td[q + 1 + R.w * 4]) / 4, a2 = w[q + 1] - (w[q - 3] + w[q + 5] + w[q + 1 - R.w * 4] + w[q + 1 + R.w * 4]) / 4; hpT += a1 * a1; hpW += a2 * a2; nh++; }
+    var sT = nh ? Math.sqrt(hpT / nh) : 0, sW = nh ? Math.sqrt(hpW / nh) : 0, noise = sT > sW * 1.2 ? Math.min(7, Math.sqrt(sT * sT - sW * sW) * 0.7) : 0;
+    var mean = [0, 0, 0, 0, 0, 0], mn = 0;
+    for (var i = 0; i < w.length; i += 4) { if (!w[i + 3]) continue; var n0 = noise ? (Math.random() + Math.random() + Math.random() - 1.5) * noise * 2 : 0; for (var c = 0; c < 3; c++) { w[i + c] = w[i + c] + (Tb[i + c] - Wb[i + c]) * 0.92 + n0; if (w[i + 3] > 250 && !(i & 12)) { mean[c] += w[i + c]; mean[c + 3] += td[i + c]; } } if (w[i + 3] > 250 && !(i & 12)) mn++; }
+    if (mn > 100) { var dm = [0, 1, 2].map(function (c) { return Math.max(-20, Math.min(20, (mean[c + 3] - mean[c]) / mn)); }); for (var i2 = 0; i2 < w.length; i2 += 4) if (w[i2 + 3]) { w[i2] += dm[0]; w[i2 + 1] += dm[1]; w[i2 + 2] += dm[2]; } }   // remaining overall brightness / tint difference
+    g.putImageData(wd, 0, 0);
+    // soft mask: jawline + brows (a little above), shrunk inwards, feathered; mouth inside kept from the original if asked
+    var M = mkc(R.w, R.h), m = M.getContext("2d"), up = (L[8].y - (L[19].y + L[24].y) / 2) * 0.08;
+    m.fillStyle = "#fff"; m.beginPath(); L.slice(0, 17).concat(L.slice(17, 27).reverse().map(function (p) { return { x: p.x, y: p.y - up }; })).forEach(function (p, j) { if (j) m.lineTo(p.x, p.y); else m.moveTo(p.x, p.y); }); m.closePath(); m.fill();
+    m.globalCompositeOperation = "destination-out"; m.lineJoin = "round"; m.lineWidth = ed * 0.22; m.strokeStyle = "#000"; m.stroke();
+    if (keepMouth) { var open = Math.hypot(L[66].x - L[62].x, L[66].y - L[62].y) > ed * 0.06; if (open) { m.beginPath(); L.slice(60, 68).forEach(function (p, j) { if (j) m.lineTo(p.x, p.y); else m.moveTo(p.x, p.y); }); m.closePath(); m.fill(); } }
+    m.globalCompositeOperation = "source-over";
+    var Mb = blurC(M, Math.max(2, ed * 0.09));
+    g.globalCompositeOperation = "destination-in"; g.drawImage(Mb, 0, 0); g.globalCompositeOperation = "source-over";
+    return { A: W, R: R, up: Math.max(1, fw / Math.max(1, Math.hypot(S2[16].x - S2[0].x, S2[16].y - S2[0].y))) };
+  }
+
+  // ================= video =================
+  var V = { busy: false, stop: false };
+  function video() {
+    var P = $("pane");
+    P.innerHTML = '<div class="card"><h3 style="margin:0 0 6px">1 · Video</h3><div id="vmain"></div></div><div class="card" id="v2" style="display:none"><h3 style="margin:0 0 6px">2 · New person</h3><div id="vwho"></div></div><div class="card" id="v3" style="display:none"><h3 style="margin:0 0 6px">3 · Make the video</h3><div id="vopt"></div></div><div id="vres"></div>' +
+      '<div class="priv">🔒 The video is processed on this phone with the free engine — it is not uploaded anywhere. The face is followed frame by frame; the sound is kept. Each run is logged (who, when, purpose) for HO.</div>';
+    vMain(); if (V.out) vResult();
+  }
+  function vMain() {
+    var M = $("vmain");
+    if (!V.file) { M.innerHTML = '<button class="drop" id="vpk"><span>🎬</span>Choose a video<small>MP4 / MOV / WebM · up to 60 seconds · a clear face works best</small></button>'; $("vpk").onclick = function () { pick("video/*", false, function (fs) { vOpen(fs[0]); }); }; return; }
+    M.innerHTML = '<div class="row" style="align-items:center"><div class="grow mini">' + esc(V.file.name) + " · " + V.vw + "×" + V.vh + " · " + V.dur.toFixed(1) + ' s</div><button class="btn ghost" id="vchg">Change video</button></div><div class="mini" style="margin-top:6px">' + (V.faces.length ? "Tap the face to replace (it is followed through the video)." : "No face found in this frame — try another frame.") + '</div><div class="stage" id="vstg"><img id="vfr" src="' + V.prev + '" alt=""></div>' +
+      '<label class="lb">Frame to pick the face from</label><input type="range" id="vt" min="0" max="' + Math.max(0, V.dur - 0.05).toFixed(2) + '" step="0.1" value="' + V.t0 + '" style="width:100%">';
+    $("vchg").onclick = function () { if (V.busy) return; V.file = null; V.out = null; video(); };
+    $("vt").onchange = function () { vFrame(+this.value); };
+    var st = $("vstg"); V.faces.forEach(function (f, i) { var d = document.createElement("div"); d.className = "fbox" + (V.sel === i ? " on" : ""); d.style.left = (f.x / V.cw * 100) + "%"; d.style.top = (f.y / V.ch * 100) + "%"; d.style.width = (f.w / V.cw * 100) + "%"; d.style.height = (f.h / V.ch * 100) + "%"; d.innerHTML = "<b>" + (V.sel === i ? "✓ " : "") + "Face " + (i + 1) + "</b>"; d.onclick = function () { if (V.busy) return; V.sel = V.sel === i ? -1 : i; vMain(); }; st.appendChild(d); });
+    vWho();
+  }
+  function vOpen(file) {
+    $("vmain").innerHTML = '<div class="loading"><div class="spin"></div>Opening the video…</div>';
+    var v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = URL.createObjectURL(file);
+    v.onloadedmetadata = function () {
+      if (!v.videoWidth) return fail("This video format can't be read on this phone — use MP4 (H.264)");
+      if (v.duration > 61) return fail("The video is " + Math.round(v.duration) + " s — trim it to 60 seconds or less");
+      V.file = file; V.v = v; V.dur = v.duration; V.vw = v.videoWidth; V.vh = v.videoHeight; V.sel = -1; V.refs = V.refs || []; V.out = null; V.t0 = Math.min(1, V.dur / 2);
+      vFrame(V.t0);
+    };
+    v.onerror = function () { fail("Couldn't open that video — use MP4 (H.264)"); };
+    function fail(m) { $("vmain").innerHTML = '<div class="err">' + esc(m) + "</div>"; setTimeout(function () { V.file = null; vMain(); }, 2500); }
+  }
+  function seek(v, t) { return new Promise(function (res) { var done = false, h = function () { if (done) return; done = true; v.removeEventListener("seeked", h); res(); }; v.addEventListener("seeked", h); v.currentTime = Math.min(Math.max(0, t), Math.max(0, v.duration - 0.03)); setTimeout(h, 4000); }); }
+  function vFrame(t) {
+    V.t0 = t; var k = Math.min(1, 1280 / Math.max(V.vw, V.vh)); V.cw = Math.round(V.vw * k); V.ch = Math.round(V.vh * k);
+    seek(V.v, t).then(function () { var c = mkc(V.cw, V.ch); c.getContext("2d").drawImage(V.v, 0, 0, c.width, c.height); V.prev = jpeg(c, 0.85); return detect(c, 1280, 0.35, true).then(function (fs) { V.faces = fs; V.sel = fs.length === 1 ? 0 : -1; vMain(); }); })
+      .catch(function (e) { $("vmain").innerHTML = '<div class="err">' + esc(e.message || e) + "</div>"; });
+  }
+  function vWho() {
+    var on = V.sel >= 0; $("v2").style.display = on ? "" : "none"; $("v3").style.display = on ? "" : "none"; if (!on) return;
+    $("vwho").innerHTML = '<div class="mini">Add 1-3 clear photos of the new person — ideally one straight to the camera and one turned the way the face in the video turns most.</div><div class="refs">' + V.refs.map(function (r, j) { return '<div class="r"><img src="' + r.thumb + '" alt=""><i data-j="' + j + '">✕</i></div>'; }).join("") + (V.refs.length < 3 ? '<button class="add">＋</button>' : "") + "</div>";
+    var ad = $("vwho").querySelector(".add"); if (ad) ad.onclick = function () { pick("image/*", true, function (fs) { addRefs(V, fs.slice(0, 3 - V.refs.length), vWho); }); };
+    [].forEach.call($("vwho").querySelectorAll(".r i"), function (x) { x.onclick = function () { V.refs.splice(+x.dataset.j, 1); vWho(); }; });
+    var sel = function (id, cur, list) { return '<select class="tx" id="' + id + '">' + list.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] == cur ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>"; };
+    var q = O.vq || 720, fps = O.vfps || 30;
+    $("vopt").innerHTML = '<div class="opts"><div><label class="lb">Quality</label>' + sel("vq", q, [[720, "720p (faster)"], [1080, "1080p (sharper, slower)"]]) + '</div><div><label class="lb">Frames per second</label>' + sel("vf", fps, [[24, "24"], [25, "25"], [30, "30"]]) + "</div></div>" +
+      '<label class="cbx"><input type="checkbox" id="vmo"' + (O.mouth !== false ? " checked" : "") + '> <span>Keep the original mouth inside (talking, teeth) — recommended for video</span></label>' +
+      '<label class="lb">Used for</label><input class="tx" id="vp" maxlength="120" placeholder="e.g. Training video — Gujarat" value="' + esc(O.purpose) + '">' +
+      '<label class="cbx"><input type="checkbox" id="vtg"' + (O.tag ? " checked" : "") + '> <span>Add a small "AI-edited" label in the corner</span></label>' +
+      '<label class="cbx"><input type="checkbox" id="vok"> <span>Everyone whose face is in this video or the new person\'s photos has agreed to this edit and how it will be used.</span></label>' +
+      '<div class="row" style="margin-top:12px;gap:6px"><button class="btn pri grow" id="vgo" style="padding:12px">🎬 Make the video</button><button class="btn ghost" id="vst" style="display:none">Stop</button></div><div id="vprog"></div>';
+    $("vgo").onclick = vRun; $("vst").onclick = function () { V.stop = true; };
+  }
+  function vCfg(W, H, fps, ch) {
+    if (!window.VideoEncoder || !window.VideoFrame) return Promise.resolve(null);
+    var C = ["avc1.640028", "avc1.4d0028", "avc1.42002a", "vp09.00.40.08"], i = 0;
+    var tryV = function () { if (i >= C.length) return Promise.resolve(null); var c = C[i++]; return VideoEncoder.isConfigSupported({ codec: c, width: W, height: H, bitrate: 6e6, framerate: fps }).then(function (r) { return r.supported ? c : tryV(); }).catch(tryV); };
+    return tryV().then(function (vc) {
+      if (!vc) return null; if (!ch || !window.AudioEncoder || !window.AudioData) return { vc: vc, ac: null };
+      var A2 = [["mp4a.40.2", "aac"], ["opus", "opus"]], j = 0, tryA = function () { if (j >= A2.length) return Promise.resolve({ vc: vc, ac: null }); var a = A2[j++]; return AudioEncoder.isConfigSupported({ codec: a[0], sampleRate: 48000, numberOfChannels: ch, bitrate: 128000 }).then(function (r) { return r.supported ? { vc: vc, ac: a } : tryA(); }).catch(tryA); };
+      return tryA();
+    }).then(function (cfg) { return cfg ? loadLib("/vendor/mp4muxer/mp4-muxer.min.js").then(function () { return window.Mp4Muxer ? cfg : null; }) : null; });
+  }
+  function loadLib(u) { return window.Mp4Muxer ? Promise.resolve() : new Promise(function (res) { var s = document.createElement("script"); s.src = u; s.onload = res; s.onerror = res; document.head.appendChild(s); }); }
+  function vAudio() {   // the original sound, resampled to 48 kHz (null if the video has none / can't be read)
+    return V.file.arrayBuffer().then(function (buf) {
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; var ac = new AC();
+      return ac.decodeAudioData(buf).then(function (ab) { try { ac.close(); } catch (e) { } var ch = Math.min(2, ab.numberOfChannels), oac = new OfflineAudioContext(ch, Math.ceil(ab.duration * 48000), 48000), s = oac.createBufferSource(); s.buffer = ab; s.connect(oac.destination); s.start(0); return oac.startRendering(); }).catch(function () { try { ac.close(); } catch (e) { } return null; });
+    }).catch(function () { return null; });
+  }
+  function vRun() {
+    if (V.busy) return;
+    if (!V.refs.length) return toast("Add the new person's photo");
+    if (!$("vok").checked) return toast("Tick the box to confirm everyone agreed");
+    O.vq = +$("vq").value; O.vfps = +$("vf").value; O.mouth = $("vmo").checked; O.purpose = $("vp").value.trim(); O.tag = $("vtg").checked; ls("fsw-opts", O);
+    var set = srcSet(V.refs); if (!set.length) return toast("Add the new person's photo again");
+    api({ action: "fsw-note", kind: "video", engine: "local", purpose: O.purpose, consent: true, refs: V.refs.length });
+    var lng = O.vq === 1080 ? 1920 : 1280, k = Math.min(1, lng / Math.max(V.vw, V.vh)), W = Math.round(V.vw * k / 2) * 2, H = Math.round(V.vh * k / 2) * 2, FPS = O.vfps, NF = Math.max(1, Math.floor(V.dur * FPS));
+    var f0 = V.faces[V.sel], s0 = V.cw / W, track = { cx: (f0.x + f0.w / 2) / s0, cy: (f0.y + f0.h / 2) / s0, w: f0.w / s0, pts: null, miss: 0 }, cur = null;
+    V.busy = true; V.stop = false; $("vgo").disabled = true; $("vst").style.display = "";
+    var pg = $("vprog"), t0 = Date.now(), F = mkc(W, H), g = F.getContext("2d"), swapped = 0;
+    pg.innerHTML = '<div class="prog" id="vpt">Preparing…</div><div class="bar"><i id="vpb"></i></div><canvas class="vprev" id="vpc" width="' + Math.round(W * Math.min(1, 480 / W)) + '" height="' + Math.round(H * Math.min(1, 480 / W)) + '"></canvas>';
+    var done = function (e) { V.busy = false; $("vgo").disabled = false; $("vst").style.display = "none"; if (e) pg.insertAdjacentHTML("afterbegin", '<div class="err" style="margin-top:8px">' + esc(e.message || e) + "</div>"); };
+    Promise.all([vAudio(), engine()]).then(function (x) {
+      var ab = x[0];
+      return vCfg(W, H, FPS, ab ? ab.numberOfChannels : 0).then(function (cfg) {
+        if (!cfg) throw new Error("This phone can't make MP4 videos here — open the BI app in an up-to-date Chrome");
+        var err = null, mux = new Mp4Muxer.Muxer({ target: new Mp4Muxer.ArrayBufferTarget(), video: { codec: /^vp09/.test(cfg.vc) ? "vp9" : "avc", width: W, height: H, frameRate: FPS }, audio: cfg.ac ? { codec: cfg.ac[1], numberOfChannels: ab.numberOfChannels, sampleRate: 48000 } : undefined, fastStart: "in-memory", firstTimestampBehavior: "offset" });
+        var venc = new VideoEncoder({ output: function (c, m) { mux.addVideoChunk(c, m); }, error: function (e) { err = e; } });
+        venc.configure({ codec: cfg.vc, width: W, height: H, bitrate: O.vq === 1080 ? 8e6 : 5e6, framerate: FPS });
+        var i = 0;
+        var step = function () {
+          if (err) throw err;
+          if (V.stop) throw new Error("Stopped");
+          if (i >= NF) return;
+          if (venc.encodeQueueSize > 4) return new Promise(function (ok) { setTimeout(ok, 10); }).then(step);
+          var t = i / FPS;
+          return seek(V.v, t).then(function () {
+            g.drawImage(V.v, 0, 0, W, H);
+            return detect(F, 640, 0.3, true, 416);
+          }).then(function (fs) {
+            var best = null, bd = 1e9; fs.forEach(function (f) { var d = Math.hypot(f.x + f.w / 2 - track.cx, f.y + f.h / 2 - track.cy); if (d < bd) { bd = d; best = f; } });
+            if (best && bd < Math.max(track.w, best.w) * 0.9) {
+              var jump = track.pts ? Math.hypot(best.pts[30].x - track.pts[30].x, best.pts[30].y - track.pts[30].y) > best.w * 0.25 : true;
+              track.pts = jump ? best.pts : best.pts.map(function (p, j) { return { x: track.pts[j].x * 0.35 + p.x * 0.65, y: track.pts[j].y * 0.35 + p.y * 0.65 }; });
+              track.cx = best.x + best.w / 2; track.cy = best.y + best.h / 2; track.w = best.w; track.miss = 0;
+            } else track.miss++;
+            if (track.pts && track.miss <= 3) { cur = bestSrc(set, yawOf(track.pts), cur); var b = swapLocal(F, track.pts, cur, O.mouth !== false); g.drawImage(b.A, b.R.x, b.R.y); swapped++; }
+            if (O.tag) drawTag(g, W, H);
+            var fr = new VideoFrame(F, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) }); venc.encode(fr, { keyFrame: i % (FPS * 2) === 0 }); fr.close();
+            i++;
+            if (i % 3 === 0 || i === NF) { var el = (Date.now() - t0) / 1000, left = el / i * (NF - i); $("vpt").textContent = "Swapping frame " + i + " of " + NF + " · about " + (left > 90 ? Math.round(left / 60) + " min" : Math.round(left) + " s") + " left · keep this screen open"; $("vpb").style.width = (i / NF * 100) + "%"; }
+            if (i % 6 === 1) $("vpc").getContext("2d").drawImage(F, 0, 0, $("vpc").width, $("vpc").height);
+            return step();
+          });
+        };
+        return step().then(function () { return venc.flush(); }).then(function () {
+          if (!cfg.ac) return;
+          $("vpt").textContent = "Adding the sound…";
+          var aenc = new AudioEncoder({ output: function (c, m) { mux.addAudioChunk(c, m); }, error: function (e) { err = e; } }), nc = ab.numberOfChannels, L = Math.min(ab.length, Math.ceil(NF / FPS * 48000));
+          aenc.configure({ codec: cfg.ac[0], sampleRate: 48000, numberOfChannels: nc, bitrate: 128000 });
+          var chs = []; for (var c = 0; c < nc; c++) chs.push(ab.getChannelData(c));
+          for (var o = 0; o < L; o += 4800) { var n = Math.min(4800, L - o), d = new Float32Array(n * nc); for (var c2 = 0; c2 < nc; c2++) d.set(chs[c2].subarray(o, o + n), c2 * n); var ad = new AudioData({ format: "f32-planar", sampleRate: 48000, numberOfFrames: n, numberOfChannels: nc, timestamp: Math.round(o / 48000 * 1e6), data: d }); aenc.encode(ad); ad.close(); }
+          return aenc.flush();
+        }).then(function () {
+          if (err) throw err; mux.finalize();
+          V.out = new Blob([mux.target.buffer], { type: "video/mp4" }); V.ext = /^vp09/.test(cfg.vc) ? "mp4" : "mp4"; V.stats = { swapped: swapped, NF: NF, secs: Math.round((Date.now() - t0) / 1000), audio: !!cfg.ac, W: W, H: H };
+          done(); pg.innerHTML = ""; vResult();
+        });
+      });
+    }).catch(function (e) { done(e); });
+  }
+  function drawTag(g, W, H) { var fs = Math.max(12, Math.round(W * 0.016)), txt = "AI-edited", pad = fs * 0.55; g.save(); g.font = "600 " + fs + "px Arial, sans-serif"; var w = g.measureText(txt).width + pad * 2, h = fs * 1.6, x = W - w - fs, y = H - h - fs; g.globalAlpha = 0.55; g.fillStyle = "#000"; g.fillRect(x, y, w, h); g.globalAlpha = 0.95; g.fillStyle = "#fff"; g.textBaseline = "middle"; g.fillText(txt, x + pad, y + h / 2 + 1); g.restore(); }
+  function vResult() {
+    var st = V.stats || {}, u = URL.createObjectURL(V.out), pctF = st.NF ? Math.round(st.swapped / st.NF * 100) : 0;
+    $("vres").innerHTML = '<div class="card"><h3 style="margin:0 0 4px">✅ Video ready</h3><div class="mini">' + st.W + "×" + st.H + " · face swapped in " + pctF + "% of frames · " + (st.audio ? "with sound" : "no sound (none in the video or not supported here)") + " · took " + (st.secs > 90 ? Math.round(st.secs / 60) + " min" : st.secs + " s") + "</div>" +
+      (pctF < 80 ? '<div class="notice info" style="margin-top:8px">The face wasn\'t found in some frames (turned away, covered or too small) — those frames show the original face.</div>' : "") +
+      '<video class="vprev" controls playsinline src="' + u + '"></video><button class="btn pri block" id="vdl" style="margin-top:10px;padding:12px">⬇ Download MP4</button></div>';
+    $("vdl").onclick = function () { var a = document.createElement("a"); a.href = u; a.download = (V.file.name || "video").replace(/\.[a-z0-9]+$/i, "").replace(/[^\w-]+/g, "_").slice(0, 40) + "_faceswap.mp4"; document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); }, 2000); };
+  }
 
   api({ action: "fsw-status" }).then(function (r) { STATUS = r.ok ? r : { ai: true }; render(); }).catch(function () { STATUS = { ai: true }; render(); });
   engine().catch(function () { });

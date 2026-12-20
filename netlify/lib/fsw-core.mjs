@@ -29,7 +29,7 @@ export async function fswAction(b, ctx) {
     const jid = t.toString(36) + randomBytes(3).toString("hex");
     await store.set("fsw:job:" + jid, { id: jid, user, state: "queued", at: t, msg: "Starting…", input: { target: b.target, refs, opts } });
     const L = (await store.get("fsw:log")) || [];
-    L.unshift({ at: t, user, name, state: (rec && rec.state) || "", refs: refs.length, consent: true, purpose: str(b.purpose, 120), job: jid });
+    L.unshift({ at: t, user, name, state: (rec && rec.state) || "", refs: refs.length, consent: true, purpose: str(b.purpose, 120), kind: "photo", engine: "gemini-call", job: jid });
     await store.set("fsw:log", L.slice(0, 500));
     const site = env.SITE_URL || env.URL;
     if (site && ctx.jobFetch) {
@@ -46,6 +46,12 @@ export async function fswAction(b, ctx) {
     const i = Math.max(0, +b.i || 0), n = Math.ceil(j.out.length / PART), data = j.out.slice(i * PART, (i + 1) * PART);
     if (i >= n - 1) await store.delete(k);   // fetched → nothing kept on the server
     return J(200, { ok: true, i, n, data });
+  }
+  if (b.action === "fsw-note") {   // free engine runs on the phone — log it like a server run (no images)
+    if (b.consent !== true) return J(400, { ok: false, error: "Consent needed" });
+    const L = (await store.get("fsw:log")) || [];
+    L.unshift({ at: t, user, name, state: (rec && rec.state) || "", refs: Math.min(9, +b.refs || 0), consent: true, purpose: str(b.purpose, 120), kind: b.kind === "video" ? "video" : "photo", engine: b.engine === "gemini" ? "gemini" : "free" });
+    await store.set("fsw:log", L.slice(0, 500)); return J(200, { ok: true });
   }
   if (b.action === "fsw-log") {
     if (!ho) return J(403, { ok: false, error: "HO only" });
@@ -112,7 +118,7 @@ export async function runFswJob(store, jid, f, env) {
         break;
       }
       if (!r) continue;
-      if (!r.ok) { lastErr = (x.error && x.error.message) || "HTTP " + r.status; if (r.status === 400 && big) continue; break; }
+      if (!r.ok) { lastErr = (x.error && x.error.message) || "HTTP " + r.status; if (r.status === 400 && big) continue; if (r.status === 429 && /limit: ?0\b/.test(lastErr)) lastErr = "QUOTA: Gemini image editing needs billing on this Google account (free tier = 0 images). " + lastErr; break; }
       const c = (x.candidates || [])[0] || {}, ps = (c.content && c.content.parts) || [];
       const img = ps.find((p) => p.inlineData || p.inline_data), txt = ps.map((p) => p.text || "").join(" ").trim();
       if (img) {

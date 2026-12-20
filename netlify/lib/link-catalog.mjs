@@ -2262,11 +2262,12 @@ export const LINK_CATALOG = {
 "faceswap.html": {
 "id": "faceswap",
 "icon": "🎭",
-"name": "Face Swap Studio (AI)",
+"name": "Face Swap Studio · photo & video",
 "ho": true,
 "acts": [
 "fsw-job",
 "fsw-log",
+"fsw-note",
 "fsw-part",
 "fsw-start",
 "fsw-status"
@@ -2274,7 +2275,11 @@ export const LINK_CATALOG = {
 "tabs": [
 [
 "make",
-"🎭 Create"
+"🖼 Photo"
+],
+[
+"video",
+"🎬 Video"
 ],
 [
 "how",
@@ -2295,6 +2300,10 @@ export const LINK_CATALOG = {
 "✨ Replace face"
 ],
 [
+"gofree",
+"⚡ Use the free engine now"
+],
+[
 "dj",
 "⬇ JPG (full resolution)"
 ],
@@ -2305,6 +2314,26 @@ export const LINK_CATALOG = {
 [
 "ag",
 "🔁 Make new variations"
+],
+[
+"vpk",
+"🎬Choose a videoMP4 / MOV / WebM · up to"
+],
+[
+"vchg",
+"Change video"
+],
+[
+"vgo",
+"🎬 Make the video"
+],
+[
+"vst",
+"Stop"
+],
+[
+"vdl",
+"⬇ Download MP4"
 ]
 ]
 },
