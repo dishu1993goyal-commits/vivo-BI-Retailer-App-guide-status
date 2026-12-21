@@ -39,4 +39,13 @@ self.onmessage = function (e) {
       done({ ok: true, text: text, conf: conf });
     }).catch(function (err) { done({ ok: false, error: String(err && err.message || err) }); });
   }
+  if (d.op === "tsv") {   // word boxes: level page block par line word left top width height conf text
+    init(d.langs || "eng").then(function () {
+      api.SetVariable("tessedit_pageseg_mode", String(d.psm || 3));
+      mod.FS.writeFile("/input", new Uint8Array(d.image));
+      if (api.SetImageFile(1, 0) === 1) throw new Error("Couldn't open the picture");
+      api.Recognize(null);
+      done({ ok: true, tsv: api.GetTSVText(0) || "" });
+    }).catch(function (err) { done({ ok: false, error: String(err && err.message || err) }); });
+  }
 };

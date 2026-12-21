@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Doc Editor (AI) — edit PDF &amp; images</title>
+<style>
+/*@@CSS@@*/
+.wrap{max-width:1100px;padding-bottom:150px}
+.drop{width:100%;padding:26px 12px;border:2px dashed #C9CDF7;border-radius:18px;background:#FAFAFF;font:700 15.5px inherit;color:var(--brand);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px}
+.drop span{font-size:38px}.drop small{font-weight:500;color:var(--mut);font-size:12.5px;text-align:center}
+.feat{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:12px}
+.feat div{background:#F6F7FF;border-radius:12px;padding:9px 10px;font-size:12.5px;line-height:1.4}.feat b{display:block;font-size:13px;margin-bottom:2px}
+.bar1{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.bar1 .btn{padding:7px 10px;font-size:13px}
+.pnav{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px}
+.pnav img{height:74px;border-radius:6px;border:2px solid #E3E6F2;cursor:pointer;flex:none;background:#fff}
+.pnav img.on{border-color:var(--brand)}
+#stage{overflow:auto;background:#E9EBF3;border-radius:14px;padding:10px;max-height:72vh;touch-action:pan-x pan-y}
+#pg{position:relative;margin:0 auto;box-shadow:0 2px 14px rgba(20,24,51,.18);background:#fff}
+#bgc{position:absolute;left:0;top:0;width:100%;height:100%}
+#lay{position:absolute;left:0;top:0;transform-origin:0 0}
+.it{position:absolute;box-sizing:border-box;white-space:pre;cursor:pointer;outline:none;border-radius:2px}
+.it.tx{min-height:4px}
+.it.tx:not(.live){color:transparent!important}
+.it.tx:not(.live) *{color:transparent!important;text-decoration-color:transparent!important}
+.it.sel{box-shadow:0 0 0 2px #4B3FE0}
+.it.edit{box-shadow:0 0 0 2px #27C281;cursor:text;background:rgba(255,255,255,.01)}
+.it.hint{box-shadow:0 0 0 1px rgba(75,63,224,.35)}
+.it.im img{width:100%;height:100%;display:block;pointer-events:none;user-select:none}
+.it.del{display:none}
+.hd{position:absolute;right:-9px;bottom:-9px;width:18px;height:18px;border-radius:50%;background:#4B3FE0;border:2px solid #fff;cursor:nwse-resize;touch-action:none}
+.mv{position:absolute;left:-12px;top:-30px;background:#4B3FE0;color:#fff;border-radius:8px;font:700 13px Arial;padding:3px 7px;cursor:move;touch-action:none;white-space:nowrap}
+#cut{position:absolute;border:2px dashed #E8590C;background:rgba(232,89,12,.08);pointer-events:none}
+#tb{position:fixed;left:0;right:0;bottom:0;z-index:50;background:#fff;border-top:1px solid #E3E6F2;box-shadow:0 -4px 18px rgba(20,24,51,.12);padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+#tb .r{display:flex;gap:6px;overflow-x:auto;align-items:center;-webkit-overflow-scrolling:touch}
+#tb .r+.r{margin-top:6px}
+#tb button,#tb select,#tb label.cl{flex:none;border:1px solid #DADDEB;background:#fff;border-radius:10px;padding:7px 10px;font:600 13.5px inherit;color:var(--ink);cursor:pointer;min-width:38px}
+#tb button.on{background:#EDEBFF;border-color:#4B3FE0;color:#4B3FE0}
+#tb select{max-width:150px}
+#tb label.cl{display:flex;align-items:center;gap:4px}#tb label.cl input{width:26px;height:22px;border:0;padding:0;background:none}
+#tb .sz{min-width:44px;text-align:center;font-weight:700;font-size:13px}
+#tb .k{font-size:11.5px;color:var(--mut);flex:none}
+.ov{position:fixed;inset:0;background:rgba(15,18,40,.45);z-index:80;display:flex;align-items:flex-end;justify-content:center}
+.ov .sh{background:#fff;width:100%;max-width:640px;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
+.ov h3{margin:0 0 8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.chips button{border:1px solid #DADDEB;background:#F6F7FF;border-radius:99px;padding:6px 11px;font:600 12.5px inherit;cursor:pointer}
+.fmt{display:grid;gap:8px}.fmt button{display:flex;gap:10px;align-items:center;text-align:left;border:1px solid #DADDEB;background:#fff;border-radius:14px;padding:11px 12px;cursor:pointer;font:inherit}
+.fmt button b{display:block;font-size:14.5px}.fmt button span{font-size:12px;color:var(--mut)}.fmt button i{font-style:normal;font-size:24px}
+.prog{font-size:13px;color:var(--ink2);margin-top:8px}
+.pb{height:8px;border-radius:99px;background:#E6E8F4;overflow:hidden;margin-top:8px}.pb i{display:block;height:100%;width:0;background:linear-gradient(90deg,#4B3FE0,#27C281)}
+.err{overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<div class="hero">
+  <div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">✏️</span></div>
+  <h1>Doc Editor (AI)</h1><p>Edit the text, pictures and icons of any PDF or image — same fonts, styles and background</p>
+</div>
+<div class="wrap" id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
+<div id="tb" style="display:none"></div>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  function ic(x) { return x ? x + " " : ""; }
+  var VIEW = $("view"), TB = $("tb");
+  var D = null, CUR = 0, ZOOM = 1, SEL = null, EDIT = null, MODE = "", HIST = [], REDO = [], NID = 1;
+  var LIB = { pdf: "/vendor/pdf.js", jspdf: "/vendor/jspdf/jspdf.umd.min.js", pptx: "/vendor/pptx/pptxgen.bundle.js", zip: "/vendor/jszip.min.js" };
+  var TEST = { pdf: function () { return !!window.pdfjsLib; }, jspdf: function () { return !!window.jspdf; }, pptx: function () { return !!window.PptxGenJS; }, zip: function () { return !!window.JSZip; } };
+  var LOADED = {};
+  function lib(u, ok) { if (ok()) return Promise.resolve(); if (LOADED[u]) return LOADED[u]; LOADED[u] = new Promise(function (res) { var sc = document.createElement("script"); sc.src = u; sc.onload = function () { res(); }; sc.onerror = function () { delete LOADED[u]; res(); }; document.head.appendChild(sc); }); return LOADED[u]; }
+  function need(k) { return lib(LIB[k], TEST[k]).then(function () { if (!TEST[k]()) throw new Error("Couldn't load a part of the editor — check the internet connection"); if (k === "pdf") pdfjsLib.GlobalWorkerOptions.workerSrc = "/vendor/pdf.worker.js"; }); }
+
+  // ---------------- small helpers ----------------
+  function mkc(w, h) { var c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; }
+  function cp(c) { var o = mkc(c.width, c.height); o.getContext("2d").drawImage(c, 0, 0); return o; }
+  function crop(c, x, y, w, h, max) { var k = Math.min(1, (max || 1e9) / Math.max(w, h)), o = mkc(w * k, h * k), g = o.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(c, x, y, w, h, 0, 0, o.width, o.height); return o; }
+  function hex(r, g, b) { return "#" + [r, g, b].map(function (v) { v = Math.max(0, Math.min(255, Math.round(v))); return (v < 16 ? "0" : "") + v.toString(16); }).join(""); }
+  function rgb(h) { var m = /^#?([0-9a-f]{6})$/i.exec(h || ""); var v = m ? parseInt(m[1], 16) : 0; return [v >> 16 & 255, v >> 8 & 255, v & 255]; }
+  function toBlob(c, type, q) { return new Promise(function (res) { c.toBlob(res, type, q); }); }
+  function blobImg(b) { return new Promise(function (res, rej) { var u = URL.createObjectURL(b), im = new Image(); im.onload = function () { var c = mkc(im.naturalWidth, im.naturalHeight); c.getContext("2d").drawImage(im, 0, 0); URL.revokeObjectURL(u); res(c); }; im.onerror = function () { rej(new Error("Couldn't open the picture (use PDF, JPG, PNG or WebP)")); }; im.src = u; }); }
+  function fileCanvas(f, max) {
+    var p = window.createImageBitmap ? createImageBitmap(f, { imageOrientation: "from-image" }).then(function (bm) { var c = mkc(bm.width, bm.height); c.getContext("2d").drawImage(bm, 0, 0); return c; }, function () { return blobImg(f); }) : blobImg(f);
+    return p.then(function (c) { var k = Math.min(1, max / Math.max(c.width, c.height)); return k < 1 ? crop(c, 0, 0, c.width, c.height, max) : c; });
+  }
+  function pick(accept, cb) { var i = document.createElement("input"); i.type = "file"; i.accept = accept; i.onchange = function () { if (i.files[0]) cb(i.files[0]); }; i.click(); }
+  function dl(blob, name) { var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 5000); }
+  function base() { return (D && D.name || "document").replace(/\.[a-z0-9]+$/i, "").replace(/[^\w-]+/g, "_").slice(0, 50) + "_edited"; }
+  function xesc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  // ---------------- fonts ----------------
+  var FAM = [
+    [/calibri|carlito/i, "Calibri", "Calibri, Carlito, Roboto, Arial, sans-serif"], [/arial|helvetica|liberationsans|arimo|nimbussans/i, "Arial", "Arial, Helvetica, Arimo, Roboto, sans-serif"],
+    [/times|liberationserif|tinos|nimbusrom/i, "Times New Roman", '"Times New Roman", Tinos, "Liberation Serif", "Noto Serif", serif'], [/cambria|caladea/i, "Cambria", 'Cambria, Caladea, "Noto Serif", serif'],
+    [/georgia/i, "Georgia", 'Georgia, "Noto Serif", serif'], [/garamond/i, "Garamond", 'Garamond, "EB Garamond", "Noto Serif", serif'], [/courier|mono|consol/i, "Courier New", '"Courier New", Courier, "Roboto Mono", monospace'],
+    [/verdana/i, "Verdana", "Verdana, Roboto, sans-serif"], [/tahoma/i, "Tahoma", "Tahoma, Roboto, sans-serif"], [/segoe/i, "Segoe UI", '"Segoe UI", Roboto, sans-serif'],
+    [/roboto/i, "Roboto", "Roboto, Arial, sans-serif"], [/open ?sans/i, "Open Sans", '"Open Sans", Roboto, sans-serif'], [/montserrat/i, "Montserrat", "Montserrat, Roboto, sans-serif"], [/poppins/i, "Poppins", "Poppins, Roboto, sans-serif"],
+    [/lato/i, "Lato", "Lato, Roboto, sans-serif"], [/noto ?sans ?dev|mangal|kokila|devanagari/i, "Mangal", '"Noto Sans Devanagari", Mangal, sans-serif'], [/gotham|proxima|futura|avenir|gill/i, "Arial", "Roboto, Arial, sans-serif"]
+  ];
+  var CHOICES = [["Calibri", FAM[0][2]], ["Arial", FAM[1][2]], ["Times New Roman", FAM[2][2]], ["Cambria", FAM[3][2]], ["Georgia", FAM[4][2]], ["Courier New", FAM[6][2]], ["Verdana", FAM[7][2]], ["Roboto", FAM[10][2]], ["Mangal (Hindi)", FAM[15][2]]];
+  function famOf(name, serif, mono) {
+    var n = String(name || "").replace(/^[A-Z]{6}\+/, "");
+    for (var i = 0; i < FAM.length; i++) if (FAM[i][0].test(n)) return { fn: FAM[i][1], css: FAM[i][2] };
+    if (mono) return { fn: "Courier New", css: FAM[6][2] };
+    if (serif) return { fn: "Times New Roman", css: FAM[2][2] };
+    var clean = n.split(/[-,]/)[0].replace(/(MT|PS|Std|Pro)$/, "").replace(/([a-z])([A-Z])/g, "$1 $2").trim();
+    return { fn: clean || "Arial", css: (clean ? '"' + clean + '", ' : "") + "Roboto, Arial, sans-serif" };
+  }
+  var MCV = null; function mctx() { if (!MCV) MCV = mkc(10, 10).getContext("2d"); return MCV; }
+  function fontStr(r) { return (r.i ? "italic " : "") + (r.b ? "700 " : "400 ") + r.s + "px " + r.f; }
+  function metrics(r) { var g = mctx(); g.font = fontStr(r); var m = g.measureText("Hg"); var A = m.fontBoundingBoxAscent || r.s * 0.9, De = m.fontBoundingBoxDescent || r.s * 0.22; return { A: A, D: De }; }
+  function textW(runs) { var g = mctx(), w = 0, best = 0; runs.forEach(function (r) { r.t.split("\n").forEach(function (part, j) { if (j) { best = Math.max(best, w); w = 0; } g.font = fontStr(r); w += g.measureText(part).width; }); }); return Math.max(best, w); }
+
+  // ---------------- background repair (fills a box from its surroundings, keeps gradients) ----------------
+  function eraseRects(c, rects) {
+    if (!rects.length) return;
+    var g = c.getContext("2d", { willReadFrequently: true }), W = c.width, H = c.height;
+    rects.forEach(function (R) {
+      var x0 = Math.max(4, Math.floor(R.x)), y0 = Math.max(4, Math.floor(R.y)), x1 = Math.min(W - 5, Math.ceil(R.x + R.w)), y1 = Math.min(H - 5, Math.ceil(R.y + R.h));
+      if (x1 - x0 < 2 || y1 - y0 < 2) return;
+      var bx = x0 - 4, by = y0 - 4, bw = x1 - x0 + 9, bh = y1 - y0 + 9, id = g.getImageData(bx, by, bw, bh), d = id.data;
+      var px = function (x, y) { var i = ((y - by) * bw + (x - bx)) * 4; return [d[i], d[i + 1], d[i + 2]]; };
+      var med = function (a) { return [0, 1, 2].map(function (k) { var v = a.map(function (p) { return p[k]; }).sort(function (p, q) { return p - q; }); return v[v.length >> 1]; }); };
+      var dist = function (p, q) { return Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2]); };
+      // edge samples: 3 px outside the box (or 2 px inside it, for text on its own colour strip)
+      var sides = function (o) { var T = [], B = [], L = [], Rr = [], x, y; for (x = x0; x <= x1; x++) { T.push(med([px(x, y0 - o[0]), px(x, y0 - o[1]), px(x, y0 - o[2])])); B.push(med([px(x, y1 + o[0]), px(x, y1 + o[1]), px(x, y1 + o[2])])); } for (y = y0; y <= y1; y++) { L.push(med([px(x0 - o[0], y), px(x0 - o[1], y), px(x0 - o[2], y)])); Rr.push(med([px(x1 + o[0], y), px(x1 + o[1], y), px(x1 + o[2], y)])); } return [T, B, L, Rr]; };
+      if (R.strip) { var sc = rgb(R.strip); for (var y2 = y0; y2 <= y1; y2++) for (var x2 = x0; x2 <= x1; x2++) { var i2 = ((y2 - by) * bw + (x2 - bx)) * 4; d[i2] = sc[0]; d[i2 + 1] = sc[1]; d[i2 + 2] = sc[2]; d[i2 + 3] = 255; } g.putImageData(id, bx, by); return; }   // text on its own colour strip → that colour
+      var S = sides([1, 2, 3]);
+      // drop letters / picture bits that reach into the edge: compare each sample with its neighbours along the side
+      S.forEach(function (A) {
+        var n = A.length, w = Math.max(3, Math.min(25, n >> 2)), out = A.slice();
+        for (var i = 0; i < n; i++) { var loc = med(A.slice(Math.max(0, i - w), Math.min(n, i + w + 1))); if (dist(A[i], loc) > 40) out[i] = loc; }
+        for (var j = 0; j < n; j++) A[j] = out[j];
+      });
+      var T = S[0], B = S[1], L = S[2], Rr = S[3], nx = x1 - x0, ny = y1 - y0, TL = T[0], TR = T[nx], BL = B[0], BR = B[nx];
+      for (var yy = y0; yy <= y1; yy++) for (var xx = x0; xx <= x1; xx++) {
+        var u = (xx - x0) / nx, v = (yy - y0) / ny, i = ((yy - by) * bw + (xx - bx)) * 4, t = T[xx - x0], b2 = B[xx - x0], l = L[yy - y0], r = Rr[yy - y0];
+        for (var k = 0; k < 3; k++) d[i + k] = (1 - v) * t[k] + v * b2[k] + (1 - u) * l[k] + u * r[k] - ((1 - u) * (1 - v) * TL[k] + u * (1 - v) * TR[k] + (1 - u) * v * BL[k] + u * v * BR[k]);
+        d[i + 3] = 255;
+      }
+      g.putImageData(id, bx, by);
+    });
+  }
+  // colours of a box on the original page: background (border) and ink (most different pixels)
+  function inkOf(c, x, y, w, h) {
+    x = Math.max(0, Math.floor(x)); y = Math.max(0, Math.floor(y)); w = Math.max(2, Math.min(c.width - x, Math.ceil(w))); h = Math.max(2, Math.min(c.height - y, Math.ceil(h)));
+    var d = c.getContext("2d").getImageData(x, y, w, h).data, bd = [[], [], []], px = [];
+    for (var yy = 0; yy < h; yy++) for (var xx = 0; xx < w; xx++) { var i = (yy * w + xx) * 4; if (yy === 0 || xx === 0 || yy === h - 1 || xx === w - 1) for (var k = 0; k < 3; k++) bd[k].push(d[i + k]); else px.push([d[i], d[i + 1], d[i + 2]]); }
+    var bg = bd.map(function (a) { a.sort(function (p, q) { return p - q; }); return a[a.length >> 1] || 255; });
+    px.forEach(function (p) { p.d = Math.abs(p[0] - bg[0]) + Math.abs(p[1] - bg[1]) + Math.abs(p[2] - bg[2]); });
+    px.sort(function (a, b) { return b.d - a.d; });
+    var top = px.slice(0, Math.max(3, Math.round(px.length * 0.07))).filter(function (p) { return p.d > 60; }), ink;
+    if (!top.length) ink = bg[0] + bg[1] + bg[2] > 380 ? [0, 0, 0] : [255, 255, 255];
+    else ink = [0, 1, 2].map(function (k) { var a = top.map(function (p) { return p[k]; }).sort(function (p, q) { return p - q; }); return a[a.length >> 1]; });
+    var dark = 0, n = 0; px.forEach(function (p) { if (p.d > 80) dark++; n++; });
+    return { bg: bg, ink: hex(ink[0], ink[1], ink[2]), cover: n ? dark / n : 0 };
+  }
+  // text on its own colour strip (highlight / label band): the strip colour, else null
+  function stripOf(c, o) {
+    var pd = 1.5 + o.h * 0.08, x = Math.max(4, Math.floor(o.x - pd)), y = Math.max(4, Math.floor(o.y - pd)), w = Math.min(c.width - x - 5, Math.ceil(o.w + 2 * pd)), h = Math.min(c.height - y - 5, Math.ceil(o.h + 2 * pd));
+    if (w < 3 || h < 3) return null;
+    var d = c.getContext("2d", { willReadFrequently: true }).getImageData(x - 3, y - 3, w + 6, h + 6).data, W2 = w + 6, H2 = h + 6, bins = {}, n = 0, out = [[], [], []];
+    for (var yy = 0; yy < H2; yy++) for (var xx = 0; xx < W2; xx++) {
+      var i = (yy * W2 + xx) * 4;
+      if (xx < 2 || yy < 2 || xx >= W2 - 2 || yy >= H2 - 2) { for (var k = 0; k < 3; k++) out[k].push(d[i + k]); continue; }
+      if (xx < 3 || yy < 3 || xx >= W2 - 3 || yy >= H2 - 3) continue;
+      var key = (d[i] >> 4) + "_" + (d[i + 1] >> 4) + "_" + (d[i + 2] >> 4), b = bins[key] || (bins[key] = [0, 0, 0, 0]); b[0]++; b[1] += d[i]; b[2] += d[i + 1]; b[3] += d[i + 2]; n++;
+    }
+    var best = null; Object.keys(bins).forEach(function (k2) { if (!best || bins[k2][0] > best[0]) best = bins[k2]; });
+    if (!best || best[0] < n * 0.45) return null;
+    var mc = [best[1] / best[0], best[2] / best[0], best[3] / best[0]], mo = out.map(function (a) { a.sort(function (p, q) { return p - q; }); return a[a.length >> 1]; });
+    return Math.abs(mc[0] - mo[0]) + Math.abs(mc[1] - mo[1]) + Math.abs(mc[2] - mo[2]) > 60 ? hex(mc[0], mc[1], mc[2]) : null;
+  }
+  // tighten a rough box to the ink inside it (AI boxes are approximate)
+  function snap(c, bx) {
+    var pad = bx.h * 0.35, x = Math.max(0, Math.floor(bx.x - pad)), y = Math.max(0, Math.floor(bx.y - pad)), w = Math.min(c.width - x, Math.ceil(bx.w + 2 * pad)), h = Math.min(c.height - y, Math.ceil(bx.h + 2 * pad));
+    if (w < 4 || h < 4) return bx;
+    var d = c.getContext("2d").getImageData(x, y, w, h).data, k = inkOf(c, x, y, w, h).bg, minX = 1e9, minY = 1e9, maxX = -1, maxY = -1;
+    for (var yy = 0; yy < h; yy++) for (var xx = 0; xx < w; xx++) { var i = (yy * w + xx) * 4; if (Math.abs(d[i] - k[0]) + Math.abs(d[i + 1] - k[1]) + Math.abs(d[i + 2] - k[2]) > 110) { if (xx < minX) minX = xx; if (xx > maxX) maxX = xx; if (yy < minY) minY = yy; if (yy > maxY) maxY = yy; } }
+    if (maxX < 0) return bx;
+    var nb = { x: x + minX, y: y + minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+    if (nb.w > bx.w * 1.6 + 20 || nb.h > bx.h * 1.8 + 10) return bx;   // grabbed a neighbour → keep the AI box
+    return nb;
+  }
+
+  // ---------------- items ----------------
+  // text item: {id, t:"text", x, base, w, h, lh, al, runs:[{t,b,i,u,c,f,fn,s}], o:{x,y,w,h} original box, live, del}
+  // picture item: {id, t:"img", x, y, w, h, src (dataURL) | null (= original pixels), o:{…}, moved, del}
+  function P() { return D.pages[CUR]; }
+  function runsText(it) { return it.runs.map(function (r) { return r.t; }).join(""); }
+  function topOf(it) { var r = it.runs[0], m = metrics(r); return it.base - ((it.lh - (m.A + m.D)) / 2 + m.A); }
+  function changedImg(it) { return it.del || it.moved || it.src; }
+  function eraseList(p, mode) {   // mode: "edit" (what changed) · "text" (all text + changed pictures) · "all" (all text and pictures)
+    var R = [];
+    p.items.forEach(function (it) {
+      if (!it.o) return;
+      var need = it.t === "text" ? (mode !== "edit" || it.live || it.del) : (mode === "all" ? true : (it.cut ? (it.moved || it.del || it.src) : changedImg(it)));
+      if (!need) return;
+      var pd = it.t === "text" ? 1.5 + it.o.h * 0.08 : 3;
+      R.push({ x: it.o.x - pd, y: it.o.y - pd, w: it.o.w + 2 * pd, h: it.o.h + 2 * pd, strip: it.t === "text" && it.strip });
+    });
+    return R;
+  }
+  var ORIGC = {};
+  function orig(p) { var k = D.pages.indexOf(p); if (ORIGC[k]) return Promise.resolve(ORIGC[k]); return blobImg(p.blob).then(function (c) { var ks = Object.keys(ORIGC); if (ks.length > 2) delete ORIGC[ks[0]]; ORIGC[k] = c; return c; }); }
+  function stripRect(it) {   // the colour strip behind the text, moved and stretched with it
+    var pd = 1.5 + it.h * 0.08, w = Math.max(it.w, textW(it.runs)), x = it.al === "center" ? it.x + it.w / 2 - w / 2 : it.al === "right" ? it.x + it.w - w : it.x, off = it.o ? (it.base0 || it.base) - it.o.y : it.h * 0.8, nl = runsText(it).split("\n").length;
+    return { x: x - pd, y: it.base - off - pd, w: w + 2 * pd, h: it.h + (nl - 1) * it.lh + 2 * pd };
+  }
+  function drawText(g, it) {
+    if (it.strip) { var sr = stripRect(it); g.fillStyle = it.strip; g.fillRect(sr.x, sr.y, sr.w, sr.h); }
+    var lines = [[]]; it.runs.forEach(function (r) { r.t.split("\n").forEach(function (part, j) { if (j) lines.push([]); if (part) lines[lines.length - 1].push({ r: r, t: part }); }); });
+    var mL = metrics(it.runs[0]);
+    lines.forEach(function (L, li) {
+      var w = 0; L.forEach(function (s) { g.font = fontStr(s.r); s.w = g.measureText(s.t).width; w += s.w; });
+      var x = it.al === "center" ? it.x + (it.w - w) / 2 : it.al === "right" ? it.x + it.w - w : it.x, y = it.base + li * it.lh;
+      L.forEach(function (s) {
+        g.font = fontStr(s.r); g.fillStyle = s.r.c; g.textBaseline = "alphabetic"; g.fillText(s.t, x, y);
+        if (s.r.u) { g.fillRect(x, y + s.r.s * 0.12, s.w, Math.max(1, s.r.s * 0.06)); }
+        x += s.w;
+      });
+    });
+    void mL;
+  }
+  function drawImgItem(g, it, src) { if (src) g.drawImage(src, it.x, it.y, it.w, it.h); }
+  function imgOf(it, oc) { if (it.src) return it.srcC || null; return crop(oc, it.o.x, it.o.y, it.o.w, it.o.h); }
+  // page as a canvas. mode: "look" (exact look: only changes redrawn) · "text" (all text drawn by us) · "bgtext" (background without text) · "bgall" (without text and pictures)
+  function render(p, mode) {
+    return orig(p).then(function (oc) {
+      var c = cp(oc), g = c.getContext("2d");
+      eraseRects(c, eraseList(p, mode === "look" ? "edit" : mode === "bgall" ? "all" : "text"));
+      return Promise.all(p.items.filter(function (it) { return it.t === "img" && it.src && !it.srcC; }).map(function (it) { return new Promise(function (ok) { var im = new Image(); im.onload = function () { it.srcC = im; ok(); }; im.onerror = ok; im.src = it.src; }); })).then(function () {
+        p.items.forEach(function (it) {
+          if (it.del) return;
+          if (it.t === "img" && mode !== "bgall" && (mode === "text" || mode === "look" || mode === "bgtext") && (it.cut ? (it.moved || it.src) : changedImg(it))) drawImgItem(g, it, imgOf(it, oc));
+          if (it.t === "text" && (mode === "text" || (mode === "look" && it.live))) drawText(g, it);
+          else if (it.t === "text" && it.strip && (mode === "bgall" || mode === "bgtext")) { var sr = stripRect(it); g.fillStyle = it.strip; g.fillRect(sr.x, sr.y, sr.w, sr.h); }
+        });
+        return c;
+      });
+    });
+  }
+
+  // ---------------- open a file ----------------
+  function openFile(f) {
+    var isPdf = /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name);
+    D = { name: f.name || "document", pages: [], kind: isPdf ? "pdf" : "img", lang: ls("de-lang") || "eng" };
+    ORIGC = {}; CUR = 0; SEL = null; EDIT = null; HIST = []; REDO = []; ZOOM = 1;
+    VIEW.innerHTML = '<div class="card"><h3 style="margin:0 0 4px">Reading ' + esc(D.name) + '</h3><div class="prog" id="op">Opening…</div><div class="pb"><i id="opb"></i></div><div class="mini" style="margin-top:8px">Text, fonts, colours, pictures and icons are being found on each page. This stays on the phone' + (isPdf ? "" : " (the page picture goes to the AI once to check the text)") + ".</div></div>";
+    var st = function (m, f2) { if ($("op")) $("op").textContent = m; if (f2 != null && $("opb")) $("opb").style.width = Math.round(f2 * 100) + "%"; };
+    (isPdf ? readPdf(f, st) : fileCanvas(f, 2600).then(function (c) { return addScanPage(c, st, 0, 1, { ptW: c.width >= c.height ? 842 : 595 }); }))
+      .then(function () { if (!D.pages.length) throw new Error("No pages found"); editor(); })
+      .catch(function (e) { VIEW.innerHTML = '<div class="err">' + esc(e.message || e) + '</div><button class="btn pri" style="margin-top:10px" id="again">Choose another file</button>'; $("again").onclick = start; });
+  }
+  function readPdf(f, st) {
+    return need("pdf").then(function () { return f.arrayBuffer(); }).then(function (buf) { return pdfjsLib.getDocument({ data: new Uint8Array(buf), fontExtraProperties: true, isEvalSupported: false }).promise; })
+      .then(function (pdf) {
+        D.pdf = pdf; var n = Math.min(pdf.numPages, 40); if (pdf.numPages > 40) toast("Only the first 40 pages are opened");
+        var i = 0, next = function () { if (i >= n) return Promise.resolve(); var k = ++i; st("Reading page " + k + " of " + n + "…", (k - 1) / n); return pdf.getPage(k).then(function (pg) { return readPdfPage(pg, st, k - 1, n); }).then(next); };
+        return next();
+      });
+  }
+  function readPdfPage(pg, st, k, n) {
+    var vp1 = pg.getViewport({ scale: 1 }), sc = Math.min(3, 1500 / vp1.width), vp = pg.getViewport({ scale: sc }), c = mkc(vp.width, vp.height);
+    var g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+    return pg.render({ canvasContext: g, viewport: vp }).promise.then(function () { return Promise.all([pg.getTextContent(), pg.getOperatorList()]); }).then(function (x) {
+      var tc = x[0], ops = x[1], items = [], fonts = {};
+      // --- text runs → lines (same baseline, close together) → items
+      var runs = [];
+      tc.items.forEach(function (it) {
+        if (!it.str || !it.transform) return;
+        var t = pdfjsLib.Util.transform(vp.transform, it.transform), size = Math.hypot(t[2], t[3]);
+        if (size < 2 || Math.abs(t[1]) > 0.02 * size || Math.abs(t[2]) > 0.02 * size) return;   // rotated text stays in the background
+        var stl = tc.styles[it.fontName] || {}, asc = stl.ascent || 0.8, des = stl.descent || -0.2; if (asc > 1.3 || asc < 0.5) asc = 0.8; if (des < -0.6 || des > 0) des = -0.2;
+        var fo = fonts[it.fontName]; if (!fo) { var o = null; try { o = pg.commonObjs.get(it.fontName); } catch (e) { } var nm = o && o.name || stl.fontFamily || ""; fo = fonts[it.fontName] = { name: nm, loaded: o && o.loadedName, bold: /bold|black|heavy|semibold|demi/i.test(nm) || !!(o && o.bold), italic: /italic|oblique/i.test(nm) || !!(o && o.italic), fam: famOf(nm, o && o.isSerifFont, o && o.isMonospace) }; }
+        runs.push({ str: it.str, x: t[4], base: t[5], w: it.width * sc, size: size, asc: asc, des: des, fn: it.fontName, fo: fo });
+      });
+      runs.sort(function (a, b) { return Math.abs(a.base - b.base) < Math.min(a.size, b.size) * 0.3 ? a.x - b.x : a.base - b.base; });
+      var lines = [];
+      runs.forEach(function (r) {
+        var L = lines[lines.length - 1], last = L && L.r[L.r.length - 1];
+        if (L && Math.abs(r.base - L.base) < Math.min(r.size, last.size) * 0.3 && r.x - (last.x + last.w) < Math.max(r.size, last.size) * 1.6 && r.x - (last.x + last.w) > -last.size * 0.6) L.r.push(r);
+        else lines.push({ base: r.base, r: [r] });
+      });
+      lines.forEach(function (L) {
+        var R = [], x0 = L.r[0].x, x1 = 0, asc = 0, des = 0, size = 0;
+        L.r.forEach(function (r, j) {
+          var gap = j ? r.x - (L.r[j - 1].x + L.r[j - 1].w) : 0, txt = r.str;
+          if (j && gap > r.size * 0.12 && !/\s$/.test(R[R.length - 1].t) && !/^\s/.test(txt)) txt = " " + txt;
+          var f = r.fo, prev = R[R.length - 1];
+          if (prev && prev.fid === r.fn && Math.abs(prev.s - r.size) < 0.5) prev.t += txt;
+          else R.push({ t: txt, fid: r.fn, s: r.size, b: f.bold, i: f.italic, u: false, c: "#000000", f: f.fam.css, fn: f.fam.fn, ld: f.loaded, x: r.x, w: 0 });
+          var cur = R[R.length - 1]; cur.w = r.x + r.w - cur.x;
+          x1 = Math.max(x1, r.x + r.w); asc = Math.max(asc, r.asc * r.size); des = Math.min(des, r.des * r.size); size = Math.max(size, r.size);
+        });
+        if (!R.some(function (r) { return r.t.trim(); })) return;
+        R[0].t = R[0].t.replace(/^\s+/, ""); R[R.length - 1].t = R[R.length - 1].t.replace(/\s+$/, "");
+        var top = L.base - asc, h = asc - des;
+        R.forEach(function (r) { r.c = inkOf(c, r.x, top, Math.max(2, r.w), h).ink; });
+        items.push({ id: "t" + NID++, t: "text", x: x0, base: L.base, w: x1 - x0, h: h, lh: size * 1.2, al: "left", strip: stripOf(c, { x: x0, y: top, w: x1 - x0, h: h }), base0: L.base, runs: R.map(function (r) { return { t: r.t, b: r.b, i: r.i, u: false, c: r.c, f: r.f, fn: r.fn, s: r.s, ld: r.ld, x: r.x, w: r.w }; }), o: { x: x0, y: top, w: x1 - x0, h: h } });
+      });
+      // --- use the PDF's own embedded font when it draws the same letters (checked against the page)
+      items.forEach(function (it) { it.runs.forEach(function (r) { if (r.ld && fontOK(c, it, r)) r.f = '"' + r.ld + '", ' + r.f; delete r.ld; delete r.x; delete r.w; }); });
+      // --- pictures from the drawing commands
+      var M = [1, 0, 0, 1, 0, 0], stack = [], O = pdfjsLib.OPS, mul = pdfjsLib.Util.transform;
+      for (var i = 0; i < ops.fnArray.length; i++) {
+        var fn = ops.fnArray[i], a = ops.argsArray[i];
+        if (fn === O.save) stack.push(M.slice()); else if (fn === O.restore) M = stack.pop() || [1, 0, 0, 1, 0, 0]; else if (fn === O.transform) M = mul(M, a);
+        else if (fn === O.paintImageXObject || fn === O.paintInlineImageXObject || fn === O.paintImageMaskXObject || fn === O.paintJpegXObject) {
+          var T2 = mul(vp.transform, M), pts = [[0, 0], [1, 0], [0, 1], [1, 1]].map(function (p) { return [T2[0] * p[0] + T2[2] * p[1] + T2[4], T2[1] * p[0] + T2[3] * p[1] + T2[5]]; });
+          var xs = pts.map(function (p) { return p[0]; }), ys = pts.map(function (p) { return p[1]; }), bx = { x: Math.max(0, Math.min.apply(0, xs)), y: Math.max(0, Math.min.apply(0, ys)) };
+          bx.w = Math.min(c.width, Math.max.apply(0, xs)) - bx.x; bx.h = Math.min(c.height, Math.max.apply(0, ys)) - bx.y;
+          if (bx.w < 10 || bx.h < 10 || bx.w * bx.h > c.width * c.height * 0.85) continue;
+          if (items.some(function (q) { return q.t === "img" && Math.abs(q.o.x - bx.x) < 2 && Math.abs(q.o.y - bx.y) < 2 && Math.abs(q.o.w - bx.w) < 2; })) continue;
+          items.push({ id: "p" + NID++, t: "img", x: bx.x, y: bx.y, w: bx.w, h: bx.h, src: null, o: bx });
+        }
+      }
+      var pgObj = { W: c.width, H: c.height, ptW: vp1.width, items: items };
+      if (!items.some(function (q) { return q.t === "text"; })) { st("Page " + (k + 1) + " is a scan — reading its text…"); return addScanPage(c, st, k, n, { ptW: vp1.width, pdfImgs: items }); }
+      return toBlob(c, "image/jpeg", 0.95).then(function (b) { pgObj.blob = b; pgObj.thumb = crop(c, 0, 0, c.width, c.height, 160).toDataURL("image/jpeg", 0.7); D.pages.push(pgObj); });
+    });
+  }
+  function fontOK(c, it, r) {   // draw the run with the PDF's font and compare with the page
+    try {
+      var w = Math.ceil(r.w || textW([r])), top = Math.floor(it.base - r.s), h = Math.ceil(r.s * 1.4); if (w < 4 || !r.t.trim()) return false;
+      var a = mkc(w, h), g = a.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.fillStyle = "#000"; g.font = (r.i ? "italic " : "") + (r.b ? "700 " : "") + r.s + 'px "' + r.ld + '"';
+      g.fillText(r.t, 0, it.base - top);
+      var A = g.getImageData(0, 0, w, h).data, B = c.getContext("2d").getImageData(Math.floor(r.x || it.x), top, w, h).data, bg = inkOf(c, r.x || it.x, top, w, h).bg, inter = 0, uni = 0;
+      for (var i = 0; i < A.length; i += 4) { var p = A[i] < 128, q = Math.abs(B[i] - bg[0]) + Math.abs(B[i + 1] - bg[1]) + Math.abs(B[i + 2] - bg[2]) > 150; if (p && q) inter++; if (p || q) uni++; }
+      return uni > 8 && inter / uni > 0.5;
+    } catch (e) { return false; }
+  }
+
+  // ---------------- photos and scans: OCR on the phone + AI check ----------------
+  var OW = null, ON = 0, OCB = {};
+  function ocrTsv(c, langs) {
+    return new Promise(function (res) {
+      try { if (!OW) { OW = new Worker("/vendor/ocr-worker.js?v=2"); OW.onmessage = function (e) { var f = OCB[e.data.id]; if (f) { delete OCB[e.data.id]; f(e.data); } }; OW.onerror = function () { Object.keys(OCB).forEach(function (k) { OCB[k]({ ok: false }); delete OCB[k]; }); OW = null; }; } } catch (e) { return res(""); }
+      c.toBlob(function (b) { b.arrayBuffer().then(function (buf) { var id = ++ON; OCB[id] = function (r) { res(r && r.ok ? r.tsv || "" : ""); }; OW.postMessage({ id: id, op: "tsv", image: buf, langs: langs, psm: 3 }, [buf]); setTimeout(function () { if (OCB[id]) { delete OCB[id]; res(""); } }, 150000); }); }, "image/png");
+    });
+  }
+  function ocrPrep(c) {   // bigger, grey, table lines removed → better OCR
+    var k = Math.max(1, Math.min(2.5, 2200 / Math.max(c.width, c.height))), o = crop(c, 0, 0, c.width, c.height), W, H;
+    if (k > 1.05) { o = mkc(c.width * k, c.height * k); var g0 = o.getContext("2d"); g0.imageSmoothingQuality = "high"; g0.drawImage(c, 0, 0, o.width, o.height); } else k = 1;
+    W = o.width; H = o.height; var g = o.getContext("2d"), id = g.getImageData(0, 0, W, H), d = id.data, Y = new Uint8Array(W * H);
+    for (var i = 0, j = 0; j < Y.length; i += 4, j++) Y[j] = (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) | 0;
+    // thin long lines only (table borders): dark here, light a few pixels above/below (or left/right) → not a filled area
+    var minRun = Math.max(60, W * 0.08), x, y, s, Z = new Uint8Array(W * H), t = 4;
+    var thinH = function (x2, y2) { return (y2 < t || Y[(y2 - t) * W + x2] >= 150) || (y2 >= H - t || Y[(y2 + t) * W + x2] >= 150); };
+    var thinV = function (x2, y2) { return (x2 < t || Y[y2 * W + x2 - t] >= 150) || (x2 >= W - t || Y[y2 * W + x2 + t] >= 150); };
+    for (y = 0; y < H; y++) { s = -1; for (x = 0; x <= W; x++) { var dk = x < W && Y[y * W + x] < 150 && thinH(x, y); if (dk && s < 0) s = x; if (!dk && s >= 0) { if (x - s > minRun) for (var z = s; z < x; z++) Z[y * W + z] = 1; s = -1; } } }
+    var minRunV = Math.max(50, H * 0.04);
+    for (x = 0; x < W; x++) { s = -1; for (y = 0; y <= H; y++) { var dv = y < H && Y[y * W + x] < 150 && thinV(x, y); if (dv && s < 0) s = y; if (!dv && s >= 0) { if (y - s > minRunV) for (var z2 = s; z2 < y; z2++) Z[z2 * W + x] = 1; s = -1; } } }
+    for (var q = 0; q < Z.length; q++) if (Z[q]) Y[q] = 255;
+    for (i = 0, j = 0; j < Y.length; i += 4, j++) { d[i] = d[i + 1] = d[i + 2] = Y[j]; }
+    g.putImageData(id, 0, 0);
+    // white margin so letters at the edge are read
+    var m = mkc(W + 40, H + 40), gm = m.getContext("2d"); gm.fillStyle = "#fff"; gm.fillRect(0, 0, m.width, m.height); gm.drawImage(o, 20, 20);
+    return { c: m, k: k, off: 20 };
+  }
+  function addScanPage(c, st, k, n, opt) {
+    var langs = D.lang === "hin" ? "eng+hin" : "eng", pr = ocrPrep(c), lines = [];
+    st("Reading the text on page " + (k + 1) + " (on the phone)…", (k + 0.2) / n);
+    return ocrTsv(pr.c, langs).then(function (tsv) {
+      var L = {};
+      tsv.split("\n").forEach(function (row) {
+        var a = row.split("\t"); if (a.length < 12 || a[0] !== "5") return; var tx = a.slice(11).join("\t").trim(), cf = +a[10]; if (!tx || cf < 25) return;
+        var key = a[2] + "_" + a[3] + "_" + a[4], x = (+a[6] - pr.off) / pr.k, y = (+a[7] - pr.off) / pr.k, w = +a[8] / pr.k, h = +a[9] / pr.k;
+        var l = L[key] || (L[key] = { words: [] }); l.words.push({ t: tx, x: x, y: y, w: w, h: h });
+      });
+      Object.keys(L).forEach(function (key) {
+        var ws = L[key].words.sort(function (a, b) { return a.x - b.x; }), seg = [ws[0]], segs = [seg];
+        for (var i = 1; i < ws.length; i++) { var gap = ws[i].x - (ws[i - 1].x + ws[i - 1].w), hh = Math.max(ws[i].h, ws[i - 1].h); if (gap > hh * 2.2) { seg = []; segs.push(seg); } seg.push(ws[i]); }   // big gaps = table columns → separate boxes
+        segs.forEach(function (S) { var x0 = Math.min.apply(0, S.map(function (w) { return w.x; })), y0 = Math.min.apply(0, S.map(function (w) { return w.y; })), x1 = Math.max.apply(0, S.map(function (w) { return w.x + w.w; })), y1 = Math.max.apply(0, S.map(function (w) { return w.y + w.h; })); lines.push({ id: "o" + lines.length, text: S.map(function (w) { return w.t; }).join(" "), x: x0, y: y0, w: x1 - x0, h: y1 - y0 }); });
+      });
+      st("Checking the text with AI (page " + (k + 1) + ")…", (k + 0.6) / n);
+      var img = crop(c, 0, 0, c.width, c.height, 1600).toDataURL("image/jpeg", 0.85), N = function (v, m) { return Math.round(v / m * 1000); };
+      return api({ action: "de-read", img: img, lines: lines.map(function (l) { return { id: l.id, text: l.text, box: [N(l.x, c.width), N(l.y, c.height), N(l.w, c.width), N(l.h, c.height)] }; }) }).catch(function () { return { ok: false }; });
+    }).then(function (ai) {
+      var byId = {}; if (ai && ai.ok) ai.lines.forEach(function (l) { byId[l.id] = l; });
+      var all = lines.map(function (l) { var a = byId[l.id]; if (a && a.drop) return null; return Object.assign({}, l, a ? { text: a.text || l.text, bold: a.bold, italic: a.italic, serif: a.serif, mono: a.mono, font: a.font, ai: 1 } : {}); }).filter(Boolean);
+      if (ai && ai.ok) ai.extra.forEach(function (e) { var b = e.box, bx = snap(c, { x: b[1] / 1000 * c.width, y: b[0] / 1000 * c.height, w: (b[3] - b[1]) / 1000 * c.width, h: (b[2] - b[0]) / 1000 * c.height }); if (bx.w < 3 || bx.h < 3) return; if (all.some(function (l) { var ox = Math.min(l.x + l.w, bx.x + bx.w) - Math.max(l.x, bx.x), oy = Math.min(l.y + l.h, bx.y + bx.h) - Math.max(l.y, bx.y); return ox > bx.w * 0.4 && oy > bx.h * 0.4; })) return; all.push({ text: e.text, x: bx.x, y: bx.y, w: bx.w, h: bx.h, bold: e.bold, italic: e.italic, serif: e.serif, mono: e.mono, font: e.font, ai: 1 }); });
+      if (!(ai && ai.ok) && lines.length) toast("AI check unavailable — using the phone's reading only");
+      var items = (opt.pdfImgs || []).slice();
+      all.forEach(function (l) {
+        if (!l.text || !l.text.trim()) return;
+        var ink = inkOf(c, l.x - 2, l.y - 2, l.w + 4, l.h + 4), fam = famOf(l.font || "", l.serif, l.mono), bold = l.bold != null ? !!l.bold : ink.cover > 0.34;
+        var hasDesc = /[gjpqy,;()]/.test(l.text), hasAsc = /[A-Z0-9bdfhklt"'()]/.test(l.text), r = { t: l.text.trim(), b: bold, i: !!l.italic, u: false, c: ink.ink, f: fam.css, fn: fam.fn, s: 10 };
+        var hs = l.h / ((hasAsc ? 0.72 : 0.52) + (hasDesc ? 0.21 : 0)); r.s = hs;   // size from the letter height
+        var wNow = textW([r]); if (wNow > 0) { var ws = r.s * l.w / wNow; r.s = ws < hs * 1.3 && ws > hs * 0.75 ? ws : (ws + hs) / 2; }   // the width decides (letters are measured exactly)
+        r.s = Math.max(5, Math.round(r.s * 10) / 10);
+        var base = l.y + (hasAsc ? 0.72 : 0.52) * r.s;
+        items.push({ id: "t" + NID++, t: "text", x: l.x, base: base, w: l.w, h: l.h, lh: r.s * 1.2, al: "left", strip: stripOf(c, l), base0: base, runs: [r], o: { x: l.x, y: l.y, w: l.w, h: l.h } });
+      });
+      return toBlob(c, "image/jpeg", 0.95).then(function (b) { D.pages.push({ W: c.width, H: c.height, ptW: opt.ptW, items: items, blob: b, thumb: crop(c, 0, 0, c.width, c.height, 160).toDataURL("image/jpeg", 0.7), scan: true }); });
+    });
+  }
+
+  // ---------------- editor ----------------
+  function start() {
+    TB.style.display = "none"; D = null;
+    VIEW.innerHTML = '<div class="card"><button class="drop" id="pk"><span>📄</span>Choose a PDF or image to edit<small>PDF · JPG · PNG · WebP — posters, letters, offers, forms, certificates, screenshots</small></button>' +
+      '<div class="row" style="margin-top:10px;align-items:center"><div class="grow mini">Language in photos / scans</div><select class="tx" id="lng" style="max-width:190px"><option value="eng">English</option><option value="hin">English + Hindi</option></select></div>' +
+      '<div class="feat"><div><b>✍️ Edit any text</b>Tap a word or line and type — same font, size, colour and background.</div><div><b>🖼 Pictures & icons</b>Move, resize, replace or delete them. ✂ cut out any icon or logo to move it.</div><div><b>✨ AI edits</b>"Change all dates to 5 Jan", "translate to Hindi", "fix spelling" — across all pages.</div><div><b>⬇ Any format</b>PDF (same look or searchable), Word & PowerPoint (editable), PNG / JPG.</div></div></div>' +
+      '<div class="priv" style="background:#F4F5FF;border-radius:12px;padding:9px 11px;font-size:12px;color:var(--ink2);margin-top:10px;line-height:1.5">🔒 PDFs are read and edited on this phone. For photos and scanned pages, the page picture is sent once to the AI to check the text; nothing is stored. Edit only documents you are allowed to change.</div>';
+    $("lng").value = ls("de-lang") || "eng"; $("lng").onchange = function () { ls("de-lang", this.value); };
+    $("pk").onclick = function () { pick("application/pdf,image/*,.pdf", openFile); };
+  }
+  function editor() {
+    VIEW.innerHTML = '<div class="bar1"><button class="btn ghost" id="bnew">📂 Open</button><button class="btn ghost" id="bun">↶</button><button class="btn ghost" id="bre">↷</button><span class="grow"></span><button class="btn ghost" id="bzm">🔍 ' + Math.round(ZOOM * 100) + '%</button><button class="btn pri" id="bdl">⬇ Download</button></div>' +
+      (D.pages.length > 1 ? '<div class="pnav" id="pnav">' + D.pages.map(function (p, i) { return '<img src="' + p.thumb + '" data-i="' + i + '"' + (i === CUR ? ' class="on"' : "") + ' alt="Page ' + (i + 1) + '">'; }).join("") + "</div>" : "") +
+      '<div id="stage" data-bt-skip="1" data-noi18n="1" translate="no"><div id="pg"><canvas id="bgc"></canvas><div id="lay"></div></div></div><div class="mini" style="margin-top:6px" id="hint">Tap any text to edit it, or a picture to move or replace it. Page ' + (CUR + 1) + " of " + D.pages.length + ".</div>";
+    $("bnew").onclick = function () { if (confirm("Open another file? Unsaved changes are lost.")) start(); };
+    $("bun").onclick = undo; $("bre").onclick = redo; $("bdl").onclick = exportSheet;
+    $("bzm").onclick = function () { ZOOM = ZOOM >= 3 ? 1 : ZOOM >= 2 ? 3 : ZOOM >= 1.5 ? 2 : 1.5; layout(); this.textContent = "🔍 " + Math.round(ZOOM * 100) + "%"; };
+    if ($("pnav")) [].forEach.call($("pnav").querySelectorAll("img"), function (im) { im.onclick = function () { commitEdit(); CUR = +im.dataset.i; SEL = null; editor(); }; });
+    $("lay").addEventListener("pointerdown", layDown);
+    layout(); paint(); tools();
+  }
+  function scaleK() { var st = $("stage"); return Math.max(0.05, (st.clientWidth - 20) / P().W * ZOOM); }
+  function layout() { var p = P(), k = scaleK(), pg = $("pg"); pg.style.width = p.W * k + "px"; pg.style.height = p.H * k + "px"; var L = $("lay"); L.style.width = p.W + "px"; L.style.height = p.H + "px"; L.style.transform = "scale(" + k + ")"; }
+  var PT = 0;
+  function paint() {   // background (original with the changed areas repaired) + all items
+    var p = P(), my = ++PT;
+    render(p, "bglook").then(function (c) { if (my !== PT) return; var bc = $("bgc"); if (!bc) return; bc.width = c.width; bc.height = c.height; bc.getContext("2d").drawImage(c, 0, 0); });
+    drawItems();
+  }
+  // "bglook": like "look" but without drawing items (the live items are shown as editable boxes on top)
+  var renderBase = render; render = function (p, mode) { if (mode !== "bglook") return renderBase(p, mode); return orig(p).then(function (oc) { var c = cp(oc); eraseRects(c, eraseList(p, "edit")); return c; }); };
+  function runSpan(r) { return '<span style="font-family:' + xesc(r.f) + ";font-size:" + r.s + "px;font-weight:" + (r.b ? 700 : 400) + ";font-style:" + (r.i ? "italic" : "normal") + ";text-decoration:" + (r.u ? "underline" : "none") + ";color:" + r.c + '">' + esc(r.t) + "</span>"; }
+  function itemEl(it) {
+    var el = document.createElement("div"); el.className = "it " + (it.t === "text" ? "tx" : "im") + (it.live ? " live" : "") + (it.del ? " del" : "") + (SEL === it ? " sel" : "") + (EDIT === it ? " edit" : ""); el.dataset.id = it.id;
+    if (it.t === "text") {
+      var r0 = it.runs[0]; el.style.fontFamily = r0.f; el.style.fontSize = r0.s + "px"; el.style.fontWeight = r0.b ? 700 : 400; el.style.fontStyle = r0.i ? "italic" : "normal"; el.style.color = r0.c; el.style.textDecoration = r0.u ? "underline" : "none";   // typed text outside the spans keeps the look
+      var tp = topOf(it); el.style.left = it.x + "px"; el.style.top = tp + "px"; el.style.lineHeight = it.lh + "px"; el.style.textAlign = it.al;
+      el.style.minWidth = it.w + "px"; if (it.al !== "left") el.style.width = it.w + "px"; el.style.minHeight = Math.max(it.h, it.lh) + "px";
+      if (!it.live) { el.style.top = Math.min(tp, it.o.y) + "px"; }
+      el.innerHTML = it.runs.map(runSpan).join("");
+    } else {
+      el.style.left = it.x + "px"; el.style.top = it.y + "px"; el.style.width = it.w + "px"; el.style.height = it.h + "px";
+      if (it.src) el.innerHTML = '<img src="' + it.src + '" alt="">'; else if (it.moved) { orig(P()).then(function (oc) { el.innerHTML = '<img src="' + crop(oc, it.o.x, it.o.y, it.o.w, it.o.h).toDataURL("image/png") + '" alt="">'; if (SEL === it) addHandles(el, it); }); }
+    }
+    if (SEL === it && EDIT !== it) addHandles(el, it);
+    return el;
+  }
+  function addHandles(el, it) {
+    var mv = document.createElement("div"); mv.className = "mv"; mv.textContent = "✥ move"; el.appendChild(mv); mv.addEventListener("pointerdown", function (e) { e.stopPropagation(); e.preventDefault(); drag(e, it, "move"); });
+    if (it.t === "img") { var hd = document.createElement("div"); hd.className = "hd"; el.appendChild(hd); hd.addEventListener("pointerdown", function (e) { e.stopPropagation(); e.preventDefault(); drag(e, it, "size"); }); }
+  }
+  function drawItems() { var L = $("lay"); if (!L) return; [].forEach.call(L.querySelectorAll(".it,.strip"), function (e) { if (!e.classList.contains("edit")) e.remove(); });
+    P().items.forEach(function (it) { if (it.t === "text" && it.strip && it.live && !it.del) { var r = stripRect(it), d = document.createElement("div"); d.className = "strip"; d.style.cssText = "position:absolute;pointer-events:none;left:" + r.x + "px;top:" + r.y + "px;width:" + r.w + "px;height:" + r.h + "px;background:" + it.strip; L.appendChild(d); } }); P().items.forEach(function (it) { if (EDIT === it) return; L.appendChild(itemEl(it)); }); var c = $("cut"); if (c) L.appendChild(c); }
+  function find(id) { return P().items.filter(function (x) { return x.id === id; })[0]; }
+  function layDown(e) {
+    if (MODE === "cut") return cutStart(e);
+    var el = e.target.closest ? e.target.closest(".it") : null;
+    if (EDIT && el && el.dataset.id === EDIT.id) return;   // typing / caret moves
+    commitEdit();
+    if (!el) { if (SEL) { SEL = null; drawItems(); tools(); } return; }
+    var it = find(el.dataset.id); if (!it) return;
+    if (SEL === it && it.t === "text") { e.preventDefault(); return startEdit(it); }
+    SEL = it; drawItems(); tools();
+    if (it.t === "img") drag(e, it, "move", true);
+  }
+  function drag(e, it, kind, soft) {
+    var k = scaleK(), sx = e.clientX, sy = e.clientY, ox = it.x, oy = it.t === "text" ? it.base : it.y, ow = it.w, oh = it.h, moved = false, snapd = false;
+    var mvf = function (ev) {
+      var dx = (ev.clientX - sx) / k, dy = (ev.clientY - sy) / k;
+      if (!moved && Math.hypot(dx * k, dy * k) < (soft ? 8 : 2)) return;
+      if (!moved) { moved = true; snapd = true; push(); }
+      if (kind === "move") { it.x = ox + dx; if (it.t === "text") { it.base = oy + dy; it.live = true; } else { it.y = oy + dy; it.moved = true; } }
+      else { var r = ow / oh, nw = Math.max(10, ow + dx); it.w = nw; it.h = nw / r; it.moved = true; }
+      var el = $("lay").querySelector('.it[data-id="' + it.id + '"]'); if (el) { el.style.left = it.x + "px"; if (it.t === "text") { el.classList.add("live"); el.style.top = topOf(it) + "px"; } else { el.style.top = it.y + "px"; el.style.width = it.w + "px"; el.style.height = it.h + "px"; } }
+    };
+    var up = function () { window.removeEventListener("pointermove", mvf); window.removeEventListener("pointerup", up); if (moved) paint(); void snapd; };
+    window.addEventListener("pointermove", mvf); window.addEventListener("pointerup", up);
+  }
+  function startEdit(it) {
+    push(); it.wasLive = it.live; it.live = true; SEL = it; EDIT = null; paint();
+    var el = $("lay").querySelector('.it[data-id="' + it.id + '"]'); if (!el) return;
+    EDIT = it;
+    el.className = "it tx live edit"; [].forEach.call(el.querySelectorAll(".mv,.hd"), function (h) { h.remove(); });
+    el.contentEditable = "true"; el.spellcheck = false; el.focus();
+    try { var rg = document.createRange(); rg.selectNodeContents(el); rg.collapse(false); var s = window.getSelection(); s.removeAllRanges(); s.addRange(rg); } catch (e) { }
+    el.onkeydown = function (ev) { if (ev.key === "Escape") { ev.preventDefault(); commitEdit(); } };
+    tools();
+  }
+  function parseRuns(el, it) {   // the edited box → runs (from the browser's computed styles, so bold/colour set on a selection is kept)
+    var out = [], walk = function (n) {
+      if (n.nodeType === 3) { var t = n.nodeValue.replace(/\u00a0/g, " "); if (!t) return; var cs = getComputedStyle(n.parentNode), r = { t: t, b: (+cs.fontWeight || 400) >= 600, i: cs.fontStyle === "italic", u: /underline/.test(cs.textDecorationLine || cs.textDecoration || "") || !!(n.parentNode.closest && n.parentNode.closest("u")), c: cssHex(cs.color), f: cs.fontFamily, s: parseFloat(cs.fontSize) }; var src = n.parentNode.closest && n.parentNode.closest("span[data-fn]"); r.fn = (src && src.dataset.fn) || it.runs[0].fn; var pv = out[out.length - 1]; if (pv && pv.b === r.b && pv.i === r.i && pv.u === r.u && pv.c === r.c && pv.f === r.f && pv.s === r.s) pv.t += t; else out.push(r); return; }
+      if (n.nodeName === "BR") { if (out.length) out[out.length - 1].t += "\n"; return; }
+      var blk = /^(DIV|P)$/.test(n.nodeName) && n !== el && out.length && !/\n$/.test(out[out.length - 1].t);
+      if (blk) out[out.length - 1].t += "\n";
+      [].forEach.call(n.childNodes, walk);
+    };
+    [].forEach.call(el.childNodes, walk);
+    out.forEach(function (r) { var m = /^"?([^",]+)"?/.exec(r.f || ""); var same = it.runs.filter(function (q) { return q.f === r.f; })[0]; if (same) r.fn = same.fn; else if (m) r.fn = famOf(m[1]).fn; });
+    if (out.length) out[out.length - 1].t = out[out.length - 1].t.replace(/\n+$/, "");
+    return out;
+  }
+  function cssHex(c) { var m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(c || ""); return m ? hex(+m[1], +m[2], +m[3]) : "#000000"; }
+  function commitEdit() {
+    if (!EDIT) return; var it = EDIT, el = $("lay") && $("lay").querySelector('.it[data-id="' + it.id + '"]');
+    EDIT = null;
+    if (el) { el.contentEditable = "false"; var rs = parseRuns(el, it); if (!rs.length || !rs.some(function (r) { return r.t.trim(); })) { it.del = true; } else { var before = JSON.stringify(it.runs); rs.forEach(function (r) { r.fn = r.fn || it.runs[0].fn; }); it.runs = rs; if (!it.wasLive && JSON.stringify(rs.map(function (r) { return [r.t, r.b, r.i, r.u, r.c, r.s]; })) === JSON.stringify(JSON.parse(before).map(function (r) { return [r.t, r.b, r.i, r.u, r.c, r.s]; }))) { it.live = false; HIST.pop(); } } }
+    delete it.wasLive; paint(); tools();
+  }
+
+  // ---------------- toolbar ----------------
+  function tools() {
+    TB.style.display = "";
+    var it = SEL, h;
+    if (MODE === "cut") { TB.innerHTML = '<div class="r"><span class="k">✂ Drag a box around the icon, logo or area to cut it out</span><button id="xc">Cancel</button></div>'; $("xc").onclick = function () { MODE = ""; tools(); }; return; }
+    if (!it || it.del) {
+      TB.innerHTML = '<div class="r"><button id="at">＋ Text</button><button id="ai">＋ Picture</button><button id="ac">✂ Cut out</button><button id="aa">✨ AI edit</button><button id="fr">🔎 Replace</button><button id="sh">' + (document.body.classList.contains("hl") ? "🙈 Hide boxes" : "👁 Show boxes") + '</button></div>';
+      $("at").onclick = addText; $("ai").onclick = function () { pick("image/*", addPic); }; $("ac").onclick = function () { MODE = "cut"; SEL = null; drawItems(); tools(); };
+      $("aa").onclick = aiSheet; $("fr").onclick = replSheet; $("sh").onclick = function () { document.body.classList.toggle("hl"); [].forEach.call($("lay").querySelectorAll(".it"), function (e) { e.classList.toggle("hint", document.body.classList.contains("hl")); }); tools(); };
+      if (document.body.classList.contains("hl")) [].forEach.call($("lay").querySelectorAll(".it"), function (e) { e.classList.add("hint"); });
+      return;
+    }
+    if (it.t === "text") {
+      var r = it.runs[0], fsel = '<select id="ff"><option value="">' + esc(r.fn) + " (original)</option>" + CHOICES.map(function (c) { return '<option value="' + c[0] + '">' + c[0] + "</option>"; }).join("") + "</select>";
+      h = '<div class="r">' + (EDIT === it ? '<button id="done" class="on">✓ Done</button>' : '<button id="ed">✏️ Edit text</button>') + '<button id="sm">A−</button><span class="sz">' + Math.round(r.s * (D.pages[CUR].ptW / D.pages[CUR].W) * 10) / 10 + 'pt</span><button id="bg">A+</button><button id="bb" class="' + (r.b ? "on" : "") + '"><b>B</b></button><button id="bi" class="' + (r.i ? "on" : "") + '"><i>I</i></button><button id="bu" class="' + (r.u ? "on" : "") + '"><u>U</u></button><label class="cl">🎨<input type="color" id="col" value="' + r.c + '"></label></div>' +
+        '<div class="r">' + fsel + '<button id="al">' + ({ left: "⬅ Left", center: "↔ Centre", right: "➡ Right" })[it.al] + '</button><button id="dup">⧉ Copy</button><button id="rst">↩ Original</button><button id="dl">🗑 Delete</button></div>';
+      TB.innerHTML = h;
+      var sel = function () { var s = window.getSelection(); return EDIT === it && s && s.rangeCount && !s.isCollapsed && $("lay").querySelector(".edit") && $("lay").querySelector(".edit").contains(s.anchorNode) ? s : null; };
+      var all = function (fn) { if (EDIT !== it) push(); it.live = true; it.runs.forEach(fn); if (EDIT === it) { var el = $("lay").querySelector(".edit"); el.innerHTML = it.runs.map(runSpan).join(""); } else paint(); tools(); };
+      var keep = function (b) { b.addEventListener("pointerdown", function (e) { e.preventDefault(); }); };   // keep the text selection while tapping buttons
+      [].forEach.call(TB.querySelectorAll("button"), keep);
+      if ($("ed")) $("ed").onclick = function () { startEdit(it); };
+      if ($("done")) $("done").onclick = function () { commitEdit(); };
+      $("sm").onclick = function () { syncEdit(); all(function (q) { q.s = Math.max(4, q.s * 0.92); }); it.lh *= 0.92; };
+      $("bg").onclick = function () { syncEdit(); all(function (q) { q.s = q.s * 1.08; }); it.lh *= 1.08; };
+      $("bb").onclick = function () { if (sel()) { document.execCommand("bold"); return; } syncEdit(); var v = !r.b; all(function (q) { q.b = v; }); };
+      $("bi").onclick = function () { if (sel()) { document.execCommand("italic"); return; } syncEdit(); var v = !r.i; all(function (q) { q.i = v; }); };
+      $("bu").onclick = function () { if (sel()) { document.execCommand("underline"); return; } syncEdit(); var v = !r.u; all(function (q) { q.u = v; }); };
+      $("col").oninput = function () { var v = this.value; if (sel()) { document.execCommand("styleWithCSS", false, true); document.execCommand("foreColor", false, v); return; } syncEdit(); all(function (q) { q.c = v; }); };
+      $("ff").onchange = function () { var v = this.value; if (!v) return; var c = CHOICES.filter(function (x) { return x[0] === v; })[0]; syncEdit(); all(function (q) { q.f = c[1]; q.fn = v.replace(/ \(.*/, ""); }); };
+      $("al").onclick = function () { syncEdit(); push(); it.live = true; it.al = it.al === "left" ? "center" : it.al === "center" ? "right" : "left"; refreshEdit(); };
+      $("dup").onclick = function () { commitEdit(); push(); var c = JSON.parse(JSON.stringify(it)); c.id = "t" + NID++; c.o = null; c.live = true; c.base += it.lh * 1.3; c.x += 0; P().items.push(c); SEL = c; paint(); tools(); };
+      $("rst").onclick = function () { commitEdit(); push(); restore(it); paint(); tools(); };
+      $("dl").onclick = function () { commitEdit(); push(); it.del = true; SEL = null; paint(); tools(); };
+    } else {
+      TB.innerHTML = '<div class="r"><span class="k">Drag to move · ● corner to resize</span><button id="rp">🔁 Replace</button><button id="dup">⧉ Copy</button><button id="rst">↩ Original</button><button id="dl">🗑 Delete</button></div>';
+      $("rp").onclick = function () { pick("image/*", function (f) { fileCanvas(f, 1600).then(function (c) { push(); it.src = c.toDataURL(/png/i.test(f.type) ? "image/png" : "image/jpeg", 0.92); it.srcC = null; var r = c.width / c.height, cx = it.x + it.w / 2, cy = it.y + it.h / 2; if (Math.abs(r - it.w / it.h) > 0.05) { if (r > it.w / it.h) it.h = it.w / r; else it.w = it.h * r; it.x = cx - it.w / 2; it.y = cy - it.h / 2; } paint(); tools(); }); }); };
+      $("dup").onclick = function () { push(); var go2 = function (src) { var c = { id: "p" + NID++, t: "img", x: it.x + 20, y: it.y + 20, w: it.w, h: it.h, src: src, o: null }; P().items.push(c); SEL = c; paint(); tools(); }; if (it.src) go2(it.src); else orig(P()).then(function (oc) { go2(crop(oc, it.o.x, it.o.y, it.o.w, it.o.h).toDataURL("image/png")); }); };
+      $("rst").onclick = function () { push(); restore(it); paint(); tools(); };
+      $("dl").onclick = function () { push(); it.del = true; SEL = null; paint(); tools(); };
+    }
+  }
+  function syncEdit() { if (!EDIT) return; var el = $("lay").querySelector(".edit"); if (el) { var rs = parseRuns(el, EDIT); if (rs.length) EDIT.runs = rs; } }
+  function refreshEdit() { if (EDIT) { var el = $("lay").querySelector(".edit"); el.style.textAlign = EDIT.al; if (EDIT.al !== "left") el.style.width = EDIT.w + "px"; else el.style.width = ""; } else paint(); tools(); }
+  function restore(it) {
+    if (!it.o) { it.del = true; SEL = null; return; }
+    if (!it.orig) return;
+    var o = JSON.parse(it.orig); Object.keys(o).forEach(function (k) { it[k] = o[k]; }); it.srcC = null;
+  }
+  function addText() {
+    push(); var p = P(), st = $("stage"), k = scaleK(), near = p.items.filter(function (q) { return q.t === "text"; })[0], r0 = near ? near.runs[0] : { f: FAM[1][2], fn: "Arial", s: p.W * 0.025, c: "#000000" };
+    var it = { id: "t" + NID++, t: "text", x: (st.scrollLeft + 40) / k, base: (st.scrollTop + st.clientHeight * 0.4) / k, w: p.W * 0.2, h: r0.s * 1.2, lh: r0.s * 1.2, al: "left", runs: [{ t: "New text", b: false, i: false, u: false, c: r0.c, f: r0.f, fn: r0.fn, s: r0.s }], o: null, live: true };
+    p.items.push(it); SEL = it; paint(); startEdit(it);
+    setTimeout(function () { try { var el = $("lay").querySelector(".edit"); var rg = document.createRange(); rg.selectNodeContents(el); var s = window.getSelection(); s.removeAllRanges(); s.addRange(rg); } catch (e) { } }, 30);
+  }
+  function addPic(f) { fileCanvas(f, 1600).then(function (c) { push(); var p = P(), st = $("stage"), k = scaleK(), w = Math.min(p.W * 0.35, c.width), h = w * c.height / c.width; var it = { id: "p" + NID++, t: "img", x: (st.scrollLeft + 30) / k, y: (st.scrollTop + 30) / k, w: w, h: h, src: c.toDataURL(/png/i.test(f.type) ? "image/png" : "image/jpeg", 0.92), o: null }; p.items.push(it); SEL = it; paint(); tools(); }); }
+  // ✂ cut out: drag a box → it becomes a picture you can move (the area behind is repaired)
+  function cutStart(e) {
+    e.preventDefault(); var L = $("lay"), r = L.getBoundingClientRect(), k = scaleK(), x0 = (e.clientX - r.left) / k, y0 = (e.clientY - r.top) / k, bx = document.createElement("div"); bx.id = "cut"; L.appendChild(bx);
+    var mv = function (ev) { var x1 = (ev.clientX - r.left) / k, y1 = (ev.clientY - r.top) / k; bx.style.left = Math.min(x0, x1) + "px"; bx.style.top = Math.min(y0, y1) + "px"; bx.style.width = Math.abs(x1 - x0) + "px"; bx.style.height = Math.abs(y1 - y0) + "px"; bx.dataset.b = [Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)].join(","); };
+    var up = function () {
+      window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); bx.remove(); MODE = "";
+      var b = (bx.dataset.b || "").split(",").map(Number); if (b.length < 4 || b[2] < 6 || b[3] < 6) { tools(); return; }
+      orig(P()).then(function (oc) {
+        var t = snap(oc, { x: b[0], y: b[1], w: b[2], h: b[3] }); if (t.w > b[2] * 1.05 || t.h > b[3] * 1.05) t = { x: b[0], y: b[1], w: b[2], h: b[3] };
+        t = { x: Math.max(0, t.x - 2), y: Math.max(0, t.y - 2), w: t.w + 4, h: t.h + 4 };
+        push(); var it = { id: "p" + NID++, t: "img", x: t.x, y: t.y, w: t.w, h: t.h, src: null, cut: true, o: t }; P().items.push(it); SEL = it; paint(); tools(); toast("Cut out — drag it, resize it, replace or delete it");
+      });
+    };
+    window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+  }
+
+  // ---------------- undo / redo ----------------
+  function snapAll() { return JSON.stringify(D.pages.map(function (p) { return p.items.map(function (it) { var c = Object.assign({}, it); delete c.srcC; return c; }); })); }
+  function push() { HIST.push(snapAll()); if (HIST.length > 60) HIST.shift(); REDO = []; D.pages.forEach(function (p) { p.items.forEach(function (it) { if (!it.orig && it.o) { var c = Object.assign({}, it); delete c.srcC; delete c.orig; it.orig = JSON.stringify(c); } }); }); }
+  function load(s) { var A = JSON.parse(s); D.pages.forEach(function (p, i) { p.items = A[i]; }); SEL = null; EDIT = null; paint(); tools(); }
+  function undo() { commitEdit(); if (!HIST.length) return toast("Nothing to undo"); REDO.push(snapAll()); load(HIST.pop()); }
+  function redo() { if (!REDO.length) return toast("Nothing to redo"); HIST.push(snapAll()); load(REDO.pop()); }
+
+  // ---------------- find & replace / AI ----------------
+  function sheet(html) { var o = document.createElement("div"); o.className = "ov"; o.innerHTML = '<div class="sh">' + html + "</div>"; o.onclick = function (e) { if (e.target === o) o.remove(); }; document.body.appendChild(o); return o; }
+  function allText() { var L = []; D.pages.forEach(function (p, pi) { p.items.forEach(function (it) { if (it.t === "text" && !it.del) L.push({ p: pi, it: it }); }); }); return L; }
+  function setText(it, text) {   // new text, keeping each run's style where possible
+    if (runsText(it) === text) return false;
+    if (it.runs.length === 1) it.runs[0].t = text;
+    else { var r0 = it.runs.reduce(function (a, b) { return b.t.length > a.t.length ? b : a; }); it.runs = [Object.assign({}, r0, { t: text })]; }
+    it.live = true; return true;
+  }
+  function replSheet() {
+    commitEdit();
+    var o = sheet('<h3>🔎 Find & replace</h3><label class="lb" style="display:block;font-size:12px;font-weight:700;margin:8px 0 4px">Find</label><input class="tx" id="f1"><label class="lb" style="display:block;font-size:12px;font-weight:700;margin:8px 0 4px">Replace with</label><input class="tx" id="f2"><label style="display:flex;gap:6px;margin-top:8px;font-size:13px"><input type="checkbox" id="f3"> Match case</label><div class="row" style="margin-top:12px;gap:6px"><button class="btn ghost grow" id="fx">Close</button><button class="btn pri grow" id="fg">Replace on all pages</button></div><div id="fm" class="mini" style="margin-top:6px"></div>');
+    o.querySelector("#fx").onclick = function () { o.remove(); };
+    o.querySelector("#fg").onclick = function () {
+      var a = o.querySelector("#f1").value, b = o.querySelector("#f2").value, mc = o.querySelector("#f3").checked; if (!a) return;
+      var q = a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), re = new RegExp(q, mc ? "g" : "gi"), re1 = new RegExp(q, mc ? "" : "i"), n = 0; push();
+      allText().forEach(function (x) { var it = x.it; if (it.runs.some(function (r) { return re1.test(r.t); })) { it.runs.forEach(function (r) { r.t = r.t.replace(re, function () { n++; return b; }); }); it.live = true; } });
+      if (!n) HIST.pop(); o.querySelector("#fm").textContent = n ? "Replaced " + n + " time" + (n > 1 ? "s" : "") + "." : "Not found."; paint();
+    };
+  }
+  function aiSheet() {
+    commitEdit();
+    var o = sheet('<h3>✨ AI edit</h3><div class="mini">Say what to change. The AI rewrites only the lines that need it; fonts, colours and layout stay.</div><div class="chips">' + ["Fix spelling and grammar", "Translate to Hindi", "Translate to English", "Make it more formal", "Change all dates to ", "Change the price of "].map(function (c) { return "<button>" + esc(c) + "</button>"; }).join("") + '</div><textarea class="tx" id="cm" rows="3" placeholder="e.g. Change the offer validity to 1-31 January 2027 and the cashback to Rs. 6,000"></textarea>' +
+      '<div class="row" style="margin-top:8px;align-items:center"><span class="mini grow">Pages</span><select class="tx" id="sc" style="max-width:180px"><option value="all">All pages</option><option value="cur">This page only</option></select></div><div class="row" style="margin-top:12px;gap:6px"><button class="btn ghost grow" id="cx">Close</button><button class="btn pri grow" id="cg">✨ Apply</button></div><div id="cmm" class="mini" style="margin-top:8px"></div>');
+    [].forEach.call(o.querySelectorAll(".chips button"), function (b) { b.onclick = function () { var t = o.querySelector("#cm"); t.value = b.textContent; t.focus(); }; });
+    o.querySelector("#cx").onclick = function () { o.remove(); };
+    o.querySelector("#cg").onclick = function () {
+      var cmd = o.querySelector("#cm").value.trim(); if (!cmd) return toast("Write what to change");
+      var L = allText().filter(function (x) { return o.querySelector("#sc").value === "all" || x.p === CUR; }), btn = this; btn.disabled = true; o.querySelector("#cmm").innerHTML = '<span class="spin" style="display:inline-block;width:13px;height:13px;vertical-align:-2px"></span> AI is editing ' + L.length + " lines…";
+      api({ action: "de-ai", cmd: cmd, items: L.map(function (x) { return { id: x.it.id, text: runsText(x.it) }; }) }).then(function (r) {
+        btn.disabled = false; if (!r.ok) { o.querySelector("#cmm").innerHTML = '<span class="err">' + esc(r.error || "AI failed") + "</span>"; return; }
+        push(); var n = 0, map = {}; L.forEach(function (x) { map[x.it.id] = x.it; }); r.changes.forEach(function (c) { if (map[c.id] && setText(map[c.id], c.text)) n++; });
+        if (!n) HIST.pop(); paint(); o.querySelector("#cmm").textContent = (n ? "Changed " + n + " line" + (n > 1 ? "s" : "") + ". " : "Nothing needed changing. ") + (r.note || "") + (n ? " Undo with ↶ if needed." : "");
+      }).catch(function () { btn.disabled = false; o.querySelector("#cmm").textContent = "Network problem — try again"; });
+    };
+  }
+
+  // ---------------- download ----------------
+  function exportSheet() {
+    commitEdit();
+    var o = sheet('<h3>⬇ Download</h3><div class="fmt">' +
+      '<button data-f="pdf"><i>📕</i><div><b>PDF — same look</b><span>Exactly as on screen, all pages</span></div></button>' +
+      '<button data-f="pdfs"><i>🔤</i><div><b>PDF — same look + selectable text</b><span>Text can be searched and copied</span></div></button>' +
+      '<button data-f="docx"><i>📘</i><div><b>Word (.docx) — editable</b><span>Every text box and picture can be changed in Word</span></div></button>' +
+      '<button data-f="pptx"><i>📙</i><div><b>PowerPoint (.pptx) — editable</b><span>One slide per page, text boxes and pictures</span></div></button>' +
+      '<button data-f="png"><i>🖼</i><div><b>PNG image</b><span>' + (D.pages.length > 1 ? "One per page (ZIP)" : "Sharp, lossless") + '</span></div></button>' +
+      '<button data-f="jpg"><i>🖼</i><div><b>JPG image</b><span>' + (D.pages.length > 1 ? "One per page (ZIP)" : "Smaller file for WhatsApp") + "</span></div></button></div>" +
+      '<div id="ep" class="prog"></div><button class="btn ghost block" style="margin-top:10px" id="ex">Close</button>');
+    o.querySelector("#ex").onclick = function () { o.remove(); };
+    [].forEach.call(o.querySelectorAll(".fmt button"), function (b) { b.onclick = function () {
+      var f = b.dataset.f, ep = o.querySelector("#ep"); [].forEach.call(o.querySelectorAll(".fmt button"), function (x) { x.disabled = true; });
+      ep.innerHTML = '<span class="spin" style="display:inline-block;width:13px;height:13px;vertical-align:-2px"></span> Preparing…';
+      var run = { pdf: function (st) { return toPdf(false, st); }, pdfs: function (st) { return toPdf(true, st); }, docx: toDocx, pptx: toPptx, png: function (st) { return toImgs("png", st); }, jpg: function (st) { return toImgs("jpg", st); } }[f];
+      run(function (m) { ep.textContent = m; }).then(function () { ep.textContent = "✅ Downloaded"; }).catch(function (e) { ep.innerHTML = '<span class="err">' + esc(e.message || e) + "</span>"; }).then(function () { [].forEach.call(o.querySelectorAll(".fmt button"), function (x) { x.disabled = false; }); });
+    }; });
+  }
+  function eachPage(mode, fn, st) { var i = 0, next = function () { if (i >= D.pages.length) return Promise.resolve(); var p = D.pages[i], k = i++; if (st) st("Page " + (k + 1) + " of " + D.pages.length + "…"); return render(p, mode).then(function (c) { return fn(p, c, k); }).then(function () { return wait(10); }).then(next); }; return next(); }
+  function ptH(p) { return p.ptW * p.H / p.W; }
+  function toImgs(type, st) {
+    var out = [];
+    return eachPage("look", function (p, c, k) { return toBlob(c, type === "png" ? "image/png" : "image/jpeg", 0.93).then(function (b) { out.push([b, base() + (D.pages.length > 1 ? "_p" + (k + 1) : "") + "." + type]); }); }, st).then(function () {
+      if (out.length === 1) return dl(out[0][0], out[0][1]);
+      return need("zip").then(function () { var z = new JSZip(); out.forEach(function (x) { z.file(x[1], x[0]); }); return z.generateAsync({ type: "blob" }); }).then(function (b) { dl(b, base() + "_" + type + ".zip"); });
+    });
+  }
+  function toPdf(sel, st) {
+    return need("jspdf").then(function () {
+      var doc = null;
+      return eachPage("look", function (p, c) {
+        var w = p.ptW, h = ptH(p), o = w > h ? "l" : "p";
+        if (!doc) doc = new window.jspdf.jsPDF({ unit: "pt", format: [w, h], orientation: o, compress: true }); else doc.addPage([w, h], o);
+        doc.addImage(c.toDataURL("image/jpeg", 0.93), "JPEG", 0, 0, w, h, undefined, "FAST");
+        if (sel) { var k = w / p.W; p.items.forEach(function (it) { if (it.t !== "text" || it.del) return; var txt = runsText(it); if (/[^\x00-\xff]/.test(txt)) return; var r = it.runs[0]; doc.setFont(/times|serif/i.test(r.fn) ? "times" : /courier/i.test(r.fn) ? "courier" : "helvetica", r.b ? (r.i ? "bolditalic" : "bold") : (r.i ? "italic" : "normal")); doc.setFontSize(r.s * k); txt.split("\n").forEach(function (ln, j) { try { doc.text(ln, it.x * k, (it.base + j * it.lh) * k, { renderingMode: "invisible" }); } catch (e) { } }); }); }
+      }, st).then(function () { dl(doc.output("blob"), base() + ".pdf"); });
+    });
+  }
+  function toPptx(st) {
+    return need("pptx").then(function () {
+      var px = new PptxGenJS(), p0 = D.pages[0], inW = p0.ptW / 72, inH = ptH(p0) / 72; px.defineLayout({ name: "DOC", width: Math.min(56, inW), height: Math.min(56, inH) }); px.layout = "DOC";
+      return eachPage("bgall", function (p, c) {
+        var s = px.addSlide(), k = Math.min(56, inW) / p.W; s.background = { data: c.toDataURL("image/jpeg", 0.92) };
+        return orig(p).then(function (oc) {
+          p.items.forEach(function (it) {
+            if (it.del) return;
+            if (it.t === "img") { var im = it.src || crop(oc, it.o.x, it.o.y, it.o.w, it.o.h).toDataURL("image/png"); s.addImage({ data: im, x: it.x * k, y: it.y * k, w: it.w * k, h: it.h * k }); return; }
+            var pt = 72 * k, runs = [];
+            it.runs.forEach(function (r) { r.t.split("\n").forEach(function (part, j, A) { runs.push({ text: part, options: { bold: r.b, italic: r.i, underline: r.u ? { style: "sng" } : undefined, color: r.c.slice(1), fontFace: r.fn, fontSize: Math.max(1, Math.round(r.s * pt * 10) / 10), breakLine: j < A.length - 1 } }); }); });
+            var w = Math.max(it.w, textW(it.runs)) * 1.04 + 4, nl = runsText(it).split("\n").length;
+            s.addText(runs, { x: (it.al === "center" ? it.x + it.w / 2 - w / 2 : it.al === "right" ? it.x + it.w - w : it.x) * k, y: topOf(it) * k, w: w * k, h: Math.max(it.lh * nl, it.h) * k, margin: 0, valign: "top", align: it.al, wrap: false, lineSpacing: Math.round(it.lh * pt * 10) / 10, paraSpaceBefore: 0, paraSpaceAfter: 0 });
+          });
+        });
+      }, st).then(function () { return px.write({ outputType: "blob" }); }).then(function (b) { dl(b, base() + ".pptx"); });
+    });
+  }
+  // Word: one section per page (page size of the original), page picture behind the text, text boxes and pictures placed exactly
+  function toDocx(st) {
+    return need("zip").then(function () {
+      var z = new JSZip(), media = [], body = "", did = 1, E = 12700, rels = [];
+      var addMedia = function (dataUrl) { var ext = /png/.test(dataUrl.slice(0, 20)) ? "png" : "jpeg", n = media.length + 1, name = "img" + n + "." + (ext === "png" ? "png" : "jpg"); media.push(name); z.file("word/media/" + name, dataUrl.split(",")[1], { base64: true }); var rid = "rIdM" + n; rels.push('<Relationship Id="' + rid + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + name + '"/>'); return rid; };
+      var anchor = function (rid, x, y, w, h, behind, z1) { var id = did++; return '<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="' + z1 + '" behindDoc="' + (behind ? 1 : 0) + '" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>' + Math.round(x * E) + '</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>' + Math.round(y * E) + '</wp:posOffset></wp:positionV><wp:extent cx="' + Math.round(w * E) + '" cy="' + Math.round(h * E) + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="' + id + '" name="Picture ' + id + '"/><wp:cNvGraphicFramePr/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + id + '" name="Picture ' + id + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + rid + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + Math.round(w * E) + '" cy="' + Math.round(h * E) + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>'; };
+      var tbox = function (it, k, z1) {
+        var id = did++, w = (Math.max(it.w, textW(it.runs)) * 1.06 + 6) * k, nl = runsText(it).split("\n").length, h = Math.max(it.lh * nl, it.h) * k * 1.05, x = (it.al === "center" ? it.x + it.w / 2 - w / k / 2 : it.al === "right" ? it.x + it.w - w / k : it.x) * k, y = topOf(it) * k;
+        var paras = [[]]; it.runs.forEach(function (r) { r.t.split("\n").forEach(function (part, j) { if (j) paras.push([]); if (part) paras[paras.length - 1].push({ r: r, t: part }); }); });
+        var ps = paras.map(function (L) { return '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="' + Math.round(it.lh * k * 20) + '" w:lineRule="exact"/><w:jc w:val="' + (it.al === "center" ? "center" : it.al === "right" ? "right" : "left") + '"/></w:pPr>' + L.map(function (s) { var r = s.r; return '<w:r><w:rPr><w:rFonts w:ascii="' + xesc(r.fn) + '" w:hAnsi="' + xesc(r.fn) + '" w:cs="' + xesc(r.fn) + '" w:eastAsia="' + xesc(r.fn) + '"/>' + (r.b ? "<w:b/><w:bCs/>" : "") + (r.i ? "<w:i/><w:iCs/>" : "") + (r.u ? '<w:u w:val="single"/>' : "") + '<w:color w:val="' + r.c.slice(1).toUpperCase() + '"/><w:sz w:val="' + Math.max(2, Math.round(r.s * k * 2)) + '"/><w:szCs w:val="' + Math.max(2, Math.round(r.s * k * 2)) + '"/></w:rPr><w:t xml:space="preserve">' + xesc(s.t) + "</w:t></w:r>"; }).join("") + "</w:p>"; }).join("");
+        return '<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="' + z1 + '" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>' + Math.round(x * E) + '</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>' + Math.round(y * E) + '</wp:posOffset></wp:positionV><wp:extent cx="' + Math.round(w * E) + '" cy="' + Math.round(h * E) + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="' + id + '" name="Text ' + id + '"/><wp:cNvGraphicFramePr/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + Math.round(w * E) + '" cy="' + Math.round(h * E) + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></wps:spPr><wps:txbx><w:txbxContent>' + ps + '</w:txbxContent></wps:txbx><wps:bodyPr rot="0" wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t" anchorCtr="0"><a:noAutofit/></wps:bodyPr></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>';
+      };
+      var sect = function (p) { return '<w:sectPr><w:pgSz w:w="' + Math.round(p.ptW * 20) + '" w:h="' + Math.round(ptH(p) * 20) + '"' + (p.ptW > ptH(p) ? ' w:orient="landscape"' : "") + '/><w:pgMar w:top="0" w:right="0" w:bottom="0" w:left="0" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr>'; };
+      var tiny = '<w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr>';
+      var last = null;
+      return eachPage("bgall", function (p, c, pi) {
+        var k = p.ptW / p.W, zc = 251658240 + pi * 1000, runs = anchor(addMedia(c.toDataURL("image/jpeg", 0.92)), 0, 0, p.ptW, ptH(p), true, zc);
+        return orig(p).then(function (oc) {
+          p.items.forEach(function (it, j) {
+            if (it.del) return;
+            if (it.t === "img") runs += anchor(addMedia(it.src || crop(oc, it.o.x, it.o.y, it.o.w, it.o.h).toDataURL("image/png")), it.x * k, it.y * k, it.w * k, it.h * k, false, zc + 1 + j);
+            else runs += tbox(it, k, zc + 500 + j);
+          });
+          if (last) body += '<w:p><w:pPr>' + sect(last).replace("<w:sectPr>", "<w:sectPr>") + "</w:pPr></w:p>";
+          body += "<w:p>" + tiny + runs + "</w:p>"; last = p;
+        });
+      }, st).then(function () {
+        var NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" mc:Ignorable="w14"';
+        z.file("word/document.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ' + NS + "><w:body>" + body + sect(last) + "</w:body></w:document>");
+        z.file("word/styles.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults></w:styles>');
+        z.file("word/_rels/document.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdS" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' + rels.join("") + "</Relationships>");
+        z.file("_rels/.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+        z.file("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>');
+        return z.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+      }).then(function (b) { dl(b, base() + ".docx"); });
+    });
+  }
+
+  if (/debug/.test(location.search)) window.DED = function () { return D; };
+  window.addEventListener("resize", function () { if (D && $("pg")) layout(); });
+  if (AUTH && AUTH.token) api({ action: "tl-use", tool: "doceditor" });
+  start();
+})();
+</script>
+</body>
+</html>

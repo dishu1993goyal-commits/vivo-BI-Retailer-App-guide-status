@@ -2259,6 +2259,104 @@ export const LINK_CATALOG = {
 ]
 ]
 },
+"doceditor.html": {
+"id": "doceditor",
+"icon": "✏️",
+"name": "Doc Editor (AI) — edit PDF & images",
+"ho": false,
+"acts": [
+"de-ai",
+"de-read",
+"tl-use"
+],
+"tabs": [],
+"feats": [
+[
+"again",
+"Choose another file"
+],
+[
+"pk",
+"📄Choose a PDF or image to editPDF · JPG"
+],
+[
+"bnew",
+"📂 Open"
+],
+[
+"bdl",
+"⬇ Download"
+],
+[
+"xc",
+"Cancel"
+],
+[
+"at",
+"＋ Text"
+],
+[
+"ai",
+"＋ Picture"
+],
+[
+"ac",
+"✂ Cut out"
+],
+[
+"aa",
+"✨ AI edit"
+],
+[
+"fr",
+"🔎 Replace"
+],
+[
+"done",
+"✓ Done"
+],
+[
+"ed",
+"✏️ Edit text"
+],
+[
+"dup",
+"⧉ Copy"
+],
+[
+"rst",
+"↩ Original"
+],
+[
+"dl",
+"🗑 Delete"
+],
+[
+"rp",
+"🔁 Replace"
+],
+[
+"fx",
+"Close — after “🔁 Replace”"
+],
+[
+"fg",
+"Replace on all pages"
+],
+[
+"cx",
+"Close — after “Replace on all pages”"
+],
+[
+"cg",
+"✨ Apply"
+],
+[
+"ex",
+"Close — after “✨ Apply”"
+]
+]
+},
 "faceswap.html": {
 "id": "faceswap",
 "icon": "🎭",
