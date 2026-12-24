@@ -20,6 +20,7 @@
 .plist{max-height:420px;overflow:auto;margin:4px 0 10px;border:1px solid #EEF0F6;border-radius:10px;width:100%;clear:both;-webkit-overflow-scrolling:touch}.plist .tb{min-width:100%}.plist .tb td,.plist .tb th{white-space:nowrap}.plist .tb td.wr{white-space:normal;min-width:220px}.tbh{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between}.tbh .tbx{display:inline-flex;gap:4px;flex-wrap:wrap}
 .srch{display:flex;gap:8px;margin-top:8px}.srch input{flex:1}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g2 input,.g2 select{width:100%;box-sizing:border-box;min-width:0;font-size:13px}.g2>div{min-width:0}
+.lgbt{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}.lgbt .btn{white-space:normal;line-height:1.25;margin:0}@media(max-width:760px){.lgbt{grid-template-columns:1fr 1fr}}
 .lge{display:none;font-size:12px;font-weight:600;color:#8E1B12;white-space:normal;max-width:215px;margin-top:3px;overflow-wrap:anywhere}@media(max-width:640px){.lge{display:block}.lgx{display:none}}
 </style>
 </head>
@@ -689,7 +690,7 @@
   }
   function lgKeep(run, first, more) {   // the saved copy: first request, then the parts; the list below is refreshed when it is done
     api(Object.assign({ action: "pp-log-save", src: run.src, f: run.f, heads: run.heads, msg: run.msg, trunc: run.trunc, how: run.how, diag: run.diag }, first)).then(function (x) {
-      if (!x.ok) return toast("Not saved: " + x.error); var i = 0, end = function (runs) { run.id = x.id; LGRUNS = runs || LGRUNS; var h = $("lghist"); if (h) { h.innerHTML = lgHist(); lgHistBind(); } toast("✅ " + nI(first.total) + " log rows saved"); };
+      if (!x.ok) return toast("Not saved: " + x.error); var i = 0, end = function (runs) { run.id = x.id; LGRUNS = runs || LGRUNS; if (window.PERFUI) PERFUI.kept(run); var h = $("lghist"); if (h) { h.innerHTML = lgHist(); lgHistBind(); } toast("✅ " + nI(first.total) + " log rows saved"); };
       var next = function () { if (i >= more.length) return more.length ? api({ action: "pp-log-list" }).then(function (y) { end(y.ok ? y.runs : x.runs); }) : end(x.runs); if (more.length > 2) toast("💾 Saving " + (i + 1) + " of " + more.length + "…"); var k = i++; return api(Object.assign({ action: "pp-log-part", id: x.id, i: k + 1 }, more[k])).then(function (y) { if (!y.ok) { api({ action: "pp-log-del", id: x.id }); return toast("The rows are on the screen but couldn't be saved: " + y.error); } more[k] = null; return next(); }); };
       next();
     });
@@ -2033,8 +2034,17 @@
     $("lgdev").onclick = function () { lgDev(run, R, A); };
     $("lgdbl").onclick = function () { lgDbl(run, R); };
     $("lgchat").onclick = function () { lgChat(run, R, A); };
-    lgList(run);
+    lgList(run); lgPerf(run, C);
     if (!noScroll) try { el.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { }
+  }
+  // 🏆 partner performance: final score, three criteria, matrices, old SOAP ↔ new JSON, management dashboard, creatives (apiperf.js + apiperfui.js)
+  function lgPerf(run, C) {
+    lgLib("/apiperf.js?v=1", function () { return window.APIPERF; }).then(function () { return lgLib("/apiperfui.js?v=1", function () { return window.PERFUI; }); }).then(function () {
+      var el = $("lgperf"); if (!el || LG.run !== run) return;
+      PERFUI.mount(el, run, { C: C, kind: lgKind, api: api, toast: toast, download: download, exp: tbExport, lib: lgLib, xlsx: xlsxBig, sheet: sheet, runs: function () { return LGRUNS; },
+        load: function (id) { return new Promise(function (res, rej) { api({ action: "pp-log-get", id: id }).then(function (r) { if (!r.ok) return rej(new Error(r.error || "This read isn't there any more")); lgParts(r.run, function (x) { try { var c = lgCtx(x); res(APIPERF.digest(x, c, lgKind)); } catch (e) { rej(e); } }); }, rej); }); },
+        goOld: function () { lgKeepF(); LG.src = "old"; try { localStorage.setItem("pp-lg-src", "old"); } catch (e) { } LG.run = null; lgDraw(); scrollTo(0, 0); } });
+    }, function (e) { var el = $("lgperf"); if (el) el.innerHTML = '<div class="help w">Partner performance didn\'t load: ' + esc(e.message) + "</div>"; });
   }
   // ✨ the 9 simple errors of the EMI API tester, counted on the real log (new JSON APIs)
   function lgSimple(run, A) {
@@ -2067,11 +2077,11 @@
     var html = '<div class="card" style="margin-top:12px"><div class="row" style="gap:6px;flex-wrap:wrap"><b>' + (run.src === "old" ? "🟨 Old APIs · Imei Opera Logs" : "🟦 New APIs · vWork EMI log") + '</b><span class="muted" style="font-size:12px">' + esc(lgFtext(run.f, run.src)) + (run.trunc ? " · ⚠ stopped at the row limit — narrow the dates for the rest" : "") + "</span></div>" +
       '<div class="kp"><div><b>' + nI(A.n) + '</b><span>requests</span></div><div><b style="color:#13693F">' + nI(A.ok) + '</b><span>success</span></div><div><b style="color:#B42318">' + nI(A.fail) + '</b><span>failed</span></div><div><b>' + pc(A.ok, A.ok + A.fail) + '</b><span>success rate</span></div></div>' +
       '<div class="kp"><div><b>' + A.partner.length + '</b><span>partners</span></div><div><b>' + A.api.length + '</b><span>APIs</span></div><div><b>' + nI(A.nImF) + '</b><span>IMEIs failing</span></div><div><b>' + nI(A.nores) + '</b><span>no response logged</span></div></div>' +
-      '<div class="bar2"><button class="btn pri" id="lgai" style="flex:1">🤖 Root cause & partner fix (AI)</button><button class="btn pri" id="lgdev" style="flex:1;background:#0E7C66">🛠 Developer actions (AI)</button><button class="btn pri" id="lgdbl" style="flex:1;background:#B42318">🔁 Double-block check</button><button class="btn pri" id="lgchat" style="flex:1;background:#5B2BA6">💬 Ask AI about these logs</button><button class="btn sec" id="lgdb">📊 Dashboard</button><button class="btn sec" id="lgxl">⬇ Excel</button></div>' +
+      '<div class="lgbt"><button class="btn pri" id="lgai">🤖 Root cause & partner fix (AI)</button><button class="btn pri" id="lgdev" style="background:#0E7C66">🛠 Developer actions (AI)</button><button class="btn pri" id="lgdbl" style="background:#B42318">🔁 Double-block check</button><button class="btn pri" id="lgchat" style="background:#5B2BA6">💬 Ask AI about these logs</button></div><div class="bar2"><button class="btn sec" id="lgdb">📊 AI dashboard</button><button class="btn sec" id="lgxl">⬇ Excel</button></div>' +
       (run.X ? '<div class="help">📦 Big read: every row is in the tables, filters and Excel. The full Request / Response text is kept for ' + nI(run.X.cx.nf) + " failed and " + nI(run.X.cx.no) + " successful rows (failed first) — for the others, fetch that hour or IMEI again.</div>" : "") +
       (run.src === "old" ? '<div class="help">ℹ Old APIs are SOAP: <b>Status 1 = success, 0 = failure</b> for blocking / query APIs · <b>0 = success, 2 = failure</b> for unblocking APIs (UpdateImeiInfo, unblockimei) · <b>-1 = wrong credentials</b>.' + (A.nores ? " " + nI(A.nores) + " rows have no response / status in the log." : "") + "</div>" : "") +
       '<div class="muted" style="font-size:12px;margin-top:6px">⏱ ' + (HASD ? "Response time from <b>" + esc(lab) + "</b> · " + nI(C.nd) + " rows · median " + fmtS(C.qt(0.5)) + " · slowest " + fmtS(C.D[C.nd - 1]) : "No response time in these logs — the columns fetched have no duration or response-time field" + (run.src === "new" && run.diag ? (run.diag.fast ? ". vWork's log list sent these fields: <span style=\"font-family:monospace\">" + esc((run.diag.keys || []).join(", ")) + "</span>." : ". Read from the screen only (fast read: " + esc(run.diag.err || "not used") + "), so only the visible columns were read.") : ".")) + "</div>" +
-      '<div id="lgchato"></div><div id="lgdblo"></div><div id="lgdevo"></div><div id="lgaio"></div></div>' +
+      '<div id="lgchato"></div><div id="lgdblo"></div><div id="lgdevo"></div><div id="lgaio"></div></div><div id="lgperf"></div>' +
       tbl("❌ Failures — error text exactly as in " + LOGN, A.reason, [["Error text", function (a) { return "<b>" + esc(a.k) + "</b>"; }, "min-width:200px;white-space:normal"], ["errorCode", function (a) { return a.ec ? '<span class="fx" style="font-size:11px">' + esc(a.ec) + "</span>" : ""; }], ["Failed", num(function (a) { return a.fail; }), 1], ["IMEIs", num(function (a) { return a.ims; }), 1], ["BI note (cause → what to do)", function (a) { var x = a.eg[0]; return (x.why ? esc(x.why) + (x.fix ? " → " + esc(x.fix) : "") + " " : "") + lgSide(x.side); }, "min-width:240px;white-space:normal"]], "The error text is copied word for word from the Response. BI's note beside it is our explanation, not vivo's message.") +
       (function (SE) { return tbl("✨ Simple errors — what the store should read (" + A.reason.length + " errors → " + SE.length + " messages)", SE, [["Message", function (a) { return "<b>" + esc(a.k) + "</b>"; }, "min-width:190px;white-space:normal"], ["Failed", num(function (a) { return a.fail; }), 1], ["Share", function (a) { return pc(a.fail, A.fail); }, 1], ["Errors today", num(function (a) { return a.tx; }), 1], ["What the store does", function (a) { return esc(a.g.d.en[0]); }, "min-width:200px;white-space:normal"], ["Who helps", function (a) { return esc(a.g.c.en); }, "min-width:180px;white-space:normal"]], 'The common messages of the <a href="emiapi.html#codes" style="color:#2B33A6;font-weight:700">EMI API tester → ✨ Error messages</a>, counted on this log. Tap a row to list its requests.'); })(lgSimple(run, A)) +
       tbl("🤝 Partner × API", A.pa, [["Partner · API", function (a) { return esc(a.k); }], ["Total", num(N), 1], ["OK", num(function (a) { return a.ok; }), 1], ["Failed", num(function (a) { return a.fail; }, 1), 1], ["Success", function (a) { return pc(a.ok, a.ok + a.fail); }, 1]]) +

@@ -3,6 +3,8 @@
 // The page sends the rows here to keep them (view / export / analyse later, on the web and the app alike) and asks the AI for root causes.
 //   pplog:idx        [{ id, at, by, src, n, ok, fail, f, msg }]   newest first, last 30
 //   pplog:<id>       { id, at, by, src, f, heads[], rows[][], msg, trunc }   ·   pplog:<id>:p<i> { rows } the next parts
+//   pplog:perf     { w: score weights, map: old login → new partner, old: { s, src }, txt: texts of the dashboard, cr: texts of the creatives }
+//   pplog:dgi / pplog:dg:<id>   the summary of a read (per partner, no IMEIs) — stays when the read itself is dropped, so an old SOAP read can always be compared
 //   📦 over 50,000 rows (up to 10 lakh): packed by tools/robots/logx.js → pplog:<id> { …, rows: [], cx: header } · pplog:<id>:p<i> { ix: [block numbers], b: [base64 blocks] }
 import { EAPI_ENDPOINTS } from "./emiapi-core.mjs";
 import { saveIndex } from "./logjudge.mjs";   // a small index per part (IMEIs + failure counts), so 🛟 War Room finds an IMEI without reading every row
@@ -66,6 +68,30 @@ export async function plogAction(b, ctx) {
     if (!cx) await saveIndex(store, id, 0, run, rows);
     return J(200, { ok: true, id, runs: L });
   }
+  // 🏆 partner performance: weights, partner names old → new, dashboard texts, and the small summaries of the reads
+  if (b.action === "pp-log-perf-get") {
+    const cfg = (await store.get("pplog:perf")) || {}, med = (a) => { a = a.filter((v) => v > 0).sort((x, y) => x - y); return a.length ? { n: a.length, p50: +(a[Math.floor(a.length / 2)] / 1000).toFixed(2) } : undefined; };
+    let o, n; try { o = med(((await store.get("sapilog")) || []).filter((x) => x.status === 200 && x.code !== "window").map((x) => +x.ms)); } catch (e) { }
+    try { const ks = (await store.list("eapilog:")).sort().reverse().slice(0, 60); n = med((await Promise.all(ks.map((k) => store.get(k)))).filter((x) => x && x.status === 200 && x.code !== "window").map((x) => +x.ms)); } catch (e) { }
+    return J(200, { ok: true, cfg, digs: (await store.get("pplog:dgi")) || [], tst: { o, n } });
+  }
+  if (b.action === "pp-log-perf-set") {
+    const cfg = (await store.get("pplog:perf")) || {}, o = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : null);
+    if (o(b.w)) { const w = {}; for (const k of ["blk", "ok", "vol", "eff", "req"]) w[k] = Math.max(0, Math.min(100, Math.round(+b.w[k] || 0))); cfg.w = w; }
+    if (o(b.map)) { const m = {}; Object.keys(b.map).slice(0, 100).forEach((k) => { m[s(k, 60)] = s(b.map[k], 60); }); cfg.map = m; }
+    if (o(b.old)) cfg.old = { s: b.old.s === "" || b.old.s == null || !(+b.old.s >= 0) ? "" : +(+b.old.s).toFixed(3), src: s(b.old.src, 160) };
+    for (const k of ["txt", "cr"]) if (o(b[k])) { if (JSON.stringify(b[k]).length > 120000) return J(413, { ok: false, error: "Too much text" }); cfg[k] = b[k]; }
+    cfg.upd = t; cfg.by = by; await store.set("pplog:perf", cfg); return J(200, { ok: true });
+  }
+  if (b.action === "pp-log-dig") {
+    const d = b.dig, id = s(b.id, 30); if (!id || !d || d.v !== 2 || !Array.isArray(d.p) || !/^(old|new)$/.test(d.src)) return J(400, { ok: false, error: "No summary" });
+    if (JSON.stringify(d).length > 900000) return J(413, { ok: false, error: "Summary too big" });
+    d.id = id; await store.set("pplog:dg:" + id, d); let L = ((await store.get("pplog:dgi")) || []).filter((x) => x.id !== id);
+    L.unshift({ id, src: d.src, from: s(d.from, 10), to: s(d.to, 10), n: Math.floor(+d.n) || 0, at: +d.at || t }); L.sort((x, y) => y.at - x.at);
+    const nO = { old: 0, new: 0 }, drop = []; L = L.filter((x) => (++nO[x.src] > 20 ? (drop.push(x.id), false) : true)); await store.set("pplog:dgi", L); for (const k of drop) { try { await store.delete("pplog:dg:" + k); } catch (e) { } }
+    return J(200, { ok: true, digs: L });
+  }
+  if (b.action === "pp-log-dig-get") { const d = await store.get("pplog:dg:" + s(b.id, 30)); return J(200, d ? { ok: true, dig: d } : { ok: false, error: "No summary yet" }); }
   if (b.action === "pp-log-ai") {
     if (!askAI) return J(500, { ok: false, error: "AI not available" });
     const rules = Object.entries(EAPI_ENDPOINTS).map(([k, v]) => `${k} (${v.biz}; old: ${v.name}): mandatory ${(v.fields || []).filter((f) => f !== "password").join(", ")}. ${s(v.desc, 240)}`).join("\n");

@@ -7391,11 +7391,11 @@ export const LINK_CATALOG = {
 ],
 [
 "lgdb",
-"📊 Dashboard — after “💬 Ask AI about these logs”"
+"📊 AI dashboard"
 ],
 [
 "lgxl",
-"⬇ Excel — after “💬 Ask AI about these logs”"
+"⬇ Excel — after “📊 AI dashboard”"
 ],
 [
 "lgcpi",
