@@ -50,7 +50,7 @@ public class VchatAiService extends AccessibilityService {
 
     @Override protected void onServiceConnected() { instance = this; wm = (WindowManager) getSystemService(WINDOW_SERVICE); ui.postDelayed(screenTick, 20000);
         try { registerReceiver(unlockRx, new android.content.IntentFilter(Intent.ACTION_USER_PRESENT)); } catch (Throwable ignored) { } }
-    @Override public void onDestroy() { hide(); instance = null; try { unregisterReceiver(unlockRx); } catch (Throwable ignored) { } super.onDestroy(); }
+    @Override public void onDestroy() { if (live != null) live.destroy(); live = null; hide(); instance = null; try { unregisterReceiver(unlockRx); } catch (Throwable ignored) { } super.onDestroy(); }
     /** 📨 Auto Reply: messages that waited for the phone to be unlocked go now */
     private final android.content.BroadcastReceiver unlockRx = new android.content.BroadcastReceiver() { @Override public void onReceive(android.content.Context c, Intent i) { AutoReply.unlockedNow(c); } };
 
@@ -156,6 +156,7 @@ public class VchatAiService extends AccessibilityService {
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
         if (e == null || e.getPackageName() == null) return;
         if (e.getPackageName().toString().equals(getPackageName()) && bubble != null) return;   // our own bubble
+        if (live != null && live.on && e.getEventType() != AccessibilityEvent.TYPE_VIEW_CLICKED) live.event(e.getEventType());   // 🀄 the screen changed: the English follows
         if (e.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED) { if (pathPkg != null) pathClick(e); return; }
         ui.removeCallbacks(check);
         ui.postDelayed(check, 250);
@@ -400,6 +401,7 @@ public class VchatAiService extends AccessibilityService {
     private long lastShotAt = 0;
     private final Runnable recStep = this::recCapture;
     void startRecording() {
+        liveOff();
         lastText = ""; lastShots.clear(); lastPages = 0; seenLines.clear(); appLabel();
         recording = true;
         ui.postDelayed(() -> { recBubble(); recCapture(); }, 400);
@@ -493,6 +495,7 @@ public class VchatAiService extends AccessibilityService {
                         else if (pagesOn) stopPages();
                         else if (agentOn) stopAgent("⏹ Stopped");
                         else if (recording) stopRecording();
+                        else if (live != null && live.on) { if (System.currentTimeMillis() - downAt > 600) live.raw(!live.raw); else live.menu(lp.y); }   // 🀄 long-press: original ⇄ English
                         else if (System.currentTimeMillis() - downAt > 600) startRecording();   // long-press: start reading several screens
                         else open();
                         return true;
@@ -501,10 +504,28 @@ public class VchatAiService extends AccessibilityService {
             }
         });
         try { wm.addView(bubble, lp); } catch (Throwable t) { bubble = null; }
-        if (recording) recBubble();
+        if (recording) recBubble(); else if (live != null && live.on) { live.resume(); liveBubble(); }
     }
 
+    // ---------------- 🀄 English on the screen (Mandarin Bridge): see LiveEnglish
+    private LiveEnglish live;
+    void liveEnglish() { if (live == null) live = new LiveEnglish(this, wm, ui); live.start(); }
+    /** the bubble says what is going on: EN (English is on) · 中 (original) · ❓ (tap to explain) */
+    void liveBubble() {
+        if (bubble == null || recording || agentOn || pagesOn || uiRec || pathPkg != null) return; boolean l = live != null && live.on; GradientDrawable g;
+        if (l) { g = new GradientDrawable(); g.setColor(Color.parseColor("#1F2347")); g.setStroke(dp(2), Color.parseColor("#FFB74D")); } else g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{Color.parseColor("#5B5BF7"), Color.parseColor("#A84BF5")});
+        g.setShape(GradientDrawable.OVAL); bubble.setBackground(g); bubble.setTextSize(TypedValue.COMPLEX_UNIT_SP, l ? 15 : 22); bubble.setText(l ? live.label() : "✨");
+    }
+    /** the robots (recording, 🤖 Do it, reading pages) work on the app as it is: our English goes away first */
+    private void liveOff() { if (live != null && live.on) live.stop(); }
+    void bubbleOnTop() { if (bubble != null) try { wm.removeView(bubble); wm.addView(bubble, lp); } catch (Throwable ignored) { } }
+    String lastAppName() { try { PackageManager pm = getPackageManager(); return String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(fgPkg, 0))); } catch (Throwable t) { return fgPkg; } }
+    /** the ✨ sheet, or straight 🛟 War Room ("warroom") / 🀄 Mandarin Bridge ("mandarin"), with the screen as it is now */
+    void openFrom(String page) { sheetPage = page == null ? "" : page; open(); }
+    private String sheetPage = "";
+
     private void hide() {
+        if (live != null) live.pause();   // nothing stays on top of another app
         if (bubble != null && wm != null) { try { wm.removeView(bubble); } catch (Throwable ignored) { } }
         bubble = null;
     }
@@ -602,14 +623,15 @@ public class VchatAiService extends AccessibilityService {
         try { PackageManager pm = getPackageManager(); lastApp = String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(fgPkg, 0))); } catch (Throwable ignored) { }
     }
     private void openSheet(boolean more) {
-        Intent i = new Intent(this, VchatAiActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("from", "bubble").putExtra("more", more);
-        startActivity(i);
+        Intent i = new Intent(this, VchatAiActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("from", "bubble").putExtra("more", more).putExtra("page", sheetPage);
+        sheetPage = ""; startActivity(i);
     }
     private void open() {
         lastText = ""; lastShots.clear(); lastPages = 1; seenLines.clear(); lastTable = ""; lastUi = "";
         appLabel();
         if (bubble != null) bubble.setVisibility(View.INVISIBLE);   // keep the bubble out of the screenshot
-        ui.postDelayed(() -> captureNow(() -> { if (bubble != null) bubble.setVisibility(View.VISIBLE); openSheet(false); }), 150);
+        final boolean lv = live != null && live.on; if (lv) live.veil(true);   // and our own English
+        ui.postDelayed(() -> captureNow(() -> { if (bubble != null) bubble.setVisibility(View.VISIBLE); if (lv && live != null) live.veil(false); openSheet(false); }), 150);
     }
     // ---------------- 📚 whole page: scroll down step by step, reading text and taking a screenshot each time (up to 8 screens)
     private AccessibilityNodeInfo biggestScroller(AccessibilityNodeInfo n, AccessibilityNodeInfo best) {
@@ -629,6 +651,7 @@ public class VchatAiService extends AccessibilityService {
         try { dispatchGesture(new android.accessibilityservice.GestureDescription.Builder().addStroke(new android.accessibilityservice.GestureDescription.StrokeDescription(p, 0, 350)).build(), null, null); } catch (Throwable ignored) { }
     }
     void captureMore() {
+        liveOff();
         if (bubble != null) bubble.setVisibility(View.INVISIBLE);
         final int[] n = { 0 }, still = { 0 };
         Runnable[] step = new Runnable[1];
@@ -657,6 +680,7 @@ public class VchatAiService extends AccessibilityService {
     private java.util.ArrayList<String> tHead = null;
     private final java.util.LinkedHashMap<String, java.util.List<String>> tRows = new java.util.LinkedHashMap<>();
     void readPages(String json) {
+        liveOff();
         int f = 1, t = 1; String mode = "one";
         try { org.json.JSONObject o = new org.json.JSONObject(json); mode = o.optString("mode", "one"); f = Math.max(1, o.optInt("from", 1)); t = Math.max(f, o.optInt("to", f)); } catch (Throwable ignored) { }
         if ("all".equals(mode)) { f = 1; t = 300; } else if ("one".equals(mode)) { f = 1; t = 1; }
@@ -776,6 +800,7 @@ public class VchatAiService extends AccessibilityService {
     static volatile boolean uiRec = false;
     private final java.util.ArrayList<String> uiFlow = new java.util.ArrayList<>();
     void readUi(boolean journey) {
+        liveOff();
         appLabel(); uiFlow.clear(); lastUi = "";
         if (bubble != null) bubble.setVisibility(View.INVISIBLE);
         if (!journey) { ui.postDelayed(() -> uiOne(j -> { if (j != null) uiFlow.add(j); finishUi(); }), 450); return; }
@@ -888,6 +913,7 @@ public class VchatAiService extends AccessibilityService {
     private static final java.util.regex.Pattern RISKY = java.util.regex.Pattern.compile("(?i)save|submit|send|pay|payment|buy|order|checkout|place|delete|remove|approve|reject|confirm|transfer|cancel|log ?out|sign ?out|post|share|call|book");
     private static final String API = "https://vivo-business-innovation-dashboard-22.netlify.app/api/auth";
     void startAgent(String cmd) {
+        liveOff();
         agentCmd = cmd == null ? "" : cmd.trim(); if (agentCmd.isEmpty()) return; agentGuide = "";
         agentRound = 0; agentLog.clear(); agentOn = true; recording = false;
         agentBubble("🤖");

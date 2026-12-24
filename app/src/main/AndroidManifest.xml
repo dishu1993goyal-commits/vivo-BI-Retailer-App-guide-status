@@ -170,6 +170,40 @@
                 <data android:mimeType="application/pdf" />
             </intent-filter>
         </activity>
+        <!-- 🛟 / 🀄 in the phone's Share list and in "select text": the same sheet, opened on that tool -->
+        <activity-alias
+            android:name=".ToWarRoom"
+            android:label="@string/war_room_label"
+            android:targetActivity=".VchatAiActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/*" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".ToMandarin"
+            android:label="@string/mandarin_label"
+            android:targetActivity=".VchatAiActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/*" />
+            </intent-filter>
+        </activity-alias>
 
         <provider
             android:name="androidx.core.content.FileProvider"

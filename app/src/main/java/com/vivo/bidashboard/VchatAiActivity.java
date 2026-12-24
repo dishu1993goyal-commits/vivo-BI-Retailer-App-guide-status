@@ -21,7 +21,7 @@ import org.json.JSONObject;
 
 /** ✨ BI AI sheet: opened from the vChat bubble, from "select text → ✨ BI AI", or from Share. Shows the BI page in vChat mode. */
 public class VchatAiActivity extends Activity {
-    private static final String PAGE = "https://vivo-business-innovation-dashboard-22.netlify.app/portalbot-ai.html?vchat=1";
+    private static final String SITE = "https://vivo-business-innovation-dashboard-22.netlify.app/", PAGE = SITE + "portalbot-ai.html?vchat=1";
     private String text = "", source = "", from = "";
     private boolean processText, readOnly = true;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -79,7 +79,10 @@ public class VchatAiActivity extends Activity {
         web.addJavascriptInterface(agent, "BIAgent"); web.addJavascriptInterface(agent, "BISpeech"); web.addJavascriptInterface(agent, "BITTS");
         if (!BuildConfig.STATE_APP) web.addJavascriptInterface(new AutoBridge(this), "BIAuto");   // 📨 AI Auto Reply
         setContentView(web);
-        web.loadUrl(PAGE);
+        // straight into 🛟 War Room / 🀄 Mandarin Bridge: from the EN bubble's menu, or from Share / select text → "War Room" / "Mandarin Bridge"
+        String pg = i.getStringExtra("page"); if (pg == null) pg = ""; String as = i.getComponent() == null ? "" : i.getComponent().getClassName();
+        if (as.endsWith("ToWarRoom")) pg = "warroom"; else if (as.endsWith("ToMandarin")) pg = "mandarin";
+        web.loadUrl(pg.equals("warroom") || pg.equals("mandarin") ? SITE + pg + ".html?sheet=1&v=" + System.currentTimeMillis() : PAGE);
     }
 
     @Override public void onBackPressed() { if (web != null && web.canGoBack()) web.goBack(); else finish(); }
@@ -98,6 +101,9 @@ public class VchatAiActivity extends Activity {
         @JavascriptInterface public String getSource() { return source; }
         /** 🤖 Do it: close this sheet and let the bubble work the app for the command */
         @JavascriptInterface public void doAction(String cmd) { final String c = cmd == null ? "" : cmd; ui.post(() -> { finish(); ui.postDelayed(() -> { if (VchatAiService.instance != null) VchatAiService.instance.startAgent(c); else Toast.makeText(getApplicationContext(), "Turn on the ✨ BI AI bubble in Accessibility first", Toast.LENGTH_LONG).show(); }, 600); }); }
+        /** 🀄 English on the screen itself: close this sheet and lay the English over the app behind it */
+        @JavascriptInterface public boolean canLive() { return "bubble".equals(from) && VchatAiService.instance != null; }
+        @JavascriptInterface public void liveEnglish() { ui.post(() -> { finish(); ui.postDelayed(() -> { if (VchatAiService.instance != null) VchatAiService.instance.liveEnglish(); }, 500); }); }
         @JavascriptInterface public String getPkg() { return "bubble".equals(from) && VchatAiService.lastPkg != null ? VchatAiService.lastPkg : ""; }
         @JavascriptInterface public String getFiles() { return files.toString(); }
         @JavascriptInterface public String getShots() { try { org.json.JSONArray a = new org.json.JSONArray(); if ("bubble".equals(from)) for (String u : VchatAiService.lastShots) a.put(u); return a.toString(); } catch (Throwable t) { return "[]"; } }
