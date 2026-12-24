@@ -2259,6 +2259,134 @@ export const LINK_CATALOG = {
 ]
 ]
 },
+"vrs-invoice.html": {
+"id": "vrsinvoice",
+"icon": "🧾",
+"name": "VRS invoice studio (EBO, V-Shield)",
+"ho": true,
+"acts": [
+"tl-use",
+"vrs-ai",
+"vrs-get",
+"vrs-set"
+],
+"tabs": [
+[
+"decide",
+"🧭 Decide"
+],
+[
+"design",
+"🧾 Design"
+],
+[
+"plan",
+"🛡 V-Shield"
+],
+[
+"check",
+"✅ Legal check"
+],
+[
+"ai",
+"🤖 AI templates"
+],
+[
+"cos",
+"🏢 Companies"
+],
+[
+"out",
+"📦 Hand over"
+]
+],
+"feats": [
+[
+"use",
+"🧾 Make this invoice"
+],
+[
+"dw",
+"⬇️ Word for CA and legal — after “🧾 Make this invoice”"
+],
+[
+"lucky",
+"🎲 Surprise me"
+],
+[
+"lrs",
+"↩️ Original look"
+],
+[
+"srs",
+"↩️ Load the sample again"
+],
+[
+"lbx",
+"↩️ All original labels"
+],
+[
+"tsv",
+"💾 Save this design as a template"
+],
+[
+"pdes",
+"Open in the designer"
+],
+[
+"pdl",
+"⬇️ PDF of both"
+],
+[
+"gcp",
+"📋 Copy the questions"
+],
+[
+"cx",
+"⬇️ Excel"
+],
+[
+"cwd",
+"⬇️ Word for CA and legal — after “⬇️ Excel”"
+],
+[
+"rd",
+"Choose the invoice"
+],
+[
+"ag",
+"🤖 Make 4 designs"
+],
+[
+"al",
+"🎲 4 surprises without AI"
+],
+[
+"as",
+"Choose the sample"
+],
+[
+"amore",
+"🎲 More like the first one"
+],
+[
+"xe",
+"⬇️ Excel to fill in"
+],
+[
+"xi",
+"⬆️ Read the Excel back"
+],
+[
+"xa",
+"＋ Franchisee or registration"
+],
+[
+"zip",
+"📦 Download everything (ZIP)"
+]
+]
+},
 "doceditor.html": {
 "id": "doceditor",
 "icon": "✏️",
