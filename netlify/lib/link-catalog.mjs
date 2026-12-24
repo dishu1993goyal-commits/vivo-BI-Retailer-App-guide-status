@@ -5887,7 +5887,7 @@ export const LINK_CATALOG = {
 ],
 [
 "codes",
-"🗨 Error messages"
+"✨ Error messages"
 ],
 [
 "cfg",
@@ -6056,8 +6056,12 @@ export const LINK_CATALOG = {
 "🔍 Find the right signature format"
 ],
 [
+"sgall",
+"See all simple errors"
+],
+[
 "cpr",
-"📋 Copy — after “🔍 Find the right signature format”"
+"📋 Copy — after “See all simple errors”"
 ],
 [
 "cpit",
@@ -7042,6 +7046,7 @@ export const LINK_CATALOG = {
 "aid-del",
 "aid-get",
 "aid-list",
+"eapi-msg-get",
 "hot-pack",
 "pdk-pub",
 "pdk-pub-done",

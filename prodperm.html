@@ -219,6 +219,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 <div class="wrap" id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
 <script src="/bihelper.js?v=2"></script>
 <script src="/aidash.js?v=3"></script>
+<script src="/apierr.js?v=1"></script>
 <script>
 (function () {
   "use strict";
@@ -1283,6 +1284,7 @@ var LOGX = (function () {
   }
   function lgHistBind() { [].forEach.call(document.querySelectorAll("#lghist [data-lr]"), function (c) { c.onclick = function () { toast("📥 Opening…"); api({ action: "pp-log-get", id: c.dataset.lr }).then(function (r) { if (!r.ok) return toast(r.error); lgParts(r.run, function (run) { LG.view = "all"; lgShow(run); }); }); }; }); }
   function lgDraw() {
+    if (!LG.sim) { LG.sim = {}; api({ action: "eapi-msg-get" }).then(function (m) { if (m && m.ok && m.msg.simple) LG.sim = m.msg.simple; }, function () { }); }   // the user's own wording of the simple errors
     VIEW.innerHTML = modeBar() + lgForm() + '<div id="lgres"></div><div class="sh" style="margin-top:16px"><span><b>📚 Saved log reads</b></span></div><div id="lghist">' + lgHist() + "</div>";
     bindMode();
     [].forEach.call(VIEW.querySelectorAll("#lgsrc [data-s]"), function (b) { b.onclick = function () { lgKeepF(); LG.src = b.dataset.s; try { localStorage.setItem("pp-lg-src", LG.src); } catch (e) { } lgDraw(); }; });
@@ -2720,6 +2722,11 @@ var LOGX = (function () {
     lgList(run);
     if (!noScroll) try { el.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { }
   }
+  // ✨ the 9 simple errors of the EMI API tester, counted on the real log (new JSON APIs)
+  function lgSimple(run, A) {
+    if (run.src !== "new" || !window.APIERR) return []; var by = {}, L = [];
+    A.reason.forEach(function (a) { var g = APIERR.of({ errorCode: a.ec, message: a.k }, LG.sim || {}).g, z = by[g.id]; if (!z) { z = by[g.id] = { k: g.id + " · " + g.t.en, g: g, n: 0, fail: 0, tx: 0, ks: {} }; z.test = function (x) { return x.st === "fail" && z.ks[x.reason] === 1; }; L.push(z); } z.fail += a.fail; z.n = z.fail; z.tx++; z.ks[a.k] = 1; }); return L.sort(function (a, b) { return b.fail - a.fail; });
+  }
   function lgSide(s) { return s ? '<span class="pill ' + (s === "partner" ? "o" : s === "vivo" ? "" : "r") + '">' + (s === "partner" ? "partner" : s === "vivo" ? "vivo side" : "check") + "</span>" : ""; }
   function lgTop(run, C) {
     var R = C.R, A = C.A, J = C.J, K = C.K, HASD = C.HASD, HASM = C.HASM, HASDL = C.HASDL, X = [];
@@ -2752,6 +2759,7 @@ var LOGX = (function () {
       '<div class="muted" style="font-size:12px;margin-top:6px">⏱ ' + (HASD ? "Response time from <b>" + esc(lab) + "</b> · " + nI(C.nd) + " rows · median " + fmtS(C.qt(0.5)) + " · slowest " + fmtS(C.D[C.nd - 1]) : "No response time in these logs — the columns fetched have no duration or response-time field" + (run.src === "new" && run.diag ? (run.diag.fast ? ". vWork's log list sent these fields: <span style=\"font-family:monospace\">" + esc((run.diag.keys || []).join(", ")) + "</span>." : ". Read from the screen only (fast read: " + esc(run.diag.err || "not used") + "), so only the visible columns were read.") : ".")) + "</div>" +
       '<div id="lgchato"></div><div id="lgdblo"></div><div id="lgdevo"></div><div id="lgaio"></div></div>' +
       tbl("❌ Failures — error text exactly as in " + LOGN, A.reason, [["Error text", function (a) { return "<b>" + esc(a.k) + "</b>"; }, "min-width:200px;white-space:normal"], ["errorCode", function (a) { return a.ec ? '<span class="fx" style="font-size:11px">' + esc(a.ec) + "</span>" : ""; }], ["Failed", num(function (a) { return a.fail; }), 1], ["IMEIs", num(function (a) { return a.ims; }), 1], ["BI note (cause → what to do)", function (a) { var x = a.eg[0]; return (x.why ? esc(x.why) + (x.fix ? " → " + esc(x.fix) : "") + " " : "") + lgSide(x.side); }, "min-width:240px;white-space:normal"]], "The error text is copied word for word from the Response. BI's note beside it is our explanation, not vivo's message.") +
+      (function (SE) { return tbl("✨ Simple errors — what the store should read (" + A.reason.length + " errors → " + SE.length + " messages)", SE, [["Message", function (a) { return "<b>" + esc(a.k) + "</b>"; }, "min-width:190px;white-space:normal"], ["Failed", num(function (a) { return a.fail; }), 1], ["Share", function (a) { return pc(a.fail, A.fail); }, 1], ["Errors today", num(function (a) { return a.tx; }), 1], ["What the store does", function (a) { return esc(a.g.d.en[0]); }, "min-width:200px;white-space:normal"], ["Who helps", function (a) { return esc(a.g.c.en); }, "min-width:180px;white-space:normal"]], 'The common messages of the <a href="emiapi.html#codes" style="color:#2B33A6;font-weight:700">EMI API tester → ✨ Error messages</a>, counted on this log. Tap a row to list its requests.'); })(lgSimple(run, A)) +
       tbl("🤝 Partner × API", A.pa, [["Partner · API", function (a) { return esc(a.k); }], ["Total", num(N), 1], ["OK", num(function (a) { return a.ok; }), 1], ["Failed", num(function (a) { return a.fail; }, 1), 1], ["Success", function (a) { return pc(a.ok, a.ok + a.fail); }, 1]]) +
       (HASD ? tbl("⏱ Response time bands", C.grp(function (x) { return rbOf(x.dur); }).map(function (a) { a.lab = rbLab(a.k); if (a.k === "none") a.lab = "no time logged"; return a; }).sort(function (a, b) { return a.k === "none" ? 1 : b.k === "none" ? -1 : a.k - b.k; }), [["Response time", function (a) { return '<a data-rbk="' + a.k + '" style="color:#2B33A6;cursor:pointer;font-weight:700">' + esc(a.lab) + "</a>"; }], ["Requests", num(N), 1], ["Share", function (a) { return pc(a.n, A.n); }, 1], ["IMEIs", num(function (a) { return a.ims; }), 1], ["Failed", num(function (a) { return a.fail; }), 1], ["Success", function (a) { return pc(a.ok, a.ok + a.fail); }, 1]], "Median " + fmtS(C.qt(0.5)) + " · P90 " + fmtS(C.qt(0.9)) + " · slowest " + fmtS(C.D[C.nd - 1]) + " — tap a band to list its IMEIs") +
         tbl("⏱ Response time by API", A.api.slice().sort(p90), [["API", function (a) { return esc(a.k); }]].concat(dcols)) +
@@ -2844,6 +2852,7 @@ var LOGX = (function () {
     sheet((okd ? "✅ " : x.st === "fail" ? "❌ " : "· ") + (x.api || "Request") + " · " + x.partner, x.time + " · IMEI " + x.imei, [none ? null : ["📋", "Copy request", cp(pretty(x.req))], none ? null : ["📋", "Copy response (exactly as logged)", cp(String(x.res || ""))], !okd && !none && x.src === "new" ? ["🩺", "Open in Fix an error desk", function () { try { localStorage.setItem("eapi-fix-pre", JSON.stringify({ req: x.req, res: x.res, api: x.apiN })); } catch (e) { } location.href = "emiapi.html#fix"; }] : null].filter(Boolean),
       (x.st === "fail" ? '<div class="help" style="background:#FDECEC;margin-top:8px"><div style="font-size:11.5px;color:#8E1B12;font-weight:700">Error text — exactly as in ' + LOGN + '</div><b style="font-size:14px">' + esc(x.err) + "</b>" + (x.ec ? '<div class="fx" style="font-size:12px;margin-top:3px">errorCode: ' + esc(x.ec) + "</div>" : "") + (x.code ? '<div class="muted" style="font-size:11.5px;margin-top:2px">Response code: ' + esc(x.code) + "</div>" : "") + "</div>" : "") +
       (x.why ? '<div class="help" style="margin-top:8px"><div style="font-size:11.5px;font-weight:700">BI note (our explanation, not vivo\'s message) ' + lgSide(x.side) + "</div>" + esc(x.why) + (x.fix ? "<br><b>What to do:</b> " + esc(x.fix) : "") + "</div>" : "") +
+      (x.st === "fail" && x.src === "new" && window.APIERR ? (function (g) { return '<div class="help" style="margin-top:8px;background:#F4F1FC"><div style="font-size:11.5px;font-weight:700">✨ What the store should read <span class="pill">' + g.id + "</span></div>" + esc(g.m.en) + '<div class="muted" style="font-size:12px;margin-top:2px">Who helps: ' + esc(g.c.en) + "</div></div>"; })(APIERR.of({ errorCode: x.ec, message: x.err || x.reason }, LG.sim || {}).g) : "") +
       (none ? '<div class="help w" style="margin-top:8px">The full Request / Response text of this row isn\'t in this big read (it is kept for the failed rows first). Fetch the logs again for this IMEI or this hour to see it.</div>' : '<b style="display:block;margin-top:10px">Request</b><div class="code">' + esc(pretty(x.req)) + '</div><b style="display:block;margin-top:10px">Response</b><div class="code">' + esc(pretty(x.res) || "(no response in the log)") + "</div>") +
       (fixed && !none ? '<b style="display:block;margin-top:10px">Corrected request (to send to the partner)</b><div class="code">' + esc(JSON.stringify(fixed, null, 2)) + '</div><div class="muted" style="font-size:12px">Values in &lt;…&gt; are for the partner to fill. Use 🤖 Root cause for vivo-side causes (stock, permissions, dealer mapping).</div>' : ""));
   }
@@ -2853,6 +2862,7 @@ var LOGX = (function () {
     var first = [T("Summary", ["API logs", run.src === "old" ? "Old APIs · IMEI Opera Logs" : "New APIs · vWork EMI log"], sum, [32, 60]),
       T("Failures", ["Error text (exactly as in the log)", "errorCode", "Failed", "IMEIs", "BI note — cause", "BI note — what to do", "Who"], A.reason.map(function (a) { var x = a.eg[0]; return [a.k, a.ec, a.fail, a.ims, x.why, x.fix, x.side === "partner" ? "Partner" : x.side === "vivo" ? "vivo" : "Check"]; }), [60, 40, 10, 10, 46, 46, 9]),
       T("Partner x API", ["Partner · API", "Total", "OK", "Failed", "Success %"], A.pa.map(function (a) { return [a.k, a.n, a.ok, a.fail, pc(a.ok, a.ok + a.fail)]; }), [40, 10, 10, 10, 11])];
+    var SE = lgSimple(run, A); if (SE.length) first.splice(2, 0, T("Simple errors", ["Code", "Message for the store", "Failed", "Share", "Errors today", "What the store does", "Who helps", "vivo's errors in it"], SE.map(function (a) { return [a.g.id, a.g.m.en, a.fail, pc(a.fail, A.fail), a.tx, a.g.d.en.join("; "), a.g.c.en, Object.keys(a.ks).join(" | ").slice(0, 900)]; }), [8, 60, 10, 9, 12, 60, 50, 80]));
     if (!run.X && run.rows.length <= 60000 && run.heads.length) first.push(T("Raw (portal columns)", run.heads, run.rows));
     lgBook(run, R, "API_logs_" + (run.src === "old" ? "old" : "new"), first);
   }

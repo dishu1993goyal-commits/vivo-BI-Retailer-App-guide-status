@@ -6,6 +6,7 @@
 //   eapikeys       { prod|uat: { secret, password } }  — write-only: never returned to any screen
 //   eapilog:<id>   one call (password masked, secret never stored)
 import { createHash, randomBytes } from "node:crypto";
+import { APIERR } from "./apierr.mjs";
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const str = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
 const ENVS = ["prod", "uat"];
@@ -61,9 +62,16 @@ export async function emiApiAction(b, ctx) {
     if (b.action === "eapi-msg-save") {
       const code = (k) => String(k || "").toUpperCase().replace(/[^A-Z0-9_]/g, "").slice(0, 80);
       const map = (o) => { const r = {}; Object.keys(o || {}).slice(0, 300).forEach((k) => { const c = code(k), v = str(o[k], 400); if (c && v) r[c] = v; }); return r; };
-      M.def = map(b.def);
-      M.p = {}; Object.keys(b.p || {}).slice(0, 200).forEach((co) => { const c = cleanKey(co).slice(0, 120), m = map(b.p[co]); if (c && Object.keys(m).length) M.p[c] = m; });
-      M.text = (Array.isArray(b.text) ? b.text : []).slice(0, 200).map((x) => ({ match: str(x && x.match, 200), msg: str(x && x.msg, 400), partner: cleanKey(x && x.partner).slice(0, 120), api: str(x && x.api, 20) })).filter((x) => x.match && x.msg);
+      if (b.def !== undefined) M.def = map(b.def);
+      // ✨ simple errors: own changes, use them as the default text of all 23 codes, or take that back
+      if (b.simple !== undefined) {
+        const on = M.simpleOn, was = on ? APIERR.messages(M.simple, on.lang, !!on.suf) : null; M.simple = APIERR.clean(b.simple);
+        if (on) { const now = APIERR.messages(M.simple, on.lang, !!on.suf); Object.keys(now).forEach((c) => { if (!M.def[c] || M.def[c] === was[c]) M.def[c] = now[c]; }); }   // texts in use follow the change; a text somebody typed for one code stays
+      }
+      if (b.simpleOn) { const lang = ["en", "hi", "both"].includes(b.simpleOn.lang) ? b.simpleOn.lang : "en", suf = b.simpleOn.suf ? 1 : 0; if (!M.simpleOn) M.was = { def: M.def || {} }; M.def = Object.assign({}, M.def, APIERR.messages(M.simple, lang, !!suf)); M.simpleOn = { lang, suf, at: t, by }; }
+      if (b.simpleOff && M.simpleOn) { M.def = (M.was && M.was.def) || {}; delete M.was; delete M.simpleOn; }
+      if (b.p !== undefined) M.p = {}; Object.keys(b.p || {}).slice(0, 200).forEach((co) => { const c = cleanKey(co).slice(0, 120), m = map(b.p[co]); if (c && Object.keys(m).length) M.p[c] = m; });
+      if (b.text !== undefined) M.text = (Array.isArray(b.text) ? b.text : []).slice(0, 200).map((x) => ({ match: str(x && x.match, 200), msg: str(x && x.msg, 400), partner: cleanKey(x && x.partner).slice(0, 120), api: str(x && x.api, 20) })).filter((x) => x.match && x.msg);
       if (!M.key || b.newKey) M.key = randomBytes(16).toString("hex");
       M.upd = t; M.by = by; M.ver = (M.ver || 0) + 1;
       await store.set("eapimsg", M);
@@ -356,13 +364,13 @@ export async function emiDocPublic(b, ctx) {
 export async function emiMsgFeed(b, ctx) {
   const { store } = ctx, M = (await store.get("eapimsg")) || null;
   if (!M || !M.key || String(b.key || "").replace(/[^a-f0-9]/g, "") !== M.key) return json(403, { ok: false, error: "Wrong or missing feed key" });
-  return json(200, { ok: true, version: M.ver || 1, updated: new Date(M.upd || 0).toISOString(), rule: "errorCode stays the same; message = partners[companyName][errorCode] || default[errorCode] || vivo's current message. Old SOAP APIs: first textRules entry whose match is contained in the current Message (and partner / api match if set) replaces it.", default: M.def || {}, partners: M.p || {}, textRules: M.text || [] });
+  return json(200, { ok: true, version: M.ver || 1, updated: new Date(M.upd || 0).toISOString(), rule: "errorCode stays the same; message = partners[companyName][errorCode] || default[errorCode] || vivo's current message. Old SOAP APIs: first textRules entry whose match is contained in the current Message (and partner / api match if set) replaces it.", default: M.def || {}, partners: M.p || {}, textRules: M.text || [], common: APIERR.feed(M.simple) });
 }
 
 // 🤖 Ask AI — answers from vivo's own API documents (+ the code-verified check of any request pasted, + recent tester calls)
 const ASK_SYS = `You are vivo India's EMI / special-business API support engineer. You answer HO testers, vivo IT and partner developers (banks, NBFCs, POS) about vivo's JSON APIs: Installment (Query / Process / Release), Trade-in, Service protection, ABB buyback, Student authentication, Enterprise discount.
 RULES — accuracy first:
-- Answer ONLY from the DOCUMENTS, the ENDPOINT LIST, the CODE CHECK and the RECENT CALLS given. Quote exact field names, URLs, header formats, codes and errorCodes as written there. Never invent a field, code, URL, limit or behaviour. If the documents do not say it, write "Not covered in the vivo API document" and say who can confirm (vivo IT).
+- Answer ONLY from the DOCUMENTS, the ENDPOINT LIST, the CODE CHECK, the RECENT CALLS and the SIMPLE ERRORS list given. Quote exact field names, URLs, header formats, codes and errorCodes as written there. Never invent a field, code, URL, limit or behaviour. If the documents do not say it, write "Not covered in the vivo API document" and say who can confirm (vivo IT).
 - If a CODE CHECK is given, its findings were computed by code (signature recomputed with vivo's secret) — treat them as facts, lead with its verdict and root cause.
 - Success = code 200 AND data.processStatus true. code 200 + processStatus false = failure (read data.errorMessage). code 30000 = business failure (read errorCode / message).
 - Never show secrets or passwords (write YOUR_PASSWORD / YOUR_SECRET).
@@ -395,8 +403,10 @@ async function askAction(b, ctx, cfg, keys, by) {
     const ks = (await store.list("eapilog:")).sort().reverse().slice(0, 15), L = (await Promise.all(ks.map((k) => store.get(k)))).filter(Boolean).sort((x, y) => y.at - x.at);
     recent = L.map((x) => [new Date(x.at + 19800000).toISOString().slice(0, 16).replace("T", " ") + " IST", x.env, x.ep, x.label || "", "HTTP " + x.status, "code " + (x.code == null ? "-" : x.code), "processStatus " + x.processStatus, x.errorCode || "", String(x.message || x.errorMessage || "").slice(0, 160), x.ms + " ms"].join(" · ")).join("\n");
   }
+  let simple = "";
+  if (/error|code|message|text|store|shop|merchant|promoter|retailer|customer|dealer|sold|eligible|blacklist|\bv(10|[1-9])\b/.test(text)) { const M = (await store.get("eapimsg")) || {}; simple = "\nSIMPLE ERRORS (BI's common messages for stores and promoters; vivo's API doesn't send these codes yet" + (M.simpleOn ? "; BI uses the texts in its message feed" : "") + "). Use them when the question is what a store / promoter should see, do or whom to call:\n" + APIERR.list(M.simple).map((g) => g.id + " " + g.t.en + " — errorCodes: " + g.codes.join(", ") + " — store: " + g.d.en.join("; ") + " — help: " + g.c.en + " — partner app: " + g.p + " Try again: " + g.retry).join("\n") + "\n"; }
   const ctxt = "ENDPOINT LIST (vivo BI tester):\n" + eps + "\nSIGNATURE: gwSignature = Base64(invokerName) + \"@#\" + timestamp(ms) + \"@#\" + SHA256Hex(secret + timestamp + body), the body exactly as sent.\n" +
-    (check ? "\nCODE CHECK of what was pasted (computed, reliable):\n" + check + "\n" : "") + (recent ? "\nRECENT CALLS from the BI tester (newest first):\n" + recent + "\n" : "") + (paste ? "\nPASTED BY THE USER:\n" + paste.slice(0, 6000).replace(/("password"\s*:\s*")[^"]*"/gi, '$1YOUR_PASSWORD"') + "\n" : "") + "\nDOCUMENTS:" + docs;
+    (check ? "\nCODE CHECK of what was pasted (computed, reliable):\n" + check + "\n" : "") + (recent ? "\nRECENT CALLS from the BI tester (newest first):\n" + recent + "\n" : "") + (paste ? "\nPASTED BY THE USER:\n" + paste.slice(0, 6000).replace(/("password"\s*:\s*")[^"]*"/gi, '$1YOUR_PASSWORD"') + "\n" : "") + simple + "\nDOCUMENTS:" + docs;
   const r = await askAI(env, q || "Check what I pasted and tell me exactly what is wrong and how to fix it.", ctxt, Array.isArray(b.hist) ? b.hist.slice(-4) : [], aiFetch, { system: ASK_SYS, label: "VIVO API KNOWLEDGE", ctxMax: 90000, maxTokens: 2600, task: "think", raw: true, budgetMs: 26000, callMs: 24000 });
   if (!r || !r.ok) return json(200, { ok: false, error: r && r.notConfigured ? "AI is not set up yet — add a key in 🔀 AI Router." : "The AI is busy — try again in a minute." });
   return json(200, { ok: true, answer: r.text, model: r.model || "", used, checked: !!check, recent: !!recent });
