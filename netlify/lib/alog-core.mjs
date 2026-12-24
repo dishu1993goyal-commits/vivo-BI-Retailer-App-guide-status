@@ -98,25 +98,31 @@ export async function alogAction(b, ctx) {
     const JSN = "Follow the instructions and answer now with the JSON only.", T0 = Date.now(), left = () => 25500 - (Date.now() - T0);   // the server may answer for about 26 seconds in all
     if (!askAI) return J(500, { ok: false, error: "AI not available" });
     const k = KIND(b.kind), text = String(b.text || "").trim().slice(0, 6000), opt = (sys, max, task) => ({ system: sys, label: "API LOGIC", ctxMax: 24000, maxTokens: max, task: task || "think", json: true, raw: true, budgetMs: Math.max(3000, left()), callMs: Math.max(3000, Math.min(15000, left() - 1500)) });
-    const no = (r) => J(200, { ok: false, error: r && r.notConfigured ? "AI is not set up yet — add a key in 🔀 AI Router." : "The AI is busy", busy: true });
+    const no = (r) => {   // the real reason, so the screen can say it and decide when to ask again
+      const e = String((r && r.error) || "").replace(/^Every AI provider is busy or at its free limit right now/, ""), [why, txt] = r && r.notConfigured ? ["key", "AI is not set up yet — add a key in 🔀 AI Router"] : !r || r.ok || !e ? ["read", "The AI's answer couldn't be read"] : /\b429\b|resting|quota|rate.?limit|too many requests/i.test(e) ? ["limit", "The free AI limit is used up for the moment"] : /too long|timed? ?out|abort/i.test(e) ? ["slow", "The AI took too long"] : ["down", "The AI didn't answer"];
+      return J(200, { ok: false, error: txt, busy: true, why, who: [...new Set((e.toLowerCase().match(/\b(groq|gemini|cerebras|mistral|openrouter|github|cloudflare|nvidia|sambanova|cohere|claude|anthropic|openai|deepseek|together|huggingface)\b/g) || []))].slice(0, 6) });
+    };
+    const askJ = async (q, sys, max, good) => { let r = await askAI(env, JSN, q, [], aiFetch, opt(sys, max)), o = r && r.ok ? parseJ(r.text) : null; if (r && r.ok && !(o && good(o)) && left() > 7000) { r = await askAI(env, JSN, q + "\n\nAnswer with the complete JSON only.", [], aiFetch, opt(sys, max + 600)); o = r && r.ok ? parseJ(r.text) : null; } return { r, o: o && good(o) ? o : null }; };
     if (b.mode === "build" || b.mode === "change") {
       if (!text) return J(400, { ok: false, error: "Write the scenario first" });
       const cur = b.mode === "change" ? cleanSet({ rules: b.rules, kind: k }, k).rules : null; let q = cur ? "CURRENT RULES (JSON):\n" + JSON.stringify(cur.map((r) => { const o = { ...r }; delete o.ans; return o; })) + "\n\nTHE USER WANTS THIS CHANGE:\n" + text + "\n\nReturn the COMPLETE new list of rules (keep the id of every rule that stays; change only what the user asked)." : "SCENARIO:\n" + text;
       const NM = (Array.isArray(b.names) ? b.names : []).map((x) => s(x, 40)).filter(Boolean).slice(0, 60); if (NM.length) q += "\n\nCOMPANY NAMES SAVED IN THE TESTER (for partners use these exact values when one fits): " + NM.join(", ");
       let r = await askAI(env, JSN, q, [], aiFetch, opt(RULE_SYS(k), 2600)); if (!r || !r.ok) return no(r); let o = parseJ(r.text), R = o && Array.isArray(o.rules) ? o.rules.map((x, i) => L.cleanRule(x, k, i)) : null, bad = R ? R.flatMap((x) => L.problems(x, k).filter((p) => p.c !== "msg").map((p) => x.id + ": " + p.en)) : ["The answer was not valid JSON"];
       if (bad.length && (!R || R.length) && left() > 7000) { const r2 = await askAI(env, JSN, q + "\n\nYOUR LAST ANSWER had these problems, fix them and answer again with the complete JSON:\n- " + bad.slice(0, 8).join("\n- ") + "\nLAST ANSWER: " + String(r.text).slice(0, 5000), [], aiFetch, opt(RULE_SYS(k), 2600)); const o2 = r2 && r2.ok ? parseJ(r2.text) : null, R2 = o2 && Array.isArray(o2.rules) ? o2.rules.map((x, i) => L.cleanRule(x, k, i)) : null; if (R2 && R2.length && R2.flatMap((x) => L.problems(x, k)).length <= bad.length) { o = o2; R = R2; r = r2; } }
-      if (!R) return J(200, { ok: false, error: "The AI's answer couldn't be read", busy: true });
+      if (!R) return no();
+      // a rule is only switched off when somebody says so: never by a new text, and by a change only if it talks about switching
+      const sw = /\b(?:switch|turn)(?:ed|ing)?\b[^.]{0,24}\b(?:on|off)\b|\b(?:pause|disable|enable|resume|deactivate|re-?activate)\b|\b(?:band|chalu)\s+kar/i.test(text); if (!cur || !sw) R.forEach((x) => { const c = cur && cur.find((y) => y.id === x.id); delete x.off; if (c && c.off) x.off = true; });
       if (cur) R.forEach((x) => { const c = cur.find((y) => y.id === x.id); if (c && c.ans) { x.ans = c.ans; x.days = x.days || c.days; } });
       return J(200, { ok: true, title: s(o.title, 120), titleZh: s(o.titleZh, 120), rules: cleanSet({ rules: R, kind: k }, k).rules, unsure: (Array.isArray(o.unsure) ? o.unsure : []).slice(0, 4).map((x) => s(x, 240)).filter(Boolean), model: r.model || "" });
     }
-    const set = cleanSet(b.set || {}, k); if (!set.rules.length) return J(400, { ok: false, error: "No rules yet" });
+    const set = cleanSet(b.set || {}, k), all = set.rules; set.rules = all.filter((x) => !x.off); if (!set.rules.length) return J(400, { ok: false, error: all.length ? "Every rule is switched off — switch one on first" : "No rules yet" }); const FH = () => L.hash([set.text, all.map((x) => ({ ...x, ans: 0 }))]);   // a switched-off rule isn't checked and isn't in the documents
     if (b.mode === "check") {
       const T = L.cases(set, { max: 24 }).filter((c) => c.changed).slice(0, 14).map((c) => `- ${c.api}: ${C.factText(c, "en")} → today ${C.ansText(c.today, k)}; new ${C.ansText(c.next, k)}`).join("\n");
-      const r = await askAI(env, JSN, "SCENARIO (user's words):\n" + (set.text || text) + "\n\nRULES THE TOOL MADE:\n" + sayAll(set) + "\n\nWHAT CHANGES (tested):\n" + (T || "(nothing changes)"), [], aiFetch, opt(CHECK_SYS, 700)); if (!r || !r.ok) return no(r); const o = parseJ(r.text); if (!o) return no(); const diff = (Array.isArray(o.diff) ? o.diff : []).map((d) => s(d, 300)).filter(Boolean).slice(0, 6); return J(200, { ok: true, chk: { ok: o.ok !== false && !diff.length, diff, h: L.hash([set.text, set.rules.map((x) => ({ ...x, ans: 0 }))]), model: r.model || "" } });
+      const { r, o } = await askJ("SCENARIO (user's words):\n" + (set.text || text) + "\n\nRULES THE TOOL MADE:\n" + sayAll(set) + "\n\nWHAT CHANGES (tested):\n" + (T || "(nothing changes)"), CHECK_SYS, 1200, (x) => "ok" in x || Array.isArray(x.diff)); if (!o) return no(r); const diff = (Array.isArray(o.diff) ? o.diff : []).map((d) => s(d, 300)).filter(Boolean).slice(0, 6); return J(200, { ok: true, chk: { ok: o.ok !== false && !diff.length, diff, h: FH(), model: r.model || "" } });
     }
     if (b.mode === "doc") {
-      const r = await askAI(env, JSN, "TITLE: " + set.title + "\n\nSCENARIO (user's words):\n" + set.text + "\n\nFINAL RULES:\n" + sayAll(set), [], aiFetch, opt(DOC_SYS, 2200)); if (!r || !r.ok) return no(r); const o = parseJ(r.text); if (!o || !o.why) return no();
-      return J(200, { ok: true, doc: cleanSet({ rules: set.rules, kind: k, doc: { ...o, h: L.hash([set.text, set.rules.map((x) => ({ ...x, ans: 0 }))]) } }, k).doc, titleZh: s(o.titleZh, 180), model: r.model || "" });
+      const { r, o } = await askJ("TITLE: " + set.title + "\n\nSCENARIO (user's words):\n" + set.text + "\n\nFINAL RULES:\n" + sayAll(set), DOC_SYS, 2200, (x) => !!x.why); if (!o) return no(r);
+      return J(200, { ok: true, doc: cleanSet({ rules: set.rules, kind: k, doc: { ...o, h: FH() } }, k).doc, titleZh: s(o.titleZh, 180), model: r.model || "" });
     }
   }
   return J(400, { ok: false, error: "Unknown action" });

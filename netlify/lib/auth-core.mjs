@@ -53,7 +53,7 @@ import { vxAction } from "./vx-core.mjs";
 import { rhAction } from "./rh-core.mjs";
 import { lxAction, vgPublic, csPublic } from "./lx-core.mjs";
 import { bzAction } from "./bz-core.mjs";
-import { arAction, loadRouter, routerChat, makeLog } from "./router-core.mjs";
+import { arAction, loadRouter, routerChat, makeLog, geminiMax } from "./router-core.mjs";
 import { bmAction } from "./bm-core.mjs";
 import { salAction, salPublic } from "./sal-core.mjs";
 import { salesAction } from "./sales-core.mjs";
@@ -287,15 +287,16 @@ async function askGroq(key, system, contents, fetchImpl, opts = {}) {
 
 let ROUTERCACHE = { at: 0, cfg: null };
 export async function askAI(env, question, context, history, fetchImpl = fetch, opts = {}) {
+  let rErr = "";
   const Q = String(question == null ? "" : question).slice(0, opts.qMax || (String(context || "").trim() ? 3000 : opts.ctxMax || 20000));   // without a context the question IS the text (a scenario, a pasted page) — it must not be cut after a few lines
   if (env && env.__AIR && env.__AIR.custom && !opts.noRouter) {   // 🔀 AI Router first (many free providers, fallback); the old single-key path stays as the last resort
     const msgs = [];
     (Array.isArray(history) ? history : []).slice(-6).forEach((h) => { if (h && h.q) msgs.push({ role: "user", content: String(h.q).slice(0, 600) }); if (h && h.a) msgs.push({ role: "assistant", content: String(h.a).slice(0, 1200) }); });
     msgs.push({ role: "user", content: (opts.label || "DASHBOARD DATA") + ":\n" + String(context || "").slice(0, opts.ctxMax || 14000) + "\n\nQUESTION: " + Q });
     const r = await routerChat(env.__AIR, { task: opts.task || "think", system: opts.system || AI_SYSTEM, messages: msgs, json: !!opts.json, maxTokens: opts.maxTokens || 1800, temperature: opts.json ? 0.3 : 0.6 }, fetchImpl, { budgetMs: opts.budgetMs || 20000, callMs: opts.callMs || 14000, log: env.__AIRLOG });
-    if (r.ok) { const text = opts.raw ? r.text : cleanAI(r.text); if (text) return { ok: true, text, model: r.provider + "/" + r.model }; }
+    if (r.ok) { const text = opts.raw ? r.text : cleanAI(r.text); if (text) return { ok: true, text, model: r.provider + "/" + r.model }; rErr = "empty answer"; } else if (!r.none) rErr = r.error || "no answer";
   }
-  if (!env || (!env.GEMINI_API_KEY && !env.GROQ_API_KEY)) return { ok: false, error: "AI is not set up yet.", notConfigured: true };
+  if (!env || (!env.GEMINI_API_KEY && !env.GROQ_API_KEY)) return rErr ? { ok: false, error: rErr } : { ok: false, error: "AI is not set up yet.", notConfigured: true };
   const contents = [];
   (Array.isArray(history) ? history : []).slice(-6).forEach((h) => {
     if (h && h.q) contents.push({ role: "user", parts: [{ text: String(h.q).slice(0, 600) }] });
@@ -307,18 +308,18 @@ export async function askAI(env, question, context, history, fetchImpl = fetch, 
     const g = await askGroq(env.GROQ_API_KEY, opts.system || AI_SYSTEM, contents, fetchImpl, opts);
     if (g.ok) return g;
     groqErr = "Groq " + g.error;
-    if (!env.GEMINI_API_KEY) return { ok: false, error: "AI is busy right now (" + groqErr + "). Showing built-in answers." };
+    if (!env.GEMINI_API_KEY) return { ok: false, error: "AI is busy right now (" + [groqErr, rErr].filter(Boolean).join("; ") + "). Showing built-in answers." };
   }
-  const body = JSON.stringify({ systemInstruction: { parts: [{ text: opts.system || AI_SYSTEM }] }, contents,
-    generationConfig: Object.assign({ temperature: opts.json ? 0.3 : 0.6, maxOutputTokens: opts.maxTokens || 900 }, opts.json ? { responseMimeType: "application/json" } : {}) });
+  const bodyOf = (m) => JSON.stringify({ systemInstruction: { parts: [{ text: opts.system || AI_SYSTEM }] }, contents,
+    generationConfig: Object.assign({ temperature: opts.json ? 0.3 : 0.6, maxOutputTokens: geminiMax(m, opts.maxTokens || 900) }, opts.json ? { responseMimeType: "application/json" } : {}) });
   const models = env.GEMINI_MODEL ? [env.GEMINI_MODEL, ...AI_MODELS] : AI_MODELS;
   let last = "";
   for (const m of models) {
     const r = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
-      method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY }, body });
+      method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY }, body: bodyOf(m) });
     const j = await r.json().catch(() => ({}));
     if (r.ok) {
-      let text = (((j.candidates || [])[0] || {}).content || {}).parts?.map((p) => p.text || "").join("").trim();
+      let text = (((j.candidates || [])[0] || {}).content || {}).parts?.map((p) => (p.thought ? "" : p.text || "")).join("").trim();
       if (text && !opts.raw) text = cleanAI(text);
       if (text) return { ok: true, text, model: m };
       last = "empty answer"; continue;
@@ -326,7 +327,7 @@ export async function askAI(env, question, context, history, fetchImpl = fetch, 
     last = r.status + (j.error && j.error.message ? ": " + j.error.message.slice(0, 120) : "");
     if (r.status === 400 || r.status === 401 || r.status === 403) break;   // bad key: other models won't help
   }
-  return { ok: false, error: "AI is busy right now (" + [groqErr, last].filter(Boolean).join("; ") + "). Showing built-in answers." };
+  return { ok: false, error: "AI is busy right now (" + [groqErr, last, rErr].filter(Boolean).join("; ") + "). Showing built-in answers." };
 }
 
 function publicProfile(rec) {

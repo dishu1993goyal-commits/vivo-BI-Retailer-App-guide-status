@@ -447,7 +447,7 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
   }
 
   // ======================= 🧠 Logic builder (shared with the EMI API tester: apilogic.js · logiccode.js · logicui.js · logicdoc.js) =======================
-  function lgLoad() { var need = [["/apilogic.js?v=1", function () { return window.APILOGIC; }], ["/logiccode.js?v=1", function () { return window.LOGICCODE; }], ["/logicui.js?v=1", function () { return window.LOGICUI; }]]; return need.reduce(function (p, n) { return p.then(function () { return n[1]() ? 0 : new Promise(function (res, rej) { var s = document.createElement("script"); s.src = n[0]; s.onload = res; s.onerror = function () { rej(new Error("Couldn't load " + n[0])); }; document.head.appendChild(s); }); }); }, Promise.resolve()); }
+  function lgLoad() { var need = [["/apilogic.js?v=2", function () { return window.APILOGIC; }], ["/logiccode.js?v=2", function () { return window.LOGICCODE; }], ["/logicui.js?v=2", function () { return window.LOGICUI; }]]; return need.reduce(function (p, n) { return p.then(function () { return n[1]() ? 0 : new Promise(function (res, rej) { var s = document.createElement("script"); s.src = n[0]; s.onload = res; s.onerror = function () { rej(new Error("Couldn't load " + n[0])); }; document.head.appendChild(s); }); }); }, Promise.resolve()); }
   function tLogic() {
     $("tp").innerHTML = '<div class="loading"><div class="spin"></div>Loading…</div>';
     lgLoad().then(function () {

@@ -92,6 +92,14 @@ import "./apilogic.mjs";
     U.req.forEach(function (k) { if (k === "api") return R.push("r.api = " + Q(c.api) + ";"); var v = A.reqv(c.req, k); if (v == null || v === "") return; if (k === "financeAmount") { v = +String(v).replace(/,/g, ""); if (isNaN(v)) return; R.push("r.financeAmount = " + lit(v, "n") + ";"); } else R.push("r." + k + " = " + Q(v) + ";"); });
     return F.concat(R).join(" ");
   }
+  // one example as a developer would type it, with the result of every call behind it
+  function example(set, c, lang) {
+    var L = LANG(lang), J = L.J, N = cname(set), h = c.hooks, R = rules(set), o = [], fl = factLines(set, c, used(set), L).match(/[rf]\.[A-Za-z]+ = (?:"(?:[^"\\]|\\.)*"|[^;"]*)+;/g) || [], has = function (d, at) { return R.some(function (r) { return r.then.do === d && (!at || (r.then.at || "after") === at); }); }, by = function (id) { var t = R.filter(function (r) { return r.id === id; })[0].then; return "Reject " + id + ": " + (set.kind === "json" ? t.code : "Status " + (t.status || (A.APIS[c.api].d === "r" ? "2" : "0"))); }, call = function (m, res) { var t = N + "." + (J ? m : m[0].toUpperCase() + m.slice(1)) + "(r, f, now);"; while (t.length < N.length + 28) t += " "; o.push(t + "// → " + res); };
+    o.push((J ? N + ".Req r = new " : "var r = new ") + N + ".Req();"); fl.filter(function (x) { return x[0] === "r"; }).forEach(function (x) { o.push(x); }); o.push((J ? N + ".Facts f = new " : "var f = new ") + N + ".Facts();"); fl.filter(function (x) { return x[0] === "f"; }).forEach(function (x) { o.push(x); }); o.push((J ? "LocalDateTime now = " : "var now = ") + L.when(c.now) + ";"); o.push("");
+    if (has("reject", "before")) call("before", h.before ? by(h.before) + " — answer the error, stop" : "null: go on"); if (h.before) return o.join("\n");
+    if (has("skip")) call("skip", h.skip.length ? "[" + h.skip.map(ck).sort().join(", ") + "]" : "[]: nothing to skip"); if (has("pass")) call("alreadyDone", h.pass ? "true: answer success, stop" : "false: go on"); if (h.pass) return o.join("\n");
+    if (has("reject", "after")) call("after", h.after ? by(h.after) + " — answer the error" : "null: save, answer success"); return o.join("\n");
+  }
   function tests(set, T, L, w, I, U) {
     var J = L.J, pass = rules(set).some(function (r) { return r.then.do === "pass"; }), i2 = I + I;
     w(""); w(I + "// ================= self-test: the cases of the document ================="); w(I + (J ? "public static void main(String[] args) {" : "public static void Main() {")); w(i2 + "int bad = 0; Facts f; Req r;");
@@ -132,6 +140,6 @@ import "./apilogic.mjs";
     (c.rf || []).forEach(function (f) { if (f === "hour") rq.push(Z ? "请求时间 " + c.now.slice(0, 16) : "request at " + c.now.slice(0, 16)); else { var k = f === "finPct" ? "financeAmount" : f.slice(2), v = (c.req || {})[k]; if (rq.join().indexOf(k + " = ") < 0) rq.push(k + " = " + (v == null || v === "" ? (Z ? "空" : "empty") : v)); } });
     rq = rq.length ? (Z ? "；" : "; ") + rq.join(Z ? "；" : "; ") : ""; return (L.length ? L.join(Z ? "；" : "; ") : Z ? "正常 IMEI" + (A.APIS[c.api].d === "r" ? "（已由同一合作方锁定，未激活）" : "（在库、未激活、未锁定）") : "normal IMEI" + (A.APIS[c.api].d === "r" ? " (blocked by the same partner, not activated)" : " (in stock, not activated, not blocked)")) + rq;
   }
-  G.LOGICCODE = { code: code, calls: calls, pseudo: pseudo, feed: feed, postman: postman, used: used, cname: cname, FLD: FLD, ck: ck, ansText: ansText, factText: factText, rules: rules };
+  G.LOGICCODE = { code: code, calls: calls, example: example, pseudo: pseudo, feed: feed, postman: postman, used: used, cname: cname, FLD: FLD, ck: ck, ansText: ansText, factText: factText, rules: rules };
 })(typeof globalThis !== "undefined" ? globalThis : window);
 export const LOGICCODE = globalThis.LOGICCODE;

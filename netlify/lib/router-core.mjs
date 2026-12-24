@@ -101,6 +101,8 @@ function oaiMessages(rq) {
   });
   return m;
 }
+// Gemini 2.5 and newer count their "thinking" inside maxOutputTokens: with a small limit the visible answer comes back empty, so they get room on top (it is a ceiling, not a cost)
+export const geminiMax = (model, n) => (n || 2000) + (/gemini-(2\.5|[3-9])|gemini-(flash|pro)(-lite)?-latest/.test(model || "") ? 3000 : 0);
 async function callOne(p, key, acct, model, rq, f, ms) {
   const t0 = Date.now();
   if (p.kind === "gemini") {
@@ -109,12 +111,12 @@ async function callOne(p, key, acct, model, rq, f, ms) {
       if (i === all.length - 1 && rq.images) rq.images.forEach((u) => { const m = /^data:([^;]+);base64,(.+)$/.exec(u); if (m) parts.push({ inline_data: { mime_type: m[1], data: m[2] } }); });
       return { role: x.role === "assistant" || x.role === "model" ? "model" : "user", parts };
     });
-    const body = { contents, generationConfig: Object.assign({ temperature: rq.temperature != null ? rq.temperature : 0.5, maxOutputTokens: rq.maxTokens || 2000 }, rq.json ? { responseMimeType: "application/json" } : {}) };
+    const body = { contents, generationConfig: Object.assign({ temperature: rq.temperature != null ? rq.temperature : 0.5, maxOutputTokens: geminiMax(model, rq.maxTokens) }, rq.json ? { responseMimeType: "application/json" } : {}) };
     if (rq.system) body.systemInstruction = { parts: [{ text: rq.system }] };
     const r = await withTimeout(f, `${p.base}/models/${model}:generateContent`, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) }, ms);
     const j = await r.json().catch(() => ({}));
-    const text = r.ok ? ((((j.candidates || [])[0] || {}).content || {}).parts || []).map((x) => x.text || "").join("").trim() : "";
-    return { status: r.status, text, err: j.error && j.error.message, ms: Date.now() - t0 };
+    const text = r.ok ? ((((j.candidates || [])[0] || {}).content || {}).parts || []).map((x) => (x.thought ? "" : x.text || "")).join("").trim() : "", fin = r.ok && !text ? ((j.candidates || [])[0] || {}).finishReason || (j.promptFeedback || {}).blockReason || "" : "";
+    return { status: r.status, text, err: (j.error && j.error.message) || (fin ? "empty answer (" + fin + ")" : undefined), ms: Date.now() - t0 };
   }
   if (p.kind === "anth") {   // Claude: Messages API
     const msgs = [];
@@ -141,7 +143,7 @@ async function callOne(p, key, acct, model, rq, f, ms) {
   let r = await withTimeout(f, base + "/chat/completions", { method: "POST", headers: hdr, body: JSON.stringify(body) }, ms);
   if (r.status === 400 && (body.response_format || body.reasoning_effort)) { delete body.response_format; delete body.reasoning_effort; r = await withTimeout(f, base + "/chat/completions", { method: "POST", headers: hdr, body: JSON.stringify(body) }, ms); }
   const j = await r.json().catch(() => ({}));
-  const text = r.ok ? String((((j.choices || [])[0] || {}).message || {}).content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim() : "";
+  const text = r.ok ? String((((j.choices || [])[0] || {}).message || {}).content || "").replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim() : "";
   return { status: r.status, text, err: j.error && (j.error.message || j.error), ms: Date.now() - t0 };
 }
 function chain(cfg, task, sensitive, pdf) {
