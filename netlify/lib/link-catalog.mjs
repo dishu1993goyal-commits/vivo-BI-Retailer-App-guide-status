@@ -8443,6 +8443,10 @@ export const LINK_CATALOG = {
 "🗑 Clear all"
 ],
 [
+"vcit",
+"📋 Copy the request to vivo IT (EN + 中文)"
+],
+[
 "fgo",
 "🌐 Open in BI browser"
 ],
@@ -8633,6 +8637,18 @@ export const LINK_CATALOG = {
 [
 "sv",
 "Save — after “Save & ▶ run now”"
+],
+[
+"fsk",
+"📋 Ask the sender for the main points"
+],
+[
+"fsi",
+"📋 Request to vivo IT (EN + 中文)"
+],
+[
+"fsr",
+"📚 Read the whole file"
 ],
 [
 "xx",
