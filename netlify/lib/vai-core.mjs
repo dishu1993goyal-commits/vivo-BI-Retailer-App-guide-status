@@ -393,6 +393,10 @@ export async function vaiPublic(b, ctx) {
   if (b.action === "vai-p-sites") return sitesOp(store, who, b, t);   // the helper's 🌐 settings page (list / add / switch / remove)
   if (b.action === "vai-p-dput") return dput(ctx, who, b);
   if (b.action === "vai-p-act") return act(ctx, who, b);   // 🤖 Do it (web panel)
+  if (/^vai-p-(mb-t|mb-x|mb-gl-save|wr-new|wr-get)$/.test(b.action)) {   // 🀄 English on this page · 🛟 War Room, from the ✨ panel
+    const a = b.action.slice(6), X = Object.assign({}, ctx, { app: who.app, key: who.key, rec }), B = Object.assign({}, b, { action: a, via: a === "wr-new" ? "panel" : b.via });
+    return a[0] === "m" ? (await import("./mb-core.mjs")).mbAction(B, X) : (await import("./wr-core.mjs")).wrAction(B, X);
+  }
   if (b.action === "vai-p-ask" || b.action === "vai-p-keep") await loadBig(store, who, b);
   if (b.action === "vai-p-ask") return ask(ctx, who, b);
   if (b.action === "vai-p-logic") return logic(ctx, who, b);

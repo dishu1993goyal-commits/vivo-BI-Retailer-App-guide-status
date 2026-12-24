@@ -8659,6 +8659,18 @@ export const LINK_CATALOG = {
 "Go"
 ],
 [
+"mbl",
+"🀄 English right on the screen"
+],
+[
+"mbz",
+"📷 Translate explain this screen"
+],
+[
+"wrz",
+"🛟 Something wrong? War Room"
+],
+[
 "rec",
 "⏺ Read several screens (start → open cha"
 ],
@@ -8717,10 +8729,6 @@ export const LINK_CATALOG = {
 [
 "put",
 "✍️ Put in reply box"
-],
-[
-"dsh2",
-"📊 Dashboard — after “✍️ Put in reply box”"
 ]
 ]
 },
@@ -9157,6 +9165,242 @@ export const LINK_CATALOG = {
 [
 "cx2",
 "⬇ Excel with a Check column"
+]
+]
+},
+"warroom.html": {
+"id": "warroom",
+"icon": "🛟",
+"name": "War Room (solve any problem)",
+"ho": false,
+"acts": [
+"wr-again",
+"wr-ask",
+"wr-bad",
+"wr-del",
+"wr-get",
+"wr-img",
+"wr-kb",
+"wr-kb-del",
+"wr-list",
+"wr-more",
+"wr-new",
+"wr-reply",
+"wr-solve"
+],
+"tabs": [],
+"feats": [
+[
+"sbk",
+"← AI bubble"
+],
+[
+"b1",
+"🖼 Screenshot"
+],
+[
+"b2",
+"📷 Photo"
+],
+[
+"b3",
+"📎 File"
+],
+[
+"b4",
+"🎤 Speak"
+],
+[
+"b5",
+"📋 Paste"
+],
+[
+"go",
+"🛟 Solve it"
+],
+[
+"bk",
+"← All cases"
+],
+[
+"ag",
+"Start again"
+],
+[
+"ro",
+"Open again"
+],
+[
+"yes",
+"✅ It worked"
+],
+[
+"no",
+"Still not solved"
+],
+[
+"ngo",
+"Add and check again"
+],
+[
+"rc",
+"📋 Copy"
+],
+[
+"rput",
+"✍️ Put in the chat"
+],
+[
+"rw",
+"WhatsApp"
+],
+[
+"re",
+"✉️ E-mail"
+],
+[
+"ri",
+"🇨🇳 Make it a requirement"
+],
+[
+"rh",
+"✎ Change it…"
+],
+[
+"ago",
+"Ask"
+]
+]
+},
+"mandarin.html": {
+"id": "mandarin",
+"icon": "🀄",
+"name": "Mandarin Bridge (Chinese → English)",
+"ho": false,
+"acts": [
+"mb-gl-del",
+"mb-gl-import",
+"mb-gl-list",
+"mb-gl-save",
+"mb-h-del",
+"mb-h-get",
+"mb-h-list",
+"mb-h-save",
+"mb-job",
+"mb-msg",
+"mb-see",
+"mb-t",
+"mb-x"
+],
+"tabs": [],
+"feats": [
+[
+"slive",
+"📱 On the screen"
+],
+[
+"sbk",
+"← AI bubble"
+],
+[
+"p1",
+"🖼 Choose screenshot"
+],
+[
+"p2",
+"📷 Take a photo"
+],
+[
+"p3",
+"📋 Paste — after “📷 Take a photo”"
+],
+[
+"dl",
+"⬇ English picture"
+],
+[
+"xl",
+"⬇ Word list (Excel)"
+],
+[
+"wr",
+"🛟 Solve a problem on this screen"
+],
+[
+"again",
+"Try again"
+],
+[
+"mo",
+"💡 Tell me more"
+],
+[
+"fx",
+"✎ Correct it"
+],
+[
+"cz",
+"📋 中文"
+],
+[
+"ce",
+"📋 English"
+],
+[
+"aw",
+"🛟 Solve it in the War Room"
+],
+[
+"ac",
+"📋 Copy the Chinese"
+],
+[
+"mv",
+"🎤 Speak"
+],
+[
+"mp",
+"📋 Paste — after “🎤 Speak”"
+],
+[
+"mg",
+"Translate"
+],
+[
+"mre",
+"✎ Write my own reply"
+],
+[
+"mit",
+"🇨🇳 Make it a requirement"
+],
+[
+"fr",
+"Choose another file"
+],
+[
+"fc",
+"Stop"
+],
+[
+"fd",
+"⬇ Download in English"
+],
+[
+"fg",
+"Translate the rest"
+],
+[
+"fn",
+"Another file"
+],
+[
+"da",
+"＋ Add a word"
+],
+[
+"de",
+"⬇ Export"
 ]
 ]
 },

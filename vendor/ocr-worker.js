@@ -48,4 +48,19 @@ self.onmessage = function (e) {
       done({ ok: true, tsv: api.GetTSVText(0) || "" });
     }).catch(function (err) { done({ ok: false, error: String(err && err.message || err) }); });
   }
+  if (d.op === "rects") {   // read each box on its own (one line of text each) → [{ t, c }] in the same order; posts progress
+    init(d.langs || "eng").then(function () {
+      api.SetVariable("tessedit_pageseg_mode", String(d.psm || 7));
+      mod.FS.writeFile("/input", new Uint8Array(d.image));
+      if (api.SetImageFile(1, 0) === 1) throw new Error("Couldn't open the picture");
+      var out = [], R = d.rects || [], t0 = Date.now();
+      for (var i = 0; i < R.length; i++) {
+        if (d.maxMs && Date.now() - t0 > d.maxMs) { out.push({ t: "", c: 0, skip: 1 }); continue; }
+        api.SetRectangle(R[i][0], R[i][1], R[i][2], R[i][3]); api.Recognize(null);
+        out.push({ t: String(api.GetUTF8Text() || "").replace(/\s+$/, ""), c: api.MeanTextConf() });
+        if (i % 12 === 11) self.postMessage({ id: id, prog: i + 1, of: R.length });
+      }
+      done({ ok: true, out: out, ms: Date.now() - t0 });
+    }).catch(function (err) { done({ ok: false, error: String(err && err.message || err) }); });
+  }
 };

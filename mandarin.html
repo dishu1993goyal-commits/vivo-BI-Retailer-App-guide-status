@@ -1,0 +1,670 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="goto.js?v=1"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mandarin Bridge</title>
+<style>
+
+:root{
+  --ink:#141833;--ink2:#4A4F6A;--mut:#7A7F99;--line:#E6E8F0;--bg:#F3F4F9;--card:#fff;
+  --brand:#4D5BF9;--brand2:#9152E0;--navy:#1B1F5E;--ok:#1E9E61;--warn:#E69A00;--bad:#D93B3B;--gold:#C9A227;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font-family:inherit}
+.hero{background:linear-gradient(135deg,var(--navy) 0%,#3A3FB8 55%,var(--brand2) 100%);color:#fff;padding:14px 16px 52px;position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.07)}
+.hero .top{display:flex;align-items:center;gap:10px;position:relative;z-index:1}
+.hero .logo{background:#fff;border-radius:12px;padding:5px 9px;height:40px;display:flex;align-items:center;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.hero .logo img{height:30px;width:auto;display:block}
+.hero .sp{flex:1}
+.hero .hic{width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;font-size:21px}
+.hero h1{margin:14px 0 2px;font-size:22px;position:relative;z-index:1;letter-spacing:.2px}
+.hero p{margin:0;opacity:.86;font-size:13px;position:relative;z-index:1}
+.wrap{max-width:860px;margin:-36px auto 0;padding:0 12px 60px;position:relative;z-index:2}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media(min-width:620px){.tiles{grid-template-columns:repeat(4,1fr)}}
+.tile{background:var(--card);border-radius:14px;padding:12px;box-shadow:0 2px 10px rgba(20,24,51,.06)}
+.tile .ic{width:32px;height:32px;border-radius:10px;display:flex;align-items:center;justify-content:center;margin-bottom:6px;font-size:16px}
+.tile b{display:block;font-size:22px;letter-spacing:-.3px}.tile span{font-size:12px;color:var(--mut)}.tile small{display:block;font-size:11px;color:var(--ink2);margin-top:2px}
+.card{background:var(--card);border-radius:16px;padding:14px;margin-top:12px;box-shadow:0 2px 10px rgba(20,24,51,.05)}
+.card h3{margin:0 0 2px;font-size:15px;display:flex;align-items:center;gap:8px}
+.card .sub{font-size:12px;color:var(--mut);margin-bottom:10px}
+.btn{border:0;border-radius:11px;padding:11px 15px;font:600 14px inherit;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;text-decoration:none}
+.btn.pri{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff;box-shadow:0 4px 12px rgba(77,91,249,.3)}
+.btn.sec{background:var(--card);color:var(--brand);border:1px solid #C9CDF7}
+.btn.ghost{background:#F1F2FA;color:var(--ink2)}
+.btn.ok{background:var(--ok);color:#fff}.btn.danger{background:#fff;color:var(--bad);border:1px solid #F2C4C4}
+.btn.sm{padding:7px 11px;font-size:13px;border-radius:9px}
+.btn.block{width:100%}
+.btn:disabled{opacity:.55;cursor:default}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grow{flex:1}
+.seg{display:flex;gap:6px;background:var(--card);border-radius:14px;padding:5px;box-shadow:0 6px 20px rgba(20,24,51,.08);margin-bottom:4px}
+.seg button{flex:1;border:0;background:none;padding:10px 6px;border-radius:10px;font:600 13.5px inherit;color:var(--ink2);cursor:pointer;white-space:nowrap}
+.seg button.on{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff}
+.seg button .n{display:inline-block;min-width:18px;border-radius:99px;background:rgba(0,0,0,.08);font-size:11px;padding:1px 5px;margin-left:4px}
+.seg button.on .n{background:rgba(255,255,255,.25)}
+.sv{display:flex;background:var(--card);border-radius:14px;margin-top:10px;overflow:hidden;box-shadow:0 2px 10px rgba(20,24,51,.05);cursor:pointer;border:1px solid transparent}
+.sv:hover{border-color:#D6D9F7}
+.sv .strip{width:5px;flex:none}
+.sv .in{padding:12px 14px;flex:1;min-width:0}
+.sv .t{font-size:16px;font-weight:700;margin:6px 0 3px}
+.sv .d{font-size:13px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.sv .meta{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:8px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:4px;border-radius:99px;padding:2px 9px;font-size:11px;font-weight:700;background:#EEF0FF;color:#3D47C8}
+.chip.live{background:#E6F4EA;color:var(--ok)}.chip.draft{background:#EEE;color:#616161}.chip.closed{background:#FDECEC;color:#B3402F}
+.chip.new{background:#E53935;color:#fff}.chip.done{background:#E6F4EA;color:var(--ok)}.chip.warn{background:#FFF4E5;color:#B26A00}
+.prog{height:7px;background:#EEF0F6;border-radius:99px;overflow:hidden;margin-top:8px}
+.prog i{display:block;height:100%;background:linear-gradient(90deg,var(--brand),var(--brand2));border-radius:99px}
+.empty{padding:36px 10px;text-align:center;color:var(--mut)}
+.empty .big{font-size:44px;margin-bottom:6px}
+.err{background:#FDECEC;color:var(--bad);border-radius:12px;padding:12px;margin-top:12px;font-size:14px}
+.loading{padding:40px 10px;text-align:center;color:var(--mut)}
+.spin{width:28px;height:28px;border:3px solid #DADCF5;border-top-color:var(--brand);border-radius:50%;margin:0 auto 10px;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.back{display:inline-flex;align-items:center;gap:6px;border:0;background:var(--card);color:var(--brand);font:600 13px inherit;border-radius:99px;padding:7px 12px;box-shadow:0 2px 10px rgba(20,24,51,.08);cursor:pointer;margin-bottom:6px}
+/* form */
+.q{background:var(--card);border-radius:16px;padding:16px;margin-top:12px;box-shadow:0 2px 10px rgba(20,24,51,.05);border:2px solid transparent;transition:border-color .2s}
+.q.bad{border-color:#F1A9A9}
+.q .qt{font-size:16px;font-weight:700;line-height:1.35}
+.q .qt .no{color:var(--brand);margin-right:4px}
+.q .req{color:var(--bad)}
+.q .qh{font-size:13px;color:var(--mut);margin:4px 0 0}
+.q .qe{color:var(--bad);font-size:13px;margin-top:8px;display:none}.q.bad .qe{display:block}
+.q .ans{margin-top:12px}
+.sec{margin:22px 4px 0;padding-bottom:6px;border-bottom:2px solid #DCDFF5}
+.sec b{font-size:17px}.sec p{margin:3px 0 0;font-size:13px;color:var(--mut)}
+input.tx,textarea.tx,select.tx{width:100%;border:1px solid #D8DAE5;background:#F7F8FC;border-radius:11px;padding:12px;font-size:15px;color:var(--ink)}
+input.tx:focus,textarea.tx:focus,select.tx:focus{outline:2px solid #BFC5FA;background:#fff}
+textarea.tx{min-height:110px;resize:vertical}
+.opt{display:flex;align-items:center;gap:10px;border:1px solid #E1E3EE;background:#FAFBFE;border-radius:11px;padding:11px 12px;margin-top:7px;cursor:pointer;font-size:15px}
+.opt:hover{background:#F3F4FD}
+.opt.on{border:2px solid var(--brand);background:#EEF0FF;padding:10px 11px}
+.opt .bx{width:20px;height:20px;border:2px solid #B5B9D6;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px}
+.opt.multi .bx{border-radius:6px}
+.opt.on .bx{background:var(--brand);border-color:var(--brand)}
+.opt input.other{flex:1;border:0;border-bottom:1px solid #C9CDF7;background:transparent;font-size:14px;padding:3px 2px;min-width:60px}
+.yn{display:flex;gap:10px}.yn .opt{flex:1;justify-content:center;font-weight:700}
+.stars{display:flex;gap:6px}
+.stars button{border:0;background:none;font-size:38px;line-height:1;color:#D5D8E8;cursor:pointer;padding:0}
+.stars button.on{color:#F5A623}
+.scale{display:flex;gap:5px;flex-wrap:wrap}
+.scale button{flex:1;min-width:34px;border:1px solid #D8DAE5;background:#F7F8FC;border-radius:9px;padding:10px 0;font:700 14px inherit;cursor:pointer;color:var(--ink2)}
+.scale button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.scale.nps button.d.on{background:#E05757;border-color:#E05757}.scale.nps button.p.on{background:#E6A100;border-color:#E6A100}.scale.nps button.g.on{background:var(--ok);border-color:var(--ok)}
+.lohi{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:6px}
+.unit{display:flex;align-items:center;gap:8px}.unit span{color:var(--mut);font-size:14px}
+.att{display:flex;align-items:center;gap:8px;background:#F5F6FA;border-radius:9px;padding:9px 11px;margin-top:6px;font-size:13.5px}
+.att span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.att button{border:0;background:none;color:#C62828;font-size:17px;cursor:pointer}
+.attbtn{width:100%;border:1.5px dashed #9AA1F5;background:#F7F8FF;color:var(--brand);border-radius:11px;padding:13px;font:600 14px inherit;cursor:pointer}
+.stick{position:sticky;bottom:0;background:linear-gradient(180deg,rgba(243,244,249,0),var(--bg) 30%);padding:18px 0 10px;margin-top:6px;z-index:5}
+.fillhead{background:var(--card);border-radius:16px;padding:16px;box-shadow:0 6px 20px rgba(20,24,51,.08);border-top:5px solid var(--brand)}
+.fillhead h2{margin:4px 0 4px;font-size:20px}
+.fillhead .d{font-size:14px;color:var(--ink2);white-space:pre-wrap;line-height:1.45}
+.progtxt{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:10px}
+.done{text-align:center;padding:30px 16px}
+.done .ck{width:76px;height:76px;border-radius:50%;background:linear-gradient(135deg,#27C281,#1E9E61);color:#fff;font-size:40px;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;box-shadow:0 10px 24px rgba(30,158,97,.35);animation:pop .4s ease-out}
+@keyframes pop{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
+.ro{background:#F7F8FC;border-radius:10px;padding:10px 12px;font-size:15px;white-space:pre-wrap;word-wrap:break-word}
+.ro.none{color:var(--mut);font-style:italic}
+/* builder */
+.bq{background:var(--card);border-radius:14px;margin-top:10px;box-shadow:0 2px 10px rgba(20,24,51,.05);border-left:4px solid var(--brand);overflow:hidden}
+.bq.secq{border-left-color:var(--gold)}
+.bq .bh{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#FAFBFE;border-bottom:1px solid #F0F1F6}
+.bq .bh .num{font-weight:800;color:var(--brand);font-size:13px}
+.bq .bh select{border:1px solid #D8DAE5;border-radius:8px;padding:6px 8px;font-size:13px;background:#fff;max-width:190px}
+.bq .bh .tools{margin-left:auto;display:flex;gap:2px}
+.bq .bh .tools button{border:0;background:none;width:32px;height:32px;border-radius:8px;cursor:pointer;font-size:15px;color:var(--ink2)}
+.bq .bh .tools button:hover{background:#EEF0FF}
+.bq .bb{padding:12px}
+.bq label.l{display:block;font-size:12px;color:var(--mut);margin:10px 2px 4px;font-weight:600}
+.bq input.tx,.bq textarea.tx,.bq select.tx{font-size:14px;padding:10px 11px}
+.bq textarea.tx{min-height:60px}
+.oprow{display:flex;gap:6px;align-items:center;margin-top:6px}
+.oprow .dot{width:16px;height:16px;border:2px solid #B5B9D6;border-radius:50%;flex:none}
+.oprow .dot.sq{border-radius:4px}
+.oprow input{flex:1}
+.oprow button{border:0;background:none;color:#9A9EB5;font-size:17px;cursor:pointer;width:30px}
+.tg{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;user-select:none}
+.tg input{display:none}
+.tg i{width:38px;height:22px;border-radius:99px;background:#D3D6E4;position:relative;flex:none;transition:.2s}
+.tg i:after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;background:#fff;top:2px;left:2px;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.tg input:checked+i{background:var(--ok)}.tg input:checked+i:after{left:18px}
+.opts2{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}
+.palette{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+@media(min-width:560px){.palette{grid-template-columns:repeat(3,1fr)}}
+.palette button{border:1px solid #E1E3EE;background:#FAFBFE;border-radius:12px;padding:12px 10px;text-align:left;cursor:pointer;font:600 13.5px inherit;color:var(--ink);display:flex;gap:9px;align-items:center}
+.palette button:hover{border-color:var(--brand);background:#EEF0FF}
+.palette button .e{font-size:19px}
+.palette button small{display:block;font-weight:400;color:var(--mut);font-size:11.5px}
+.tpl{display:grid;grid-template-columns:1fr;gap:9px}
+@media(min-width:560px){.tpl{grid-template-columns:1fr 1fr}}
+.tpl button{border:1px solid #E1E3EE;background:var(--card);border-radius:14px;padding:14px;text-align:left;cursor:pointer;font:inherit;display:flex;gap:12px;align-items:flex-start;box-shadow:0 2px 8px rgba(20,24,51,.04)}
+.tpl button:hover{border-color:var(--brand)}
+.tpl .e{font-size:26px;width:44px;height:44px;border-radius:12px;background:#EEF0FF;display:flex;align-items:center;justify-content:center;flex:none}
+.tpl b{display:block;font-size:14.5px}.tpl small{color:var(--mut);font-size:12px;line-height:1.35;display:block;margin-top:2px}
+.colors{display:flex;gap:8px}.colors button{width:28px;height:28px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #D8DAE5;cursor:pointer}
+.colors button.on{box-shadow:0 0 0 2px var(--ink)}
+.stchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.stchips label{border:1px solid #D8DAE5;border-radius:99px;padding:6px 11px;font-size:13px;cursor:pointer;background:#fff;user-select:none}
+.stchips label.on{background:#EEF0FF;border-color:var(--brand);color:#2B33A6;font-weight:700}
+.stchips input{display:none}
+.notice{background:#FFF7E0;border:1px solid #F0DCA0;border-radius:12px;padding:10px 12px;font-size:13px;color:#5C4300;margin-top:10px;line-height:1.45}
+.notice.info{background:#EEF0FF;border-color:#C9CDF7;color:#2B33A6}
+/* results */
+svg.chart{width:100%;height:auto;display:block;overflow:visible}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--ink2);margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.gauge{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.bigstat{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px}
+.bigstat div{background:#F7F8FC;border-radius:12px;padding:10px 14px;min-width:90px}
+.bigstat b{display:block;font-size:22px}.bigstat span{font-size:12px;color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--mut);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;padding:6px;border-bottom:1px solid var(--line)}
+td{padding:8px 6px;border-bottom:1px solid #F0F1F6;vertical-align:top}
+td.n,th.n{text-align:right;white-space:nowrap}
+.tscroll{overflow-x:auto;margin:0 -4px}
+.txtans{border-left:3px solid #C9CDF7;background:#FAFBFE;border-radius:0 10px 10px 0;padding:8px 11px;margin-top:7px;font-size:14px;white-space:pre-wrap;word-wrap:break-word}
+.txtans small{display:block;color:var(--mut);font-size:11.5px;margin-top:3px;white-space:normal}
+.words{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}
+.words span{background:#EEF0FF;color:#2B33A6;border-radius:99px;padding:3px 9px;font-size:12px;font-weight:600}
+.qlabel{font-size:11px;font-weight:800;color:var(--brand);text-transform:uppercase;letter-spacing:.06em}
+.filebtn{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #DADCF5;border-radius:9px;padding:8px 10px;margin-top:6px;color:#2B33A6;font-size:13.5px;cursor:pointer;width:100%;text-align:left}
+.ai{background:linear-gradient(135deg,#F4F1FF,#EEF6FF);border:1px solid #D9D3FA}
+.ai .out{white-space:pre-wrap;font-size:14px;line-height:1.5;margin-top:8px}
+.searchin{width:100%;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:14px;margin:6px 0}
+/* modal */
+.ov{position:fixed;inset:0;background:rgba(15,17,40,.5);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+@media(min-width:620px){.ov{align-items:center}}
+.sheet{background:#fff;width:100%;max-width:520px;max-height:88vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 16px 22px;animation:up .2s ease-out}
+@media(min-width:620px){.sheet{border-radius:20px}}
+@keyframes up{from{transform:translateY(30px);opacity:.5}to{transform:none;opacity:1}}
+.sheet h3{margin:0 0 4px;font-size:18px}
+.sheet .acts{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.sheet .act{display:flex;align-items:center;gap:12px;border:0;background:#F7F8FC;border-radius:12px;padding:13px 14px;font:600 15px inherit;cursor:pointer;text-align:left;color:var(--ink)}
+.sheet .act:hover{background:#EEF0FF}.sheet .act.red{color:var(--bad)}
+.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);background:#141833;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:60;opacity:0;transition:.25s;max-width:90vw;text-align:center}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.muted{color:var(--mut)}
+.foot{font-size:11px;color:var(--mut);text-align:center;margin-top:20px}
+
+.wrap{max-width:1360px}.btn.sec{margin:0;padding-bottom:11px;border-bottom:1px solid #C9CDF7}.btn.sec.sm{padding-bottom:7px}.mut{color:var(--mut);font-size:12.5px;line-height:1.45}.seg button i{font-style:normal}@media(max-width:560px){.seg{gap:2px}.seg button{padding:7px 2px 8px;font-size:12px}.seg button i{display:block;font-size:19px;line-height:1.25}}
+.dz{border:2px dashed #C6CBEA;border-radius:18px;background:var(--card);padding:26px 14px;text-align:center;margin-top:12px;transition:.15s}.dz.over{border-color:var(--brand);background:#EEF0FF}.dz .g{font-size:42px;line-height:1}.dz h3{margin:8px 0 4px;font-size:17px;justify-content:center}.dz .row{justify-content:center;margin-top:12px}
+.strip{display:flex;gap:8px;overflow-x:auto;padding:10px 2px 4px}.strip button{flex:0 0 auto;border:2px solid transparent;background:var(--card);border-radius:12px;padding:3px;cursor:pointer;position:relative;width:74px;height:62px;overflow:hidden}.strip button.on{border-color:var(--brand)}.strip img{width:100%;height:100%;object-fit:cover;border-radius:8px;display:block}.strip .st{position:absolute;right:4px;bottom:4px;background:rgba(20,24,51,.8);color:#fff;font-size:10px;border-radius:99px;padding:1px 6px;font-weight:700}.strip .add{border:2px dashed #C6CBEA;font-size:24px;color:var(--brand);font-weight:700}
+.stat{display:flex;gap:10px;align-items:center;border-radius:14px;padding:10px 12px;margin-top:10px;background:#EEF0FF;color:#2B33A6;font-size:13px;font-weight:600}.stat.ok{background:#E6F4EA;color:#13693F}.stat.w{background:#FFF4E5;color:#8A5200}.stat.bad{background:#FDECEC;color:#B42318}.stat .bar{flex:1;height:6px;border-radius:99px;background:rgba(77,91,249,.18);overflow:hidden}.stat .bar i{display:block;height:100%;background:var(--brand);border-radius:99px;transition:width .25s}
+.tbr{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:10px 0 8px}.sg2{display:inline-flex;background:#ECEEF8;border-radius:11px;padding:3px}.sg2 button{border:0;background:none;border-radius:9px;padding:8px 12px;font:600 13px inherit;color:var(--ink2);cursor:pointer;white-space:nowrap}.sg2 button.on{background:#fff;color:var(--ink);box-shadow:0 1px 4px rgba(20,24,51,.14)}
+.pv{position:relative;overflow:auto;border-radius:14px;background:#DDE1EE;max-height:78vh;-webkit-overflow-scrolling:touch;box-shadow:inset 0 0 0 1px rgba(20,24,51,.08)}.pv .in{position:relative;transform-origin:0 0}.pv img{display:block;width:100%;height:auto;user-select:none;-webkit-user-drag:none}
+.hit{position:absolute;border:0;background:transparent;padding:0;border-radius:4px;cursor:pointer}.hit:hover{background:rgba(77,91,249,.13);box-shadow:0 0 0 2px rgba(77,91,249,.55)}.hit.on{background:rgba(77,91,249,.16);box-shadow:0 0 0 2.5px #4D5BF9}.hit.r2{box-shadow:0 0 0 1.5px rgba(217,59,59,.75)}.hit.r2.on{box-shadow:0 0 0 2.5px #D93B3B}.hit i{position:absolute;left:-9px;top:-9px;min-width:18px;height:18px;border-radius:99px;background:#4D5BF9;color:#fff;font:700 10.5px/18px system-ui;text-align:center;padding:0 4px;box-shadow:0 1px 4px rgba(0,0,0,.35)}.hit.r2 i{background:#D93B3B}.hit.r1 i{background:#C77700}
+#dt{position:sticky;bottom:58px;z-index:6}.dt{background:#fff;border-radius:16px;box-shadow:0 10px 34px rgba(20,24,51,.24);padding:12px 14px;margin-top:10px;border:1px solid #E1E4F5}.dt .x{float:right;border:0;background:#F1F2FA;border-radius:99px;width:30px;height:30px;font-size:15px;cursor:pointer}.dt .e{font-size:18px;font-weight:800;letter-spacing:-.2px}.dt .z{font-size:15px;color:var(--ink2);margin:1px 0 6px}.dt .d{font-size:14px;line-height:1.45}
+.tag{display:inline-flex;align-items:center;gap:4px;border-radius:99px;padding:2px 9px;font-size:11.5px;font-weight:700;background:#F1F2FA;color:var(--ink2);margin:0 4px 4px 0;white-space:nowrap}.tag.r1{background:#FFF4E5;color:#8A5200}.tag.r2{background:#FDECEC;color:#B42318}.tag.s{background:#E9F3FF;color:#175CD3}
+.lab{border-top:1px solid var(--line);padding:9px 2px;display:flex;gap:10px;cursor:pointer;align-items:flex-start}.lab:first-of-type{border-top:0}.lab .n{flex:0 0 24px;height:20px;border-radius:7px;background:#EEF0FF;color:#3D47C8;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;margin-top:2px}.lab .n.r1{background:#FFF4E5;color:#8A5200}.lab .n.r2{background:#FDECEC;color:#B42318}.lab b{font-size:14px}.lab .z{color:var(--mut);font-size:12.5px;margin-left:6px;font-weight:500}.lab .d{font-size:12.8px;color:var(--ink2);line-height:1.4;margin-top:1px}
+.gh{font-size:11.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--mut);margin:14px 0 2px}
+.ab h4{margin:12px 0 4px;font-size:13px;color:var(--ink2);text-transform:uppercase;letter-spacing:.04em}.ab ol,.ab ul{margin:0;padding-left:20px;font-size:14px;line-height:1.5}.ab p{margin:4px 0;font-size:14.5px;line-height:1.5}
+.er{background:#FDECEC;border-radius:12px;padding:11px 12px;margin-top:10px;color:#7A1A12;font-size:14px;line-height:1.45}.er b{color:#B42318}.askb{background:#FFF8E8;border-radius:12px;padding:10px 12px;margin-top:10px;font-size:14px}.askb .zh{font-size:15.5px;margin:3px 0}
+textarea.tx{width:100%;min-height:130px;border:1px solid #D5D9EE;border-radius:13px;padding:12px;font-size:15.5px;line-height:1.5;resize:vertical;background:#fff;color:var(--ink)}
+input.tx{width:100%;border:1px solid #D5D9EE;border-radius:11px;padding:10px 12px;font-size:14.5px;background:#fff;color:var(--ink)}
+.big{width:100%;border:0;border-radius:13px;padding:14px;font:700 15.5px inherit;color:#fff;background:linear-gradient(135deg,var(--brand),var(--brand2));cursor:pointer;margin-top:10px;box-shadow:0 6px 16px rgba(77,91,249,.28)}.big:disabled{opacity:.55}
+.outz{font-size:17px;line-height:1.65;white-space:pre-wrap;word-break:break-word}.oute{font-size:15.5px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+.rep{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px}.rep .n{font-size:11.5px;font-weight:800;color:#3D47C8;text-transform:uppercase;letter-spacing:.03em}
+.ln2{display:grid;grid-template-columns:1fr;gap:2px;border-top:1px solid var(--line);padding:8px 0;font-size:14px;line-height:1.45}@media(min-width:720px){.ln2{grid-template-columns:1fr 1fr;gap:14px}.two{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:14px;align-items:start}.two .side{position:sticky;top:10px;max-height:calc(100vh - 20px);overflow:auto}}
+.ftb{width:100%;border-collapse:collapse;font-size:13.5px}.ftb td,.ftb th{border-bottom:1px solid var(--line);padding:7px 6px;text-align:left;vertical-align:top}.ftb td:first-child{width:44%;color:var(--ink2)}.ftb [contenteditable]{outline:0;border-radius:6px;padding:2px 4px;margin:-2px -4px}.ftb [contenteditable]:focus{background:#EEF0FF}.ftb .ch{background:#FFF8E8}
+.hi{display:flex;gap:11px;align-items:center;background:var(--card);border-radius:14px;padding:9px 11px;margin-top:8px;box-shadow:0 1px 6px rgba(20,24,51,.05);cursor:pointer}.hi img,.hi .ph{width:64px;height:48px;border-radius:9px;object-fit:cover;background:#EEF0FF;display:flex;align-items:center;justify-content:center;font-size:22px;flex:0 0 auto}.hi b{font-size:14px;display:block}.hi .mut{font-size:12px}
+.flash{animation:fl .9s ease 2}@keyframes fl{50%{background:rgba(255,196,0,.45)}}
+.sheetbar{display:none}body.bsheet .hero{display:none}body.bsheet .wrap{margin-top:10px}body.bsheet .sheetbar{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+@media(prefers-reduced-motion:reduce){.flash{animation:none}}
+</style>
+<script src="theme.js?v=8"></script>
+<script src="lang.js?v=3" defer></script>
+<script src="access.js?v=6"></script>
+<script src="cust.js?v=65"></script>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🀄</span></div>
+<h1>🀄 Mandarin Bridge</h1><p>Any Chinese screen, message or file in clear English — and what every button and column really does</p></div>
+<div class="wrap"><div class="sheetbar"><b style="font-size:16px">🀄 Mandarin Bridge</b><span style="flex:1"></span><button class="btn sm" id="slive" style="display:none">📱 On the screen</button><button class="btn ghost sm" id="sbk">← AI bubble</button><button class="btn ghost sm" id="sx">✕</button></div><div class="seg" id="tabs"></div><div id="view"></div></div>
+<script src="/mb-gloss.js?v=1"></script><script src="/mbvision.js?v=1"></script><script src="/mbkit.js?v=1"></script><script src="/aix-voice.js?v=1"></script>
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  var fmtN = function (n) { return (n == null || isNaN(n)) ? "—" : Number(n).toLocaleString("en-IN", { maximumFractionDigits: 1 }); };
+  var pct = function (a, b) { return b ? Math.round(a / b * 1000) / 10 : 0; };
+  var IST = "Asia/Kolkata";
+  var dfmt = function (t, o) { return t ? new Date(t).toLocaleString("en-IN", Object.assign({ timeZone: IST }, o)) : "—"; };
+  var dt = function (t) { return dfmt(t, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); };
+  var dOnly = function (t) { return dfmt(t, { day: "numeric", month: "short", year: "numeric" }); };
+  var istDay = function (t) { return new Date(t + 5.5 * 3600000).toISOString().slice(0, 10); };
+  var dayLabel = function (d) { var x = new Date(d + "T00:00:00Z"); return x.getUTCDate() + " " + x.toLocaleString("en", { month: "short", timeZone: "UTC" }); };
+  function addDays(d, n) { return new Date(Date.parse(d + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10); }
+  function mins(ms) { if (!ms) return "—"; var m = ms / 60000; return m < 1 ? Math.max(1, Math.round(ms / 1000)) + " sec" : m < 90 ? Math.round(m) + " min" : (Math.round(m / 6) / 10) + " h"; }
+  function ls(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || "null"); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } }
+  function toast(m) { var t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t); setTimeout(function () { t.classList.add("on"); }, 10); setTimeout(function () { t.classList.remove("on"); setTimeout(function () { t.remove(); }, 300); }, 3000); }
+  function uid() { return "q" + Math.random().toString(36).slice(2, 9); }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+  // ---------- auth + API (app bridge, or the web dashboard's login) ----------
+  var AUTH = null;
+  try { AUTH = window.BIApp ? JSON.parse(window.BIApp.getAuth()) : null; } catch (e) { AUTH = null; }
+  if (!AUTH || !AUTH.token) { var w = ls("biw-auth"); if (w && w.token) AUTH = { app: w.app, username: w.username, token: w.token }; }
+  var ADMIN = !!(AUTH && AUTH.app === "admin");
+  var VIA = window.BIApp ? "app" : "web";
+  function api(body) {
+    if (!AUTH || !AUTH.token) return Promise.resolve({ ok: false, error: "Please log in to the BI app or dashboard first." });
+    return fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json", "X-BI-App": "1" },
+      body: JSON.stringify(Object.assign({ app: AUTH.app, username: AUTH.username, token: AUTH.token }, body)) })
+      .then(function (r) { return r.json().catch(function () { return { ok: false, error: "Server error " + r.status }; }); })
+      .catch(function () { return { ok: false, error: "No internet connection. Please try again." }; });
+  }
+  function changed() { try { if (window.BIApp && window.BIApp.surveysChanged) window.BIApp.surveysChanged(); } catch (e) { } try { parent !== window && parent.postMessage({ biSurvey: "changed" }, location.origin); } catch (e) { } }
+
+  // ---------- charts (inline SVG) ----------
+  function colBars(labels, series, opts) {
+    // series: [{name, color, values[]}] stacked
+    opts = opts || {};
+    var W = 360, H = opts.h || 170, pl = 30, pb = 26, pt = 10, n = labels.length;
+    var tot = labels.map(function (_, i) { return series.reduce(function (s, x) { return s + (x.values[i] || 0); }, 0); });
+    var max = Math.max(1, Math.max.apply(null, tot)); var step = Math.pow(10, Math.floor(Math.log10(max))); var top = Math.max(4, Math.ceil(max / step) * step);
+    var bw = (W - pl - 6) / n, g = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img">';
+    for (var k = 0; k <= 4; k++) { var y = pt + (H - pt - pb) * k / 4, val = Math.round(top * (1 - k / 4));
+      g += '<line x1="' + pl + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="#EEF0F6"/><text x="' + (pl - 4) + '" y="' + (y + 3) + '" font-size="9" fill="#9A9EB5" text-anchor="end">' + val + "</text>"; }
+    var every = Math.ceil(n / (opts.maxLabels || 10));
+    labels.forEach(function (lab, i) {
+      var x = pl + i * bw + bw * 0.15, w = Math.max(2, bw * 0.7), base = H - pb;
+      series.forEach(function (s) {
+        var v = s.values[i] || 0, h = (H - pt - pb) * v / top;
+        if (v > 0) g += '<rect x="' + x.toFixed(1) + '" y="' + (base - h).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="' + Math.min(3, w / 3) + '" fill="' + s.color + '"><title>' + esc(lab + " · " + s.name + ": " + v) + "</title></rect>";
+        base -= h;
+      });
+      if (i % every === 0) g += '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (H - 9) + '" font-size="9" fill="#7A7F99" text-anchor="middle">' + esc(lab) + "</text>";
+    });
+    g += "</svg>";
+    if (series.length > 1) g += '<div class="legend">' + series.map(function (s) { return '<span><i style="background:' + s.color + '"></i>' + esc(s.name) + "</span>"; }).join("") + "</div>";
+    return g;
+  }
+  function hBars(items, color, opts) {
+    opts = opts || {};
+    if (!items.length) return '<div class="empty">No data for this period</div>';
+    var max = Math.max.apply(null, items.map(function (x) { return x[1]; })) || 1, rowH = 26, W = 360, lw = opts.lw || 120, rw = opts.rw || 44;
+    var H = items.length * rowH + 4, g = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '">';
+    items.forEach(function (it, i) {
+      var y = i * rowH + 4, w = (W - lw - rw) * it[1] / max;
+      g += '<text x="' + (lw - 6) + '" y="' + (y + 14) + '" font-size="11" fill="#4A4F6A" text-anchor="end">' + esc(String(it[0]).length > 22 ? String(it[0]).slice(0, 21) + "…" : it[0]) + "</text>" +
+        '<rect x="' + lw + '" y="' + (y + 3) + '" width="' + Math.max(2, w).toFixed(1) + '" height="16" rx="4" fill="' + (it[2] || color) + '"/>' +
+        '<text x="' + (lw + Math.max(2, w) + 5).toFixed(1) + '" y="' + (y + 15) + '" font-size="11" font-weight="700" fill="#141833">' + esc(opts.fmt ? opts.fmt(it[1], it) : fmtN(it[1])) + "</text>";
+    });
+    return g + "</svg>";
+  }
+  function donut(parts, center, sub) {
+    var tot = parts.reduce(function (s, p) { return s + p[1]; }, 0), R = 52, r = 34, cx = 70, cy = 66, a0 = -Math.PI / 2;
+    var g = '<div class="gauge"><svg viewBox="0 0 140 132" style="width:140px;flex:none">';
+    if (!tot) g += '<circle cx="' + cx + '" cy="' + cy + '" r="' + ((R + r) / 2) + '" fill="none" stroke="#EEF0F6" stroke-width="' + (R - r) + '"/>';
+    parts.forEach(function (p) {
+      if (!p[1]) return;
+      if (p[1] === tot) { g += '<circle cx="' + cx + '" cy="' + cy + '" r="' + ((R + r) / 2) + '" fill="none" stroke="' + p[2] + '" stroke-width="' + (R - r) + '"><title>' + esc(p[0] + ": " + p[1]) + "</title></circle>"; return; }
+      var a1 = a0 + 2 * Math.PI * p[1] / tot, large = a1 - a0 > Math.PI ? 1 : 0;
+      var pts = [cx + R * Math.cos(a0), cy + R * Math.sin(a0), cx + R * Math.cos(a1), cy + R * Math.sin(a1), cx + r * Math.cos(a1), cy + r * Math.sin(a1), cx + r * Math.cos(a0), cy + r * Math.sin(a0)].map(function (v) { return v.toFixed(2); });
+      g += '<path d="M' + pts[0] + " " + pts[1] + " A" + R + " " + R + " 0 " + large + " 1 " + pts[2] + " " + pts[3] + " L" + pts[4] + " " + pts[5] + " A" + r + " " + r + " 0 " + large + " 0 " + pts[6] + " " + pts[7] + 'Z" fill="' + p[2] + '"><title>' + esc(p[0] + ": " + p[1]) + "</title></path>";
+      a0 = a1;
+    });
+    g += '<text x="' + cx + '" y="' + (cy + 2) + '" font-size="20" font-weight="800" text-anchor="middle" fill="#141833">' + esc(center) + '</text><text x="' + cx + '" y="' + (cy + 17) + '" font-size="9" text-anchor="middle" fill="#7A7F99">' + esc(sub || "") + "</text></svg>";
+    g += '<div class="legend" style="flex-direction:column;gap:6px">' + parts.map(function (p) { return '<span><i style="background:' + p[2] + '"></i>' + esc(p[0]) + " · <b>" + fmtN(p[1]) + "</b> (" + pct(p[1], tot) + "%)</span>"; }).join("") + "</div></div>";
+    return g;
+  }
+  function tile(icon, color, bg, value, label, note) {
+    return '<div class="tile"><div class="ic" style="background:' + bg + ';color:' + color + '">' + ic(icon) + "</div><b>" + value + "</b><span>" + esc(label) + "</span>" + (note ? "<small>" + note + "</small>" : "") + "</div>";
+  }
+  function card(icon, title, sub, body) { return '<div class="card"><h3>' + ic(icon) + esc(title) + "</h3>" + (sub ? '<div class="sub">' + esc(sub) + "</div>" : "") + body + "</div>"; }
+  function table(head, rows, numCols) {
+    numCols = numCols || [];
+    if (!rows.length) return '<div class="empty">Nothing to show</div>';
+    return '<div class="tscroll"><table><thead><tr>' + head.map(function (h, i) { return "<th" + (numCols.indexOf(i) >= 0 ? ' class="n"' : "") + ">" + esc(h) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      rows.map(function (r) { return "<tr>" + r.map(function (c, i) { return "<td" + (numCols.indexOf(i) >= 0 ? ' class="n"' : "") + ">" + c + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table></div>";
+  }
+  function count(arr, fn) { var m = {}; arr.forEach(function (x) { var k = fn(x); if (k == null || k === "") return; m[k] = (m[k] || 0) + 1; }); return m; }
+  function topN(m, n) { return Object.keys(m).map(function (k) { return [k, m[k]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, n || 10); }
+
+  // ---------- Excel (.xlsx) writer, no libraries ----------
+  var CRC = (function () { var t = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(b) { var c = 0xFFFFFFFF; for (var i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function zip(files) {
+    var enc = new TextEncoder(), parts = [], central = [], off = 0;
+    files.forEach(function (f) {
+      var name = enc.encode(f.name), data = enc.encode(f.data), crc = crc32(data);
+      var h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(8, 0, true); h.setUint32(14, crc, true);
+      h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+      parts.push(new Uint8Array(h.buffer), name, data);
+      var c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint32(16, crc, true);
+      c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+      central.push(new Uint8Array(c.buffer), name);
+      off += 30 + name.length + data.length;
+    });
+    var csize = central.reduce(function (s, a) { return s + a.length; }, 0);
+    var e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, csize, true); e.setUint32(16, off, true);
+    return new Blob(parts.concat(central, [new Uint8Array(e.buffer)]), { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  }
+  function xesc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, ""); }
+  function colName(i) { var s = ""; i++; while (i) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+  function sheetXml(rows) {
+    var widths = []; rows.forEach(function (r) { r.forEach(function (v, i) { widths[i] = Math.min(60, Math.max(widths[i] || 8, String(v == null ? "" : v).length + 2)); }); });
+    var x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>' +
+      widths.map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join("") + "</cols><sheetData>";
+    rows.forEach(function (r, ri) {
+      x += '<row r="' + (ri + 1) + '">';
+      r.forEach(function (v, ci) {
+        var ref = colName(ci) + (ri + 1), st = ri === 0 ? ' s="1"' : "";
+        if (typeof v === "number" && isFinite(v)) x += '<c r="' + ref + '"' + st + "><v>" + v + "</v></c>";
+        else if (v != null && v !== "") x += '<c r="' + ref + '" t="inlineStr"' + st + "><is><t xml:space=\"preserve\">" + xesc(v) + "</t></is></c>";
+      });
+      x += "</row>";
+    });
+    return x + "</sheetData></worksheet>";
+  }
+  function xlsx(sheets) {
+    var files = [
+      { name: "[Content_Types].xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+        sheets.map(function (_, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join("") + "</Types>" },
+      { name: "_rels/.rels", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+      { name: "xl/workbook.xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
+        sheets.map(function (s, i) { return '<sheet name="' + xesc(s.name.slice(0, 31)) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join("") + "</sheets></workbook>" },
+      { name: "xl/_rels/workbook.xml.rels", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        sheets.map(function (_, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join("") +
+        '<Relationship Id="rId' + (sheets.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+      { name: "xl/styles.xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF4D5BF9"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/></cellXfs></styleSheet>' }
+    ];
+    sheets.forEach(function (s, i) { files.push({ name: "xl/worksheets/sheet" + (i + 1) + ".xml", data: sheetXml(s.rows) }); });
+    return zip(files);
+  }
+
+  function download(blob, name) {
+    if (window.AndroidDL && window.AndroidDL.save) {
+      var fr = new FileReader();
+      fr.onload = function () { window.AndroidDL.save(String(fr.result).split(",")[1], name, blob.type || ""); };
+      fr.readAsDataURL(blob); return;
+    }
+    var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+  }
+  function b64ToBlob(b64, mime) { var bin = atob(b64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: mime || "application/octet-stream" }); }
+  function tileS(e, bg, v, l, note) { return '<div class="tile"><div class="ic" style="background:' + bg + '">' + e + "</div><b>" + v + "</b><span>" + esc(l) + "</span>" + (note ? "<small>" + note + "</small>" : "") + "</div>"; }
+  // ---------- modal sheet ----------
+  function sheet(title, sub, acts, body) {
+    var ov = document.createElement("div"); ov.className = "ov";
+    ov.innerHTML = '<div class="sheet"><h3>' + esc(title) + "</h3>" + (sub ? '<div class="muted" style="font-size:13px">' + esc(sub) + "</div>" : "") + (body || "") +
+      '<div class="acts">' + acts.map(function (a, i) { return '<button class="act ' + (a[3] || "") + '" data-i="' + i + '"><span>' + a[0] + "</span>" + esc(a[1]) + "</button>"; }).join("") +
+      '<button class="act" data-x="1" style="justify-content:center;background:none;color:var(--mut)">Cancel</button></div></div>';
+    document.body.appendChild(ov);
+    var close = function () { ov.remove(); };
+    ov.onclick = function (e) { if (e.target === ov) close(); };
+    [].forEach.call(ov.querySelectorAll(".act"), function (b) { b.onclick = function () { if (b.dataset.x) return close(); var a = acts[+b.dataset.i]; if (a[2](ov) !== false) close(); }; });
+    return ov;
+  }
+  var VIEW = $("view"), TAB = "screen", SCR = [], CUR = 0, SEL = "", MODE = "en", ZOOM = 0, HIST = null, G = { team: {}, mine: {} }, GL = null, B = MBK.bubble, TK = 0;
+  var SRC = { mine: ["🖊 Your word", "from your own dictionary"], team: ["🏢 HO’s word", "from the team dictionary"], dict: ["📕 vivo dictionary", "built-in, checked by hand"], pat: ["📕 vivo dictionary", "built-in pattern"], mem: ["🧠 Known label", "translated before"], ai: ["🤖 AI", ""], draft: ["✏️ Word by word", "rough — waiting for the AI"], same: ["", ""] };
+  var KN = { btn: "Button", menu: "Menu", tab: "Tab", field: "Field", col: "Column", status: "Status", msg: "Message", title: "Title", text: "Text", term: "Term", unit: "Unit", dept: "Department", chat: "Chat", name: "Name" }, GRP = [["msg", "Messages & warnings", ["msg"]], ["btn", "Buttons", ["btn"]], ["nav", "Menu & tabs", ["menu", "tab", "title"]], ["fld", "Fields to fill or filter", ["field"]], ["col", "Table columns", ["col"]], ["st", "Status words", ["status"]], ["oth", "Everything else", ["text", "term", "unit", "dept", "chat", "name"]]];
+  var RK = ["", "Changes or sends data", "Deletes or can’t be undone"], Z = MBG.hasZh, nx = function () { return new Promise(function (r) { setTimeout(r, 30); }); };
+  if (MBK.sheet) document.body.classList.add("bsheet"); if (MBK.sheet && MBK.canLive()) { $("slive").style.display = ""; $("slive").title = "Puts the English right over the app behind this sheet"; $("slive").onclick = function () { B.liveEnglish(); }; }
+  $("sbk").onclick = function () { history.length > 1 ? history.back() : (location.href = "/portalbot-ai.html?vchat=1"); }; $("sx").onclick = function () { try { B.close(); } catch (e) { } };
+
+  function tabs() { $("tabs").innerHTML = [["screen", "📷 Screen"], ["msg", "💬 Message"], ["file", "📄 File"], ["dict", "📚 Words"], ["hist", "🕘 History"]].map(function (t) { var p = t[1].split(" "); return '<button data-t="' + t[0] + '" class="' + (TAB === t[0] ? "on" : "") + '"><i>' + p[0] + "</i> " + p[1] + "</button>"; }).join(""); [].forEach.call($("tabs").children, function (b) { b.onclick = function () { TAB = b.dataset.t; draw(); }; }); }
+  function draw() { tabs(); ({ screen: dScreen, msg: dMsg, file: dFile, dict: dDict, hist: dHist })[TAB](); }
+  function loadGloss() { try { G = JSON.parse(localStorage.getItem("mb-gl") || "null") || G; } catch (e) { } return api({ action: "mb-gl-list" }).then(function (r) { if (!r.ok) return; GL = r; G = { team: {}, mine: {} }; r.team.forEach(function (x) { G.team[x.z] = x; }); r.mine.forEach(function (x) { G.mine[x.z] = x; }); try { localStorage.setItem("mb-gl", JSON.stringify(G)); } catch (e) { } }); }
+
+  // ======================= 📷 screen =======================
+  function pick(cam) { var i = document.createElement("input"); i.type = "file"; i.accept = "image/*,application/pdf"; if (cam) { i.accept = "image/*"; i.capture = "environment"; } else i.multiple = true; i.onchange = function () { addFiles([].slice.call(i.files)); }; i.style.display = "none"; document.body.appendChild(i); i.click(); setTimeout(function () { i.remove(); }, 60000); }
+  function addFiles(fs) {
+    var P = Promise.resolve(), first = SCR.length, other = fs.filter(function (f) { return MBFILEK(f.name); }); if (other.length && other.length === fs.length) { TAB = "file"; draw(); return startFile(other[0]); }
+    fs.forEach(function (f) { P = P.then(function () { return /pdf$/i.test(f.type || f.name) ? MBK.pdf(f, { max: 8 }).then(function (L) { L.forEach(function (c, i) { push(c, f.name + " · page " + (i + 1)); }); }) : MBK.canvas(f).then(function (c) { push(c, f.name || "Screen"); }); }).catch(function (e) { toast(e.message); }); });
+    P.then(function () { if (SCR.length > first) { CUR = first; SEL = ""; TAB = "screen"; draw(); run(); } });
+  }
+  function MBFILEK(n) { return /\.(xlsx|xlsm|xls|docx|pptx|csv|txt)$/i.test(n || ""); }
+  function push(c, name) { SCR.push({ id: "s" + (++TK), name: name, c: c, st: "wait", p: 0, msg: "Waiting…", lines: [], th: MBK.fit(c, 160).toDataURL("image/jpeg", 0.6) }); }
+  var BUSY = false;
+  function run() { if (BUSY) return; var S = SCR.filter(function (s) { return s.st === "wait"; })[0]; if (!S) return; BUSY = true; work(S).catch(function (e) { S.st = "err"; S.msg = e.message || "Something went wrong"; paintS(S); }).then(function () { BUSY = false; run(); }); }
+  function set(S, st, p, msg) { S.st = st; S.p = p; S.msg = msg; if (SCR[CUR] === S && TAB === "screen") stat(S); }
+  function work(S) {
+    set(S, "read", 0.03, "Reading the screen on this device…"); if (TAB === "screen") dScreen();
+    return BIMBV.read(S.c, { prog: function (p, m) { set(S, "read", p * 0.6, m); } }).then(function (R) {
+      S.lines = R.lines; S.un = R.un || 0; S.derr = R.err || ""; own(S); return paintS(S);
+    }).then(function () {
+      if (!S.lines.some(function (l) { return Z(l.t) || l.un; }) && !S.derr) { set(S, "done", 1, "No Chinese text was found in this picture."); S.none = 1; return paintS(S); }
+      set(S, "ai", 0.62, "Translating…"); var fast = quick(S), see = look(S); return Promise.all([fast, see]).then(function () { S.st = "done"; S.p = 1; S.msg = done(S); return paintS(S); }).then(function () { return keep(S); });
+    });
+  }
+  function done(S) { var n = S.lines.filter(function (l) { return Z(l.t) && l.e; }).length, m = S.lines.filter(function (l) { return Z(l.t) && !l.e; }).length; return S.noai ? n + " labels translated from the dictionary. " + S.noai : n + " labels in English" + (S.chk ? ", checked against the picture" + (S.fix ? " (" + S.fix + " reading mistake" + (S.fix > 1 ? "s" : "") + " corrected)" : "") : "") + (m ? " · " + m + " not clear" : "") + "."; }
+  function own(S) { S.lines.forEach(function (l) { if (!l.t || !Z(l.t) || (l.e && l.src !== "draft")) return; var g = MBG.lookup(l.t, G.mine, G.team); if (g) put(l, g, g.src || "dict"); else { var d = MBG.draft(l.t, G.mine, G.team); if (d) { put(l, d, "draft"); } } }); }
+  function put(l, g, src) { l.e = g.e; l.k = g.k || l.k || "text"; l.d = g.d || l.d || ""; l.r = +g.r || 0; l.src = src || g.src; l.wn = g.w || ""; }
+  function quick(S) {   // text only: a few seconds
+    var L = S.lines.filter(function (l) { return l.t && Z(l.t) && (!l.e || l.src === "draft"); }); if (!L.length) return Promise.resolve();
+    return api({ action: "mb-t", items: L.slice(0, 150).map(function (l) { return { i: l.i, z: l.t }; }), title: S.name, src: S.app || "" }).then(function (r) {
+      if (!r.ok) { S.noai = r.error; return; } if (r.note && !Object.keys(r.out || {}).length) S.noai = r.note; else if (r.note && r.miss && r.miss.length) S.note = r.note;
+      L.forEach(function (l) { var x = r.out[l.i]; if (x && x.e && !l.seen) put(l, x); }); if (S.st === "ai") set(S, "ai", 0.75, "Checking every word against the picture…"); return paintS(S);
+    });
+  }
+  function look(S) {   // the AI looks at the picture itself: corrects misread words, finds missed ones, explains the screen
+    var W = S.c.width, H = S.c.height, img = MBK.jpeg(S.c, 2300, 3.6e6);
+    return api({ action: "mb-see", img: img, lines: S.lines.map(function (l) { return { i: l.i, t: l.t, c: Math.round(l.c), b: [l.x / W * 1000, l.y / H * 1000, l.w / W * 1000, l.h / H * 1000] }; }), title: S.name, src: S.app || "" }).then(function (r) {
+      if (!r.ok) { S.noai = S.noai || r.error; return; } var t0 = Date.now(), got = false;
+      return new Promise(function (res) {
+        var tick = function () {
+          api({ action: "mb-job", id: r.job }).then(function (j) {
+            if (!j.ok) { S.noai = S.noai || j.error; return res(); } var P = j.part || {};
+            if (P.about && !S.about) { S.about = P.about; S.app = P.about.app || ""; if (SCR[CUR] === S) dSide(S); }
+            if (P.lines && !got) { got = true; merge(S, P); paintS(S); }
+            if (j.st !== "run") { if (j.st === "err" && !got) S.noai = S.noai || j.err; return res(); } if (Date.now() - t0 > 240e3) return res();
+            if (S.st === "ai") set(S, "ai", Math.min(0.97, 0.75 + (Date.now() - t0) / 200e3), got ? "Working out what this screen is for…" : "Checking every word against the picture…"); setTimeout(tick, 1600);
+          });
+        }; setTimeout(tick, 1800);
+      });
+    });
+  }
+  function merge(S, P) {
+    var by = {}, W = S.c.width, H = S.c.height; S.lines.forEach(function (l) { by[l.i] = l; }); S.fix = 0; var seen = P.how !== "text";
+    P.lines.forEach(function (x) { var l = by[x.i]; if (!l) return; if (x.x) { if (l.un || l.c < 45) l.gone = 1; return; } if (x.z && x.z !== l.t) { if (l.t && Z(x.z) && MBG.normZ(x.z) !== MBG.normZ(l.t)) S.fix++; l.was = l.t; l.t = x.z; l.un = 0; } if (x.e && (Z(x.z || l.t) || l.was)) { put(l, x); l.seen = 1; } });
+    (P.extra || []).forEach(function (x) { var b = [x.b[0] / 1000 * W, x.b[1] / 1000 * H, x.b[2] / 1000 * W, x.b[3] / 1000 * H]; if (S.lines.some(function (l) { var ix = Math.max(0, Math.min(l.x + l.w, b[0] + b[2]) - Math.max(l.x, b[0])), iy = Math.max(0, Math.min(l.y + l.h, b[1] + b[3]) - Math.max(l.y, b[1])); return ix * iy > 0.35 * Math.min(l.w * l.h, b[2] * b[3]) && !l.gone && l.t; })) return; var q = BIMBV.colours(S.c, { x: b[0], y: b[1], w: b[2], h: b[3] }), l = { i: "x" + S.lines.length, t: x.z, c: 80, x: b[0], y: b[1], w: b[2], h: b[3], bg: q.bg, fg: q.fg, ln: 1, lh: b[3] }; put(l, x, "ai"); l.seen = 1; S.lines.push(l); });
+    S.lines = S.lines.filter(function (l) { return !l.gone; }); if (seen) S.chk = 1; S.model = P.model || "";
+  }
+  function shown(S) { return S.lines.filter(function (l) { return Z(l.t) && l.t; }); }
+  function paintS(S) {
+    var items = S.lines.filter(function (l) { return l.t; }).map(function (l) { return Object.assign({}, l, { e: Z(l.t) && l.e && !(l.src === "draft" && l.c < 50) ? l.e : "" }); });
+    return nx().then(function () { S.en = BIMBV.paint(S.c, items, {}); if (S.u) URL.revokeObjectURL(S.u); return new Promise(function (r) { S.en.toBlob(function (b) { S.u = URL.createObjectURL(b); r(); }, "image/png"); }); }).then(function () { if (!S.u0) return new Promise(function (r) { S.c.toBlob(function (b) { S.u0 = URL.createObjectURL(b); r(); }, "image/jpeg", 0.92); }); }).then(function () { if (SCR[CUR] === S && TAB === "screen") { stat(S); pic(S); dSide(S); } });
+  }
+
+  function dScreen() {
+    var S = SCR[CUR];
+    if (!S) {
+      VIEW.innerHTML = '<div class="dz" id="dz"><div class="g">🀄</div><h3>Add a Chinese screen</h3><div class="mut">A screenshot of vWork, vChat, the IMEI system or Agile BI — or a photo of the monitor. The English is written right where the Chinese was.</div>' +
+        '<div class="row"><button class="btn pri" id="p1">🖼 Choose screenshot</button><button class="btn sec" id="p2">📷 Take a photo</button><button class="btn ghost" id="p3">📋 Paste</button></div><div class="mut" style="margin-top:12px">On a computer: press <b>Ctrl + V</b> or drop the picture here. Several at once are fine.</div></div>' +
+        '<div class="card"><h3>What you get</h3><div class="mut" style="font-size:13.5px;line-height:1.7">✅ The same screen in English, with the same colours and layout<br>✅ Tap any word: what it means and <b>what the button does</b> — with a warning when it changes or deletes data<br>✅ What the screen is for, step by step, and what an error on it means<br>✅ A ready question in Chinese for the China team</div></div>' +
+        '<div class="card"><h3>In vWork itself</h3><div class="mut" style="font-size:13.5px;line-height:1.6">Open the ✨ panel on any vWork page and press <b>🀄 English on this page</b>: the whole page changes to English live — menus, tables and pop-ups too. No screenshot needed.</div></div>';
+      $("p1").onclick = function () { pick(); }; $("p2").onclick = function () { pick(true); }; $("p3").onclick = pasteBtn; MBK.drop($("dz"), addFiles); return;
+    }
+    VIEW.innerHTML = '<div class="strip" id="strip"></div><div id="stat"></div><div class="two"><div><div class="tbr"><span class="sg2" id="md"><button data-m="en">English</button><button data-m="num">Numbers</button><button data-m="zh">中文</button></span><span style="flex:1"></span><span class="sg2"><button id="zm">−</button><button id="zp">＋</button></span></div><div class="pv" id="pv"><div class="in" id="pin"></div></div><div id="dt"></div>' +
+      '<div class="tbr"><button class="btn sec sm" id="dl">⬇ English picture</button><button class="btn sec sm" id="xl">⬇ Word list (Excel)</button><button class="btn sec sm" id="wr">🛟 Solve a problem on this screen</button></div></div><div class="side" id="side"></div></div>';
+    strip(); stat(S); pic(S); dSide(S);
+    [].forEach.call($("md").children, function (b) { b.onclick = function () { MODE = b.dataset.m; pic(SCR[CUR]); }; });
+    $("zm").onclick = function () { zoom(1 / 1.3); }; $("zp").onclick = function () { zoom(1.3); };
+    $("dl").onclick = function () { var S = SCR[CUR]; if (!S.en) return toast("Wait a moment — still working"); S.en.toBlob(function (b) { download(b, fname(S) + " (English).png"); }, "image/png"); };
+    $("xl").onclick = function () { var S = SCR[CUR], L = shown(S); if (!L.length) return toast("Nothing to list yet"); download(xlsx([{ name: "Words", rows: [["No.", "Chinese", "English", "Type", "What it does", "Careful"]].concat(L.map(function (l, i) { return [i + 1, l.t, l.e || "", KN[l.k] || "", l.d || "", RK[l.r] || ""]; })) }]), fname(S) + " (words).xlsx"); };
+    $("wr").onclick = function () { toWar(SCR[CUR]); };
+  }
+  function fname(S) { return String((S.about && S.about.screen) || S.name || "screen").replace(/\.\w{3,4}$/, "").replace(/[^\w\u0900-\u097f .-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "screen"; }
+  function toWar(S) { var er = S.about && S.about.error; MBK.give("bi-wr-in", { text: er && er.zh ? "Error on the screen" + (S.about.screen ? " “" + S.about.screen + "”" : "") + ":\n" + er.zh + (er.en ? "\n(" + er.en + ")" : "") : "Problem on this screen" + (S.about && S.about.screen ? ": " + S.about.screen : "") + "\n", imgs: [MBK.jpeg(S.c, 1900, 1.7e6)], ocr: [S.lines.map(function (l) { return l.t; }).filter(Boolean).join("\n").slice(0, 6000)], via: "mandarin" }); if (MBK.sheet) location.href = "/warroom.html?sheet=1#in"; else MBK.go("warroom.html", "War Room", "in"); }
+  function strip() { var el = $("strip"); if (!el) return; el.innerHTML = SCR.map(function (s, i) { return '<button data-i="' + i + '" class="' + (i === CUR ? "on" : "") + '"><img src="' + s.th + '" alt=""><span class="st">' + (s.st === "done" ? "✓" : s.st === "err" ? "!" : "…") + "</span></button>"; }).join("") + '<button class="add" id="ad" title="Add a screen">＋</button>'; [].forEach.call(el.querySelectorAll("[data-i]"), function (b) { b.onclick = function () { CUR = +b.dataset.i; SEL = ""; ZOOM = 0; dScreen(); }; }); $("ad").onclick = function () { sheet("Add a screen", "", [["🖼", "Choose screenshots or a PDF", function () { pick(); }], ["📷", "Take a photo", function () { pick(true); }], ["📋", "Paste", pasteBtn], ["🗑", "Clear all", function () { SCR.forEach(function (s) { s.u && URL.revokeObjectURL(s.u); }); SCR = []; CUR = 0; draw(); }]]); }; }
+  function stat(S) {
+    var el = $("stat"); if (!el) return; var c = S.st === "done" ? (S.none || S.noai ? "w" : "ok") : S.st === "err" ? "bad" : "";
+    el.innerHTML = '<div class="stat ' + c + '"><span>' + (S.st === "done" ? (S.none ? "ℹ️" : S.noai ? "⚠️" : "✅") : S.st === "err" ? "❌" : "⏳") + "</span><span>" + esc(S.msg) + "</span>" + (/done|err|wait/.test(S.st) ? "" : '<span class="bar"><i style="width:' + Math.round(S.p * 100) + '%"></i></span>') + (S.st === "err" || (S.st === "done" && S.noai) ? '<button class="btn ghost sm" id="again" style="margin-left:auto">Try again</button>' : "") + "</div>";
+    if ($("again")) $("again").onclick = function () { S.noai = ""; S.about = null; S.lines.forEach(function (l) { l.seen = 0; }); if (S.lines.length && !S.derr) { BUSY = true; set(S, "ai", 0.62, "Translating…"); Promise.all([quick(S), look(S)]).then(function () { S.st = "done"; S.msg = done(S); return paintS(S); }).then(function () { return keep(S); }).then(function () { BUSY = false; }, function () { BUSY = false; }); } else { S.st = "wait"; run(); } };
+    if (S.st === "done" || S.st === "err") strip();
+  }
+  function pic(S) {
+    var pin = $("pin"), pv = $("pv"); if (!pin) return; [].forEach.call($("md").children, function (b) { b.classList.toggle("on", b.dataset.m === MODE); });
+    var L = shown(S), W = S.c.width, H = S.c.height, fit = pv.clientWidth || 340; var z0 = ZOOM; if (!ZOOM) { var ch = L.length ? L.map(function (l) { return l.lh || l.h; }).sort(function (a, b) { return a - b; })[Math.floor(L.length / 2)] : 0, want = ch ? 10.5 / (ch * fit / W) : 1; ZOOM = Math.max(1, Math.min(2.6, want)); }
+    if (!z0 && !L.length) z0 = -1; var x0 = pv.scrollLeft, y0 = pv.scrollTop; pin.style.width = Math.round(fit * ZOOM) + "px";
+    pin.innerHTML = '<img src="' + (MODE === "en" && S.u ? S.u : S.u0 || S.th) + '" alt="" style="aspect-ratio:' + W + "/" + H + '">' + (S.st === "read" || S.st === "wait" ? "" : L.map(function (l, i) { return '<button class="hit r' + (l.r || 0) + (SEL === l.i ? " on" : "") + '" data-l="' + esc(l.i) + '" title="' + esc(l.e || l.t) + '" style="left:' + (l.x / W * 100 - 0.2) + "%;top:" + (l.y / H * 100 - 0.2) + "%;width:" + (l.w / W * 100 + 0.4) + "%;height:" + (l.h / H * 100 + 0.4) + '%">' + (MODE === "num" ? "<i>" + (i + 1) + "</i>" : "") + "</button>"; }).join("")); pv.scrollLeft = x0; pv.scrollTop = y0;
+    [].forEach.call(pin.querySelectorAll("[data-l]"), function (b) { b.onclick = function () { choose(S, b.dataset.l, true); }; }); if (!z0 && L.length) { var mx = Math.min.apply(null, L.map(function (l) { return l.x; })), my = Math.min.apply(null, L.map(function (l) { return l.y; })); if (ZOOM > 1) { pv.scrollLeft = mx / W * fit * ZOOM - 14; pv.scrollTop = Math.max(0, my / W * fit * ZOOM - 40); } }
+    if (SEL) detail(S); if (z0 < 0) ZOOM = 0;
+  }
+  function zoom(k) { var pv = $("pv"), z = Math.max(1, Math.min(6, ZOOM * k)), r = z / ZOOM, cx = pv.scrollLeft + pv.clientWidth / 2, cy = pv.scrollTop + pv.clientHeight / 2; ZOOM = z; pic(SCR[CUR]); pv.scrollLeft = cx * r - pv.clientWidth / 2; pv.scrollTop = cy * r - pv.clientHeight / 2; }
+  function choose(S, i, fromPic) { SEL = i; [].forEach.call(VIEW.querySelectorAll(".hit"), function (b) { b.classList.toggle("on", b.dataset.l === i); }); detail(S); var h = VIEW.querySelector('.hit[data-l="' + i + '"]'), pv = $("pv"); if (h && !fromPic) { pv.scrollTo({ left: h.offsetLeft - pv.clientWidth / 2 + h.offsetWidth / 2, top: h.offsetTop - pv.clientHeight / 2, behavior: "smooth" }); h.classList.remove("flash"); void h.offsetWidth; h.classList.add("flash"); if (window.innerWidth < 720) pv.scrollIntoView({ block: "start", behavior: "smooth" }); } }
+  function detail(S) {
+    var l = S.lines.filter(function (x) { return x.i === SEL; })[0], el = $("dt"); if (!el) return; if (!l) { el.innerHTML = ""; return; } var s = SRC[l.src] || ["", ""];
+    el.innerHTML = '<div class="dt" data-noi18n><button class="x" id="dx" aria-label="Close">✕</button><div class="e">' + esc(l.e || "Not translated yet") + '</div><div class="z">' + esc(l.t) + "</div>" + (l.d ? '<div class="d">' + esc(l.d) + "</div>" : "") + '<div style="margin-top:8px">' + (l.k && KN[l.k] ? '<span class="tag">' + KN[l.k] + "</span>" : "") + (l.r ? '<span class="tag r' + l.r + '">' + (l.r === 2 ? "🛑 " : "⚠️ ") + RK[l.r] + "</span>" : "") + (s[0] ? '<span class="tag s" title="' + esc(s[1]) + '">' + s[0] + (l.src === "ai" && l.seen && S.chk ? " · checked on the picture" : "") + "</span>" : "") + (l.wn ? '<span class="tag r1">Check the numbers</span>' : "") + '</div><div id="mx"></div><div class="tbr" style="margin-bottom:0"><button class="btn sec sm" id="mo">💡 Tell me more</button><button class="btn sec sm" id="fx">✎ Correct it</button><button class="btn ghost sm" id="cz">📋 中文</button><button class="btn ghost sm" id="ce">📋 English</button></div></div>';
+    $("dx").onclick = function () { SEL = ""; el.innerHTML = ""; [].forEach.call(VIEW.querySelectorAll(".hit.on"), function (b) { b.classList.remove("on"); }); };
+    $("cz").onclick = function () { MBK.copy(l.t); toast("Copied"); }; $("ce").onclick = function () { MBK.copy(l.e || ""); toast("Copied"); };
+    $("mo").onclick = function () { var m = $("mx"); m.innerHTML = '<div class="mut" style="margin-top:8px">⏳ …</div>'; api({ action: "mb-x", z: l.t, e: l.e, title: (S.about && S.about.screen) || S.name, near: shown(S).slice(0, 40).map(function (x) { return x.t; }) }).then(function (r) { if (!$("mx")) return; m.innerHTML = r.ok ? '<div style="font-size:13.5px;line-height:1.5;margin-top:8px;background:#F7F8FD;border-radius:11px;padding:10px 12px">' + esc(r.does) + (r.when ? "<br><b>When:</b> " + esc(r.when) : "") + (r.example ? "<br><b>Example:</b> " + esc(r.example) : "") + (r.careful ? '<br><b style="color:#B54708">Careful:</b> ' + esc(r.careful) : "") + "</div>" : '<div class="mut" style="margin-top:8px">' + esc(r.error) + "</div>"; }); };
+    $("fx").onclick = function () { wordSheet({ z: l.t, e: l.e, k: l.k, d: l.d, r: l.r }, function (x) { SCR.forEach(function (T) { T.lines.forEach(function (q) { if (MBG.normZ(q.t) === MBG.normZ(l.t) || q === l) { if (q === l) q.t = x.z; put(q, x, ADMIN && x.scope !== "mine" ? "team" : "mine"); } }); }); paintS(S); keep(S); }); };
+  }
+  function dSide(S) {
+    var el = $("side"); if (!el) return; var A = S.about, L = shown(S), h = "";
+    if (A) h += '<div class="card ab" data-noi18n><h3>' + esc(A.screen || "This screen") + (A.app ? ' <span class="tag">' + esc(A.app) + "</span>" : "") + "</h3>" + (A.what ? "<p>" + esc(A.what) + "</p>" : "") + (A.now ? '<p class="mut" style="font-size:13.5px">Now: ' + esc(A.now) + "</p>" : "") +
+      (A.error ? '<div class="er"><b>' + esc(A.error.en || A.error.zh) + "</b>" + (A.error.zh ? '<div style="opacity:.8;font-size:13px">' + esc(A.error.zh) + "</div>" : "") + (A.error.why ? "<div>Why: " + esc(A.error.why) + "</div>" : "") + (A.error.fix ? "<div>Do now: " + esc(A.error.fix) + "</div>" : "") + '<button class="btn danger sm" id="aw" style="margin-top:8px">🛟 Solve it in the War Room</button></div>' : "") +
+      (A.do && A.do.length ? "<h4>How to use it</h4><ol>" + A.do.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ol>" : "") + (A.careful && A.careful.length ? '<h4>Be careful with</h4><ul>' + A.careful.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "") +
+      (A.ask ? '<div class="askb"><b>Ask the China team</b><div class="zh">' + esc(A.ask.zh) + '</div><div class="mut">' + esc(A.ask.en) + '</div><button class="btn ghost sm" id="ac" style="margin-top:6px">📋 Copy the Chinese</button></div>' : "") + "</div>";
+    if (L.length) { var q = S.q || "", n = {}; L.forEach(function (l, i) { n[l.i] = i + 1; }); h += '<div class="card"><h3>Every word on the screen <span class="tag">' + L.length + '</span></h3><input class="tx" id="lq" placeholder="Search the words…" value="' + esc(q) + '" style="margin:8px 0 2px"><div id="ll"></div></div>'; }
+    else if (S.st !== "done" && !A) h = '<div class="card"><div class="mut">The meaning of the screen and all its words appear here.</div></div>';
+    var y = el.scrollTop; el.innerHTML = h; el.scrollTop = y;
+    if ($("aw")) $("aw").onclick = function () { toWar(S); }; if ($("ac")) $("ac").onclick = function () { MBK.copy(A.ask.zh); toast("Copied — paste it in vChat"); };
+    if ($("lq")) { var ll = function () { var f = $("lq").value.trim().toLowerCase(); S.q = f; $("ll").innerHTML = GRP.map(function (g) { var M = L.filter(function (l) { return g[2].indexOf(l.k || "text") >= 0 && (!f || (l.t + " " + (l.e || "") + " " + (l.d || "")).toLowerCase().indexOf(f) >= 0); }), sn = {}; M = M.filter(function (l) { var k = MBG.normZ(l.t); if (sn[k]) return false; sn[k] = 1; return true; }); if (!M.length) return ""; return '<div class="gh">' + g[1] + "</div>" + M.map(function (l) { return '<div class="lab" data-l="' + esc(l.i) + '" data-noi18n><span class="n r' + (l.r || 0) + '">' + n[l.i] + "</span><div><b>" + esc(l.e || "…") + '</b><span class="z">' + esc(l.t) + "</span>" + (l.d ? '<div class="d">' + esc(l.d) + "</div>" : "") + "</div></div>"; }).join(""); }).join("") || '<div class="mut" style="padding:10px 0">No word matches.</div>'; [].forEach.call($("ll").querySelectorAll("[data-l]"), function (r) { r.onclick = function () { choose(S, r.dataset.l); }; }); }; $("lq").oninput = ll; ll(); }
+  }
+  function keep(S) {   // history: the same on the web and in the app
+    if (S.none || !shown(S).length) return Promise.resolve(); var W = S.c.width, H = S.c.height, f = function (v) { return Math.round(v * 1e5) / 1e5; };
+    var L = S.lines.filter(function (l) { return l.t; }).map(function (l) { return { i: l.i, t: l.t, e: l.e, k: l.k, d: l.d, r: l.r, src: l.src, seen: l.seen, x: f(l.x / W), y: f(l.y / H), w: f(l.w / W), h: f(l.h / H), lh: f((l.lh || l.h) / H), ln: l.ln, bg: l.bg, fg: l.fg, b: l.bold ? 1 : 0, c: Math.round(l.c) }; });
+    return api({ action: "mb-h-save", id: S.hid, kind: "screen", title: (S.about && S.about.screen) || S.name, sub: (S.about && (S.about.app ? S.about.app + " · " : "") + (S.about.what || "")) || shown(S).slice(0, 4).map(function (l) { return l.e || l.t; }).join(" · "), n: shown(S).length, via: VIA, thumb: MBK.jpeg(MBK.fit(S.c, 200), 200, 23000), img: MBK.jpeg(S.c, 2000, 1.5e6), data: { lines: L, about: S.about || null, chk: S.chk, fix: S.fix, W: W, H: H } }).then(function (r) { if (r.ok) { S.hid = r.id; HIST = r.items || HIST; } });
+  }
+  function pasteBtn() { MBK.clip().then(function (r) { if (r && r.files) return addFiles(r.files); if (r && r.text) { TAB = "msg"; draw(); $("mt").value = r.text; M.t = r.text; return; } toast(VIA === "app" ? "Use “Choose screenshot” in the app" : "Press Ctrl + V to paste the picture"); }); }
+
+  // ======================= 💬 message, both ways =======================
+  var M = { t: "", tone: "chat", r: null, busy: 0 };
+  function dMsg() {
+    VIEW.innerHTML = '<div class="card"><h3>Message, both ways</h3><div class="sub">Paste Chinese → clear English and ready replies. Type English, Hindi or Hinglish → natural Chinese, checked by reading it back.</div><textarea class="tx" id="mt" placeholder="Paste a Chinese message, or type what you want to tell the China team…" data-noi18n>' + esc(M.t) + '</textarea><div class="tbr" style="margin-bottom:0"><button class="btn ghost sm" id="mv">🎤 Speak</button><button class="btn ghost sm" id="mp">📋 Paste</button><span style="flex:1"></span><span class="sg2" id="tn">' + [["chat", "vChat"], ["mail", "E-mail"], ["dev", "For IT"]].map(function (x) { return '<button data-n="' + x[0] + '" class="' + (M.tone === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join("") + '</span></div><div class="mut" id="tnh" style="margin-top:6px"></div><button class="big" id="mg"' + (M.busy ? " disabled" : "") + '>Translate</button></div><div id="mo2"></div>';
+    var hint = function () { var z = Z($("mt").value); $("tn").style.display = z ? "none" : ""; $("tnh").textContent = z ? "Chinese → English" : { chat: "Short and polite, like colleagues write in vChat", mail: "A formal e-mail with greeting and closing", dev: "A one-line summary and short numbered points for developers" }[M.tone]; };
+    $("mt").oninput = function () { M.t = this.value; hint(); }; hint(); [].forEach.call($("tn").children, function (b) { b.onclick = function () { M.tone = b.dataset.n; [].forEach.call($("tn").children, function (c) { c.classList.toggle("on", c === b); }); hint(); }; });
+    $("mp").onclick = function () { MBK.clip().then(function (r) { if (r && r.text) { M.t = $("mt").value = r.text; hint(); } else if (r && r.files) addFiles(r.files); else { $("mt").focus(); toast(VIA === "app" ? "Long-press in the box → Paste" : "Press Ctrl + V"); } }); };
+    $("mv").onclick = function () { var b = this, base = M.t; b.textContent = "⏺ Listening…"; AIXV.listen({ lang: "en-IN", onPartial: function (t) { $("mt").value = (base + " " + t).trim(); }, onFinal: function (t) { M.t = $("mt").value = (base + " " + t).trim(); hint(); }, onEnd: function () { b.textContent = "🎤 Speak"; }, onError: function () { b.textContent = "🎤 Speak"; toast("Speech isn't available here"); } }); };
+    $("mg").onclick = goMsg; if (M.r) drawMsg();
+  }
+  function goMsg() {
+    var t = $("mt").value.trim(); M.t = t; if (!t) return toast("Type or paste a message first"); M.busy = 1; M.r = null; $("mg").disabled = true; $("mo2").innerHTML = '<div class="stat"><span>⏳</span><span>' + (Z(t) ? "Reading the message…" : "Writing it in Chinese…") + "</span></div>";
+    api({ action: "mb-msg", text: t, tone: M.tone }).then(function (r) {
+      if (!r.ok) return end(r.error); var t0 = Date.now(), tick = function () { api({ action: "mb-job", id: r.job }).then(function (j) { if (!j.ok) return end(j.error); if (j.part && j.part.out) { M.r = j.part; if (TAB === "msg") drawMsg(); } if (j.st === "run" && Date.now() - t0 < 200e3) return setTimeout(tick, 1300); if (j.st === "err") return end(j.err); end(""); keepMsg(); }); }; setTimeout(tick, 1200);
+    });
+    function end(e) { M.busy = 0; if ($("mg")) $("mg").disabled = false; if (e && $("mo2") && !M.r) $("mo2").innerHTML = '<div class="stat bad"><span>❌</span><span>' + esc(e) + "</span></div>"; }
+  }
+  function drawMsg() {
+    var r = M.r, el = $("mo2"); if (!el || !r) return; var put = B && B.canPut && B.canPut(), lines = (r.sents || []).length > 1 ? '<details style="margin-top:10px"><summary class="mut" style="cursor:pointer;font-weight:700">Line by line</summary>' + r.sents.map(function (s) { return '<div class="ln2"><div>' + esc(s.z) + '</div><div class="mut" style="font-size:13.5px">' + esc(s.e || s.s || "") + "</div></div>"; }).join("") + "</details>" : "", note = (r.notes || []).length ? '<div class="mut" style="margin-top:8px">ℹ️ ' + r.notes.map(esc).join("<br>ℹ️ ") + "</div>" : "", num = (r.num || []).length ? '<div class="stat w"><span>⚠️</span><span>Check these numbers: ' + esc(r.num.join(", ")) + "</span></div>" : "";
+    if (r.dir === "in") el.innerHTML = '<div class="card" data-noi18n>' + (r.gist ? '<div class="tag s" style="white-space:normal;border-radius:10px;padding:6px 10px;font-size:13px">💡 ' + esc(r.gist) + "</div>" : "") + '<div class="oute" style="margin-top:8px">' + esc(r.out) + "</div>" + num + ((r.asks || []).length ? '<h3 style="margin-top:12px">What you need to do</h3><ul style="margin:4px 0 0;padding-left:20px;font-size:14.5px;line-height:1.5">' + r.asks.map(function (a) { return "<li>" + esc(a) + "</li>"; }).join("") + "</ul>" : "") + note + lines + '<div class="tbr" style="margin-bottom:0"><button class="btn sec sm" data-c="' + esc(r.out) + '">📋 Copy</button></div></div>' + ((r.replies || []).length ? '<div class="card" data-noi18n><h3>Ready replies</h3>' + r.replies.map(function (x) { return '<div class="rep"><div class="n">' + esc(x.n) + '</div><div class="outz" style="font-size:15.5px">' + esc(x.z) + '</div><div class="mut">' + esc(x.e) + '</div><div class="tbr" style="margin:6px 0 0"><button class="btn sec sm" data-c="' + esc(x.z) + '">📋 Copy the Chinese</button>' + (put ? '<button class="btn pri sm" data-put="' + esc(x.z) + '">✍️ Put in the chat</button>' : "") + "</div></div>"; }).join("") + '<button class="btn ghost sm" id="mre" style="margin-top:10px">✎ Write my own reply</button></div>' : "");
+    else el.innerHTML = '<div class="card" data-noi18n><div class="outz">' + esc(r.out) + "</div>" + num + '<div class="tbr"><button class="btn pri sm" data-c="' + esc(r.out) + '">📋 Copy the Chinese</button>' + (put ? '<button class="btn pri sm" data-put="' + esc(r.out) + '">✍️ Put in the chat</button>' : "") + (r.tone === "dev" && ADMIN ? '<button class="btn sec sm" id="mit">🇨🇳 Make it a requirement</button>' : "") + "</div>" +
+      (r.chk === "run" ? '<div class="stat"><span>⏳</span><span>Reading it back to be sure it says the same…</span></div>' : r.chk === "same" ? '<div class="stat ok"><span>✅</span><span>Read back in English — it says what you wrote' + (r.fixed ? " (one mistake was found and corrected)" : "") + "</span></div>" : r.chk === "diff" ? '<div class="stat w"><span>⚠️</span><span>Not exactly the same: ' + esc(r.diff) + "</span></div>" : "") + (r.back ? '<details style="margin-top:8px"' + (r.chk === "diff" ? " open" : "") + '><summary class="mut" style="cursor:pointer;font-weight:700">What the Chinese says, read back</summary><div class="oute" style="margin-top:6px;font-size:14.5px">' + esc(r.back) + "</div></details>" : "") + note + lines + "</div>";
+    [].forEach.call(el.querySelectorAll("[data-c]"), function (b) { b.onclick = function () { MBK.copy(b.dataset.c); toast("Copied"); }; }); [].forEach.call(el.querySelectorAll("[data-put]"), function (b) { b.onclick = function () { B.putReply(b.dataset.put); }; });
+    if ($("mre")) $("mre").onclick = function () { M.t = ""; M.r = null; dMsg(); $("mt").focus(); }; if ($("mit")) $("mit").onclick = function () { MBK.give("bi-itb-in", { text: M.t }); MBK.go("itbridge.html", "China IT bridge", "new"); };
+  }
+  function keepMsg() { var r = M.r; if (!r || !r.out) return; api({ action: "mb-h-save", kind: "msg", title: (r.dir === "in" ? r.gist || r.out : r.src || M.t).slice(0, 120), sub: r.out.slice(0, 150), via: VIA, data: r }).then(function (x) { if (x.ok) HIST = x.items; }); }
+
+  // ======================= 📄 file =======================
+  var F = null;
+  function dFile() {
+    if (!F) {
+      VIEW.innerHTML = '<div class="dz" id="fz"><div class="g">📄</div><h3>Add a Chinese file</h3><div class="mut">Excel, Word, PowerPoint, PDF, CSV or text. You get the same file in English: colours, tables, charts and <b>formulas keep working</b>.</div><div class="row"><label class="btn pri" style="cursor:pointer">📄 Choose a file<input type="file" id="ff" accept=".xlsx,.xlsm,.xls,.docx,.pptx,.pdf,.csv,.txt" style="display:none"></label></div></div>' +
+        '<div class="card"><h3>Good to know</h3><div class="mut" style="font-size:13.5px;line-height:1.65">• Your original file isn’t changed. The file itself stays on this device; only its Chinese words go to the translator.<br>• Sheet names, drop-downs and words inside formulas change together, so totals and look-ups stay right.<br>• You can correct any word before you download, and the correction is remembered.</div></div>';
+      $("ff").onchange = function () { if (this.files[0]) startFile(this.files[0]); }; MBK.drop($("fz"), function (fs) { startFile(fs[0]); }); return;
+    }
+    if (F.st === "err") { VIEW.innerHTML = '<div class="stat bad"><span>❌</span><span>' + esc(F.msg) + '</span></div><button class="btn sec" id="fr" style="margin-top:10px">Choose another file</button>'; $("fr").onclick = function () { F = null; dFile(); }; return; }
+    var h = '<div class="card"><h3>📄 <span data-noi18n>' + esc(F.name) + '</span></h3><div class="sub">' + esc(F.info || "") + "</div>" + (F.st === "run" ? '<div class="stat"><span>⏳</span><span id="fm">' + esc(F.msg) + '</span><span class="bar"><i id="fb" style="width:' + Math.round(F.p * 100) + '%"></i></span></div><button class="btn ghost sm" id="fc" style="margin-top:10px">Stop</button>' : '<div class="stat ' + (F.left ? "w" : "ok") + '"><span>' + (F.left ? "⚠️" : "✅") + "</span><span>" + esc(F.msg) + "</span></div>" + (F.kind === "office" ? '<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14px"><input type="checkbox" id="fbo"' + (F.both ? " checked" : "") + "> Keep the Chinese next to the English</label>" : "") + '' + (F.warn ? '<div class="stat w"><span>ℹ️</span><span>' + esc(F.warn.join(" ")) + "</span></div>" : "") + '<button class="big" id="fd">⬇ Download in English</button><div class="tbr" style="margin-bottom:0">' + (F.left ? '<button class="btn sec sm" id="fg">Translate the rest</button>' : "") + '<button class="btn ghost sm" id="fn">Another file</button></div>') + "</div>";
+    if (F.st === "ok" && F.list) h += '<div class="card"><h3>Check the words</h3><div class="sub">Tap an English text to correct it. Corrections go into the file' + (ADMIN ? " and the team dictionary" : " and your dictionary") + '.</div><input class="tx" id="fq" placeholder="Search…"><div style="overflow:auto;max-height:60vh;margin-top:8px"><table class="ftb" data-noi18n><tbody id="fl"></tbody></table></div></div>';
+    if (F.st === "ok" && F.pics) h += '<div class="card"><h3>Pages</h3>' + F.pics.map(function (c, i) { return '<img src="' + c + '" alt="Page ' + (i + 1) + '" style="width:100%;border-radius:10px;border:1px solid var(--line);margin-top:8px">'; }).join("") + "</div>";
+    VIEW.innerHTML = h; if ($("fc")) $("fc").onclick = function () { F.stop = 1; }; if ($("fn")) $("fn").onclick = function () { F = null; dFile(); }; if ($("fbo")) $("fbo").onchange = function () { F.both = this.checked; }; if ($("fd")) $("fd").onclick = saveFile; if ($("fg")) $("fg").onclick = function () { F.st = "run"; F.p = 0; F.stop = 0; dFile(); trAll(F).then(fin); };
+    if ($("fl")) { var fl = function () { var q = $("fq").value.trim().toLowerCase(), L = F.list.filter(function (z) { return !q || (z + " " + (F.map[z] || "")).toLowerCase().indexOf(q) >= 0; }); $("fl").innerHTML = L.slice(0, 400).map(function (z) { return '<tr class="' + (F.ch[z] ? "ch" : "") + '"><td>' + esc(z) + '</td><td><div contenteditable="plaintext-only" data-z="' + esc(z) + '">' + esc(F.map[z] || "") + "</div></td></tr>"; }).join("") + (L.length > 400 ? '<tr><td colspan="2" class="mut">… ' + (L.length - 400) + " more — use the search</td></tr>" : ""); [].forEach.call($("fl").querySelectorAll("[data-z]"), function (d) { if (d.contentEditable !== "plaintext-only") d.contentEditable = "true"; d.onblur = function () { var v = d.textContent.trim(), z = d.dataset.z; if (v && v !== F.map[z]) { F.map[z] = v; F.ch[z] = 1; d.parentNode.parentNode.className = "ch"; } }; }); }; $("fq").oninput = fl; fl(); }
+  }
+  function startFile(f) {
+    F = { name: f.name, st: "run", p: 0.02, msg: "Opening the file…", map: {}, ch: {}, stop: 0 }; TAB = "file"; draw(); var ext = (/\.(\w+)$/.exec(f.name) || [])[1] || ""; ext = ext.toLowerCase();
+    var p = /^(xlsx|xlsm|docx|pptx)$/.test(ext) ? MBK.lib("/vendor/jszip.min.js", function () { return window.JSZip; }).then(function () { return MBK.lib("/mbfile.js?v=1", function () { return window.MBFILE; }); }).then(function () { return f.arrayBuffer(); }).then(function (b) { return MBFILE.open(b, f.name); }).then(function (D) { F.kind = "office"; F.D = D; F.list = D.zh; F.info = D.info + " · " + D.zh.length.toLocaleString("en-IN") + " different Chinese texts"; })
+      : ext === "pdf" ? pdfFile(f) : /^(csv|txt)$/.test(ext) ? f.text().then(function (t) { F.kind = "text"; F.ext = ext; F.t = t.replace(/^\ufeff/, ""); var s = {}; F.t.split(ext === "csv" ? /[\r\n,;\t"]+/ : /[\r\n]+/).forEach(function (x) { x = x.trim(); if (Z(x)) s[x] = 1; }); F.list = Object.keys(s); F.info = F.list.length + " different Chinese texts"; })
+      : ext === "xls" ? MBK.lib("/vendor/xlsx.full.min.js", function () { return window.XLSX; }).then(function () { return Promise.all([f.arrayBuffer(), MBK.lib("/vendor/jszip.min.js", function () { return window.JSZip; }), MBK.lib("/mbfile.js?v=1", function () { return window.MBFILE; })]); }).then(function (r) { var wb = XLSX.read(r[0], { type: "array", cellFormula: true, cellStyles: true }), o = XLSX.write(wb, { type: "array", bookType: "xlsx" }); F.old = 1; return MBFILE.open(o, f.name.replace(/\.xls$/i, ".xlsx")); }).then(function (D) { F.kind = "office"; F.D = D; F.list = D.zh; F.info = D.info + " · old .xls format: saved as .xlsx, some colours may change · " + D.zh.length + " different Chinese texts"; })
+      : Promise.reject(new Error("Add an Excel, Word, PowerPoint, PDF, CSV or text file."));
+    p.then(function () { if (F.kind === "pdf") return; if (!F.list.length) { F.st = "err"; F.msg = "There is no Chinese text in this file."; return dFile(); } dFile(); return trAll(F).then(fin); }).catch(function (e) { F.st = "err"; F.msg = e.message || "This file can't be read."; if (TAB === "file") dFile(); });
+  }
+  function prog(p, m) { F.p = p; F.msg = m; if ($("fb")) { $("fb").style.width = Math.round(p * 100) + "%"; $("fm").textContent = m; } }
+  function fin() { var n = F.list.filter(function (z) { return F.map[z]; }).length; F.left = F.list.length - n; F.st = "ok"; F.msg = F.left ? n + " of " + F.list.length + " texts are in English." + (F.aerr ? " " + F.aerr : "") : "All " + n + " texts are in English."; if (TAB === "file") dFile(); api({ action: "mb-h-save", kind: "file", title: F.name, sub: F.list.length + " texts translated", n: n, via: VIA, data: { pairs: F.list.slice(0, 1500).map(function (z) { return [z, F.map[z] || ""]; }) } }).then(function (x) { if (x.ok) HIST = x.items; }); }
+  function trAll(F0) {   // dictionary first, then the translator: 3 calls side by side
+    var need = F0.list.filter(function (z) { if (F0.map[z]) return false; var g = MBG.lookup(z, G.mine, G.team); if (g) { F0.map[z] = g.e; return false; } return true; }), Q = [], c = [], n = 0, len = 0, all = need.length, ok = 0; F0.aerr = "";
+    need.forEach(function (z) { if (c.length && (c.length >= 55 || len + z.length > 5200)) { Q.push(c); c = []; len = 0; } c.push(z); len += Math.min(4000, z.length); }); if (c.length) Q.push(c); if (!Q.length) return Promise.resolve();
+    var t0 = Date.now(), one = function () { if (F0.stop || !Q.length) return Promise.resolve(); var L = Q.shift(); return api({ action: "mb-t", explain: false, title: "File: " + F0.name, items: L.map(function (z, i) { return { i: String(i), z: z.slice(0, 4000) }; }) }).then(function (r) { if (r.ok) L.forEach(function (z, i) { var x = r.out[i]; if (x && x.e && x.src !== "draft") { F0.map[z] = x.e; ok++; } }); if (!r.ok) { F0.aerr = r.error; if (/limit|log in/i.test(r.error || "")) F0.stop = 1; } else if (r.note) F0.aerr = r.note; n += L.length; var s = (Date.now() - t0) / 1000, left = n ? Math.round(s / n * (all - n)) : 0; if (F0 === F) prog(0.05 + 0.93 * n / all, "Translating " + n.toLocaleString("en-IN") + " of " + all.toLocaleString("en-IN") + (left > 8 ? " · about " + (left > 90 ? Math.round(left / 60) + " min" : left + " s") + " left" : "")); return one(); }); };
+    return Promise.all([one(), one(), one()]).then(function () { var miss = F0.list.filter(function (z) { return !F0.map[z]; }); if (miss.length && ok && !F0.stop && !F0.rt) { F0.rt = 1; return trAll(F0); } });
+  }
+  function pdfFile(f) {   // pages as pictures, each one read and written in English
+    F.kind = "pdf"; return MBK.pdf(f, { max: 20, on: function (i, n) { prog(0.02 + 0.08 * i / n, "Opening page " + i + " of " + n); } }).then(function (L) {
+      F.pages = L; F.pics = []; F.out = []; F.info = L.total + " page" + (L.total > 1 ? "s" : "") + (L.total > L.length ? " (the first " + L.length + " are translated)" : ""); var p = Promise.resolve(), n = 0;
+      L.forEach(function (c, i) { p = p.then(function () { if (F.stop) return; prog(0.1 + 0.88 * i / L.length, "Page " + (i + 1) + " of " + L.length + ": reading…"); return BIMBV.read(c, {}).then(function (R) { var S = { lines: R.lines }; own(S); var T = S.lines.filter(function (l) { return l.t && Z(l.t) && (!l.e || l.src === "draft"); }); prog(0.1 + 0.88 * (i + 0.6) / L.length, "Page " + (i + 1) + " of " + L.length + ": translating…"); return (T.length ? api({ action: "mb-t", explain: false, title: F.name, items: T.slice(0, 150).map(function (l) { return { i: l.i, z: l.t }; }) }) : Promise.resolve({ ok: true, out: {} })).then(function (r) { if (r.ok) T.forEach(function (l) { var x = r.out[l.i]; if (x && x.e) { l.e = x.e; l.src = x.src; } }); else F.aerr = r.error; n += S.lines.filter(function (l) { return Z(l.t) && l.e; }).length; var o = BIMBV.paint(c, S.lines.filter(function (l) { return l.t; }).map(function (l) { return Object.assign({}, l, { e: Z(l.t) ? l.e || "" : "" }); }), {}); F.out.push(o); F.pics.push(o.toDataURL("image/jpeg", 0.8)); }); }); }); });
+      return p.then(function () { F.st = "ok"; F.left = F.aerr ? 1 : 0; F.msg = F.aerr ? "Some words are missing: " + F.aerr : n + " texts on " + F.out.length + " page" + (F.out.length > 1 ? "s" : "") + " are in English."; if (TAB === "file") dFile(); });
+    });
+  }
+  function saveFile() {
+    var ch = Object.keys(F.ch).filter(function (z) { return z.length <= 40; }); if (ch.length) { var L = ch; F.ch = {}; api({ action: "mb-gl-import", rows: L.map(function (z) { return { z: z, e: F.map[z] }; }) }).then(function (r) { if (r.ok) loadGloss(); }); }
+    if (F.kind === "office") { toast("Making the file…"); return MBFILE.save(F.D, F.map, { both: F.both }).then(function (r) { download(new Blob([r.data], { type: { xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation" }[F.D.kind] }), r.name.replace(/[&#'"]/g, "")); if (r.warn.length) { F.warn = r.warn; dFile(); } }).catch(function (e) { toast("Couldn't make the file: " + e.message); }); }
+    if (F.kind === "pdf") return MBK.lib("/vendor/jspdf/jspdf.umd.min.js", function () { return window.jspdf; }).then(function () { var d = null; F.out.forEach(function (c) { var w = c.width * 0.5, h = c.height * 0.5, o = w > h ? "landscape" : "portrait"; if (!d) d = new window.jspdf.jsPDF({ unit: "pt", format: [w, h], orientation: o }); else d.addPage([w, h], o); d.addImage(c.toDataURL("image/jpeg", 0.88), "JPEG", 0, 0, w, h); }); download(d.output("blob"), F.name.replace(/\.pdf$/i, "") + " (English).pdf"); });
+    var keys = F.list.slice().sort(function (a, b) { return b.length - a.length; }), t = F.t; if (F.ext === "csv") t = t.replace(/"((?:[^"]|"")*)"|[^,;\t\r\n"]+/g, function (m, q) { var s = q != null ? q.replace(/""/g, '"') : m, v = F.map[s.trim()]; if (v == null) { if (q != null && Z(s)) { keys.forEach(function (k) { if (F.map[k]) s = s.split(k).join(F.map[k]); }); return '"' + s.replace(/"/g, '""') + '"'; } return m; } return /[,;"\n]/.test(v) || q != null ? '"' + v.replace(/"/g, '""') + '"' : v; }); else t = t.split(/(\r?\n)/).map(function (l) { var k = l.trim(); return F.map[k] ? l.replace(k, F.map[k]) : l; }).join("");
+    download(new Blob(["\ufeff" + t], { type: F.ext === "csv" ? "text/csv" : "text/plain" }), F.name.replace(/\.\w+$/, "") + " (English)." + F.ext);
+  }
+
+  // ======================= 📚 dictionary =======================
+  function wordSheet(x, done) {
+    var ov = sheet(x.z ? "Correct a word" : "Add a word", "Used everywhere from now on: screens, messages, files and the vWork panel.", [["💾", "Save", function (ov) {
+      var o = { action: "mb-gl-save", z: ov.querySelector("#wz").value.trim(), e: ov.querySelector("#we").value.trim(), k: ov.querySelector("#wk").value, d: ov.querySelector("#wd").value.trim(), r: +ov.querySelector("#wr2").value, scope: ADMIN && !ov.querySelector("#wm").checked ? "team" : "mine" }; if (!Z(o.z) || !o.e) { toast("Fill in the Chinese and the English"); return false; }
+      api(o).then(function (r) { if (!r.ok) return toast(r.error); toast(r.scope === "team" ? "Saved for the whole team" : "Saved in your dictionary"); ov.remove(); loadGloss().then(function () { if (TAB === "dict") dDict(); }); if (done) done(o); }); return false;
+    }]], '<div style="display:grid;gap:8px;margin:10px 0 4px"><label class="mut">Chinese<input class="tx" id="wz" value="' + esc(x.z || "") + '" placeholder="例：串号"></label><label class="mut">English<input class="tx" id="we" value="' + esc(x.e || "") + '" placeholder="e.g. IMEI"></label><label class="mut">What it does (one sentence)<input class="tx" id="wd" value="' + esc(x.d || "") + '"></label><div class="row"><label class="mut grow">Type<select class="tx" id="wk" style="width:100%;border:1px solid #D5D9EE;border-radius:11px;padding:10px">' + Object.keys(KN).map(function (k) { return '<option value="' + k + '"' + ((x.k || "term") === k ? " selected" : "") + ">" + KN[k] + "</option>"; }).join("") + '</select></label><label class="mut grow">Careful?<select class="tx" id="wr2" style="width:100%;border:1px solid #D5D9EE;border-radius:11px;padding:10px">' + ["Safe", "Changes or sends data", "Deletes / can’t be undone"].map(function (t, i) { return '<option value="' + i + '"' + (+x.r === i ? " selected" : "") + ">" + t + "</option>"; }).join("") + "</select></label></div>" + (ADMIN ? '<label style="font-size:13.5px;display:flex;gap:8px;align-items:center"><input type="checkbox" id="wm"> Only for me (not for the team)</label>' : '<span id="wm"></span><div class="mut">Saved for you. HO words are for everyone.</div>') + "</div>"); setTimeout(function () { try { ov.querySelector(x.z ? "#we" : "#wz").focus(); } catch (e) { } }, 60);
+  }
+  function dDict() {
+    var q0 = dDict.q || "", own = GL ? GL.team.concat(GL.mine) : [];
+    VIEW.innerHTML = '<div class="card"><h3>vivo dictionary</h3><div class="sub">' + (MBG.MB_SEED.length).toLocaleString("en-IN") + " built-in vWork words" + (GL ? " · " + GL.team.length + " from HO · " + GL.mine.length + " yours" : "") + '. Your words win over the built-in ones.</div><input class="tx" id="dq" placeholder="Search Chinese or English — e.g. rebate, 串号" value="' + esc(q0) + '"><div class="tbr"><button class="btn pri sm" id="da">＋ Add a word</button><label class="btn sec sm" style="cursor:pointer">⬆ Import Excel<input type="file" id="di" accept=".xlsx,.csv" style="display:none"></label><button class="btn sec sm" id="de">⬇ Export</button></div><div id="dl2"></div></div>';
+    var S = MBG.MB_SEED.map(function (s) { return { z: s[0] || s.z, e: s[1] || s.e, k: s[2] || s.k, d: s[3] || s.d, r: s[4] || s.r, sc: "seed" }; });
+    var list = function () { var q = dDict.q = $("dq").value.trim().toLowerCase(), hit = function (x) { return !q || (x.z + " " + x.e + " " + (x.d || "")).toLowerCase().indexOf(q) >= 0; }, L = own.filter(hit).concat(S.filter(hit)); $("dl2").innerHTML = L.slice(0, 120).map(function (x, i) { return '<div class="lab" data-i="' + i + '" data-noi18n><span class="n r' + (+x.r || 0) + '">' + (x.sc === "team" ? "HO" : x.sc === "mine" ? "me" : "·") + '</span><div style="flex:1"><b>' + esc(x.e) + '</b><span class="z">' + esc(x.z) + "</span>" + (x.d ? '<div class="d">' + esc(x.d) + "</div>" : "") + "</div>" + (x.sc === "mine" || (x.sc === "team" && ADMIN) ? '<button class="btn ghost sm" data-del="' + i + '">🗑</button>' : "") + "</div>"; }).join("") + (L.length > 120 ? '<div class="mut" style="padding:8px 0">… ' + (L.length - 120) + " more — type to search</div>" : "") || '<div class="empty">No word found. Add it with ＋</div>';
+      [].forEach.call($("dl2").querySelectorAll("[data-i]"), function (r) { r.onclick = function (e) { var x = L[+r.dataset.i]; if (e.target.dataset.del != null) { if (confirm("Remove “" + x.e + "”?")) api({ action: "mb-gl-del", z: x.z, scope: x.sc === "team" ? "team" : "mine" }).then(function (y) { if (!y.ok) return toast(y.error); loadGloss().then(dDict); }); return; } wordSheet(x); }; }); };
+    $("dq").oninput = list; list(); $("da").onclick = function () { wordSheet({}); };
+    $("de").onclick = function () { download(xlsx([{ name: "Dictionary", rows: [["Chinese", "English", "Type", "What it does", "Careful (0-2)", "From"]].concat(own.concat(S).map(function (x) { return [x.z, x.e, x.k || "", x.d || "", +x.r || 0, x.sc === "team" ? "HO" : x.sc === "mine" ? "Mine" : "Built-in"]; })) }]), "Mandarin dictionary.xlsx"); };
+    $("di").onchange = function () { var f = this.files[0]; if (!f) return; MBK.lib("/vendor/xlsx.full.min.js", function () { return window.XLSX; }).then(function () { return f.arrayBuffer(); }).then(function (b) { var wb = XLSX.read(b, { type: "array" }), R = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false }), rows = []; R.forEach(function (r) { var z = r.filter(function (c) { return Z(c); })[0], zi = r.indexOf(z), e = zi < 0 ? "" : r[zi + 1] && !Z(r[zi + 1]) ? r[zi + 1] : r[zi - 1]; if (z && e && !Z(e)) rows.push({ z: z, e: e, k: r[zi + 2], d: r[zi + 3], r: r[zi + 4] }); }); if (!rows.length) return toast("Put the Chinese in one column and the English next to it"); return api({ action: "mb-gl-import", rows: rows }).then(function (r) { toast(r.ok ? r.n + " words added" : r.error); if (r.ok) loadGloss().then(dDict); }); }).catch(function (e) { toast(e.message); }); };
+    if (!GL) loadGloss().then(function () { if (TAB === "dict" && GL) dDict(); });
+  }
+
+  // ======================= 🕘 history =======================
+  function dHist() {
+    var L = HIST; VIEW.innerHTML = '<div class="card"><h3>History</h3><div class="sub">Your screens, messages and files — the same here, on the web portal and in the app.</div></div><div id="hl">' + (!L ? '<div class="loading"><div class="spin"></div>Loading…</div>' : !L.length ? '<div class="empty"><div class="big">🀄</div>Nothing yet. Translate a screen or a message and it is kept here.</div>' : L.map(function (x) { return '<div class="hi" data-h="' + x.id + '" data-noi18n>' + (x.thumb ? '<img src="' + x.thumb + '" alt="">' : '<div class="ph">' + ({ msg: "💬", file: "📄", page: "🌐" }[x.kind] || "📷") + "</div>") + '<div style="flex:1;min-width:0"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(x.title) + '</b><div class="mut" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(x.sub || "") + '</div><div class="mut">' + MBK.ago(x.at) + (x.via === "app" ? " · app" : x.via === "web" ? " · web" : "") + '</div></div><button class="btn ghost sm" data-del="1">🗑</button></div>'; }).join("")) + "</div>";
+    api({ action: "mb-h-list" }).then(function (r) { if (!r.ok) { if (!HIST && $("hl")) $("hl").innerHTML = '<div class="err">' + esc(r.error) + "</div>"; return; } var ch = JSON.stringify(r.items) !== JSON.stringify(HIST); HIST = r.items; if (ch && TAB === "hist") dHist(); });
+    [].forEach.call(VIEW.querySelectorAll("[data-h]"), function (d) { d.onclick = function (e) { var id = d.dataset.h; if (e.target.dataset.del) { api({ action: "mb-h-del", id: id }).then(function (r) { if (r.ok) { HIST = HIST.filter(function (x) { return x.id !== id; }); dHist(); } }); return; } openH(id); }; });
+  }
+  function openH(id) {
+    toast("Opening…"); api({ action: "mb-h-get", id: id }).then(function (r) {
+      if (!r.ok) return toast(r.error); var it = r.item, d = it.data || {};
+      if (it.kind === "msg") { M = { t: d.src || "", tone: d.tone || "chat", r: d, busy: 0 }; TAB = "msg"; return draw(); }
+      if (it.kind === "file") { var P = d.pairs || []; F = { name: it.title, st: "ok", kind: "old", msg: P.length + " texts (word list from history). Add the file again to download it in English.", list: P.map(function (x) { return x[0]; }), map: P.reduce(function (m, x) { m[x[0]] = x[1]; return m; }, {}), ch: {} }; TAB = "file"; draw(); if ($("fd")) { $("fd").textContent = "⬇ Word list (Excel)"; $("fd").onclick = function () { download(xlsx([{ name: "Words", rows: [["Chinese", "English"]].concat(P) }]), "words.xlsx"); }; } return; }
+      MBK.canvas(it.img).then(function (c) { var W = c.width, H = c.height; push(c, it.title); var S = SCR[SCR.length - 1]; S.lines = (d.lines || []).map(function (l) { return Object.assign({}, l, { x: l.x * W, y: l.y * H, w: l.w * W, h: l.h * H, lh: l.lh * H, bold: l.b }); }); S.about = d.about; S.app = d.about && d.about.app; S.chk = d.chk; S.fix = d.fix; S.hid = it.id; S.st = "done"; S.p = 1; S.msg = done(S); CUR = SCR.length - 1; SEL = ""; ZOOM = 0; TAB = "screen"; draw(); paintS(S); }).catch(function (e) { toast(e.message); });
+    });
+  }
+
+  // ---------- start: from the ✨ bubble, from another tool, or empty
+  MBK.onPaste(function (fs) { addFiles(fs); });
+  window.__pageBack = function () { if (SEL && $("dx")) { $("dx").click(); return true; } if (TAB !== "screen") { TAB = "screen"; draw(); return true; } return false; };
+  window.addEventListener("resize", function () { if (TAB === "screen" && SCR[CUR]) { ZOOM = 0; pic(SCR[CUR]); } });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && TAB === "hist") dHist(); });
+  try { var h0 = location.hash.replace("#", "").split("&")[0]; if (/^(screen|msg|file|dict|hist)$/.test(h0)) TAB = h0; } catch (e) { }
+  loadGloss(); draw();
+  var inn = MBK.take("bi-mb-in"), shots = []; if (MBK.sheet && B) { try { shots = JSON.parse(B.getShots ? B.getShots() : "[]") || []; } catch (e) { } }
+  if (inn && (inn.imgs || []).length) shots = inn.imgs;
+  if (shots.length) { var P0 = Promise.resolve(); shots.slice(-8).forEach(function (u) { P0 = P0.then(function () { return MBK.canvas(u).then(function (c) { push(c, (inn && inn.name) || (B && B.getSource && B.getSource()) || "Screen"); }); }).catch(function () { }); }); P0.then(function () { CUR = 0; TAB = "screen"; draw(); run(); }); }
+  else if (inn && inn.text) { M.t = inn.text; TAB = "msg"; draw(); }
+  else if (MBK.sheet && B) {
+    var sf = MBK.shared(), st = String(B.getText() || "").trim(), how = ""; try { how = B.from ? B.from() : ""; } catch (e) { }
+    if (sf.length) addFiles(sf); else if (st && (Z(st) || how === "select" || how === "share")) { M.t = st.slice(0, 6000); TAB = "msg"; draw(); if (how === "select") goMsg(); }   // text selected in another app: Chinese → English, anything else → Chinese
+  }
+  window.__MB = { S: SCR, add: addFiles, get F() { return F; } };
+})();
+</script>
+</body>
+</html>

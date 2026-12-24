@@ -34,6 +34,7 @@ textarea.tx{width:100%;min-height:130px;font:inherit;font-size:13px;border:1px s
   /*@@CORE@@*/
   var VIEW = $("view"), TAB = "new", IMGS = [], TXT = "", LIST = null, CFG = null, STS = [];
   function tabs() { $("tabs").innerHTML = [["new", "✍️ New requirement"], ["list", "🗂 Backlog & status"]].map(function (x) { return '<button data-t="' + x[0] + '" class="' + (TAB === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join(""); [].forEach.call($("tabs").querySelectorAll("button"), function (b) { b.onclick = function () { TAB = b.dataset.t; draw(); }; }); }
+  try { var pf = JSON.parse(localStorage.getItem("bi-itb-in") || "null"); localStorage.removeItem("bi-itb-in"); if (pf && pf.text && Date.now() - pf.t < 6e5) { TXT = pf.text; TAB = "new"; } } catch (e) { }   // from 🛟 War Room / 🀄 Mandarin Bridge
   function draw() { tabs(); if (TAB === "list") return dList(); dNew(); }
   function shrink(file) { return new Promise(function (res) { var r = new FileReader(); r.onload = function () { var im = new Image(); im.onload = function () { var k = Math.min(1, 1100 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.8)); }; im.src = r.result; }; r.readAsDataURL(file); }); }
   function dNew() {

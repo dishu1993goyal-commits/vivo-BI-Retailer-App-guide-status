@@ -188,7 +188,7 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
       CFG = r.cfg; KEYS = r.keys; EPS = r.endpoints;
       api({ action: "eapi-msg-get" }).then(function (m) { if (m && m.ok) MSG = Object.assign({ def: {}, p: {}, text: [] }, m.msg); });
       if (!KEYS[ENV].secret && KEYS.prod.secret && !KEYS.uat.secret) ENV = "prod";
-      if (!KEYS.prod.secret && !KEYS.uat.secret) TAB = "cfg";
+      if (!KEYS.prod.secret && !KEYS.uat.secret && TAB !== "fix") TAB = "cfg";   // the fix desk also works without a saved secret
       draw();
     });
   }

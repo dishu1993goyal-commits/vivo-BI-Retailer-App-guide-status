@@ -125,14 +125,22 @@ export async function fixAction(b, ctx) {
     const fj = firstJson(reqText), pj = fj ? tryJson(fj.text) : null;
     if (pj && pj.ok && pj.v && (pj.v.url || pj.v.headers) && ("body" in pj.v || "data" in pj.v || "requestBody" in pj.v)) {
       const v = pj.v, H = v.headers || {}; R = { kind: "log", url: v.url || "", method: String(v.method || "POST").toUpperCase(), headers: Array.isArray(H) ? H.map((h) => [h.key || h.name, h.value]) : Object.entries(H), body: typeof (v.body || v.data || v.requestBody) === "string" ? (v.body || v.data || v.requestBody) : JSON.stringify(v.body || v.data || v.requestBody), form: [], notes: [] };
-    } else R = { kind: "body", url: (reqText.match(/https?:\/\/[^\s'"<>]+/) || [""])[0], method: "", headers: [], body: fj ? fj.text : null, form: [], notes: [] };
+    } else {
+      R = { kind: "body", url: (reqText.match(/https?:\/\/[^\s'"<>]+/) || [""])[0], method: "", headers: [], body: fj ? fj.text : null, form: [], notes: [] };
+      (fj ? reqText.slice(0, fj.start) + "\n" + reqText.slice(fj.end) : reqText).split("\n").forEach((l) => { const m = l.match(/^\s*(?:-H\s+)?['"]?(content-type|content-length|accept(?:-[\w-]+)?|host|user-agent|cache-control|connection|authorization|gw-?signature)['"]?\s*:\s*['"]?(.+?)['"]?,?\s*$/i); if (m) R.headers.push([m[1], m[2]]); });   // headers pasted as plain lines
+    }
     const sg = reqText.match(/gw-?signature["']?\s*[:=]\s*["']?([^\s"',]+)/i); if (sg && !R.headers.some((h) => /signature/i.test(h[0]))) R.headers.push(["gwSignature", sg[1]]);
   }
   const H = (n) => { const x = R.headers.filter((h) => h[0].toLowerCase() === n.toLowerCase()); return x.length ? x[x.length - 1][1] : null; };
   const sigH = R.headers.filter((h) => /sign/i.test(h[0]));
 
   // 2) which environment
-  const envs = cfg.envs || {}, url = String(R.url || "").trim();
+  const envs = cfg.envs || {}; let url = String(R.url || "").trim(), nameOnly = "";
+  if (!url && R.kind === "body") { const fj0 = firstJson(reqText), out = fj0 ? reqText.slice(0, fj0.start) + "\n" + reqText.slice(fj0.end) : reqText; nameOnly = Object.keys(EAPI_ENDPOINTS).filter((k) => new RegExp("(^|[^A-Za-z])" + k + "([^A-Za-z]|$)", "i").test(out)).sort((x, y) => y.length - x.length)[0] || ""; }   // the name stands next to the body
+  if (/^\/?[A-Za-z]+$/.test(url)) { nameOnly = Object.keys(EAPI_ENDPOINTS).find((k) => k.toLowerCase() === url.replace("/", "").toLowerCase()) || ""; if (nameOnly) url = ""; }   // “POST processInstallment { … }”: the name of the API, not its address
+  const pathOnly = /^\/[^/]/.test(url);   // “POST /retail-emi/business/…” without a Host line: the address isn't shown
+  // What was pasted may be only a part of the call. A header that isn't shown is not the same as a header that wasn't sent.
+  const hdrShown = R.kind === "curl" || R.headers.some((h) => !/sign/i.test(h[0]));
   const urlEnv = ["prod", "uat"].find((e) => envs[e] && envs[e].url && url.toLowerCase().startsWith(envs[e].url.toLowerCase().replace(/\/gw\/\d+$/, "")));
   const e = ["prod", "uat"].includes(b.env) ? b.env : urlEnv || "uat", E = envs[e] || {}, K = keys[e] || {}, OK = keys[e === "prod" ? "uat" : "prod"] || {};
   if (b.env && urlEnv && b.env !== urlEnv) add("env-mismatch", "bad", "The URL is the " + ENVN[urlEnv] + " address, but you picked " + ENVN[b.env], "Production and UAT have different secrets and passwords.", "Use the " + ENVN[e] + " URL: " + (E.url || "(set it up)"), true);
@@ -155,12 +163,12 @@ export async function fixAction(b, ctx) {
   // 4) URL + endpoint
   const pm = url.match(/\/retail-emi\/business\/([A-Za-z]+)\/?(\?.*)?$/), named = pm ? pm[1] : (url.match(/\/([A-Za-z]+)\/?(\?.*)?$/) || [])[1] || "";
   const exactEp = Object.keys(EAPI_ENDPOINTS).find((k) => k === named), ciEp = Object.keys(EAPI_ENDPOINTS).find((k) => k.toLowerCase() === String(named).toLowerCase());
-  const guessed = !ep && !exactEp && !ciEp; if (!ep) ep = exactEp || ciEp || (obj ? detectEp(obj) : "") || "queryInstallment";
+  const guessed = !ep && !exactEp && !ciEp && !nameOnly; if (!ep) ep = exactEp || ciEp || nameOnly || (obj ? detectEp(obj) : "") || "queryInstallment";
   if (guessed) add("ep-guess", "info", "API worked out from the body: " + ep, "Pick the API at the top if the partner was calling a different one.", "", false);
   if (!url) add("no-url", "warn", "No URL was found in what was pasted", "", "Use " + (E.url || "the gateway URL") + "/retail-emi/business/" + ep);
   else {
     if (/^http:\/\//i.test(url)) add("http", "bad", "The URL uses http:// — the gateway only answers https://", "", "Use https://", true);
-    if (E.url && !url.toLowerCase().replace(/^http:/, "https:").startsWith(E.url.toLowerCase())) add("base", "bad", "The base address is not the " + ENVN[e] + " gateway", "Sent to: " + url.replace(/\/retail-emi.*$/, "") + " — expected: " + E.url, "Use " + E.url + "/retail-emi/business/" + ep, true);
+    if (E.url && !pathOnly && !url.toLowerCase().replace(/^http:/, "https:").startsWith(E.url.toLowerCase())) add("base", "bad", "The base address is not the " + ENVN[e] + " gateway", "Sent to: " + url.replace(/\/retail-emi.*$/, "") + " — expected: " + E.url, "Use " + E.url + "/retail-emi/business/" + ep, true);
     if (!pm) add("path", "bad", "The path is not /retail-emi/business/<api>", "Got: " + url.replace(/^https?:\/\/[^/]+/, ""), "Use " + (E.url || "") + "/retail-emi/business/" + ep, true);
     else if (!exactEp && ciEp) add("ep-case", "bad", "The API name has the wrong capital letters: " + named, "API names are case-sensitive.", "Use /retail-emi/business/" + ciEp, true);
     else if (!exactEp) { const near = Object.keys(EAPI_ENDPOINTS).sort((x, y) => lev(x, named) - lev(y, named))[0]; add("ep-unknown", "bad", "“" + named + "” is not one of vivo's APIs", "Closest: " + near, "Use /retail-emi/business/" + near, true); }
@@ -172,9 +180,11 @@ export async function fixAction(b, ctx) {
   if (R.method && R.method !== "POST") add("method", "bad", "The method is " + R.method + " — every API is POST", "", "Use -X POST (curl does this by itself when a body is given).", true);
   // 5) headers
   const ct = H("content-type");
-  if (!ct) add("ct-missing", "bad", "No Content-Type header", "Without it curl sends application/x-www-form-urlencoded and the gateway cannot read the JSON.", "Add -H 'Content-Type: application/json'", true);
+  if (!ct && !hdrShown) add("ct-missing", "info", "The Content-Type header isn't in what was pasted", "It must be application/json.", "", false);
+  else if (!ct) add("ct-missing", "bad", "No Content-Type header", "Without it curl sends application/x-www-form-urlencoded and the gateway cannot read the JSON.", "Add -H 'Content-Type: application/json'", true);
   else if (!/^application\/json(\s*;\s*charset=utf-?8)?$/i.test(ct.trim())) add("ct-wrong", "bad", "Content-Type is “" + ct + "”", "", "Use Content-Type: application/json", true);
-  if (!sigH.length) add("sig-missing", "bad", "No gwSignature header was sent", "Every call must carry gwSignature.", "Add the header gwSignature: Base64(invokerName)@#timestamp@#SHA256Hex(secret+timestamp+body)", true);
+  if (!sigH.length && !hdrShown) add("sig-missing", "info", "The gwSignature header isn't in what was pasted, so the signature can't be checked", "Paste the full cURL, or the headers with the body, to check it.", "", false);
+  else if (!sigH.length) add("sig-missing", "bad", "No gwSignature header was sent", "Every call must carry gwSignature.", "Add the header gwSignature: Base64(invokerName)@#timestamp@#SHA256Hex(secret+timestamp+body)", true);
   else {
     if (sigH.length > 1) add("sig-dup", "bad", "The signature header is sent " + sigH.length + " times", sigH.map((h) => h[0]).join(", "), "Send gwSignature once.", true);
     const hn = sigH[sigH.length - 1][0]; if (hn.toLowerCase() !== "gwsignature") add("sig-name", "bad", "The header is called “" + hn + "” — it must be gwSignature", "", "Rename the header to gwSignature", true);
@@ -303,7 +313,7 @@ export async function fixAction(b, ctx) {
     else if (rStatus === 404 || /page\s*not\s*found|404/.test(rTxt) && !res) add("res-404", "bad", "The gateway says this API isn't there (404)", "", "Check the path /retail-emi/business/" + ep + " — or the API is not opened for this invoker yet (ask vivo IT).", true);
     else if (/invoker|consumer/.test(rTxt) && /not|invalid|unknown|forbid/.test(rTxt)) add("res-invoker", "bad", "The gateway doesn't know / allow this invoker", "", "Use the invoker vivo IT gave for " + ENVN[e] + ": " + inv, true);
     else if (/time\s*(stamp)?\s*(is\s*)?(expire|invalid|out)|request\s*expired/.test(rTxt)) add("res-ts", "bad", "The gateway says the timestamp expired / is invalid", "", "Make a fresh millisecond timestamp for every call and sync the clock.", true);
-    else if (rsum && rsum.errorCode) add("res-biz", "info", "The gateway accepted the call — the API answered with business error " + rsum.errorCode, (rsum.errorMessage || rsum.msg || "") + " — this is not a signature problem: the signature, URL and login are fine.", "", true);
+    else if (rsum && rsum.errorCode) add("res-biz", "info", "The gateway accepted the call — the API answered with business error " + rsum.errorCode, (rsum.errorMessage || rsum.msg || "") + " — this is not a signature problem: the signature and URL" + (/^(INSUFFICIENT_PERMISSION|COMPANY_NAME_IS_NOT_EXISTS|CHECK_PARAM_MISSING)$/.test(rsum.errorCode) ? "" : " and login") + " are fine.", "", true);
     else if (rsum && (String(rsum.code) === "200") && rsum.processStatus !== false) add("res-ok", "good", "vivo answered success", "", "", true);
   }
 
@@ -331,9 +341,20 @@ export async function fixAction(b, ctx) {
 
   // 10) verdict: the first confirmed blocker in the order the gateway checks things
   const ORDER = ["sig-missing", "sig-name", "sig-dup", "sig-format", "base", "http", "path", "ep-case", "ep-unknown", "env-mismatch", "method", "ct-missing", "ct-wrong", "form-data", "urlencoded", "bom", "smart-quotes", "bad-json", "not-object", "no-body", "inv-plain", "inv-b64", "inv-newline", "inv-space", "inv-env", "inv-wrong", "ts-format", "ts-unit", "ts-len", "ts-skew", "ts-future", "hash-upper", "hash-lower", "hash-b64", "hash-shape", "secret-env", "hash-found", "canon", "hash-wrong", "invisible", "res-404", "res-invoker", "res-ts", "company-space", "company-case", "company-unknown", "pw-env", "pw-space", "pw-wrong"];
-  const bads = F.filter((x) => x.lvl === "bad").sort((x, y) => { const a1 = ORDER.indexOf(x.id), b1 = ORDER.indexOf(y.id); return (a1 < 0 ? 900 : a1) - (b1 < 0 ? 900 : b1); });
   const SIGG = /^(sig-|inv-|ts-|hash-|canon|secret-env|base|http|path|ep-|ct-|bom|smart-quotes|bad-json|form-data|urlencoded|no-body|not-object|env-mismatch|method|invisible|double-slash|query)/;
-  if (signFail && !bads.some((x) => SIGG.test(x.id))) { const ok = F.some((x) => x.id === "hash-ok"); const f = { id: "rejected-anyway", lvl: "bad", sure: false, title: ok ? "Our recomputation says the signature is right, but the gateway still rejected it" : "The gateway rejected the signature", detail: ok ? "So the difference is outside the maths: the call reached vivo too late after its timestamp (old / reused timestamp, slow retry), the body the partner's library really sends differs from the logged one, or the " + ENVN[e] + " gateway holds a different secret for invoker “" + inv + "” than the one in ⚙️ Set-up." : "", fix: ok ? "Ask the partner to make a fresh timestamp per call and log the exact bytes sent; if it still fails, test the same body here (▶ Test on vivo) — if ours passes, it's their client; if ours fails too, ask vivo IT to confirm the secret." : "", }; F.push(f); bads.unshift(f); }
+  // vivo's answer shows how far the call came. An answer from the API itself means the gateway accepted the address, the headers and the
+  // signature, so a difference in those can only be in what was pasted; and an answer about something else clears the fields too.
+  const ecode = rsum ? String(rsum.errorCode || "") : "", through = F.some((x) => x.id === "res-biz" || x.id === "res-ok");
+  const ABOUT = { CHECK_PARAM_MISSING: /^(missing-|field-case|old-|extra-|imei|amount|rocket|company-|pw-)/, COMPANY_NAME_IS_NOT_EXISTS: /^(company-|pw-env)/, INSUFFICIENT_PERMISSION: /^(pw-|company-)/, BI_IMEI_NOT_EXIST: /^imei/ }[ecode];
+  if (through) {
+    const gate = F.filter((x) => (x.lvl === "bad" || x.lvl === "warn") && (SIGG.test(x.id) || /^(no-url|trailing-slash)$/.test(x.id))); gate.forEach((x) => F.splice(F.indexOf(x), 1));
+    if (reqText.trim() && gate.some((x) => x.lvl === "bad")) add("gate-ok", "info", "vivo's API answered this call, so its address, headers and signature were accepted", "What was pasted is not exactly what was sent (" + gate.filter((x) => x.lvl === "bad").slice(0, 3).map((x) => x.title).join("; ") + ") — so this is not the cause.", "", false);
+    F.forEach((x) => { if ((x.lvl === "bad" || (x.lvl === "warn" && /^(company-|pw-)/.test(x.id))) && !(ABOUT && ABOUT.test(x.id))) { x.lvl = "warn"; x.sure = false; x.cleared = 1; x.detail = (x.detail ? x.detail + " " : "") + (ecode ? "vivo's answer (" + ecode + ") is about something else, so this is not why the call was refused." : "vivo answered success, so this didn't stop the call."); } });
+  }
+  const bads = F.filter((x) => x.lvl === "bad").sort((x, y) => { const a1 = ORDER.indexOf(x.id), b1 = ORDER.indexOf(y.id); return (a1 < 0 ? 900 : a1) - (b1 < 0 ? 900 : b1); });
+  if (signFail && !bads.some((x) => SIGG.test(x.id))) { const ok = F.some((x) => x.id === "hash-ok"); const f = { id: "rejected-anyway", lvl: "bad", sure: false, title: ok ? "Our recomputation says the signature is right, but the gateway still rejected it" : "The gateway rejected the signature", detail: ok ? "So the difference is outside the maths: the call reached vivo too late after its timestamp (old / reused timestamp, slow retry), the body the partner's library really sends differs from the logged one, or the " + ENVN[e] + " gateway holds a different secret for invoker “" + inv + "” than the one in ⚙️ Set-up." : "", fix: ok ? "Ask the partner to make a fresh timestamp per call and log the exact bytes sent; if it still fails, test the same body here (▶ Test on vivo) — if ours passes, it's their client; if ours fails too, ask vivo IT to confirm the secret." : "", };
+    if (!ok && !SIGV) { f.detail = "The gwSignature header isn't in what was pasted, so the exact mistake can't be named yet."; f.fix = "Ask the partner for the full cURL of the same call (with the gwSignature header) and paste it here."; }
+    F.push(f); bads.unshift(f); }
   const pool0 = signFail ? bads.filter((x) => SIGG.test(x.id) || x.id === "rejected-anyway") : bads;
   const root = pool0.find((x) => x.sure) || pool0[0] || bads.find((x) => x.sure && x.id !== "res-sign") || bads[0] || null;
   const verdict = root ? "fail" : F.some((x) => x.id === "hash-ok") || F.some((x) => x.id === "res-ok" || x.id === "res-biz") ? "pass" : "check";
@@ -342,7 +363,7 @@ export async function fixAction(b, ctx) {
 
   // 11) a reply for the partner (built from the findings; AI only rewrites it more simply when asked)
   const fixes = bads.filter((x) => x.fix).map((x, i) => (i + 1) + ". " + x.title + "\n   → " + x.fix);
-  let reply = "Hi " + (partner || "team") + ",\n\nWe checked the " + ENVN[e] + " request you shared for " + ep + ".\n\n" + (root ? "Root cause: " + root.title + (root.detail ? "\n" + root.detail : "") + "\n\nPlease correct:\n" + (fixes.join("\n") || "—") : "We found no error in the request itself; the signature and fields are correct.") +
+  let reply = "Hi " + (partner || "team") + ",\n\nWe checked the " + ENVN[e] + " request you shared for " + ep + ".\n\n" + (root ? "Root cause: " + root.title + (root.detail ? "\n" + root.detail : "") + "\n\nPlease correct:\n" + (fixes.join("\n") || "—") : (ecode ? "We found no error in the request itself. vivo's system answered " + ecode + (rsum.errorMessage || rsum.msg ? " (" + str(rsum.errorMessage || rsum.msg, 200) + ")" : "") + ", which is about this IMEI / store / model, not about the way the API is called." : !sigH.length ? "We found no error in what was shared. To check the signature too, please send the full cURL with its headers." : "We found no error in the request itself; the signature and fields are correct.")) +
     (fixed ? "\n\nCorrect request (" + ENVN[e] + "):\nPOST " + fixed.url + "\nHeaders:\n  Content-Type: application/json\n  gwSignature: Base64(\"" + fixed.invoker + "\") + \"@#\" + timestamp + \"@#\" + SHA256Hex(secret + timestamp + body)\n  Base64(\"" + fixed.invoker + "\") = " + fixed.invB64 + "\n  timestamp = current time in " + (sigMode === "secs" ? "seconds" : "milliseconds (13 digits)") + ", new for every call\nBody (send exactly this one line, this field order — and sign the very same string):\n" + fixed.body + "\n\nEasiest: import the attached Postman collection, fill the variables secret and password (Collection → Variables) and press Send — it signs every request by itself.\n\nShell script that signs and sends it:\n" + fixed.script : "") + "\n\nRegards,\nvivo Business Innovation";
   if (b.ai && askAI) {
     const r = await askAI(envV, "Rewrite this as a short, polite, very clear e-mail to the partner's developer. Keep every technical value (URL, body, header format, script) exactly as written. No new facts.", maskPw(reply, realPw), [], aiFetch, { maxTokens: 1800, label: "DRAFT", budgetMs: 20000, callMs: 18000 });

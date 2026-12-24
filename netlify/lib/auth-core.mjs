@@ -957,7 +957,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
     "kb-list", "kb-read", "kb-get", "kb-att", "kb-save", "kb-delete",
     "aff-catalog", "aff-model", "aff-many", "aff-states", "aff-report-add", "aff-report-delete", "aff-report-verify", "aff-photo", "aff-refresh", "aff-hide", "aff-status", "aff-refresh-stale", "aff-keys", "aff-keys-test", "aff-model-edit", "aff-images", "aff-tpl-get", "aff-tpl-set", "aff-report-bulk", "aff-report-ai", "aff-amounts",
     "admin-security", "admin-set-auth", "admin-pwreq-decide", "admin-email-test", "admin-email-config", "admin-admin-emails", "vchat-link", "vdir-get", "vdir-import", "vdir-upsert", "vdir-delete", "vdir-unlink"];
-  const NEW_PREFIX = /^(cl|pdk|hot|rh|vx|bp|ph|ap|cr|dx|cs|vg|rpl|bot|eapi|hr|pc|ms|xm|oa|st|pp|sq|sf|tlk|ux|mod|faq|help|esc|flow|scheme|disp|hyg|quiz|poll|wall|recog|people|engage|autorep|inv|cust|ct|cxx|master|tl|sc|ml|theme|bnr|map|face|ins|board|cal|fest|launch|mkt|tr|my|acc|ds|pm|pt|rw|nl|ag|geo|store|phub|advis|scha|rp|pln|spol|roledir|rtp|iub|so|roi|fc|cmp|aid|man|bm|sal|kh|lh|ls|lt|mp|cv|du|ar|vbm|vmis|vai|meet|itb|r360|vcmd|gl|uat|xmap|mm|lin|apb|rad|au|uic|brd|sapi|lact|alg|fsw|de)-/;
+  const NEW_PREFIX = /^(cl|pdk|hot|rh|vx|bp|ph|ap|cr|dx|cs|vg|rpl|bot|eapi|hr|pc|ms|xm|oa|st|pp|sq|sf|tlk|ux|mod|faq|help|esc|flow|scheme|disp|hyg|quiz|poll|wall|recog|people|engage|autorep|inv|cust|ct|cxx|master|tl|sc|ml|theme|bnr|map|face|ins|board|cal|fest|launch|mkt|tr|my|acc|ds|pm|pt|rw|nl|ag|geo|store|phub|advis|scha|rp|pln|spol|roledir|rtp|iub|so|roi|fc|cmp|aid|man|bm|sal|kh|lh|ls|lt|mp|cv|du|ar|vbm|vmis|vai|meet|itb|r360|vcmd|gl|uat|xmap|mm|lin|apb|rad|au|uic|brd|sapi|lact|alg|fsw|de|mb|wr)-/;
   if (SESSION_ACTIONS.includes(b.action) || NEW_PREFIX.test(b.action) || b.action === "hub" || b.action === "hub-seen" || b.action === "hub-seen-get") {
     const key = userKey(b.username), lnk = /^lnk_/i.test(String(b.username || "")), recKey = key ? (lnk ? "lnkuser:" + key : uKeyOf(key)) : "";
     const rec = key ? await store.get(recKey) : null;
@@ -997,6 +997,11 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
     if (/^mm-/.test(b.action)) { if (rec.linkOnly) return json(403, { ok: false, error: "Not available on a shared link." }); const { mmAction } = await import("./mm-core.mjs"); return mmAction(b, { store, t, app, rec, env, aiFetch, askAI }); }
     if (/^(gl|uat|xmap)-/.test(b.action)) { if (rec.linkOnly) return json(403, { ok: false, error: "Not available on a shared link." }); const { aix2Action } = await import("./aix2-core.mjs"); return aix2Action(b, { store, t, app, key, rec, env, aiFetch, askAI, pool, apiFetch: mailFetch }); }
     if (/^(meet|itb|r360|vcmd)-/.test(b.action)) { if (rec.linkOnly) return json(403, { ok: false, error: "Not available on a shared link." }); const { aixAction } = await import("./aix-core.mjs"); return aixAction(b, { store, t, app, key, rec, env, aiFetch, askAI, routerChat }); }
+    if (/^(mb|wr)-/.test(b.action)) {   // 🀄 Mandarin Bridge · 🛟 War Room
+      if (rec.linkOnly) return json(403, { ok: false, error: "Not available on a shared link." });
+      const X = { store, t, app, key, rec, env, aiFetch, askAI, jobFetch, siteUrl: env.SITE_URL || "" };
+      return b.action.startsWith("mb-") ? (await import("./mb-core.mjs")).mbAction(b, X) : (await import("./wr-core.mjs")).wrAction(b, X);
+    }
     if (b.action.startsWith("vai-")) { if (rec.linkOnly) return json(403, { ok: false, error: "Not available on a shared link." }); return vaiOwner(b, { store, t, app, key, rec, env, aiFetch, askAI, jobFetch, siteUrl: env.SITE_URL || "" }); }
     if (b.action.startsWith("vdir-")) return vchatAdminAction(b, { store, t, app, rec, pool, normalizePhone, logEvent });
     const surveyCtx = () => ({ store, t, app, rec, key, who, sameUser, userKey, pool, logEvent, askAI, env, aiFetch });
@@ -1078,7 +1083,8 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
       } catch (e) { } })(), (async () => {
       try { geoReq = (await pool(await store.list("geoq:"), 40, (k) => store.get(k))).filter((q) => q && q.to.app === app && q.to.key === key && q.status === "pending" && q.exp > t).length; } catch (e) { } })(), (async () => {
       try { const cs = await cachedSnapshot(store); if (cs) { const al = await alertsFor(store, pool, cs.snap, app, rec), seen = ((await store.get(`insseen:${app}:${key}`)) || { ids: [] }).ids; insAlerts = al.filter((x) => !seen.includes(x.id) && (app !== "admin" || x.sev === "high")).length; } } catch (e) { } })()]);
-      return json(200, { ok: true, surveys: sv, supportUnread: su.unread || 0, chat, matrix, pwreq, modules: mods,
+      const wrN = rec.linkOnly ? 0 : await safe((async () => (await import("./wr-core.mjs")).wrOpen(store, app, key))(), 0);   // 🛟 answers not looked at yet
+      return json(200, { ok: true, wr: wrN, surveys: sv, supportUnread: su.unread || 0, chat, matrix, pwreq, modules: mods,
         disputes: { unread: dp.unread || 0, assigned: dp.assignedOpen || 0, breached: dp.breached || 0 }, hygiene: hy.pending || 0, quizNew: mods.quiz ? en.quizNew || 0 : 0, pollNew: mods.polls ? en.pollNew || 0 : 0, autorep: ar.fresh || 0, iub: iubN.n || 0, hoReports: ml.fresh || 0, tlk, vai: vaiN, insAlerts, notices, calSoon, pinned, geoReq });
     }
     // ✨ tools not opened yet (highlighted in the hub until first opened) — pages opened, plus tools used in the last 60 days

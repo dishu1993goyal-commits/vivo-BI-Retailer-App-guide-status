@@ -5,6 +5,7 @@
 //   pplog:<id>       { id, at, by, src, f, heads[], rows[][], msg, trunc }   ·   pplog:<id>:p<i> { rows } the next parts
 //   📦 over 50,000 rows (up to 10 lakh): packed by tools/robots/logx.js → pplog:<id> { …, rows: [], cx: header } · pplog:<id>:p<i> { ix: [block numbers], b: [base64 blocks] }
 import { EAPI_ENDPOINTS } from "./emiapi-core.mjs";
+import { saveIndex } from "./logjudge.mjs";   // a small index per part (IMEIs + failure counts), so 🛟 War Room finds an IMEI without reading every row
 const J = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const s = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n);
 const KEEP = 30, KEEP_BIG = 5;   // 📦 packed reads (over 50,000 rows) are several MB each: only the newest 5 stay
@@ -29,7 +30,7 @@ export async function plogAction(b, ctx) {
   const idx = async () => (await store.get("pplog:idx")) || [];
   if (b.action === "pp-log-list") return J(200, { ok: true, runs: await idx() });
   if (b.action === "pp-log-get") { const x = await store.get("pplog:" + s(b.id, 30)); return x ? J(200, { ok: true, run: x }) : J(404, { ok: false, error: "Not found" }); }
-  const delRun = async (id) => { let n = 1; try { const x = await store.get("pplog:" + id); n = (x && +x.parts) || 1; } catch (e) { } try { await store.delete("pplog:" + id); } catch (e) { } for (let i = 1; i < Math.min(n, 400); i++) { try { await store.delete("pplog:" + id + ":p" + i); } catch (e) { } } };
+  const delRun = async (id) => { let n = 1; try { const x = await store.get("pplog:" + id); n = (x && +x.parts) || 1; } catch (e) { } try { await store.delete("pplog:" + id); await store.delete("pplog:" + id + ":x0"); } catch (e) { } for (let i = 1; i < Math.min(n, 400); i++) { try { await Promise.all([store.delete("pplog:" + id + ":p" + i), store.delete("pplog:" + id + ":x" + i)]); } catch (e) { } } };
   const cleanRows = (R) => (Array.isArray(R) ? R : []).slice(0, 1100000).map((r) => (Array.isArray(r) ? r : []).slice(0, 100).map((c) => String(c == null ? "" : c).slice(0, 12100)));
   if (b.action === "pp-log-del") { const L = (await idx()).filter((x) => x.id !== s(b.id, 30)); await store.set("pplog:idx", L); await delRun(s(b.id, 30)); return J(200, { ok: true, runs: L }); }
   // 📦 big reads (up to 50,000 rows) go up and come back in parts of ~3.5 MB — one request can't carry more than ~6 MB
@@ -46,6 +47,7 @@ export async function plogAction(b, ctx) {
     const rows = cleanRows(b.rows); if (!rows.length) return J(400, { ok: false, error: "No rows" });
     if (JSON.stringify(rows).length > 5_500_000) return J(413, { ok: false, error: "Part too big" });
     await store.set("pplog:" + id + ":p" + i, { rows });
+    await saveIndex(store, id, i, { src: run.src, heads: run.heads, parts: run.parts, at: run.at }, rows);
     return J(200, { ok: true });
   }
   if (b.action === "pp-log-part-get") { const id = s(b.id, 30), i = Math.floor(+b.i); if (!(i >= 1 && i < 400)) return J(400, { ok: false, error: "Bad part" }); const x = await store.get("pplog:" + id + ":p" + i); return x ? J(200, x.ix ? { ok: true, ix: x.ix, b: x.b } : { ok: true, rows: x.rows || [] }) : J(404, { ok: false, error: "Part not found" }); }
@@ -61,6 +63,7 @@ export async function plogAction(b, ctx) {
     const old = L.splice(KEEP); let nb = 0; for (let i = 0; i < L.length; i++) if (L[i].big && ++nb > KEEP_BIG) { old.push(L[i]); L.splice(i--, 1); }
     await store.set("pplog:idx", L);
     for (const x of old) await delRun(x.id);
+    if (!cx) await saveIndex(store, id, 0, run, rows);
     return J(200, { ok: true, id, runs: L });
   }
   if (b.action === "pp-log-ai") {
