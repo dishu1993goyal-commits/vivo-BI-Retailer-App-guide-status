@@ -2,11 +2,12 @@
 //   old APIs · IMEI Query System → Imeis Query → Imei Opera Logs (vivo_ilog.js)      new APIs · vWork → EMI Mgmt → EMI configuration → EMI log (vivo_elog.js)
 // The page sends the rows here to keep them (view / export / analyse later, on the web and the app alike) and asks the AI for root causes.
 //   pplog:idx        [{ id, at, by, src, n, ok, fail, f, msg }]   newest first, last 30
-//   pplog:<id>       { id, at, by, src, f, heads[], rows[][], msg, trunc }
+//   pplog:<id>       { id, at, by, src, f, heads[], rows[][], msg, trunc }   ·   pplog:<id>:p<i> { rows } the next parts
+//   📦 over 50,000 rows (up to 10 lakh): packed by tools/robots/logx.js → pplog:<id> { …, rows: [], cx: header } · pplog:<id>:p<i> { ix: [block numbers], b: [base64 blocks] }
 import { EAPI_ENDPOINTS } from "./emiapi-core.mjs";
 const J = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const s = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n);
-const KEEP = 30;
+const KEEP = 30, KEEP_BIG = 5;   // 📦 packed reads (over 50,000 rows) are several MB each: only the newest 5 stay
 // old portal operatemethod ↔ new vWork API (vivo's mapping)
 const OLD_NEW = { GetIMEIInfoWithNoBlock_NEW: "queryInstallment", GetImeiInfoWithNoBlock_NEW: "queryInstallment", GetImeiInfo_NEW: "processInstallment", GetIMEIInfo_NEW: "processInstallment", UpdateImeiInfo: "releaseInstallment", Flag02: "processTradeIn", Getimeiinfo_retailer: "processTradeInRetail", GetImeiInfo_Retailer: "processTradeInRetail", GetIMEIActivation: "processServiceProtection", GetIMEISoldStatus: "processBuyback", GetImeiSoldStatus: "processBuyback" };
 
@@ -18,45 +19,56 @@ Write for the HO business user and for the partner's developer:
 3. **Fix for the partner** — per partner: what to change, and a corrected request body as JSON in a code block (keep their values, fix only what is wrong; never show a real password — write "<your password>").
 4. **Fix on vivo's side** — what BI / IT should check or configure (permissions, stock, mapping), if any.
 5. **Old vs new** — if both are present: differences between old and new API behaviour that explain failures (renamed / removed / new mandatory fields).
+The error text and errorCode in the logs are vivo's own words: quote them exactly and never replace them with another message ("BI note" lines are the app's explanation, not vivo's message).
 Be precise and practical; don't invent facts not in the logs; say "needs checking" when unsure. Same language as the question (Hindi or English).`;
 
+const ints = (a) => (Array.isArray(a) ? a : []).slice(0, 400).map((n) => Math.max(0, Math.floor(+n) || 0));
+const cleanCx = (c) => ({ v: 1, src: c.src === "old" ? "old" : "new", n: Math.min(1000000, Math.floor(+c.n) || 0), ok: Math.floor(+c.ok) || 0, fail: Math.floor(+c.fail) || 0, nf: Math.floor(+c.nf) || 0, no: Math.floor(+c.no) || 0, nb: Math.floor(+c.nb), cols: ints(c.cols), dict: ints(c.dict), det: (Array.isArray(c.det) ? c.det : []).slice(0, 400).map((d) => ({ b: ints(d && d.b), lo: Math.floor(+(d && d.lo)) || 0, hi: Math.floor(+(d && d.hi)) || 0, n: Math.floor(+(d && d.n)) || 0 })) });
 export async function plogAction(b, ctx) {
   const { store, t, rec, env, askAI, aiFetch } = ctx, by = (rec && (rec.fullName || rec.username)) || "";
   const idx = async () => (await store.get("pplog:idx")) || [];
   if (b.action === "pp-log-list") return J(200, { ok: true, runs: await idx() });
   if (b.action === "pp-log-get") { const x = await store.get("pplog:" + s(b.id, 30)); return x ? J(200, { ok: true, run: x }) : J(404, { ok: false, error: "Not found" }); }
-  const delRun = async (id) => { let n = 1; try { const x = await store.get("pplog:" + id); n = (x && +x.parts) || 1; } catch (e) { } try { await store.delete("pplog:" + id); } catch (e) { } for (let i = 1; i < Math.min(n, 40); i++) { try { await store.delete("pplog:" + id + ":p" + i); } catch (e) { } } };
-  const cleanRows = (R) => (Array.isArray(R) ? R : []).slice(0, 1100000).map((r) => (Array.isArray(r) ? r : []).slice(0, 100).map((c) => String(c == null ? "" : c).slice(0, 4000)));
+  const delRun = async (id) => { let n = 1; try { const x = await store.get("pplog:" + id); n = (x && +x.parts) || 1; } catch (e) { } try { await store.delete("pplog:" + id); } catch (e) { } for (let i = 1; i < Math.min(n, 400); i++) { try { await store.delete("pplog:" + id + ":p" + i); } catch (e) { } } };
+  const cleanRows = (R) => (Array.isArray(R) ? R : []).slice(0, 1100000).map((r) => (Array.isArray(r) ? r : []).slice(0, 100).map((c) => String(c == null ? "" : c).slice(0, 12100)));
   if (b.action === "pp-log-del") { const L = (await idx()).filter((x) => x.id !== s(b.id, 30)); await store.set("pplog:idx", L); await delRun(s(b.id, 30)); return J(200, { ok: true, runs: L }); }
   // 📦 big reads (up to 50,000 rows) go up and come back in parts of ~3.5 MB — one request can't carry more than ~6 MB
   if (b.action === "pp-log-part") {
     const id = s(b.id, 30), i = Math.floor(+b.i), run = await store.get("pplog:" + id);
     if (!run) return J(404, { ok: false, error: "Not found" });
     if (!(i >= 1 && i < (+run.parts || 1))) return J(400, { ok: false, error: "Bad part" });
+    if (run.cx) {   // blocks of a packed read
+      const nb = +run.cx.nb || 0, ix = (Array.isArray(b.ix) ? b.ix : []).map(Number), B = (Array.isArray(b.b) ? b.b : []).map(String);
+      if (!ix.length || ix.length !== B.length || ix.some((n) => !(n >= 0 && n < nb)) || B.some((x) => !/^[A-Za-z0-9+/]*={0,2}$/.test(x))) return J(400, { ok: false, error: "Bad blocks" });
+      if (B.reduce((a, x) => a + x.length, 0) > 5_500_000) return J(413, { ok: false, error: "Part too big" });
+      await store.set("pplog:" + id + ":p" + i, { ix, b: B }); return J(200, { ok: true });
+    }
     const rows = cleanRows(b.rows); if (!rows.length) return J(400, { ok: false, error: "No rows" });
     if (JSON.stringify(rows).length > 5_500_000) return J(413, { ok: false, error: "Part too big" });
     await store.set("pplog:" + id + ":p" + i, { rows });
     return J(200, { ok: true });
   }
-  if (b.action === "pp-log-part-get") { const id = s(b.id, 30), i = Math.floor(+b.i); if (!(i >= 1 && i < 400)) return J(400, { ok: false, error: "Bad part" }); const x = await store.get("pplog:" + id + ":p" + i); return x ? J(200, { ok: true, rows: x.rows || [] }) : J(404, { ok: false, error: "Part not found" }); }
+  if (b.action === "pp-log-part-get") { const id = s(b.id, 30), i = Math.floor(+b.i); if (!(i >= 1 && i < 400)) return J(400, { ok: false, error: "Bad part" }); const x = await store.get("pplog:" + id + ":p" + i); return x ? J(200, x.ix ? { ok: true, ix: x.ix, b: x.b } : { ok: true, rows: x.rows || [] }) : J(404, { ok: false, error: "Part not found" }); }
   if (b.action === "pp-log-save") {
     const heads = (Array.isArray(b.heads) ? b.heads : []).slice(0, 100).map((h) => s(h, 60)), rows = cleanRows(b.rows), parts = Math.max(1, Math.min(400, Math.floor(+b.parts) || 1));
-    if (!heads.length || !rows.length) return J(400, { ok: false, error: "No log rows to keep" });
+    const cx = b.cx && typeof b.cx === "object" && +b.cx.nb > 0 && +b.cx.nb <= 400 && +b.cx.n > 0 ? cleanCx(b.cx) : null;
+    if (!heads.length || !rows.length && !cx) return J(400, { ok: false, error: "No log rows to keep" });
     const id = "lg" + t.toString(36) + Math.random().toString(36).slice(2, 6), src = b.src === "old" ? "old" : b.src === "evd" ? "evd" : "new";
-    const run = { id, at: t, by, src, f: b.f || {}, heads, rows, parts, msg: s(b.msg, 300), trunc: !!b.trunc, how: s(b.how, 30) || "portal", nSample: b.nSample != null ? Math.max(0, Math.floor(+b.nSample) || 0) : undefined, sum: b.sum && typeof b.sum === "object" && Array.isArray(b.sum.heads) ? b.sum : undefined, diag: b.diag && typeof b.diag === "object" ? { fast: !!b.diag.fast, err: s(b.diag.err, 60), keys: (Array.isArray(b.diag.keys) ? b.diag.keys : []).slice(0, 60).map((k) => s(k, 40)) } : null };
+    const run = { id, at: t, by, src, f: b.f || {}, heads, rows, parts, cx: cx || undefined, msg: s(b.msg, 300), trunc: !!b.trunc, how: s(b.how, 30) || "portal", nSample: b.nSample != null ? Math.max(0, Math.floor(+b.nSample) || 0) : undefined, sum: b.sum && typeof b.sum === "object" && Array.isArray(b.sum.heads) ? b.sum : undefined, diag: b.diag && typeof b.diag === "object" ? { fast: !!b.diag.fast, err: s(b.diag.err, 60), keys: (Array.isArray(b.diag.keys) ? b.diag.keys : []).slice(0, 60).map((k) => s(k, 40)) } : null };
     if (JSON.stringify(run).length > 5_500_000) return J(413, { ok: false, error: "Too many rows to keep at once — narrow the dates" });
     await store.set("pplog:" + id, run);
-    const L = await idx(); L.unshift({ id, at: t, by, src, n: parts > 1 || b.sum ? Math.min(1100000, +b.total || rows.length) : rows.length, ok: +b.okN || 0, fail: +b.failN || 0, f: b.f || {}, msg: run.msg, how: run.how });
-    for (const x of L.splice(KEEP)) await delRun(x.id);
+    const L = await idx(); L.unshift({ id, at: t, by, src, big: cx ? 1 : undefined, n: cx ? cx.n : parts > 1 || b.sum ? Math.min(1100000, +b.total || rows.length) : rows.length, ok: +b.okN || 0, fail: +b.failN || 0, f: b.f || {}, msg: run.msg, how: run.how });
+    const old = L.splice(KEEP); let nb = 0; for (let i = 0; i < L.length; i++) if (L[i].big && ++nb > KEEP_BIG) { old.push(L[i]); L.splice(i--, 1); }
     await store.set("pplog:idx", L);
+    for (const x of old) await delRun(x.id);
     return J(200, { ok: true, id, runs: L });
   }
   if (b.action === "pp-log-ai") {
     if (!askAI) return J(500, { ok: false, error: "AI not available" });
     const rules = Object.entries(EAPI_ENDPOINTS).map(([k, v]) => `${k} (${v.biz}; old: ${v.name}): mandatory ${(v.fields || []).filter((f) => f !== "password").join(", ")}. ${s(v.desc, 240)}`).join("\n");
     const ctxt = "API RULES (new vWork APIs):\n" + rules + "\nOLD operatemethod → NEW API: " + Object.entries(OLD_NEW).map(([a, c]) => a + "→" + c).join(", ") +
-      "\nOLD APIs are SOAP (not JSON): the response Status decides — blocking / query APIs (GetImeiInfo_NEW, GetIMEIInfoWithNoBlock_NEW, Flag, Flag02, GetIMEIActivation, GetIMEISoldStatus, Getimeiinfo_retailer…): 1 = success, 0 = failure; unblocking APIs (UpdateImeiInfo, unblockimei): 0 = success, 2 = failure; -1 = wrong credentials (strUID / strPwd). Old request fields: strUID (partner user), strPwd, strIMEI… RetailEMIWriter / EmiSerialCodeCheck are vivo's internal steps (code 200 / code 0 \"Request Success\" = fine).\nNEW APIs (vWork) are JSON: success = code 200 and processStatus true (or a data result without errorMessage).\n\nSUMMARY FROM THE APP:\n" + String(b.summary || "").slice(0, 14000) +
-      "\n\nSAMPLES (failed first, then successful):\n" + (Array.isArray(b.samples) ? b.samples : []).slice(0, 30).map((x, i) => `#${i + 1} [${s(x.status, 10)}] ${s(x.src, 4)} · ${s(x.partner, 60)} · ${s(x.api, 60)} · ${s(x.time, 30)} · IMEI ${s(x.imei, 20)}\nREQUEST: ${String(x.req || "").replace(/("password"\s*:\s*")[^"]*"/gi, '$1***"').slice(0, 1500)}\nRESPONSE: ${String(x.res || "").slice(0, 1200)}${x.why ? "\nAPP FOUND: " + s(x.why, 300) : ""}`).join("\n\n");
+      "\nOLD APIs are SOAP (not JSON): the response Status decides — blocking / query APIs (GetImeiInfo_NEW, GetIMEIInfoWithNoBlock_NEW, Flag, Flag02, GetIMEIActivation, GetIMEISoldStatus, Getimeiinfo_retailer…): 1 = success, 0 = failure; unblocking APIs (UpdateImeiInfo, unblockimei): 0 = success, 2 = failure; -1 = wrong credentials (strUID / strPwd). Old request fields: strUID (partner user), strPwd, strIMEI… RetailEMIWriter / EmiSerialCodeCheck are vivo's internal steps (code 200 / code 0 \"Request Success\" = fine).\nNEW APIs (vWork) are JSON: success = code 200 and processStatus true (or a data result without errorMessage). A business failure carries errorCode + message.\n\nSUMMARY FROM THE APP:\n" + String(b.summary || "").slice(0, 14000) +
+      "\n\nSAMPLES (failed first, then successful):\n" + (Array.isArray(b.samples) ? b.samples : []).slice(0, 30).map((x, i) => `#${i + 1} [${s(x.status, 10)}] ${s(x.src, 4)} · ${s(x.partner, 60)} · ${s(x.api, 60)} · ${s(x.time, 30)} · IMEI ${s(x.imei, 20)}\nREQUEST: ${String(x.req || "").replace(/("password"\s*:\s*")[^"]*"/gi, '$1***"').slice(0, 1500)}\nRESPONSE: ${String(x.res || "").slice(0, 1200)}${x.why ? "\nBI NOTE: " + s(x.why, 300) : ""}`).join("\n\n");
     const r = await askAI(env, s(b.q, 600) || "Find the root causes of the failed requests and give the partner-ready fixes.", ctxt, [], aiFetch, { system: AI_SYS, label: "API LOGS", ctxMax: 40000, maxTokens: 3500, task: "think", budgetMs: 26000, callMs: 23000 });
     if (!r || !r.ok) return J(502, { ok: false, error: r && r.notConfigured ? "AI is not set up yet — add a key in 🔀 AI Router." : "The AI is busy — try again in a minute." });
     return J(200, { ok: true, answer: r.text, model: r.model || "" });

@@ -6,6 +6,128 @@
    Called about once a second: window.__biIlogRun(job), job = { id, mode: "ilog", f: { username, method, from, to, imeis: [] }, max }
    Returns JSON { s: login|run|you|done|err|stopped, msg, pct, heads, rows, total, trunc } */
 (function () {
+  /*@@LOGX*/
+/* 📜 API log rows — one shared piece of code for the readers inside vWork / the IMEI Query System and for the BI tool (tools/pages/build.py puts it
+   into vivo_elog.js, vivo_ilog.js and prodperm.html). one(): status + the error text EXACTLY as the portal's Response shows it. enc / dec: up to
+   10 lakh rows packed small (columns + dictionaries, gzip), with the whole Request / Response kept for the failed rows first. */
+var LOGX = (function () {
+  "use strict";
+  var MK = ["errorMessage", "errorMsg", "errMsg", "errormessage", "ErrorMessage", "message", "Message", "msg", "Msg", "localizedMessage", "exceptionMessage", "detailMessage", "error_description", "faultstring", "reason", "Reason", "remark", "description", "error"], CK = ["errorCode", "errCode", "error_code", "ErrorCode", "subCode", "bizCode"];
+  function clean(v) { return String(v == null ? "" : v).replace(/\s+/g, " ").trim(); }
+  function junk(v) { return !v || /^(null|undefined|nil|none|true|false|\{\}|\[\]|-|0|200|ok|success(ful(ly)?)?|request success|operation success(ful)?|成功|操作成功|请求成功)[.!]?$/i.test(v); }
+  function pj(v) { if (v == null) return null; if (typeof v === "object") return v; var t = String(v).trim(); if (!/^[\[{"]/.test(t)) return null; try { var o = JSON.parse(t); if (typeof o === "string" && /^\s*[\[{]/.test(o)) { try { o = JSON.parse(o); } catch (e) { } } return o && typeof o === "object" ? o : null; } catch (e) { return null; } }
+  function deep(o, k, d) { if (!o || typeof o !== "object" || (d || 0) > 5) return undefined; if (k in o && o[k] != null && o[k] !== "") return o[k]; for (var x in o) { if (/stack|trace/i.test(x)) continue; var v = deep(o[x], k, (d || 0) + 1); if (v !== undefined) return v; } return undefined; }
+  function un(s) { return String(s).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&amp;/g, "&"); }
+  function unj(s) { try { return JSON.parse('"' + s.replace(/\\$/, "") + '"'); } catch (e) { return s; } }
+  // every message the response carries, word for word (top level first, repeated ones once)
+  function msgs(t, o) {
+    var out = [], add = function (v) { if (v && typeof v === "object") return; v = clean(v); if (!junk(v) && out.indexOf(v) < 0) out.push(v); };
+    if (o) (function walk(x, d) {
+      if (!x || typeof x !== "object" || d > 6) return; if (Array.isArray(x)) { x.slice(0, 5).forEach(function (y) { walk(y, d + 1); }); return; }
+      MK.forEach(function (k) { if (k in x) { var v = x[k]; if (typeof v === "string" && /^\s*[\[{]/.test(v)) { var j = pj(v); if (j) return walk(j, d + 1); } add(v); } });
+      Object.keys(x).forEach(function (k) { if (/stack|^trace/i.test(k)) return; var v = x[k]; if (v && typeof v === "object") walk(v, d + 1); else if (typeof v === "string" && v.length > 20 && /^\s*[\[{]/.test(v) && MK.indexOf(k) < 0) { var j = pj(v); if (j) walk(j, d + 1); } });
+    })(o, 0);
+    else {
+      var s = String(t || ""), m, rx = /["']?(errorMessage|errorMsg|errMsg|message|msg|localizedMessage|exceptionMessage|detailMessage|reason|remark|description)["']?\s*[:=]\s*"((?:[^"\\]|\\.)*)/gi;
+      while ((m = rx.exec(s))) add(unj(m[2]));
+      rx = /<(?:\w+:)?(ErrorMessage|ErrMsg|Message|Msg|faultstring|Description|Reason|Remark)\b[^>]*>([^<]*)</gi; while ((m = rx.exec(s))) add(un(m[2]));
+      if (!out.length) { m = s.match(/\b(ErrorMessage|ErrMsg|Message|Msg|Remark|Description|Reason)\s*[:=]\s*([^,;}\]\n]{2,400})/i); if (m) add(m[2]); }
+    }
+    return out;
+  }
+  function soapNum(t, keys) { var m = String(t || "").match(new RegExp('["\']?\\b(' + keys + ')\\b["\']?\\s*[:=>]\\s*["\']?(-?\\d+)', "i")); return m ? m[2] : null; }
+  var UNB = /^(updateimeiinfo|unblockimei|unflag\w*|updateimeiflag\d*|releaseinstallment)$/i;
+  var REQ = { queryInstallment: ["companyName", "imei", "modelName", "dealerCode"], processInstallment: ["companyName", "imei", "modelName", "scheme", "financeAmount", "dealerCode"], releaseInstallment: ["companyName", "imei"], queryTradeIn: ["companyName", "imei"], processTradeIn: ["companyName", "imei", "oldPhoneBrand", "oldPhoneModel", "modelName", "dealerCode"], processTradeInRetail: ["companyName", "imei", "oldPhoneBrand", "oldPhoneModel", "modelName", "dealerCode"], processServiceProtection: ["companyName", "imei", "dealerCode"], processBuyback: ["companyName", "imei", "modelName"], studentAuthentication: ["imei", "isRocketIdAuthenticated", "companyName"], enterpriseDiscount: ["imei"] };
+  function luhn(s) { var t = 0; for (var i = 0; i < s.length; i++) { var n = +s[s.length - 1 - i]; if (i % 2) { n *= 2; if (n > 9) n -= 9; } t += n; } return t % 10 === 0; }
+  // one log row → { imei, partner, st: ok|fail|nores, code, ec, err (exact text), model, dealer, nt (request checks: "why¦fix"), q, a }
+  function one(src, r) {
+    var req = String(r.req == null ? "" : r.req), res = String(r.res == null ? "" : r.res).trim(), q0 = pj(req), q = (Array.isArray(q0) ? q0[0] : q0) || {}, a0 = pj(res), a = Array.isArray(a0) ? a0[0] : a0, api = String(r.api || "").trim();
+    if (typeof q !== "object") q = {}; if (a && typeof a !== "object") a = null;
+    var x = { imei: clean(r.imei), partner: clean(r.partner), st: "nores", code: "", ec: "", err: "", model: "", dealer: "", nt: "", q: q, a: a }, why = [], fix = [], side = "";
+    var M = res ? msgs(res, a) : [];
+    if (src === "old") {
+      if (!x.imei) x.imei = clean(q.strIMEI || q.strIMEINo || q.imei || q.IMEI || q.strImei || ""); if (!x.partner || x.partner === "服务商") x.partner = clean(q.strUID || q.userID || q.companyName || x.partner);
+      if (!x.imei || !x.partner) { var gx = function (k) { var m = req.match(new RegExp("<" + k + "\\b[^>]*>([^<]*)<", "i")) || req.match(new RegExp("\\b" + k + "\\s*[:=]\\s*\"?([^\",;&}]+)", "i")); return m ? clean(un(m[1])) : ""; }; x.imei = x.imei || gx("strIMEINo") || gx("strIMEI") || gx("IMEINo") || gx("imei"); x.partner = x.partner || gx("strUID") || gx("userID"); }
+      var unb = UNB.test(api), sn = soapNum(res, "Status|ResponseCode|ReturnCode|ResultCode|Result|Flag|State"), cn = soapNum(res, "code"); x.code = sn != null ? "Status " + sn : cn != null ? "code " + cn : "";
+      if (!res) x.st = "nores"; else if (sn === "-1") x.st = "fail"; else if (sn != null) x.st = sn === (unb ? "0" : "1") ? "ok" : "fail";
+      else if (cn != null) x.st = cn === "200" || (cn === "0" && (/success|成功/i.test(res) || !M.length)) ? "ok" : "fail"; else x.st = /success|成功/i.test(res) ? "ok" : /fail|error|exception|失败|invalid|already/i.test(res) ? "fail" : "nores";
+      x.model = clean(q.model || q.strModel || q.ModelName || q.modelName || "").slice(0, 60); x.dealer = clean(q.dealerCode || q.dealercode || q.strDealerCode || q.RetailerCode || "").slice(0, 40);
+    } else {
+      if (!x.imei) x.imei = clean(q.imei || q.IMEI || q.imei1 || (a && (deep(a, "imei") || deep(a, "IMEI"))) || "").replace(/\D/g, "") || x.imei;
+      var code = a ? deep(a, "code") : undefined, ps = a ? deep(a, "processStatus") : undefined, typ = a ? clean(deep(a, "@type")) : "", bad = /exception|error|throwable/i.test(typ), ec = ""; if (a) CK.some(function (k) { var v = deep(a, k); if (v != null && typeof v !== "object" && !junk(clean(v))) { ec = clean(v); return true; } return false; });
+      if (!a && res) { var mc = res.match(/"(?:errorCode|errCode)"\s*:\s*"?([\w.-]+)/i); if (mc && !junk(mc[1])) ec = mc[1]; var m2 = res.match(/"code"\s*:\s*"?(-?\w+)/i); if (m2) code = m2[1]; var m3 = res.match(/"processStatus"\s*:\s*"?(true|false)/i); if (m3) ps = m3[1] === "true"; }
+      if (ps === "true") ps = true; if (ps === "false") ps = false; x.ec = ec; x.code = code == null ? "" : clean(code);
+      if (!res) x.st = "nores";
+      else if (a || code != null || ps != null || ec) { var okC = code == null || /^(200|0|success|ok)$/i.test(String(code)); x.st = okC && ps !== false && !ec && !bad && (ps === true || !M.some(function (s) { return /error|fail|not\b|invalid|exception|unavailable|timed?\s*out|denied|mismatch|already|does not|cannot/i.test(s); })) ? "ok" : "fail"; }
+      else x.st = /error|fail|exception|invalid|not\s|denied|false|unavailable|timeout|timed out/i.test(res) ? "fail" : /success|true|"?200"?/i.test(res) ? "ok" : "nores";
+      if (x.st === "fail" && !M.length) { if (bad) M.push(typ.split(".").pop()); }
+      if (REQ[api] && q0) {
+        REQ[api].forEach(function (k) { if (!(k in q) || q[k] === "" || q[k] == null) { why.push(k + " missing / empty in the request"); fix.push("Add " + k); side = "partner"; } });
+        if ("stateCode" in q) { why.push("stateCode is still sent (removed in the new APIs)"); fix.push("Remove stateCode"); }
+        if ("financeAmount" in q && !(+String(q.financeAmount).replace(/,/g, "") > 0)) { why.push("financeAmount is not a positive number"); fix.push("financeAmount as a number, e.g. 15999"); side = "partner"; }
+        if ("dealerCode" in q && /\s/.test(String(q.dealerCode))) { why.push("dealerCode has spaces"); fix.push("Trim dealerCode"); side = "partner"; }
+        if ("erpCode" in q && api === "processServiceProtection") { why.push("erpCode is no longer accepted"); fix.push("Remove erpCode, send dealerCode"); }
+      }
+      x.model = clean(q.model || q.modelName || q.productName || q.productModel || (a && (deep(a, "model") || deep(a, "modelName") || deep(a, "productName"))) || "").slice(0, 60); x.dealer = clean(q.dealerCode || q.retailerCode || q.storeCode || (a && (deep(a, "dealerCode") || deep(a, "retailerCode"))) || "").slice(0, 40);
+    }
+    if (x.imei && !/^\d{15}$/.test(x.imei)) { why.push("IMEI is not 15 digits"); fix.push("Send the 15-digit IMEI 1"); side = "partner"; } else if (/^\d{15}$/.test(x.imei) && !luhn(x.imei)) { why.push("IMEI fails the check digit (typing mistake?)"); fix.push("Correct the IMEI"); side = "partner"; }
+    x.nt = why.length ? why.join(" · ") + "¦" + fix.join(" · ") + "¦" + side : "";
+    if (x.st === "fail") x.err = M.length ? M.join(" · ") : x.ec || (res ? clean(res).slice(0, 600) : "") || x.code; else x.msg = M.join(" · ");
+    return x;
+  }
+  // ---------- packed form ----------
+  var B0 = 65536, T0 = 946684800;   // times as seconds since 2000-01-01, exactly as the portal shows them
+  function secs(v) { var m = String(v == null ? "" : v).match(/(\d{4})\D(\d{1,2})\D(\d{1,2})(?:\D+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/); return m ? Date.UTC(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)) / 1000 - T0 : 0; }
+  function tstr(s) { if (!s) return ""; var d = new Date((s + T0) * 1000), p = function (n) { return n < 10 ? "0" + n : n; }; return d.getUTCFullYear() + "-" + p(d.getUTCMonth() + 1) + "-" + p(d.getUTCDate()) + " " + p(d.getUTCHours()) + ":" + p(d.getUTCMinutes()) + ":" + p(d.getUTCSeconds()); }
+  function can() { return typeof CompressionStream === "function" && typeof DecompressionStream === "function"; }
+  function gz(d) { return new Response(new Blob([d]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer().then(function (b) { return new Uint8Array(b); }); }
+  function gun(u) { return new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); }
+  function b64(u) { var o = []; for (var i = 0; i < u.length; i += 49152) o.push(btoa(String.fromCharCode.apply(null, u.subarray(i, i + 49152)))); return o.join(""); }
+  function ub64(s) { var n = s.length, pad = s[n - 1] === "=" ? (s[n - 2] === "=" ? 2 : 1) : 0, u = new Uint8Array(n / 4 * 3 - pad), k = 0; for (var i = 0; i < n; i += 65536) { var b = atob(s.slice(i, i + 65536)); for (var j = 0; j < b.length; j++) u[k++] = b.charCodeAt(j); } return u; }
+  var COL = [["im", Float64Array], ["t", Uint32Array], ["st", Uint8Array], ["du", Uint16Array], ["p", Uint16Array], ["a", Uint8Array], ["e", Uint32Array], ["c", Uint16Array], ["k", Uint16Array], ["m", Uint16Array], ["d", Uint32Array], ["nt", Uint16Array]], DIC = ["p", "a", "e", "c", "k", "m", "d", "nt"], CAPD = { p: 65000, a: 250, e: 400000, c: 65000, k: 65000, m: 65000, d: 900000, nt: 65000 };
+  function Enc(src, opt) {
+    opt = opt || {}; var S = this, D = {}, N = {}, CH = [], cur = null, xi = {}, dF = 0, dO = 0, sz = 0, buf = [], det = [], q = Promise.resolve(), MF = opt.fail || 60000, MO = opt.ok || 10000, MB = opt.max || 160000000;
+    DIC.forEach(function (k) { D[k] = new Map([["", 0]]); N[k] = [""]; }); S.n = 0; S.ok = 0; S.fail = 0;
+    var dx = function (k, v) { v = v || ""; var i = D[k].get(v); if (i != null) return i; if (N[k].length >= CAPD[k]) { v = "(other)"; i = D[k].get(v); if (i != null) return i; } i = N[k].length; N[k].push(v); D[k].set(v, i); return i; };
+    var flush = function () { if (!buf.length) return; var b = buf; buf = []; q = q.then(function () { return gz(JSON.stringify(b)); }).then(function (u) { det.push({ ix: b.map(function (z) { return z[0]; }), s: b64(u) }); }); };
+    S.add = function (r) {   // r = { imei, partner, api, time, req, res, dur }
+      var i = S.n % B0; if (!i) { cur = {}; COL.forEach(function (c) { cur[c[0]] = new c[1](B0); }); CH.push(cur); }
+      var x = one(src, r), n = S.n++, im = /^\d{1,15}$/.test(x.imei) ? +x.imei : 0; if (!im || String(im) !== x.imei) xi[n] = x.imei;
+      cur.im[i] = im; cur.t[i] = secs(r.time); cur.st[i] = x.st === "ok" ? 0 : x.st === "fail" ? 1 : 2; cur.du[i] = r.dur == null || isNaN(r.dur) ? 65535 : Math.min(65534, Math.round(r.dur * 100)); if (x.st === "ok") S.ok++; else if (x.st === "fail") S.fail++;
+      cur.p[i] = dx("p", x.partner); cur.a[i] = dx("a", clean(r.api)); cur.e[i] = dx("e", x.st === "fail" ? x.err : x.msg || ""); cur.c[i] = dx("c", x.code); cur.k[i] = dx("k", x.ec); cur.m[i] = dx("m", x.model); cur.d[i] = dx("d", x.dealer); cur.nt[i] = dx("nt", x.nt);
+      if (sz < MB && (x.st === "ok" ? dO < MO : dF < MF)) { var a = String(r.req || "").slice(0, 12000), b = String(r.res || "").slice(0, 20000); sz += a.length + b.length; if (x.st === "ok") dO++; else dF++; buf.push([n, a, b]); if (buf.length >= 1000) flush(); }
+    };
+    S.done = function () {
+      flush();
+      return q.then(function () {
+        var n = S.n, bytes = COL.reduce(function (a, c) { return a + c[1].BYTES_PER_ELEMENT * n; }, 0), all = new Uint8Array(bytes), at = 0;
+        COL.forEach(function (c) { var left = n; CH.forEach(function (h) { var k = Math.min(B0, left); if (k > 0) { all.set(new Uint8Array(h[c[0]].buffer, 0, k * c[1].BYTES_PER_ELEMENT), at); at += k * c[1].BYTES_PER_ELEMENT; left -= k; } }); }); CH = [];
+        return gz(all);
+      }).then(function (u) { var s1 = b64(u); return gz(JSON.stringify({ N: N, xi: xi })).then(function (v) { return [s1, b64(v)]; }); }).then(function (L) {
+        var blk = [], part = function (s) { var ix = []; for (var i = 0; i < s.length; i += 1400000) { ix.push(blk.length); blk.push(s.slice(i, i + 1400000)); } return ix; };
+        var h = { v: 1, src: src, n: S.n, ok: S.ok, fail: S.fail, cols: part(L[0]), dict: part(L[1]), det: det.map(function (d) { return { b: part(d.s), lo: d.ix[0], hi: d.ix[d.ix.length - 1], n: d.ix.length }; }), nf: dF, no: dO }; h.blk = blk; return h;
+      });
+    };
+  }
+  // packed → fast access: X.n, X.t[i] …, X.str(k, i), X.imei(i), X.time(i), X.det(i) → Promise([request, response]) (null when it wasn't kept)
+  function dec(cx) {
+    var join = function (ix) { return ix.map(function (i) { return cx.blk[i]; }).join(""); };
+    return gun(ub64(join(cx.cols))).then(function (buf) {
+      return gun(ub64(join(cx.dict))).then(function (b2) {
+        var J = JSON.parse(new TextDecoder().decode(b2)), X = { n: cx.n, N: J.N, xi: J.xi || {}, cx: cx, DC: {} }, at = 0; COL.forEach(function (c) { var w = c[1].BYTES_PER_ELEMENT * cx.n; X[c[0]] = new c[1](buf.slice(at, at + w)); at += w; });
+        X.str = function (k, i) { return J.N[k][X[k][i]] || ""; }; X.imei = function (i) { return X.im[i] && !(i in X.xi) ? String(X.im[i]) : X.xi[i] || ""; }; X.time = function (i) { return tstr(X.t[i]); };
+        var KY = new Float64Array(cx.n); for (var i = 0; i < cx.n; i++) KY[i] = (2147483648 - X.t[i]) * 2097152 + i; KY.sort(); X.ord = new Uint32Array(cx.n); for (i = 0; i < cx.n; i++) X.ord[i] = KY[i] % 2097152; KY = null;   // newest first
+        X.D = new Map();
+        X.block = function (d) { if (d.p) return d.p; return d.p = gun(ub64(join(d.b))).then(function (b) { JSON.parse(new TextDecoder().decode(b)).forEach(function (z) { X.D.set(z[0], [z[1], z[2]]); }); return true; }); };
+        X.det = function (i) { if (X.D.has(i)) return Promise.resolve(X.D.get(i)); var L = cx.det.filter(function (d) { return i >= d.lo && i <= d.hi; }), k = 0, next = function () { if (X.D.has(i)) return X.D.get(i); if (k >= L.length) return null; return X.block(L[k++]).then(next); }; return Promise.resolve(next()); };
+        X.dets = function (n) { return (cx.det || []).slice(0, n).reduce(function (p, d) { return p.then(function () { return X.block(d); }); }, Promise.resolve()); };
+        return X;
+      });
+    });
+  }
+  return { one: one, msgs: msgs, Enc: Enc, dec: dec, can: can, secs: secs, tstr: tstr, pj: pj, REQ: REQ, luhn: luhn };
+})();
+  /*@@LOGXEND*/
   var W = window, KEY = "__biilog";
   function docs() { var L = [document]; (function walk(w) { for (var i = 0; i < w.frames.length; i++) { try { var d = w.frames[i].document; if (d && d.body) { L.push(d); walk(w.frames[i]); } } catch (e) { } } })(W); return L; }
   function vis(e) { try { var r = e.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return false; var s = (e.ownerDocument.defaultView || W).getComputedStyle(e); return s.visibility !== "hidden" && s.display !== "none"; } catch (x) { return false; } }
@@ -17,10 +139,14 @@
   function save(S) { try { sessionStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
   function out(o) { return JSON.stringify(o); }
   function busy() { return docs().some(function (d) { return [].some.call(d.querySelectorAll(".datagrid-mask,.datagrid-mask-msg,.panel-loading,.loading"), vis); }); }
-  var CAP = 4500000, ROWMAX = 1e9;   // normal: ~4.5 MB in one piece. Big reads (new app / helper): up to 50,000 rows, handed back in parts
-  // 📦 big reads: the app pulls the rows in parts (each ~2 MB), so up to 50,000 rows come back safely
+  var CAP = 4500000, ROWMAX = 1e9, FULLMAX = 50000, BIGOK = false;   // normal: ~4.5 MB in one piece. Big reads (new app / helper): up to 10 lakh rows — over 50,000 they come back packed (LOGX)
+  // 📦 big reads: the app pulls the rows in parts (each ~2 MB), so any number of rows comes back safely
   function bigOn(job) { return !!(job && job.big); }
   function outDone(M, job) {
+    if (job && job.parts && M && M.cx) {   // packed rows: one block per part
+      var Q0 = W.__biLogParts; if (!Q0 || Q0.id !== M.id) W.__biLogParts = { id: M.id, L: M.cx.blk.map(function (b) { return [b]; }) };
+      var h0 = {}; for (var k0 in M) if (k0 !== "cx") h0[k0] = M[k0]; h0.cx = {}; for (var k1 in M.cx) if (k1 !== "blk") h0.cx[k1] = M.cx[k1]; h0.parts = M.cx.blk.length; return out(h0);
+    }
     if (!(job && job.parts) || !M || !M.rows || M.rows.length < 1500) return out(M);
     var P = W.__biLogParts, cur = [], sz = 0;
     if (!P || P.id !== M.id) { P = W.__biLogParts = { id: M.id, L: [] }; M.rows.forEach(function (r) { var j = JSON.stringify(r); if (sz + j.length > 2000000 && cur.length) { P.L.push(cur); cur = []; sz = 0; } cur.push(r); sz += j.length + 1; }); if (cur.length) P.L.push(cur); }
@@ -82,11 +208,11 @@
   function pageSig(d) { var i = d.querySelector(".pagination-num"), x = d.querySelector(".pagination-info"); return (i ? i.value : "") + "|" + (x ? txt(x) : ""); }
   function totalOf(d) { var n = -1; [].forEach.call(d.querySelectorAll(".pagination-info"), function (x) { var m = txt(x).match(/of\s+([\d,]+)/i) || txt(x).match(/([\d,]+)\s*(items|records|条)/i); if (m) n = +m[1].replace(/,/g, ""); }); return n; }
   function tips() { var hit = null; docs().forEach(function (d) { [].forEach.call(d.querySelectorAll(".messager-window,.window"), function (w) { if (hit || !vis(w)) return; var b = w.querySelector(".messager-body"); if (!b) return; var ok = [].filter.call(w.querySelectorAll("a,button,span.l-btn-text"), function (e) { return vis(e) && /^(ok|确定)$/i.test(txt(e)); })[0]; hit = { text: txt(b), ok: ok }; }); }); if (hit && hit.ok) tap(hit.ok.closest("a,button") || hit.ok); return hit; }
-  function cut(v) { v = v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v); return v.length > 2000 ? v.slice(0, 2000) + "…" : v; }
+  function cut(v) { v = v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v); return v.length > 12000 ? v.slice(0, 12000) + "…" : v; }
 
   W.__biIlogRun = function (job) {
     try {
-      CAP = bigOn(job) ? 45000000 : 4500000; ROWMAX = bigOn(job) ? 50000 : 1e9;
+      BIGOK = bigOn(job) && !!job.pk; CAP = bigOn(job) ? 45000000 : 4500000; ROWMAX = BIGOK ? Math.min(1000000, Math.max(1000, +job.rows || 1000000)) : bigOn(job) ? 50000 : 1e9;
       var M = W.__biIlogDone; if (M && (!job || !job.mode || job.id === M.id)) return outDone(M, job);   // finished: the full answer stays in this window
       var S = load();
       if (job && job.mode === "ilog" && (!S || S.id !== job.id)) { S = { id: job.id, f: job.f || {}, max: Math.max(1, Math.min(400, job.max || 200)), st: "nav", tick: 0, t0: 0, tries: 0 }; save(S); W.__biIlogData = null; }
@@ -94,16 +220,21 @@
       if (S.done) return outDone(S.done, job);
       var D = W.__biIlogData || (W.__biIlogData = { heads: [], rows: [], seen: {}, size: 0, trunc: false, fetching: false, err: "" });
       var fin = function (s, msg) {
+        if (D.cx) {   // packed: over 50,000 rows
+          S.done = { s: s, mode: "ilog", id: S.id, msg: msg, heads: D.heads.map(function (h) { return h.t; }), rows: [], cx: D.cx, total: Math.max(D.total || 0, D.cx.n), trunc: D.trunc, f: S.f }; W.__biIlogDone = S.done;
+          try { sessionStorage.setItem(KEY, JSON.stringify({ id: S.id, done: { s: s, mode: "ilog", id: S.id, msg: msg + " (open the tool again to see them)", heads: [], rows: [] } })); } catch (e) { }
+          return outDone(S.done, job);
+        }
         var heads = D.heads.map(function (h) { return h.t; }), rows = D.rows.map(function (r) { return D.heads.map(function (h) { return cut(r[h.f]); }); });
         S.done = { s: s, mode: "ilog", id: S.id, msg: msg, heads: heads, rows: rows, total: D.total || rows.length, trunc: D.trunc, f: S.f }; W.__biIlogDone = S.done;
         try { sessionStorage.setItem(KEY, JSON.stringify({ id: S.id, done: { s: s, mode: "ilog", id: S.id, msg: msg + " (open the tool again to see them)", heads: [], rows: [] } })); } catch (e) { }
         return outDone(S.done, job);
       };
-      if (job && job.stop) return fin("stopped", "Stopped — " + D.rows.length + " log rows read");
+      if (job && job.stop) { if (D.big && !D.allDone) { D.stop = 1; return out({ s: "run", pct: 97, msg: "Stopping — packing the " + (D.got || 0).toLocaleString("en-IN") + " rows read so far…" }); } return fin("stopped", "Stopped — " + (D.cx ? D.cx.n : D.rows.length).toLocaleString("en-IN") + " log rows read"); }
       var lg = loginPage(job); if (lg) return out(lg);
       S.tick++; save(S);
       var since = function () { return S.tick - S.t0; }, step = function (st) { S.st = st; S.t0 = S.tick; save(S); };
-      if (S.tick > 900) return fin(D.rows.length ? "done" : "err", D.rows.length ? "Read " + D.rows.length + " rows (time limit)" : "The portal took too long");
+      if (S.tick > (D.big ? 3600 : 900)) return fin(D.rows.length ? "done" : "err", D.rows.length ? "Read " + D.rows.length + " rows (time limit)" : "The portal took too long");
       var fd = formDoc();
       if (S.st === "nav") {   // Imeis Query → Imei Opera Logs
         if (fd) { step("fill"); return out({ s: "run", pct: 10, msg: "Imei Opera Logs open" }); }
@@ -146,15 +277,31 @@
           D.fast = 1; D.fetching = true;
           var ask = function (pg, sz) { var data = Object.assign({}, D.api.q, { page: pg, rows: sz }); if (D.api.sort) { data.sort = D.api.sort; data.order = D.api.order; } return new Promise(function (res, rej) { G.jq.ajax({ url: D.api.url, type: D.api.method, data: data, dataType: "json", timeout: 90000 }).done(function (r) { res(r); }).fail(function () { rej(); }); }); };
           var listOf = function (r) { return Array.isArray(r) ? r : (r && (r.rows || r.data || r.list)) || []; };
-          var slim = function (L) { if (ROWMAX < 1e9) L.forEach(function (o) { if (o && typeof o === "object") for (var k in o) { var v = o[k]; if (v != null && typeof v === "object") v = JSON.stringify(v); if (typeof v === "string" && v.length > 2000) o[k] = v.slice(0, 2000) + "…"; } }); return L; };
+          var slim = function (L) { if (ROWMAX < 1e9) L.forEach(function (o) { if (o && typeof o === "object") for (var k in o) { var v = o[k]; if (v != null && typeof v === "object") v = JSON.stringify(v); if (typeof v === "string" && v.length > 12000) o[k] = v.slice(0, 12000) + "…"; } }); return L; };
           var addHeads = function (L) { if (!D.heads.length && L[0]) D.heads = Object.keys(L[0]).map(function (k) { return { f: k, t: k }; }); if (L[0]) Object.keys(L[0]).forEach(function (k) { if (!D.heads.some(function (h) { return h.f === k; }) && /resp|result|return|status|msg|error|code/i.test(k)) D.heads.push({ f: k, t: k }); }); };
           var SZ = 2000, pages = {};
+          // 📦 over 50,000 rows: every page is packed at once (IMEI, partner, API, time, status, exact error …), the whole request / response kept for the failed ones first
+          var packAll = function (first) {
+            var ks = D.heads, fk = function (re, not) { var h = ks.filter(function (x) { return (re.test(x.t) || re.test(x.f)) && !(not && (not.test(x.t) || not.test(x.f))); })[0]; return h ? h.f : null; };
+            var K = { im: fk(/^imei\s*1?$/i) || fk(/imei/i), u: fk(/^user\s*name$|^username$|^company/i), m: fk(/^operate\s*method$|^operatemethod$|^method$/i), t: fk(/^created?\s*time$|^createdtime$|^create_?time$/i) || fk(/time|date/i), q: fk(/^request|^param/i), r: fk(/^response|^result|^return/i), du: fk(/cost|elapsed|duration|use\s*time|usetime/i) };
+            var E = new LOGX.Enc("old", job && job.parts ? {} : { max: 8e7 }), sv = function (v) { return v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v); };
+            var add = function (L1) { for (var i = 0; i < L1.length; i++) { if (E.n >= ROWMAX) { D.trunc = true; break; } var o = L1[i], tv = sv(o[K.t]); if (/^\d{12,13}$/.test(tv)) tv = new Date(+tv + 19800000).toISOString().slice(0, 19).replace("T", " "); var du = K.du ? parseFloat(sv(o[K.du])) : NaN; E.add({ imei: sv(o[K.im]), partner: sv(o[K.u]), api: sv(o[K.m]), time: tv, req: sv(o[K.q]), res: K.r ? sv(o[K.r]) : "", dur: isNaN(du) ? null : /ms/i.test(K.du) || du > 60 ? du / 1000 : du }); } D.got = E.n; };
+            D.big = 1; add(first); var open = D.total % 10000 === 0, N1 = Math.ceil((open ? ROWMAX : Math.min(D.total, ROWMAX)) / SZ), nx = 2, lv = 0, ended = 0;   // exactly 10,000 / 50,000 …: the portal may have stopped counting there → read on until a page comes back short
+            var end = function () { if (ended) return; ended = 1; E.done().then(function (h) { D.cx = h; D.fetching = false; D.allDone = true; }, function () { D.err = "noapi"; D.fetching = false; }); };
+            var pump1 = function () {
+              while (lv < 6 && nx <= N1 && !D.stop && E.n < ROWMAX) (function (pg) { lv++; var tr = 0, go = function () { ask(pg, SZ).then(function (r2) { var L2 = listOf(r2); lv--; if (open && L2.length < SZ) N1 = Math.min(N1, pg); add(L2); if (E.n > D.total) D.total = E.n; pump1(); }, function () { if (++tr < 4 && !D.stop) return setTimeout(go, 900 * tr); D.miss = (D.miss || 0) + 1; lv--; pump1(); }); }; go(); })(nx++);
+              if (!lv && (nx > N1 || D.stop || E.n >= ROWMAX)) { if (D.total > E.n && E.n >= ROWMAX) D.trunc = true; end(); }
+            };
+            pump1();
+          };
           ask(1, SZ).then(function (r) {
             var L = slim(listOf(r)); if (r && r.total != null) D.total = +r.total; addHeads(L);
             if (!L.length) { D.err = "noapi"; D.fetching = false; return; }
             if (L.length < SZ && D.total > L.length) SZ = L.length;   // the portal caps the page size
             pages[1] = L; D.got = L.length;
-            var N = D.total > 0 ? Math.min(Math.ceil(D.total / SZ), S.max * 10) : 1, next = 2, live = 0, size = JSON.stringify(L).length;
+            var size = JSON.stringify(L).length;
+            if (BIGOK && LOGX.can() && D.total > 0 && (D.total > FULLMAX || D.total * size / L.length > CAP * 0.85 || (D.total >= 10000 && D.total % 10000 === 0))) return packAll(L);
+            var N = D.total > 0 ? Math.min(Math.ceil(D.total / SZ), Math.max(S.max * 10, Math.ceil(FULLMAX / SZ))) : 1, next = 2, live = 0;
             var finish = function () { var all = []; for (var q = 1; q <= N; q++) if (pages[q]) all = all.concat(pages[q]); all.forEach(function (row) { var j = JSON.stringify(row); D.size2 = (D.size2 || 0) + j.length; if (D.size2 > CAP || D.rows.length >= ROWMAX) { D.trunc = true; return; } D.rows.push(row); }); D.fetching = false; D.allDone = true; };
             var pump = function () {
               while (live < 6 && next <= N && !D.trunc) {
@@ -165,8 +312,8 @@
             pump();
           }, function () { D.err = "noapi"; D.fetching = false; });
         }
-        if (D.allDone) return fin("done", "⚡ Read " + D.rows.length + (D.total > 0 ? " of " + D.total : "") + " log rows" + (D.miss ? " (" + D.miss + " pages didn't answer)" : "") + (D.trunc ? " (stopped at the limit of " + (ROWMAX < 1e9 ? "50,000 rows" : "the size") + " — narrow the dates)" : ""));
-        if (D.fast) return out({ s: "run", pct: Math.min(95, 35 + Math.round(60 * (D.got || 0) / Math.max(1, D.total || 1))), msg: "⚡ Reading logs… " + (D.got || 0) + (D.total > 0 ? " of " + D.total : "") + " rows" });
+        if (D.allDone) return fin("done", "⚡ Read " + (D.cx ? D.cx.n : D.rows.length).toLocaleString("en-IN") + (D.total > 0 ? " of " + D.total.toLocaleString("en-IN") : "") + " log rows" + (D.miss ? " (" + D.miss + " pages didn't answer)" : "") + (D.trunc ? " (stopped at the limit of " + (ROWMAX < 1e9 ? ROWMAX.toLocaleString("en-IN") + " rows" : "the size") + " — narrow the dates)" : ""));
+        if (D.fast) return out({ s: "run", pct: Math.min(95, 35 + Math.round(60 * (D.got || 0) / Math.max(1, D.total || 1))), msg: "⚡ Reading logs… " + (D.got || 0).toLocaleString("en-IN") + (D.total > 0 ? " of " + D.total.toLocaleString("en-IN") : "") + " rows" });
         return out({ s: "run", pct: Math.min(95, 35 + Math.round(60 * D.rows.length / Math.max(1, D.total || D.rows.length + 500))), msg: "Reading logs… " + D.rows.length + (D.total > 0 ? " of " + D.total : "") + " rows" });
       }
       if (S.st === "screen") {   // fallback: screen by screen with the pager

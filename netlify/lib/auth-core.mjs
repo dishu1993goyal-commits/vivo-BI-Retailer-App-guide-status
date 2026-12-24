@@ -287,10 +287,11 @@ async function askGroq(key, system, contents, fetchImpl, opts = {}) {
 
 let ROUTERCACHE = { at: 0, cfg: null };
 export async function askAI(env, question, context, history, fetchImpl = fetch, opts = {}) {
+  const Q = String(question == null ? "" : question).slice(0, opts.qMax || (String(context || "").trim() ? 3000 : opts.ctxMax || 20000));   // without a context the question IS the text (a scenario, a pasted page) — it must not be cut after a few lines
   if (env && env.__AIR && env.__AIR.custom && !opts.noRouter) {   // 🔀 AI Router first (many free providers, fallback); the old single-key path stays as the last resort
     const msgs = [];
     (Array.isArray(history) ? history : []).slice(-6).forEach((h) => { if (h && h.q) msgs.push({ role: "user", content: String(h.q).slice(0, 600) }); if (h && h.a) msgs.push({ role: "assistant", content: String(h.a).slice(0, 1200) }); });
-    msgs.push({ role: "user", content: (opts.label || "DASHBOARD DATA") + ":\n" + String(context || "").slice(0, opts.ctxMax || 14000) + "\n\nQUESTION: " + String(question).slice(0, 800) });
+    msgs.push({ role: "user", content: (opts.label || "DASHBOARD DATA") + ":\n" + String(context || "").slice(0, opts.ctxMax || 14000) + "\n\nQUESTION: " + Q });
     const r = await routerChat(env.__AIR, { task: opts.task || "think", system: opts.system || AI_SYSTEM, messages: msgs, json: !!opts.json, maxTokens: opts.maxTokens || 1800, temperature: opts.json ? 0.3 : 0.6 }, fetchImpl, { budgetMs: opts.budgetMs || 20000, callMs: opts.callMs || 14000, log: env.__AIRLOG });
     if (r.ok) { const text = opts.raw ? r.text : cleanAI(r.text); if (text) return { ok: true, text, model: r.provider + "/" + r.model }; }
   }
@@ -300,7 +301,7 @@ export async function askAI(env, question, context, history, fetchImpl = fetch, 
     if (h && h.q) contents.push({ role: "user", parts: [{ text: String(h.q).slice(0, 600) }] });
     if (h && h.a) contents.push({ role: "model", parts: [{ text: String(h.a).slice(0, 1200) }] });
   });
-  contents.push({ role: "user", parts: [{ text: (opts.label || "DASHBOARD DATA") + ":\n" + String(context || "").slice(0, opts.ctxMax || 14000) + "\n\nQUESTION: " + String(question).slice(0, 800) }] });
+  contents.push({ role: "user", parts: [{ text: (opts.label || "DASHBOARD DATA") + ":\n" + String(context || "").slice(0, opts.ctxMax || 14000) + "\n\nQUESTION: " + Q }] });
   let groqErr = "";
   if (env.GROQ_API_KEY) {
     const g = await askGroq(env.GROQ_API_KEY, opts.system || AI_SYSTEM, contents, fetchImpl, opts);
@@ -565,6 +566,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
   if (/^kh-[op]-/.test(b.action)) return khPublic(b, { store, t, env, aiFetch, askAI, mailFetch, waFetch: mailFetch, jobFetch });   // shop owner (own login) + customers / distributors (secure link)
   if (/^rtp-public/.test(b.action)) return rtpPublic(b, { store, t, pool, askAI, env, aiFetch });
   if (/^oa-p-/.test(b.action)) return oaPublic(b, { store, pool, env });   // API documentation link (no login)
+  if (b.action === "alg-p-rules") { const { alogFeed } = await import("./alog-core.mjs"); return alogFeed(b, { store, t }); }   // 🧠 signed rule feed for vivo's rule kit (feed key)
   if (b.action === "eapi-p-msgmap") return emiMsgFeed(b, { store });   // error-message feed for vivo IT's API gateway (feed key)
   if (/^eapi-p-/.test(b.action)) return emiDocPublic(b, { store, t, pool });   // API documents partner page (no login)
   if (/^hr-p-/.test(b.action)) return hrPublic(b, { store, t, pool, env, mailFetch });   // referral link (no login) + candidate status link
@@ -955,7 +957,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
     "kb-list", "kb-read", "kb-get", "kb-att", "kb-save", "kb-delete",
     "aff-catalog", "aff-model", "aff-many", "aff-states", "aff-report-add", "aff-report-delete", "aff-report-verify", "aff-photo", "aff-refresh", "aff-hide", "aff-status", "aff-refresh-stale", "aff-keys", "aff-keys-test", "aff-model-edit", "aff-images", "aff-tpl-get", "aff-tpl-set", "aff-report-bulk", "aff-report-ai", "aff-amounts",
     "admin-security", "admin-set-auth", "admin-pwreq-decide", "admin-email-test", "admin-email-config", "admin-admin-emails", "vchat-link", "vdir-get", "vdir-import", "vdir-upsert", "vdir-delete", "vdir-unlink"];
-  const NEW_PREFIX = /^(cl|pdk|hot|rh|vx|bp|ph|ap|cr|dx|cs|vg|rpl|bot|eapi|hr|pc|ms|xm|oa|st|pp|sq|sf|tlk|ux|mod|faq|help|esc|flow|scheme|disp|hyg|quiz|poll|wall|recog|people|engage|autorep|inv|cust|ct|cxx|master|tl|sc|ml|theme|bnr|map|face|ins|board|cal|fest|launch|mkt|tr|my|acc|ds|pm|pt|rw|nl|ag|geo|store|phub|advis|scha|rp|pln|spol|roledir|rtp|iub|so|roi|fc|cmp|aid|man|bm|sal|kh|lh|ls|lt|mp|cv|du|ar|vbm|vmis|vai|meet|itb|r360|vcmd|gl|uat|xmap|mm|lin|apb|rad|au|uic|brd|sapi|lact|fsw|de)-/;
+  const NEW_PREFIX = /^(cl|pdk|hot|rh|vx|bp|ph|ap|cr|dx|cs|vg|rpl|bot|eapi|hr|pc|ms|xm|oa|st|pp|sq|sf|tlk|ux|mod|faq|help|esc|flow|scheme|disp|hyg|quiz|poll|wall|recog|people|engage|autorep|inv|cust|ct|cxx|master|tl|sc|ml|theme|bnr|map|face|ins|board|cal|fest|launch|mkt|tr|my|acc|ds|pm|pt|rw|nl|ag|geo|store|phub|advis|scha|rp|pln|spol|roledir|rtp|iub|so|roi|fc|cmp|aid|man|bm|sal|kh|lh|ls|lt|mp|cv|du|ar|vbm|vmis|vai|meet|itb|r360|vcmd|gl|uat|xmap|mm|lin|apb|rad|au|uic|brd|sapi|lact|alg|fsw|de)-/;
   if (SESSION_ACTIONS.includes(b.action) || NEW_PREFIX.test(b.action) || b.action === "hub" || b.action === "hub-seen" || b.action === "hub-seen-get") {
     const key = userKey(b.username), lnk = /^lnk_/i.test(String(b.username || "")), recKey = key ? (lnk ? "lnkuser:" + key : uKeyOf(key)) : "";
     const rec = key ? await store.get(recKey) : null;
@@ -1141,6 +1143,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
     if (/^uic-/.test(b.action)) { const { uicAction } = await import("./uicap-core.mjs"); return uicAction(b, surveyCtx()); }   // 🎨 screen designs read by AI
     if (/^de-/.test(b.action)) { const { deAction } = await import("./dedit-core.mjs"); return deAction(b, Object.assign(surveyCtx(), { askAI, aiFetch })); }   // ✏️ Doc Editor (AI)
     if (/^fsw-/.test(b.action)) { const { fswAction } = await import("./fsw-core.mjs"); return fswAction(b, Object.assign(surveyCtx(), { jobFetch })); }   // 🎭 Face Swap Studio
+    if (/^alg-/.test(b.action)) { const { alogAction } = await import("./alog-core.mjs"); return alogAction(b, surveyCtx()); }   // 🧠 API logic builder
     if (/^lact-/.test(b.action)) { const { lateactAction } = await import("./lateact-core.mjs"); return lateactAction(b, surveyCtx()); }   // 🕵️ late activation analysis
     if (/^brd-/.test(b.action)) { const { brdAction } = await import("./brd-core.mjs"); return brdAction(b, Object.assign(surveyCtx(), { jobFetch, siteUrl: env.SITE_URL || "" })); }   // 📑 BRD / FRD studio
     if (/^vx-/.test(b.action)) return vxAction(b, Object.assign(surveyCtx(), { jobFetch, siteUrl: env.SITE_URL || "" }));

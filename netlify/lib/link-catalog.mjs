@@ -4953,6 +4953,10 @@ export const LINK_CATALOG = {
 "💾 Save updates"
 ],
 [
+"fxb",
+"‹ Back without it"
+],
+[
 "aib",
 "✨ AI insights"
 ],
@@ -5029,12 +5033,16 @@ export const LINK_CATALOG = {
 "↩️ Reply to mail"
 ],
 [
+"mcp",
+"📋 a,b,c"
+],
+[
 "mxl",
-"⬇ Excel — after “↩️ Reply to mail”"
+"⬇ Excel — after “📋 a,b,c”"
 ],
 [
 "fx",
-"⬇ Excel — after “↩️ Reply to mail” #2"
+"⬇ Excel — after “📋 a,b,c” #2"
 ],
 [
 "cadd",
@@ -5842,6 +5850,10 @@ export const LINK_CATALOG = {
 "🤖 Ask AI"
 ],
 [
+"logic",
+"🧠 Logic builder"
+],
+[
 "fix",
 "🩺 Fix an error"
 ],
@@ -6159,6 +6171,10 @@ export const LINK_CATALOG = {
 [
 "test",
 "🧪 Send a request"
+],
+[
+"logic",
+"🧠 Logic builder"
 ],
 [
 "imei",

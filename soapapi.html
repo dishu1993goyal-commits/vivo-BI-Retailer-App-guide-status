@@ -409,7 +409,7 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
     [].forEach.call(ov.querySelectorAll(".act"), function (b) { b.onclick = function () { if (b.dataset.x) return close(); var a = acts[+b.dataset.i]; if (a[2](ov) !== false) close(); }; });
     return ov;
   }
-  var VIEW = $("view"), TAB = (location.hash || "#test").slice(1), C = null, ROWS = null, Q = "", SEL = {}, F = { op: "", company: "", vals: {}, pw: "saved" }, LAST = null;
+  var VIEW = $("view"), TAB = (location.hash || "#test").slice(1).split("?")[0], C = null, ROWS = null, Q = "", SEL = {}, F = { op: "", company: "", vals: {}, pw: "saved" }, LAST = null;
   var GRP = [["block", "Validate & block IMEI", "Blocks the IMEI on success"], ["check", "Check only — no block", "Safe to test"], ["unblock", "Unblock IMEI", "Unblocks the IMEI on success"], ["other", "Other", ""]];
   var GN = { block: "Blocks IMEI", unblock: "Unblocks IMEI", check: "No block", other: "Test" };
   var today = function () { return new Date(Date.now() + 19800000).toISOString().slice(0, 10); };
@@ -439,12 +439,23 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
   }
   function loadRows() { return ROWS ? Promise.resolve() : api({ action: "sapi-imei-list" }).then(function (r) { ROWS = r.ok ? r.rows : []; ROWS.upd = r.upd; }); }
   function draw() {
-    var tabs = [["test", "🧪 Send a request"], ["imei", "📱 IMEIs"], ["win", "⏳ Unblock window"], ["logins", "🔑 Logins"], ["log", "📜 History"], ["ref", "📘 API reference"]];
+    var tabs = [["test", "🧪 Send a request"], ["logic", "🧠 Logic builder"], ["imei", "📱 IMEIs"], ["win", "⏳ Unblock window"], ["logins", "🔑 Logins"], ["log", "📜 History"], ["ref", "📘 API reference"]];
     VIEW.innerHTML = '<div class="seg" style="overflow-x:auto;white-space:nowrap">' + tabs.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (TAB === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + '</div><div id="tp"></div>';
     [].forEach.call(VIEW.querySelectorAll("[data-t]"), function (b) { b.onclick = function () { TAB = b.dataset.t; try { history.replaceState(null, "", "#" + TAB); } catch (e) { } draw(); }; });
+    if (TAB === "logic") return tLogic();
     if (TAB === "win") tWin("sapi", "prod", true); else ({ test: tTest, imei: tImei, logins: tLogins, log: tLog, ref: tRef })[TAB] ? ({ test: tTest, imei: tImei, logins: tLogins, log: tLog, ref: tRef })[TAB]() : tTest();
   }
 
+  // ======================= 🧠 Logic builder (shared with the EMI API tester: apilogic.js · logiccode.js · logicui.js · logicdoc.js) =======================
+  function lgLoad() { var need = [["/apilogic.js?v=1", function () { return window.APILOGIC; }], ["/logiccode.js?v=1", function () { return window.LOGICCODE; }], ["/logicui.js?v=1", function () { return window.LOGICUI; }]]; return need.reduce(function (p, n) { return p.then(function () { return n[1]() ? 0 : new Promise(function (res, rej) { var s = document.createElement("script"); s.src = n[0]; s.onload = res; s.onerror = function () { rej(new Error("Couldn't load " + n[0])); }; document.head.appendChild(s); }); }); }, Promise.resolve()); }
+  function tLogic() {
+    $("tp").innerHTML = '<div class="loading"><div class="spin"></div>Loading…</div>';
+    lgLoad().then(function () {
+      if (TAB !== "logic") return;
+      window.LOGICUI.mount($("tp"), { kind: "soap", api: api, toast: toast, sheet: sheet, esc: esc, download: download, xlsx: xlsx, who: AUTH.fullName || AUTH.username || "", envs: [["prod", "Production (check-only API)"]], rows: function () { return loadRows().then(function () { return ROWS; }); }, company: function () { return F.company || ""; }, companies: function () { return Promise.resolve(C.logins.map(function (l) { return l.company; })); },
+        call: function (op, q, env, co) { var v = {}; C.ops[op].f.forEach(function (k) { if (!isPw(k)) v[k] = isUid(k) ? co : k === "transDateTime" ? today() : q[k] == null ? "" : q[k]; }); return api({ action: "sapi-call", op: op, vals: v, company: co }).then(function (x) { if (!x.ok) return { net: true, ok: false, message: x.error }; var V = x.verdict, f = x.fields || {}; if (!V.ok && !/^(ok|fail|cred)$/.test(V.kind)) return { net: true, ok: false, message: V.why || V.t }; return { ok: !!V.ok, code: V.code, message: f.Message || f.Result || "", ms: x.ms }; }); } });
+    }).catch(function (e) { $("tp").innerHTML = '<div class="err">' + esc(e && e.message || e) + "</div>"; });
+  }
   // ======================= ⏳ Unblock window (shared by the old and new API testers) =======================
   var UWQ = "";
   function tWin(P, env, isOld) {

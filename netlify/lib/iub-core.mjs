@@ -279,7 +279,7 @@ export async function iubAction(b, ctx) {
     if (b.result !== "success" && b.result !== "failure" && b.result !== "partial") return json(400, { ok: false, error: "Say whether the vivo portal showed success or failure." });
     const bm = new Map(); let ok = 0, bad = 0;
     for (const r of run.items) { if (!bm.has(r.batch)) bm.set(r.batch, await store.get(`iubb:${r.batch}`)); const x = bm.get(r.batch); const it = x && x.items.find((y) => y.imei === r.imei); if (!it || it.status !== "vivo_queue") continue;
-      const fail = allFail || failSet.has(it.imei); it.status = fail ? "vivo_failed" : "vivo_unblocked"; it.uAt = t; it.uBy = by + (b.via === "app" ? " (app)" : ""); it.uRemark = str(b.remark, 300) || (fail ? "vivo portal showed failure" : "");
+      const fail = allFail || failSet.has(it.imei); it.status = fail ? "vivo_failed" : "vivo_unblocked"; it.uAt = t; it.uBy = by + (b.via === "app" ? " (app)" : ""); it.uRemark = (b.why && str(b.why[it.imei], 300)) || str(b.remark, 300) || (fail ? "vivo portal showed failure" : "");
       if (!fail) await store.delete(`iubopen:${it.imei}`); if (fail) bad++; else ok++; }
     for (const x of bm.values()) if (x) await store.set(`iubb:${x.id}`, x);
     run.status = "done"; run.result = bad && ok ? "partial" : bad ? "failure" : "success"; run.failed = bad; run.resAt = t; run.resBy = by; run.via = b.via === "app" ? "app" : "manual"; run.portalMsg = str(b.remark, 300);
@@ -398,9 +398,23 @@ export async function iubAction(b, ctx) {
       const all = fresh.concat(rows).slice(0, 5000); await store.set("iubm:rows", all);
       return json(200, { ok: true, added: fresh.length, dup, bad, rows: all });
     }
-    if (b.action === "iub-mail-chk") {   // results of the portal activation check { imei: { found, act, model } }
+    if (b.action === "iub-mail-chk") {   // results of the activation check in vWork { imei: { found, act, model, fin, par, vAt, upAt, stat, co, unclear } }
       const R = b.res || {}, rows = await rowsOf(); let n = 0;
-      rows.forEach((r) => { const x = R[r.imei]; if (!x) return; n++; r.chkAt = t; r.chkBy = by; r.chkLink = LA; r.act = x.found ? str(x.act, 40) : null; r.model = str(x.model, 60); r.chk = !x.found ? "not_found" : x.act ? "activated" : "not_activated"; });
+      rows.forEach((r) => {
+        const x = R[r.imei]; if (!x) return; n++; r.chkAt = t; r.chkBy = by; r.chkLink = LA; r.chkSrc = b.src === "vWork" ? "vWork" : "portal";
+        r.act = x.found ? str(x.act, 60) : null; if (x.model || !r.model) r.model = str(x.model, 60);
+        r.chk = !x.found ? "not_found" : x.unclear ? "unclear" : x.act ? "activated" : "not_activated";
+        if (b.src === "vWork") { r.fin = str(x.fin, 60); r.par = str(x.par, 60); r.vAt = str(x.vAt, 30); r.upAt = str(x.upAt, 30); r.bst = str(x.stat, 40); r.co = str(x.co, 40); }
+      });
+      await store.set("iubm:rows", rows); return json(200, { ok: true, updated: n, rows });
+    }
+    if (b.action === "iub-mail-unb" && b.res && typeof b.res === "object") {   // result of the Unbind in vWork, IMEI by IMEI { imei: { ok, from, why, skip } }
+      const R = b.res, rows = await rowsOf(); let n = 0;
+      rows.forEach((r) => {
+        const x = R[r.imei]; if (!x) return; n++; r.unbMsg = str(x.why, 200);
+        if (x.skip) { if (r.unb !== "unblocked") r.unb = ""; return; }   // activated / not found on the re-check: left blocked
+        r.unbAt = t; r.unbBy = by; r.unbLink = LA; r.unb = x.ok ? "unblocked" : "failed"; r.unbFrom = str(x.from, 80);
+      });
       await store.set("iubm:rows", rows); return json(200, { ok: true, updated: n, rows });
     }
     if (b.action === "iub-mail-unb") {   // result of the portal unblock upload for these IMEIs

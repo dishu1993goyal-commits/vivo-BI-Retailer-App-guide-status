@@ -42,7 +42,7 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
   "use strict";
   /*@@CORE@@*/
   var VIEW = $("view"), TAB = "test", CFG = null, KEYS = {}, EPS = {}, ENV = "uat", EP = "queryInstallment", FORM = {}, LAST = null, RESULTS = [];
-  try { var h0 = location.hash.replace("#", ""); if (/^(ask|fix|test|cases|log|ref|docs|codes|cfg)$/.test(h0)) TAB = h0; } catch (e) { }
+  try { var h0 = location.hash.replace("#", ""); h0 = h0.split("?")[0]; if (/^(ask|logic|fix|test|cases|log|ref|docs|codes|cfg)$/.test(h0)) TAB = h0; } catch (e) { }
   try { ENV = localStorage.getItem("eapi-env") || "uat"; } catch (e) { }
 
   // ---- vivo's error list (API document, 14.10.26) ----
@@ -193,15 +193,32 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
     });
   }
   function draw() {
-    var tabs = [["ask", "🤖 Ask AI"], ["fix", "🩺 Fix an error"], ["test", "🧪 Send a request"], ["imei", "📱 IMEI data"], ["cases", "✅ Test cases"], ["win", "⏳ Unblock window"], ["log", "📜 History"], ["ref", "📘 API reference"], ["docs", "📂 Documents"], ["codes", "🗨 Error messages"], ["cfg", "⚙️ Set-up"]];
+    var tabs = [["ask", "🤖 Ask AI"], ["logic", "🧠 Logic builder"], ["fix", "🩺 Fix an error"], ["test", "🧪 Send a request"], ["imei", "📱 IMEI data"], ["cases", "✅ Test cases"], ["win", "⏳ Unblock window"], ["log", "📜 History"], ["ref", "📘 API reference"], ["docs", "📂 Documents"], ["codes", "🗨 Error messages"], ["cfg", "⚙️ Set-up"]];
     VIEW.innerHTML = '<div class="seg" style="overflow-x:auto;white-space:nowrap">' + tabs.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (TAB === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + '</div>' +
-      (TAB !== "cfg" && TAB !== "codes" && TAB !== "ref" && TAB !== "docs" && TAB !== "fix" && TAB !== "ask" ? '<div class="envs" style="margin-top:10px"><button data-env="uat" class="uat ' + (ENV === "uat" ? "on" : "") + '">🧪 UAT' + (KEYS.uat.secret ? "" : " · not set up") + '</button><button data-env="prod" class="prod ' + (ENV === "prod" ? "on" : "") + '">🔴 Production' + (KEYS.prod.secret ? "" : " · not set up") + "</button></div>" : "") + '<div id="tp"></div>';
+      (TAB !== "cfg" && TAB !== "codes" && TAB !== "ref" && TAB !== "docs" && TAB !== "fix" && TAB !== "ask" && TAB !== "logic" ? '<div class="envs" style="margin-top:10px"><button data-env="uat" class="uat ' + (ENV === "uat" ? "on" : "") + '">🧪 UAT' + (KEYS.uat.secret ? "" : " · not set up") + '</button><button data-env="prod" class="prod ' + (ENV === "prod" ? "on" : "") + '">🔴 Production' + (KEYS.prod.secret ? "" : " · not set up") + "</button></div>" : "") + '<div id="tp"></div>';
     [].forEach.call(VIEW.querySelectorAll("[data-t]"), function (b) { b.onclick = function () { TAB = b.dataset.t; try { history.replaceState(null, "", "#" + TAB); } catch (e) { } draw(); }; });
     [].forEach.call(VIEW.querySelectorAll("[data-env]"), function (b) { b.onclick = function () { ENV = b.dataset.env; FORM = {}; try { localStorage.setItem("eapi-env", ENV); } catch (e) { } draw(); }; });
-    if (TAB === "win") return tWin("eapi", ENV, false);
+    if (TAB === "win") return tWin("eapi", ENV, false); if (TAB === "logic") return tLogic();
     ({ ask: tAsk, fix: tFix, test: tTest, imei: tImei, cases: tCases, log: tLog, codes: tCodes, ref: tRef, docs: tDocs, cfg: tCfg })[TAB]();
   }
 
+
+  // ======================= 🧠 Logic builder (shared with the Old API tester: apilogic.js · logiccode.js · logicui.js · logicdoc.js) =======================
+  function lgLoad() { var need = [["/apilogic.js?v=1", function () { return window.APILOGIC; }], ["/logiccode.js?v=1", function () { return window.LOGICCODE; }], ["/logicui.js?v=1", function () { return window.LOGICUI; }]]; return need.reduce(function (p, n) { return p.then(function () { return n[1]() ? 0 : new Promise(function (res, rej) { var s = document.createElement("script"); s.src = n[0]; s.onload = res; s.onerror = function () { rej(new Error("Couldn't load " + n[0])); }; document.head.appendChild(s); }); }); }, Promise.resolve()); }
+  var LGIN = {};   // partner logins per environment (names only)
+  function lgRows(env) { return api({ action: "eapi-imei-list", env: env }).then(function (r) { LGIN[env] = r.ok ? (r.logins || []).map(function (l) { return l.company; }) : []; return r.ok ? r.rows : []; }); }
+  function tLogic() {
+    $("tp").innerHTML = '<div class="loading"><div class="spin"></div>Loading…</div>';
+    lgLoad().then(function () { return LGIN.uat ? 0 : lgRows("uat"); }).then(function () {
+      if (TAB !== "logic") return;
+      window.LOGICUI.mount($("tp"), { kind: "json", api: api, toast: toast, sheet: sheet, esc: esc, download: download, xlsx: xlsx, who: AUTH.fullName || AUTH.username || "", envs: [["uat", "UAT"], ["prod", "Production (check-only API)"]], rows: lgRows,
+        company: function (e) { return ((CFG.envs || {})[e === "prod" ? "prod" : "uat"] || {}).company || ""; }, companies: function () { var o = {}; [].concat(LGIN.uat || [], LGIN.prod || [], ((CFG.envs || {}).uat || {}).company || [], ((CFG.envs || {}).prod || {}).company || []).forEach(function (c) { if (c) o[c] = 1; }); return Promise.resolve(Object.keys(o)); },
+        call: function (ep, q, env, co) {   // one real, signed request → a plain answer
+          var own = ((CFG.envs || {})[env] || {}).company || "", b = {}; (EPS[ep].fields || []).forEach(function (f) { b[f] = f === "companyName" ? "{{companyName}}" : f === "password" ? "{{password}}" : q[f] == null ? "" : q[f]; });
+          return api({ action: "eapi-call", env: env, ep: ep, raw: JSON.stringify(b), sig: "ok", label: "🧠 Logic builder", cred: co && co.toLowerCase() !== own.toLowerCase() ? co : "" }).then(function (x) { var c = x.call; if (!x.ok) return { net: true, ok: false, message: x.error }; if (c.err || c.window || c.signFail || c.status >= 400 && !c.errorCode) return { net: true, ok: false, message: c.err || c.message || "HTTP " + c.status }; return { ok: c.processStatus === true && (c.code == null || String(c.code) === "200"), code: c.code, errorCode: c.errorCode || "", message: c.message || c.errorMessage || "", ms: c.ms }; });
+        } });
+    }).catch(function (e) { $("tp").innerHTML = '<div class="err">' + esc(e && e.message || e) + "</div>"; });
+  }
 
   // ======================= 🤖 Ask AI — answers from vivo's API documents, code-verified checks of pasted requests, recent calls =======================
   var ASK = { h: [], paste: "", res: "", open: false };

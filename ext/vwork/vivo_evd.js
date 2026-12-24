@@ -3,6 +3,8 @@
    (Company · Validation Period · Late Activation Ageing · Late Activation · Pre Activation · Finance Company · Select Agent ·
    Retailer channel type · Select product · Input IMEI), presses Query, then reads EVERY page with ALL columns: fast read asks vWork's
    own list service for 1,000-row pages (8 at a time) — else the screen, page by page. It only reads: nothing is changed or exported.
+   job.op "chk" / "unb" = the IMEI unblock tool's activation check / Unbind (see eimRun below — the only part that changes anything, and only
+   for IMEIs the person confirmed in the BI app).
    window.__biEvdRun(job), job = { id, mode: "evd", f: { company:[], from:"YYYY-MM-DD", to, ageing:[], late, pre, finance:[], agent:[], channel:[], product:[], imeis:[] }, max } */
 (function () {
   var W = window, D0 = document, KEY = "__bievd";
@@ -165,7 +167,7 @@
   function hookNet() {
     docs().forEach(function (d) {
       var w = d.defaultView; if (!w || w.__biEvdNet) return; w.__biEvdNet = 1;
-      var keep = function (t, rq) { try { if (!t || t.length < 30 || !/imei/i.test(t)) return; var j = JSON.parse(t), a = findArr(j); if (a && a.length) { var C = W.__biEvdCap = W.__biEvdCap || []; C.push(a); if (C.length > 60) C.shift(); if (rq && rq.url) { rq.total = totalIn(j); rq.n = a.length; rq.w = w; W.__biEvdReq = rq; } } } catch (e) { } };
+      var keep = function (t, rq) { try { if (rq && rq.url && t && /^\s*[{\[]/.test(t)) { rq.w = w; var Q = W.__biEimNet = W.__biEimNet || []; Q.push({ t: t.length > 6000000 ? "" : t, rq: rq, at: Date.now() }); if (Q.length > 30) Q.shift(); } } catch (e) { } try { if (!t || t.length < 30 || !/imei/i.test(t)) return; var j = JSON.parse(t), a = findArr(j); if (a && a.length) { var C = W.__biEvdCap = W.__biEvdCap || []; C.push(a); if (C.length > 60) C.shift(); if (rq && rq.url) { rq.total = totalIn(j); rq.n = a.length; rq.w = w; W.__biEvdReq = rq; } } } catch (e) { } };
       try { var of = w.fetch; if (of) w.fetch = function (inp, init) { var rq = null; try { rq = { kind: "fetch", url: typeof inp === "string" ? inp : inp && inp.url, method: (init && init.method) || (inp && inp.method) || "GET", headers: hdrObj(init && init.headers), body: init && typeof init.body === "string" ? init.body : null }; } catch (e) { } return of.apply(this, arguments).then(function (r) { try { r.clone().text().then(function (t) { keep(t, rq); }, function () { }); } catch (e) { } return r; }); }; } catch (e) { }
       try {
         var XP = w.XMLHttpRequest.prototype, XO = XP.open, XH = XP.setRequestHeader, XS = XP.send;
@@ -397,7 +399,7 @@
     return { heads: G.D.map(function (d) { return d.name; }), dict: dict, rows: rows, stores: top(G.S), agents: top(G.A), imeis: G.I.size, total: G.n };
   }
   function startFast(heads, screen, f, scrTot) {
-    var rq0 = W.__biEvdReq, rq = fixDates(rq0, f.from, f.to), chg = rq !== rq0 && (rq.body !== rq0.body || rq.url !== rq0.url); if (!chg) rq = rq0; var F = W.__biEvdFast = { on: 1, done: 0, err: "", rows: [], heads: heads, total: chg ? -1 : rq0.total, got: 0, dateFix: chg };
+    var rq0 = W.__biEvdReq, rq = !f.from && !f.to && (f.imeis || []).length ? noDates(rq0) : fixDates(rq0, f.from, f.to), chg = rq !== rq0 && (rq.body !== rq0.body || rq.url !== rq0.url); if (!chg) rq = rq0; var F = W.__biEvdFast = { on: 1, done: 0, err: "", rows: [], heads: heads, total: chg ? -1 : rq0.total, got: 0, dateFix: chg };
     var SZ = 1000, PAR = ROWMAX > FULLMAX ? 10 : 8, pages = {}, size = 0, km = null, cols = null;
     var toRows = function (arr) { return arr.map(function (o) { return cols.map(function (k) { var v = o ? o[k] : ""; if (/time|date/i.test(k) && /^\d{12,13}$/.test(String(v))) v = fmtT(+v); return primV(v); }); }); };
     callList(rq, 1, SZ).then(function (a) {
@@ -491,7 +493,301 @@
     if (d.biEvdCmd === "tick" && W !== W.top && e.source === W.parent) { var r; try { r = JSON.parse(W.__biEvdRun(d.job)); } catch (x) { r = { s: "run", msg: String(x && x.message || x) }; } try { e.source.postMessage({ biEvdRes: 1, id: d.job && d.job.id, r: r }, "*"); } catch (x) { } }
     if (d.biEvdRes) { W.__biEvdSub = d.r; W.__biEvdSubAt = Date.now(); }
   }); }
+  // ================= 🔍 IMEI check + 🔓 Unbind (IMEI unblock → Mail requests) =================
+  //   job = { id, mode: "evd", op: "chk" | "unb", imeis: ["15 digits", …], recheck: 1 }
+  //   chk : EMI Mgmt → Affordability Mgmt → EMI validation detail → Validation Period emptied → Input IMEI "a,b,c" → Query → every row read
+  //         → res[imei] = { found, act, sure, model, fin, par, vAt, upAt, stat, age, late, pre, co, store, stc, n }
+  //   unb : EMI Mgmt → EMI configuration → Installment serial number… → IMEI "a,b,c" → Query → ONLY the rows asked for are ticked → Unbind → Confirm
+  //         (Cancel when vWork's own count differs) → Query again → Company name + Handling business empty = unblocked
+  //         → unb[imei] = { ok, from, why }.  recheck: the activation is read again first; an IMEI that is now activated is left alone.
+  function clickEv(e) { try { e.scrollIntoView({ block: "center", inline: "center" }); } catch (x) { } ["pointerdown", "mousedown", "pointerup", "mouseup"].forEach(function (t) { try { e.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: e.ownerDocument.defaultView })); } catch (x) { } }); try { if (typeof e.click === "function") e.click(); else e.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: e.ownerDocument.defaultView })); } catch (x) { } }
+  function hover(e) { ["pointerover", "pointerenter", "mouseover", "mouseenter", "mousemove"].forEach(function (t) { try { e.dispatchEvent(new MouseEvent(t, { bubbles: !/enter/.test(t), cancelable: true, view: e.ownerDocument.defaultView })); } catch (x) { } }); }
+  function busy2() { return busy() || [].some.call(qa(".arco-spin-loading,.arco-table-loading,[class*=spin-loading],[class*=loading-mask],[class*=table-loading]"), vis); }
+  function periodBox() {   // the two boxes of “Validation Period” and the frame around them
+    var b = boxFor(/^validation\s*period$/i, "input"); if (!b) return null;
+    var I = b.tagName === "INPUT" ? [b] : [].filter.call(b.querySelectorAll("input"), vis), root = b;
+    for (var p = b, k = 0; k < 7 && p && I.length < 2; k++) { p = p.parentElement; if (!p) break; var J = [].filter.call(p.querySelectorAll("input"), vis); if (J.length > 2) break; if (J.length > I.length) { I = J; root = p; } }
+    return I.length ? { ins: I, root: root } : null;
+  }
+  // step n of emptying Validation Period: the ✕ of the box (some boxes only show it under the mouse), else the boxes are emptied like typing
+  function clearPeriod(n) {
+    var P = periodBox(); if (!P) return n > 6 ? "none" : "wait";
+    var full = P.ins.some(function (i) { return String(i.value || "").trim(); });
+    if (!full) { if (n > 1) esc0(); return "ok"; }
+    if (n > 9) return "fail";
+    hover(P.root); P.ins.forEach(hover);
+    if (n <= 4) {
+      var r = P.root, c = null; for (var k = 0; k < 3 && r && !c; k++, r = r.parentElement) { if ([].filter.call(r.querySelectorAll("input"), vis).length > 2) break; c = r.querySelector("[class*=clear]:not([class*=clearable]),[class*=close-icon],[class*=icon-close],[aria-label*=clear],[aria-label*=close]"); }
+      if (c) clickEv(c);
+      return "wait";
+    }
+    P.ins.forEach(function (i) { setInput(i, ""); enter(i); try { i.blur(); } catch (x) { } });
+    if (n > 6) esc0();
+    return "wait";
+  }
+  function noDates(rq) {   // the captured request without its date filter (IMEIs only) — used when the box on the screen keeps its dates
+    if (!rq) return rq;
+    var DV = /^\s*\d{4}[-\/.]\d{1,2}[-\/.]\d{1,2}([ T]\d{1,2}:\d{2}(:\d{2})?(\.\d+)?Z?)?\s*$/, isD = function (v) { return typeof v === "string" && DV.test(v); }, hit = 0;
+    var walk = function (x, d) {
+      if (!x || typeof x !== "object" || d > 7) return x;
+      if (Array.isArray(x)) { return x.filter(function (e) { if (e && typeof e === "object" && !Array.isArray(e)) { var vs = Object.keys(e).map(function (k) { return e[k]; }), dt = vs.some(function (v) { return isD(v) || (Array.isArray(v) && v.length && v.every(isD)); }); if (dt && !/\d{15}/.test(JSON.stringify(e))) { hit++; return false; } } return true; }).map(function (e) { return walk(e, d + 1); }); }
+      Object.keys(x).forEach(function (k) { var v = x[k]; if (isD(v) || (Array.isArray(v) && v.length && v.every(isD))) { hit++; delete x[k]; } else if (v && typeof v === "object") x[k] = walk(v, d + 1); else if (typeof v === "string" && /^\s*[{\[]/.test(v)) { try { x[k] = JSON.stringify(walk(JSON.parse(v), d + 1)); } catch (e) { } } });
+      return x;
+    };
+    var o = { kind: rq.kind, url: rq.url, method: rq.method, headers: rq.headers, w: rq.w, total: -1, body: rq.body };
+    if (o.body && /^\s*[{\[]/.test(o.body)) { try { o.body = JSON.stringify(walk(JSON.parse(o.body), 0)); } catch (e) { } }
+    var qs = function (s) { return s.split("&").filter(function (p) { var v = p.slice(p.indexOf("=") + 1); try { v = decodeURIComponent(v.replace(/\+/g, " ")); } catch (e) { } if (isD(v)) { hit++; return false; } return true; }).join("&"); };
+    if (o.body && !/^\s*[{\[]/.test(o.body) && /=/.test(o.body)) o.body = qs(o.body);
+    var i = o.url.indexOf("?"); if (i >= 0) o.url = o.url.slice(0, i + 1) + qs(o.url.slice(i + 1));
+    return hit ? o : rq;
+  }
+  // the table with every column under its OWN title — also below grouped headings (EMI · Upgrade · V-Shield …)
+  function flatRead(t) {
+    var main = t.querySelector(".vxe-table--main-wrapper") || t, hr = [].slice.call(main.querySelectorAll(".arco-table-header thead tr,.vxe-table--header-wrapper thead tr,.el-table__header-wrapper thead tr,.ant-table-header thead tr"));
+    if (!hr.length) hr = [].slice.call(main.querySelectorAll("thead tr"));
+    var g = [], W2 = 0, clean = function (c) { return txt(c).replace(/\s*[▲▼↑↓⇅]\s*$/, "").trim(); };
+    hr.forEach(function (tr, y) { g[y] = g[y] || []; var x = 0; [].forEach.call(tr.children, function (c) { if (!/^T[HD]$/.test(c.tagName)) return; while (g[y][x] !== undefined) x++; var cs = c.colSpan || 1, rs = c.rowSpan || 1, tt = clean(c); for (var a = 0; a < rs; a++) for (var b = 0; b < cs; b++) { g[y + a] = g[y + a] || []; g[y + a][x + b] = tt; } x += cs; if (x > W2) W2 = x; }); });
+    var heads = [], groups = []; for (var x = 0; x < W2; x++) { var L = []; for (var y = 0; y < g.length; y++) { var v = g[y] && g[y][x]; if (v && L[L.length - 1] !== v) L.push(v); } heads.push(L[L.length - 1] || ""); groups.push(L.length > 1 ? L[0] : ""); }
+    var trs = [].slice.call(main.querySelectorAll(".arco-table-body tbody > tr,.vxe-table--body-wrapper tbody > tr,.el-table__body-wrapper tbody > tr,.ant-table-tbody > tr"));
+    if (!trs.length) trs = [].slice.call(main.querySelectorAll("tbody > tr"));
+    trs = trs.filter(function (r) { return !/measure-row|placeholder|empty/i.test(r.className) && r.children.length > 2; });
+    return { heads: heads, groups: groups, rows: trs.map(function (tr) { return [].map.call(tr.children, full); }), trs: trs };
+  }
+  var EW = {   // column → [title in vWork, field name in vWork's answer]
+    imei: [/^imei\s*1?$/i, /^imei(1|no|num|number|code)?$|^serial(no|num|number)$/], imei2: [/^imei\s*2$/i, /^(imei2|imeitwo|secondimei|subimei)$/], model: [/^model(\s*name)?$/i, /^(model|modelname|phonemodel)$/], ser: [/^product\s*series$/i, /^(productseries|series|seriesname)$/],
+    co: [/^company$/i, /^(company|companyname|statecompany|agencyname|orgname)$/], store: [/^store\s*name$/i, /^(storename|shopname)$/], stc: [/^store\s*code$/i, /^(storecode|shopcode)$/], stat: [/^business\s*status$/i, /^(businessstatus|bizstatus|businessstatusname)$/],
+    act: [/^activation\s*(date|time)$/i, /^(first)?(activation|activate|activated|active)(date|time|at)$/], upd: [/^upload\s*date$/i, /^(upload|sale|sales)date$/], upt: [/^upload\s*time$/i, /^(upload|sale|sales)time$/], fin: [/^finance\s*company$/i, /^(financecompany|financecompanyname|financename|emicompany|emicompanyname)$/], par: [/^partner$/i, /^(partner|partnername|emipartner|emipartnername)$/],
+    vd: [/^system\s*verif\w*\s*date$/i, /^(system)?(verification|verify|validation|validate)date$/], vt: [/^validation\s*time$/i, /^(system)?(validation|validate|verification|verify)time$/], age: [/^late\s*activation\s*age?ing$/i, /ag(e)?ing/], late: [/^late\s*activation$/i, /^(islate|lateactivation|lateflag|islateactivation)$/], pre: [/^pre\s*activation$/i, /^(ispre|preactivation|preflag|ispreactivation)$/] };
+  var blankV = function (v) { v = String(v == null ? "" : v).trim(); return /^(|-+|—|null|undefined|n\/?a|none|0|0000-00-00.*|1970[-\/]0?1[-\/]0?1.*)$/i.test(v) ? "" : v; };
+  var nk = function (k) { return String(k).toLowerCase().replace(/[^a-z0-9]/g, ""); }, dig = function (v) { return String(v == null ? "" : v).replace(/\D/g, ""); };
+  function cellT(v) { return /^\d{12,13}$/.test(String(v)) && +v > 1.2e12 && +v < 2.2e12 ? fmtT(+v) : primV(v); }
+  // rows of vWork's own answer + the rows on the screen → one record per row, by title (screen) and by field (answer)
+  function eimRows(arr, D) {
+    var ti = {}, out = [], seen = {}; if (D) Object.keys(EW).forEach(function (k) { ti[k] = D.heads.findIndex(function (h) { return EW[k][0].test(h); }); });
+    var scr = D ? D.rows.map(function (r) { var o = { _: "s" }; Object.keys(EW).forEach(function (k) { o[k] = ti[k] >= 0 ? blankV(r[ti[k]]) : undefined; }); return o; }) : [];
+    var km = {}, ks = {}; (arr || []).forEach(function (o) { Object.keys(o || {}).forEach(function (k) { ks[k] = 1; }); }); ks = Object.keys(ks);
+    if (arr && arr.length) {
+      var kI = ks.filter(function (k) { return EW.imei[1].test(nk(k)); })[0] || ks.filter(function (k) { return /imei/i.test(k) && !/2|list|s$/i.test(k); })[0];
+      Object.keys(EW).forEach(function (k) {
+        if (k === "imei") { km[k] = kI; return; }
+        var votes = {}; scr.forEach(function (s) { if (!s[k] || !kI) return; arr.forEach(function (o) { if (dig(o[kI]) !== dig(s.imei)) return; ks.forEach(function (q) { var v = blankV(cellT(o[q])); if (v && (v === s[k] || (k === "act" || /^(upd|upt|vd|vt)$/.test(k)) && dig(v).length >= 6 && dig(s[k]).length >= 6 && (dig(v).indexOf(dig(s[k])) === 0 || dig(s[k]).indexOf(dig(v)) === 0))) votes[q] = (votes[q] || 0) + 1; }); }); });
+        var best = Object.keys(votes).sort(function (a, b) { return votes[b] - votes[a] || (EW[k][1].test(nk(b)) - EW[k][1].test(nk(a))) || a.length - b.length; })[0];
+        var byName = ks.filter(function (q) { return EW[k][1].test(nk(q)); })[0];
+        km[k] = best && byName && votes[byName] === votes[best] ? byName : best || byName || null;
+      });
+      // same IMEI on several rows: the screen and the answer are in the same order
+      arr.forEach(function (o, i) {
+        var r = { _: "a" }; Object.keys(EW).forEach(function (k) { r[k] = km[k] ? blankV(cellT(o[km[k]])) : undefined; });
+        var s = scr[i] && dig(scr[i].imei) === dig(r.imei) ? scr[i] : scr.filter(function (q) { return dig(q.imei) === dig(r.imei); })[0];
+        if (s) Object.keys(EW).forEach(function (k) { if (s[k] !== undefined && (s[k] || !r[k])) r[k] = s[k]; });   // what the person would see wins
+        seen[dig(r.imei)] = 1; out.push(r);
+      });
+    }
+    scr.forEach(function (s) { if (!seen[dig(s.imei)]) out.push(s); });
+    out.km = km; return out;
+  }
+  function eimTake(E, L) {   // records → the result of each IMEI asked for
+    var by = {}; L.forEach(function (r) { [dig(r.imei), dig(r.imei2)].forEach(function (i, j) { if (i.length === 15 && (j === 0 || !by[i])) (by[i] = by[i] || []).push(r); }); });
+    var when = function (r) { return [r.vd, r.vt].filter(Boolean).join(" "); }, sortK = function (r) { return ymdAny(r.vd || r.vt) + " " + ((String(r.vt || r.vd || "").match(/\d{1,2}:\d{2}(:\d{2})?/) || [""])[0]); };
+    E.chunkNow.forEach(function (im) {
+      var R = by[im]; if (!R) { E.res[im] = { found: false }; return; }
+      R = R.slice().sort(function (a, b) { return sortK(b) < sortK(a) ? -1 : 1; }); var r = R[0], a = R.filter(function (x) { return x.act; })[0], sure = "", act = a ? a.act : "", ages = R.map(function (x) { return x.age || ""; }).join(" ");
+      if (act) sure = "date";
+      else if (R.some(function (x) { return /\d\s*days?|day\(/i.test(x.age || "") || (/activated/i.test(x.stat || "") && !/not|in-?\s*activ/i.test(x.stat || "")); })) { act = "Activated (date not shown in vWork)"; sure = "status"; }
+      else if (R.every(function (x) { return x.act === ""; })) sure = /not\s*activ|waiting/i.test(ages) ? "blank + " + (r.age || "Not activated") : "blank date";
+      else if (/not\s*activ|waiting/i.test(ages)) sure = r.age;
+      else { E.res[im] = { found: true, unclear: true, model: r.model || "" }; return; }   // no Activation Date column in the answer: never call that "not activated"
+      var dt = function (d, t) { d = d || ""; t = t || ""; return !t ? d : !d ? t : /\d{4}/.test(t) ? t : d + " " + t; };
+      E.res[im] = { found: true, act: act, sure: sure, n: R.length, model: r.model || "", ser: r.ser || "", fin: r.fin || "", par: r.par || "", vAt: dt(r.vd, r.vt) || when(r), upAt: dt(r.upd, r.upt), stat: r.stat || "", age: r.age || "", late: r.late || "", pre: r.pre || "", co: r.co || "", store: r.store || "", stc: r.stc || "" };
+    });
+  }
+  function eimToast() {   // vWork's short messages (Unbind successfully · No data selected! …) — kept, they vanish after 3 seconds
+    var T = W.__biEimToast = W.__biEimToast || [];
+    [].filter.call(qa(".ant-message-notice,.ant-message-custom-content,.ant-notification-notice,.el-message,.el-notification,.vxe-message--wrapper .vxe-modal--box,.arco-message,.arco-notification,[class*=message-notice],[class*=toast]"), vis).forEach(function (e) { var s = txt(e).slice(0, 200); if (s && !T.some(function (x) { return x.s === s && Date.now() - x.at < 6000; })) T.push({ s: s, at: Date.now() }); });
+    return T;
+  }
+  function serHeads() { return !!(head(/^handling\s*business$/i) && head(/^company\s*name$/i)); }
+  function unbindBtn() { return leaf(/^unbind$/i, 20).filter(function (e) { return !e.closest("table,.vxe-table,.ant-table,.ant-modal,.el-dialog,[role=dialog]"); })[0] || null; }
+  function serTable() { return [].filter.call(qa(".vxe-table,.ant-table,.el-table,.arco-table"), function (x) { return vis(x) && /handling\s*business/i.test(txt(x.querySelector("thead,.vxe-table--header-wrapper") || x).slice(0, 3000)); })[0] || null; }
+  function serBox() {
+    var L = [].filter.call(qa("input,textarea"), function (i) { return vis(i) && !i.readOnly && !i.disabled && !i.closest("table,.vxe-table,.ant-table,thead"); });
+    return L.filter(function (i) { return /batch/i.test(i.placeholder || ""); })[0] || L.filter(function (i) { return /imei/i.test(i.placeholder || ""); })[0] || null;
+  }
+  function qBtn(near) { var L = [].filter.call(qa("button"), function (b) { return vis(b) && /^(query|search|查询)$/i.test(txt(b)); }); if (near && L.length > 1) { var r = near.getBoundingClientRect(); L.sort(function (a, b) { var A = a.getBoundingClientRect(), B = b.getBoundingClientRect(); return Math.abs(A.top - r.top) + Math.abs(A.left - r.left) - Math.abs(B.top - r.top) - Math.abs(B.left - r.left); }); } return L[0] || null; }
+  function cbOf(tr) {   // the tick box of a row (or of the heading row), also when it sits in a fixed column drawn separately
+    var c = [].filter.call(tr.querySelectorAll(".vxe-cell--checkbox,.ant-checkbox-input,.ant-checkbox,.el-checkbox,.arco-checkbox,input[type=checkbox]"), vis)[0]; if (c) return c;
+    var id = tr.getAttribute && tr.getAttribute("rowid"), t = tr.closest(".vxe-table,.ant-table,.el-table,.arco-table"); if (!t) return tr.querySelector("input[type=checkbox]");
+    if (id) { var o = [].filter.call(t.querySelectorAll('tr[rowid="' + id + '"]'), function (x) { return x !== tr; }); for (var i = 0; i < o.length; i++) { c = [].filter.call(o[i].querySelectorAll(".vxe-cell--checkbox,input[type=checkbox],.ant-checkbox"), vis)[0]; if (c) return c; } }
+    return tr.querySelector(".vxe-cell--checkbox,input[type=checkbox]");
+  }
+  function ticked1(tr) { var c = cbOf(tr), i = c && (c.tagName === "INPUT" ? c : c.querySelector("input[type=checkbox]")); if (i && i.checked) return true; var h = String(tr.className) + " " + (c ? c.className + " " + ((c.closest("td,th") || {}).className || "") : ""); return /is--checked|checkbox-checked|row--checked|row-selected|is-checked/.test(h) || !!(c && c.querySelector(".is--checked,[class*=checkbox-checked]")); }
+  function serRead() {
+    var t = serTable(); if (!t) return null; var D = flatRead(t), ix = function (re) { return D.heads.findIndex(function (h) { return re.test(h); }); };
+    var iI = ix(/^imei$/i), iH = ix(/^handling\s*business$/i), iC = ix(/^company\s*name$/i), iO = ix(/^operation\s*time$/i), iA = ix(/^state\s*agent$/i); if (iI < 0 || iH < 0 || iC < 0) return null;
+    return { t: t, rows: D.rows.map(function (r, n) { return { im: dig(r[iI]), hb: blankV(r[iH]), co: blankV(r[iC]), op: iO >= 0 ? blankV(r[iO]) : "", ag: iA >= 0 ? blankV(r[iA]) : "", tr: D.trs[n] }; }).filter(function (r) { return r.im.length === 15; }) };
+  }
+  function dlg() { return [].filter.call(qa(".ant-modal-confirm,.ant-modal,.ant-popover,.ant-popconfirm,.el-message-box,.el-dialog,.vxe-modal--box,.arco-modal,[role=dialog],[class*=confirm]"), function (e) { return vis(e) && /unbind/i.test(txt(e)) && [].some.call(e.querySelectorAll("button"), vis); }).sort(function (a, b) { return txt(a).length - txt(b).length; })[0] || null; }
+  function netOf(E) {   // vWork's answer to the last Query (its request carries one of the IMEIs typed)
+    var Q = (W.__biEimNet || []).filter(function (q) { return q.at >= E.qAt; });
+    var has = function (q) { var s = String(q.rq.body || "") + " " + String(q.rq.url || ""); try { s += " " + decodeURIComponent(String(q.rq.url || "")); } catch (e) { } return E.chunkNow.some(function (i) { return s.indexOf(i) >= 0; }); };
+    Q = Q.filter(has); return Q[Q.length - 1] || null;
+  }
+  function eimLoad() { try { return JSON.parse(sessionStorage.getItem("__bieim") || "null"); } catch (e) { return null; } }
+  function eimSave(E) { try { sessionStorage.setItem("__bieim", JSON.stringify(E)); } catch (e) { } }
+  if (W.__biEimTm) { clearInterval(W.__biEimTm); W.__biEimTm = 0; }
+  function eimRun(job) {
+    try {
+      hookNet();
+      var D0 = W.__biEimDone; if (D0 && D0.id === job.id) return out(D0);
+      var E = W.__biEimE; if (!E || E.id !== job.id) { E = eimLoad(); if (!E || E.id !== job.id) E = { id: job.id, op: job.op, imeis: (job.imeis || []).map(dig).filter(function (x, i, a) { return x.length === 15 && a.indexOf(x) === i; }).slice(0, 3000), size: Math.max(5, Math.min(200, +job.chunk || 50)), rec: job.op === "unb" && job.recheck ? 1 : 0, ph: job.op === "unb" && !job.recheck ? "unb" : "chk", st: "open", i: 0, res: {}, unb: {}, nav: {}, t0: Date.now(), born: Date.now() }; W.__biEimE = E; W.__biEimToast = []; W.__biEvdSub = null; eimSave(E); }
+      if (E.fin) { W.__biEimDone = E.fin; return out(E.fin); }
+      if (job.stop) E.stop = 1;
+      if (!E.imeis.length) return out(eimFin(E, "err", "No 15-digit IMEIs were given"));
+      var lg = loginPage(job); if (lg) { E.t0 = Date.now(); E.login = 1; return out(lg); }
+      E.login = 0; E.job = { fill: undefined };
+      eimStep(); if (!W.__biEimTm) W.__biEimTm = setInterval(eimStep, 400);
+      return out(W.__biEimDone && W.__biEimDone.id === E.id ? W.__biEimDone : E.last || { s: "run", pct: 3, msg: "Opening vWork…" });
+    } catch (e) { return out({ s: "run", msg: "…" + String(e && e.message || e).slice(0, 90) }); }
+  }
+  function eimFin(E, s, msg) { if (W.__biEimTm) { clearInterval(W.__biEimTm); W.__biEimTm = 0; } E.fin = { s: s, mode: "evd", op: E.op, id: E.id, msg: msg, res: E.res, unb: E.unb, n: E.imeis.length, dbg: E.dbg || [] }; W.__biEimDone = E.fin; eimSave(E); return E.fin; }
+  function eimStep() {
+    var E = W.__biEimE; if (!E || E.fin || E.login || W.__biEimIn) return; W.__biEimIn = 1;
+    try { eimToast(); eimDo(E); } catch (e) { E.dbg = (E.dbg || []).concat(E.ph + "/" + E.st + ": " + String(e && e.message || e).slice(0, 120)).slice(-8); E.last = { s: "run", pct: E.pct || 5, msg: "Working…" }; if (Date.now() - E.t0 > 90000) eimFin(E, "err", "vWork didn't react (" + E.ph + " · " + E.st + ")"); }
+    W.__biEimIn = 0;
+  }
+  function eimDo(E) {
+    var now = Date.now(), el = now - E.t0, tot = E.imeis.length, chk = E.ph === "chk";
+    var go = function (st) { E.st = st; E.t0 = Date.now(); E.k = 0; eimSave(E); }, say = function (m, part) { var base = E.rec ? (chk ? 5 : 45) : 5, span = E.rec ? (chk ? 40 : 50) : 90; E.pct = Math.min(97, Math.round(base + span * Math.min(1, (E.i + (part || 0)) / Math.max(1, (E.list || E.imeis).length)))); E.last = { s: "run", pct: E.pct, msg: m }; };
+    if (now - E.born > 25 * 60000) return eimFin(E, "err", "vWork took too long");
+    if (E.stop && !/^(confirm|after|again|wait2|verify)$/.test(E.st)) return eimFin(E, "stopped", "Stopped");
+    if (E.deleg) {   // the report sits in a window from another vivo site: the same reader works inside that window
+      var fr = foreignFrame(), sub = W.__biEvdSub;
+      if (fr) { try { fr.contentWindow.postMessage({ biEvdCmd: "tick", job: { id: E.id + (chk ? "f" : "g"), mode: "evd", op: E.ph, imeis: E.list || E.imeis, chunk: E.size, stop: E.stop ? true : undefined } }, "*"); } catch (x) { } }
+      if (sub && sub.s === "login") { E.last = sub; E.t0 = now; return; }
+      if (sub && /^(done|err|stopped)$/.test(sub.s)) { E.deleg = 0; W.__biEvdSub = null; if (sub.s !== "done") return eimFin(E, sub.s, sub.msg); if (chk) Object.keys(sub.res || {}).forEach(function (k) { E.res[k] = sub.res[k]; }); else E.unb = sub.unb || {}; return eimNext(E, go); }
+      if (!sub && el > 30000) return eimFin(E, "err", fr ? "The report window didn't answer — close vWork and try again" : "The report window closed");
+      E.last = sub ? { s: "run", pct: sub.pct, msg: sub.msg } : { s: "run", pct: 8, msg: "Starting inside the report window…" }; return;
+    }
+    if (E.st === "open") {
+      if (chk ? formOn() : serHeads() && unbindBtn() && serBox()) { E.list = E.list || E.imeis; E.i = 0; go(chk ? "clear" : "imei"); return say(chk ? "EMI validation detail open" : "Installment serial number list open"); }
+      var N = E.nav, item = chk ? /^emi\s*validation\s*det(ail)?s?\.*…?$/i : /^installment\s*serial\s*num/i, grp = chk ? /^affordability\s*mgmt$/i : /^emi\s*configuration$/i, lab = chk ? "EMI validation detail" : "Installment serial number";
+      var ff = foreignFrame(), act = new RegExp(chk ? "emi\\s*validation\\s*detail" : "installment\\s*serial", "i").test(qa("[class*=active],[class*=selected],[aria-selected=true],[aria-current]").map(txt).join(" "));
+      if (ff && el > (chk ? 3000 : 9000) && N.lk && (act || el > 9000)) { E.deleg = 1; W.__biEvdSub = null; E.t0 = now; eimSave(E); return say("Working inside the report window…"); }
+      var clr = function (e) { return !e.closest("table,.arco-table,.el-table,.ant-table,.vxe-table"); }, lk = leaf(item, 60).filter(clr)[0];
+      if (lk) { if (!N.lk || now - N.lk > 9000) { clickEv(lk.closest("a,li,[role=menuitem],[class*=menu-item],[class*=item]") || lk); N.lk = now; } return say("Opening " + lab + "…"); }
+      var am = leaf(grp, 40).filter(clr)[0];
+      if (am) { if (!N.am || now - N.am > 5000) { clickEv(am.closest("[class*=submenu-title],[class*=sub-menu-title],[role=menuitem],li,a") || am); N.am = now; } return say("Opening " + txt(am) + "…"); }
+      var app = leaf(/^emi\s*mgmt$/i)[0]; if (app && (!N.app || now - N.app > 8000)) { clickEv(app); N.app = now; return say("Opening EMI Mgmt…"); }
+      var sr = [].filter.call(qa("input"), function (i) { return vis(i) && /search for an app/i.test(i.placeholder || ""); })[0]; if (sr && !app && el > 5000 && !N.sr) { setInput(sr, "EMI Mgmt"); N.sr = 1; }
+      if (el > 100000) return eimFin(E, "err", "Couldn't open EMI Mgmt → " + (chk ? "Affordability Mgmt → EMI validation detail" : "EMI configuration → Installment serial number") + " (does this vWork login have it?)");
+      return say("Looking for EMI Mgmt in vWork…");
+    }
+    var L = E.list, part = L.slice(E.i, E.i + E.size), lab2 = "IMEI " + (E.i + 1) + "–" + Math.min(L.length, E.i + E.size) + " of " + L.length;
+    if (!part.length) return eimNext(E, go);
+    E.chunkNow = part;
+    if (E.st === "clear") {   // Validation Period must be empty, else vWork only searches the date it filled in by itself
+      if (now - (E.cAt || 0) < 700) return; E.cAt = now; E.k = (E.k || 0) + 1; var c = clearPeriod(E.k);
+      if (c === "wait") return say("Emptying Validation Period (all dates)…");
+      E.dates = c === "ok" ? 0 : 1; go("imei"); return say(c === "ok" ? "Validation Period is empty — all dates" : "Validation Period will be taken out of the request");
+    }
+    if (E.st === "imei") {
+      var bx = chk ? [].filter.call(qa("input,textarea"), function (i) { return vis(i) && /imei/i.test(i.placeholder || "") && !i.closest("table"); })[0] || boxFor(/^input\s*imei$/i, "input,textarea") : serBox();
+      if (bx && !/^(INPUT|TEXTAREA)$/.test(bx.tagName)) bx = bx.querySelector("input,textarea");
+      if (!bx) { if (el > 15000) return eimFin(E, "err", "No IMEI box on vWork's " + (chk ? "EMI validation detail" : "Installment serial number") + " page"); return say("Looking for the IMEI box…"); }
+      var v = part.join(","); if (dig(bx.value) !== dig(v)) { clickEv(bx); setInput(bx, v); if (E.k++ < 6) return say("Pasting " + part.length + " IMEIs…"); }
+      if (dig(bx.value) !== dig(v)) { if (E.size > 5) { E.size = Math.max(5, Math.floor(dig(bx.value).length / 15) || Math.floor(E.size / 2)); E.k = 0; return say("vWork's box takes fewer IMEIs — " + E.size + " at a time"); } return eimFin(E, "err", "vWork's IMEI box didn't take the IMEIs"); }
+      if (chk && !E.dates) { var P2 = periodBox(); if (P2 && P2.ins.some(function (i) { return String(i.value || "").trim(); }) && (E.reclr = (E.reclr || 0) + 1) < 4) { go("clear"); return say("Emptying Validation Period again…"); } }
+      go("query"); return say(lab2 + " · pasted");
+    }
+    if (E.st === "query" || E.st === "again") {
+      var qb = qBtn(chk ? null : serBox()); if (!qb) { if (el > 12000) return eimFin(E, "err", "No Query button on the vWork page"); return say("Looking for Query…"); }
+      E.qAt = Date.now(); W.__biEimToast = (W.__biEimToast || []).filter(function (x) { return now - x.at < 8000; }); clickEv(qb); go(E.st === "again" ? "wait2" : "wait"); return say(lab2 + " · Query…");
+    }
+    if (E.st === "wait" || E.st === "wait2") {
+      var ans = netOf(E), lim = (W.__biEimToast || []).filter(function (x) { return x.at >= E.qAt - 500 && /(max|most|exceed|up\s*to|more\s*than|limit)/i.test(x.s) && /\d/.test(x.s); })[0];
+      if (lim) { var mx = +(lim.s.match(/\d+/) || [0])[0]; if (mx > 0 && mx < E.size) { E.size = mx; go("imei"); return say("vWork takes " + mx + " IMEIs at a time"); } }
+      if (ans ? now - ans.at < 700 || busy2() : el < 3500 || busy2()) { if (el > 60000) return eimFin(E, "err", "vWork didn't answer the Query"); return say(lab2 + " · vWork is searching…", 0.3 * part.length); }
+      go(E.st === "wait2" ? "verify" : "read"); return;
+    }
+    if (chk) {
+      if (E.st === "read") {
+        var A = W.__biEimA; if (!A || A.id !== E.id + "|" + E.i + "|" + E.qAt) {
+          var a0 = netOf(E), j = null; try { j = a0 && a0.t ? JSON.parse(a0.t) : null; } catch (x) { }
+          A = W.__biEimA = { id: E.id + "|" + E.i + "|" + E.qAt, arr: j ? findArr(j) || [] : null, ok: !E.dates }; var tn = j ? totalIn(j) : -1, D1 = null; try { var t1 = tableEl(); D1 = t1 ? flatRead(t1) : null; } catch (x) { } A.D = D1;
+          var rqN = a0 && E.dates ? noDates(a0.rq) : null;
+          if (a0 && (E.dates || tn > A.arr.length)) {   // more rows than one page (or the date box kept its dates): the same request, whole and without dates
+            A.wait = 1; var use = rqN || a0.rq, wide = E.dates && rqN === a0.rq ? fixDates(a0.rq, "2020-01-01", new Date(now + 19800000).toISOString().slice(0, 10)) : null;
+            callList(wide || use, 1, 2000).then(function (r) { if (r.arr.length || E.dates) A.arr = r.arr; A.ok = 1; A.wait = 0; }, function (e) { A.wait = 0; A.err = String(e); });
+          }
+        }
+        if (A.wait) { if (el > 45000) A.wait = 0; else return say(lab2 + " · reading every row…", 0.6 * part.length); }
+        if (!A.ok) return eimFin(E, "err", "vWork's Validation Period couldn't be emptied, so older validations would be missed — nothing was marked. Empty it once by hand in vWork and try again.");
+        if (!A.arr && !A.D) { if (el > 20000) return eimFin(E, "err", "No result table on EMI validation detail"); return say("Waiting for the result…"); }
+        eimTake(E, eimRows(A.arr || [], A.D)); var got = part.filter(function (i) { return E.res[i] && E.res[i].found; }).length;
+        E.i += part.length; go("imei"); return say(got + " of " + part.length + " found · " + E.i + " of " + L.length + " checked");
+      }
+      return go("imei");
+    }
+    // ---------- unbind ----------
+    var S = serRead();
+    if (E.st === "read") {
+      if (!S) { if (el > 15000) return eimFin(E, "err", "No list on the Installment serial number page"); return say("Waiting for the list…"); }
+      if (!S.rows.length && el < 4000) return say("Waiting for the list…");
+      if (S.rows.length >= 5 && part.length > S.rows.length) {   // vWork shows fewer rows than asked (its page size): take that many IMEIs at a time
+        var an = netOf(E), tt = -1; try { tt = an ? totalIn(JSON.parse(an.t)) : totalNum(); } catch (x) { } if (tt > S.rows.length) { E.size = S.rows.length; go("imei"); return say("vWork shows " + S.rows.length + " rows a page — " + S.rows.length + " IMEIs at a time"); }
+      }
+      E.want = []; E.tries = E.tries || {}; var byI = {}; S.rows.forEach(function (r) { byI[r.im] = r; });
+      part.forEach(function (im) { var r = byI[im]; if (!r) { if (!E.unb[im]) E.unb[im] = { ok: false, why: "Not in vWork's installment serial number list" }; return; } if (!r.hb && !r.co) { if (!E.unb[im] || !E.unb[im].from) E.unb[im] = { ok: true, was: 1, why: "Already free in vWork (no company, no handling business)" }; return; } if ((E.tries[im] || 0) >= 2) return; E.want.push(im); E.unb[im] = { ok: false, from: [r.hb, r.co].filter(Boolean).join(" · "), why: "" }; });
+      if (!E.want.length) { E.i += part.length; go("imei"); return say(E.i + " of " + L.length + " done"); }
+      go("tick"); return say(E.want.length + " IMEIs to unblock found");
+    }
+    if (E.st === "tick") {
+      if (!S) return say("Waiting for the list…"); var W3 = {}; E.want.forEach(function (i) { W3[i] = 1; });
+      var bad = S.rows.filter(function (r) { return ticked1(r.tr) !== !!W3[r.im]; });
+      if (!bad.length) { go("unbind"); return say(E.want.length + " rows ticked"); }
+      if (now - (E.cAt || 0) < 500) return; E.cAt = now; E.k = (E.k || 0) + 1;
+      if (E.k > 8) { E.want.forEach(function (i) { E.unb[i].why = "Couldn't tick the row in vWork"; }); E.i += part.length; go("imei"); return say("Couldn't tick the rows — skipped"); }
+      if (E.k === 1 && S.rows.every(function (r) { return W3[r.im]; }) && !S.rows.some(function (r) { return ticked1(r.tr); })) {   // every row on the screen is asked for: the box in the heading, like a person does
+        var hc = [].filter.call(S.t.querySelectorAll("thead .vxe-cell--checkbox,thead .ant-checkbox-input,thead .ant-checkbox,thead .el-checkbox,thead input[type=checkbox],.vxe-table--header-wrapper .vxe-cell--checkbox"), vis)[0]; if (hc) { clickEv(hc); return say("Ticking " + E.want.length + " rows…"); }
+      }
+      bad.forEach(function (r) { var c = cbOf(r.tr); if (c) clickEv(c); }); return say("Ticking " + E.want.length + " rows…");
+    }
+    if (E.st === "unbind") { var ub = unbindBtn(); if (!ub) { if (el > 8000) return eimFin(E, "err", "No Unbind button (does this vWork login have the right to unbind?)"); return say("Looking for Unbind…"); } E.uAt = now; clickEv(ub.closest("button,a,[role=button],li") || ub); go("confirm"); return say("Unbind pressed…", 0.6 * part.length); }
+    if (E.st === "confirm") {
+      var d = dlg();
+      if (!d) { var ns = (W.__biEimToast || []).filter(function (x) { return x.at >= E.uAt - 200 && /no\s*data\s*selected|select/i.test(x.s); })[0]; if (ns || el > 6000) { if ((E.re = (E.re || 0) + 1) > 3) { E.want.forEach(function (i) { E.unb[i].why = ns ? ns.s : "vWork didn't ask for the confirmation"; }); E.re = 0; E.i += part.length; go("imei"); return; } go("tick"); } return say("Waiting for vWork's question…", 0.6 * part.length); }
+      var dt = txt(d), cn = (dt.match(/(\d[\d,]*)\s*(?:data|item|record|row|piece|条)/i) || dt.match(/selected\D{0,12}(\d[\d,]*)/i) || [])[1], bt = [].filter.call(d.querySelectorAll("button"), vis), yes = bt.filter(function (b) { return /^(confirm|ok|yes|sure|确定|确认)$/i.test(txt(b)); })[0], no = bt.filter(function (b) { return /^(cancel|no|取消)$/i.test(txt(b)); })[0];
+      if (cn != null && +cn.replace(/,/g, "") !== E.want.length) { if (no) clickEv(no); return eimFin(E, "err", "Stopped before unblocking: vWork wanted to unbind " + cn + " rows but " + E.want.length + " were asked for. Nothing was changed for these IMEIs."); }
+      if (!yes) { if (el > 6000) return eimFin(E, "err", "No Confirm button in vWork's question"); return; }
+      E.want.forEach(function (i) { E.tries[i] = (E.tries[i] || 0) + 1; }); E.uAt = now; clickEv(yes); go("after"); return say("Confirmed — vWork is unbinding " + E.want.length + "…", 0.7 * part.length);
+    }
+    if (E.st === "after") {
+      var tn2 = (W.__biEimToast || []).filter(function (x) { return x.at >= E.uAt - 200; }), good = tn2.filter(function (x) { return /success|成功/i.test(x.s) && !/fail|unsuccess/i.test(x.s); })[0], badT = tn2.filter(function (x) { return /fail|error|cannot|can't|unable|not\s*allow|denied|permission|失败/i.test(x.s); })[0];
+      if (good || badT || (el > 9000 && !busy2() && !dlg())) { E.toast = badT && !good ? badT.s : good ? good.s : ""; go("again"); return say((good ? good.s : badT ? badT.s : "Checking the result") + "…", 0.8 * part.length); }
+      if (el > 45000) { E.toast = "vWork gave no answer to Unbind"; go("again"); } return say("vWork is unbinding…", 0.75 * part.length);
+    }
+    if (E.st === "verify") {   // the proof: Company name and Handling business are empty now
+      if (!S || !S.rows.length) { if (el < 5000) return say("Checking the list…", 0.9 * part.length); }
+      var by2 = {}; ((S && S.rows) || []).forEach(function (r) { by2[r.im] = r; });
+      var still = E.want.filter(function (im) { var r = by2[im]; return r && (r.hb || r.co); });
+      if (still.length && el < 4000) return say("Checking that company and business are empty…", 0.9 * part.length);
+      E.want.forEach(function (im) { var r = by2[im], u = E.unb[im]; u.ok = r ? !r.hb && !r.co : /success/i.test(E.toast || ""); u.why = u.ok ? (E.toast || "Unbound") + " · company & handling business are empty now" : (E.toast && !/success/i.test(E.toast) ? E.toast + " · " : "") + "still " + [r && r.hb, r && r.co].filter(Boolean).join(" · "); });
+      E.toast = ""; E.re = 0; go("read"); return say(E.want.length - still.length + " unblocked" + (still.length ? " · " + still.length + " still blocked" : ""), 0.95 * part.length);
+    }
+    go("imei");
+  }
+  function eimNext(E, go) {   // a phase is finished: the unblock after its re-check, else the answer
+    if (E.ph === "chk" && E.op === "unb") {
+      E.list = E.imeis.filter(function (i) { var r = E.res[i]; if (r && r.found && !r.act && !r.unclear) return true; E.unb[i] = { ok: false, skip: 1, why: !r || !r.found ? "Not found in EMI validation detail on the re-check — left as it is" : r.unclear ? "Activation could not be read on the re-check — left as it is" : "Activated on " + r.act + " — left blocked" }; return false; });
+      if (!E.list.length) return eimFin(E, "done", "None of the IMEIs is still not activated — nothing was unblocked");
+      E.ph = "unb"; E.nav = {}; E.i = 0; E.dates = 0; return go("open");
+    }
+    var v = Object.keys(E.res).map(function (k) { return E.res[k]; }), u = Object.keys(E.unb).map(function (k) { return E.unb[k]; });
+    if (E.op === "chk") return eimFin(E, "done", v.length + " checked · " + v.filter(function (x) { return x.found && !x.act && !x.unclear; }).length + " not activated · " + v.filter(function (x) { return x.act; }).length + " activated · " + v.filter(function (x) { return !x.found; }).length + " not found");
+    return eimFin(E, "done", u.filter(function (x) { return x.ok; }).length + " unblocked · " + u.filter(function (x) { return !x.ok && !x.skip; }).length + " failed" + (u.some(function (x) { return x.skip; }) ? " · " + u.filter(function (x) { return x.skip; }).length + " left (activated / not found)" : ""));
+  }
   W.__biEvdRun = function (job) {
+    if (job && job.op) return eimRun(job);
     try {
       CAP = bigOn(job) ? 60000000 : 4500000; ROWMAX = bigOn(job) ? Math.min(1000000, Math.max(50000, +job.max || 1000000)) : 1e9; FULLMAX = bigOn(job) ? 50000 : 1e9;
       var M = W.__biEvdDone; if (M && (!job || !job.mode || job.id === M.id)) return outDone(M, job);
@@ -568,7 +864,12 @@
         tap(bx); setInput(bx, ims.join(",")); step("date"); return out({ s: "run", pct: 28, msg: "IMEI typed (" + ims.length + ")" });
       }
       if (S.st === "date") {   // Validation Period: type start ↵ end ↵ (the fast read also puts the dates on vWork's own request)
-        if (!f.from && !f.to) { step("query"); return out({ s: "run", pct: 30, msg: "Validation Period as vWork shows it" }); }
+        if (!f.from && !f.to) {
+          if (!(f.imeis || []).length) { step("query"); return out({ s: "run", pct: 30, msg: "Validation Period as vWork shows it" }); }
+          var cp = clearPeriod(S.dt = (S.dt || 0) + 1); save(S);
+          if (cp === "wait") return out({ s: "run", pct: 29, msg: "Emptying Validation Period (all dates)…" });
+          S.nodate = cp !== "ok"; step("query"); return out({ s: "run", pct: 30, msg: cp === "ok" ? "Validation Period emptied — all dates" : "Validation Period couldn't be emptied on the screen — taken out of the request instead" });
+        }
         var pk = boxFor(/^validation\s*period$/i, "input"), ins = pk ? [].filter.call((pk.closest(".ant-picker,.el-date-editor,.el-range-editor,[class*=picker],[class*=range]") || pk.parentNode || pk).querySelectorAll("input"), vis) : [];
         if (!ins.length && pk && pk.tagName === "INPUT") ins = [pk];
         var sep = ((ins[0] && ins[0].value || "").match(/\d{4}([\/.-])\d{1,2}/) || [0, "/"])[1], fm = function (d) { return String(d).slice(0, 10).replace(/-/g, sep); };
@@ -580,7 +881,7 @@
         step("query"); return out({ s: "run", pct: 31, msg: "Validation Period: " + ins.map(function (i) { return i.value; }).join(" – ") });
       }
       if (S.st === "query") {
-        W.__biEvdReq = null; W.__biEvdCap = [];
+        W.__biEvdReq = null; W.__biEvdCap = []; W.__biEvdQAt = Date.now();
         var qb = [].filter.call(qa("button"), function (b) { return vis(b) && /^(query|search|查询)$/i.test(txt(b)); })[0];
         if (!qb) { if (since() > 8) return fin("err", "No Query button on EMI validation detail"); return out({ s: "run", pct: 32, msg: "Looking for Query…" }); }
         tap(qb); step("size"); return out({ s: "run", pct: 34, msg: "Query…" });
@@ -601,6 +902,10 @@
           if (FS.err) { FS.on = 0; S.slow = 1; save(S); }
           else if (!FS.done) return out({ s: "run", pct: FS.byDay ? Math.min(95, 42 + Math.round(53 * (FS.dayN - 1) / Math.max(1, FS.days))) : Math.min(95, 42 + Math.round(53 * FS.got / Math.max(1, FS.total))), msg: FS.byDay ? "⚡ Fast read day by day · day " + FS.dayN + " of " + FS.days + " (" + FS.day + ") · " + FS.got.toLocaleString("en-IN") + " rows so far" : "⚡ Fast read · " + FS.got + (FS.total > 0 ? " of " + FS.total : "") + " rows · " + (FS.heads || []).length + " columns" });
           else { X.heads = FS.heads; X.sum = FS.sum || null; var LF = localFilter(FS.heads, FS.rows, f); X.rows = LF.rows; S.lf = LF.notes; X.trunc = !!FS.trunc; S.total = FS.sum ? FS.sum.total : LF.rows.length < FS.rows.length ? LF.rows.length : FS.total > 0 ? FS.total : FS.rows.length; save(S); var cut0 = FS.sum ? 0 : FS.rows.length - X.rows.length, nAll = FS.sum ? FS.sum.total : FS.rows.length; return fin("done", "⚡ Read all " + nAll + (FS.total > 0 && FS.total !== nAll ? " of " + FS.total : "") + " rows" + (FS.sum ? " (first " + X.rows.length + " in full detail, all in the analysis)" : "") + " · " + X.heads.length + " columns" + (cut0 > 0 ? " · " + X.rows.length + " match your filters" : "") + (FS.miss ? " (" + FS.miss + " pages didn't answer — read again)" : "") + (FS.samePage ? " (vWork sent only one page)" : "") + (FS.byDay ? " · read day by day (" + FS.days + " days)" : "") + (FS.capDays && FS.capDays.length ? " · ⚠ vWork stopped at 50,000 on " + FS.capDays.join(", ") : "") + (X.trunc ? " (limit of 1,000,000 rows — narrow the dates)" : "")); }
+        }
+        if (!S.slow && !W.__biEvdReq && since() >= 1) {   // the period on the screen had no rows: vWork's request is known all the same — the right dates are put on it
+          var e0 = (W.__biEimNet || []).filter(function (q) { return q.at >= (W.__biEvdQAt || 0) && /\d{4}-\d{2}-\d{2}|\d{15}/.test(String(q.rq.body || "") + decodeURIComponent(String(q.rq.url || "").replace(/%(?![0-9a-f]{2})/gi, "%25"))) && reqWith(q.rq, 1, 10) && /"(list|rows|records|data|items|result)"\s*:/i.test(q.t.slice(0, 4000)); }).pop();
+          if (e0) { try { e0.rq.total = totalIn(JSON.parse(e0.t)); } catch (x) { e0.rq.total = -1; } W.__biEvdReq = e0.rq; }
         }
         if (!S.slow && !S.fastTry && W.__biEvdReq) { S.fastTry = 1; save(S); startFast(R.heads, R.rows, f, S.total || totalNum()); return out({ s: "run", pct: 43, msg: "⚡ Fast read starting…" }); }
         if (!S.slow && !W.__biEvdReq && since() < 6) return out({ s: "run", pct: 42, msg: "Waiting for vWork's list…" });
