@@ -89,7 +89,15 @@ public class NotifyWorker extends Worker {
         n.edit().putLong("vai_seq", seq).apply();
         if (seen < 0 || seq <= seen) return;
         JSONArray items = v.optJSONArray("items");
-        JSONObject last = items == null || items.length() == 0 ? null : items.optJSONObject(items.length() - 1);
+        java.util.ArrayList<JSONObject> agent = new java.util.ArrayList<>(); JSONObject last = null; long old = System.currentTimeMillis() - 12 * 3600000L;
+        for (int i = 0; items != null && i < items.length(); i++) {   // every new item, not only the last one: agents, approvals, Counter Rescue …
+            JSONObject x = items.optJSONObject(i); if (x == null || x.optLong("seq") <= seen || x.optLong("at") < old) continue;
+            if (!x.optString("open").isEmpty()) agent.add(x); else last = x;
+        }
+        int from = Math.max(0, agent.size() - 4);
+        for (int i = from; i < agent.size(); i++) { JSONObject x = agent.get(i); String op = x.optString("open");
+            postHigh(c, 3500 + (int) (x.optLong("seq") % 40), x.optString("title", "BI agent"), x.optString("text", ""), "tool:" + (op.matches("[a-z\\-]+\\.html(#[\\w=.&-]*)?") ? op : "agents.html")); }
+        if (from > 0) postHigh(c, 3499, from + (from == 1 ? " more message" : " more messages") + " from your agents", "Tap to see everything in the Agent Control Room", "tool:agents.html");
         if (last == null) return;
         if ("task".equals(last.optString("kind"))) {   // 🤖 BI Agent reminder: skip it if it already rang on this phone
             if (c.getSharedPreferences("agent_rem", Context.MODE_PRIVATE).getLong("fired_" + last.optString("id"), 0) > 0) return;
@@ -112,11 +120,12 @@ public class NotifyWorker extends Worker {
 
     static void postHigh(Context c, int id, String title, String text, String open) {
         boolean watch = open != null && open.startsWith("watch:");   // ⏱ AI Watch alerts get their own pop-up channel
-        String chId = watch ? "bi_ai_watch" : CHANNEL_LINKS;
+        boolean agent = open != null && open.startsWith("tool:");      // 🎛 the AI agents: approvals, prepared requests, Counter Rescue
+        String chId = watch ? "bi_ai_watch" : agent ? "bi_agents" : CHANNEL_LINKS;
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel ch = watch ? new NotificationChannel(chId, "AI Watch alerts", NotificationManager.IMPORTANCE_HIGH) : new NotificationChannel(CHANNEL_LINKS, "Shared link activity", NotificationManager.IMPORTANCE_HIGH);
-            ch.setDescription(watch ? "Pop-up for messages and mails that need you, read during your AI Watch hours" : "Pop-up when someone opens or uses a tool link you shared");
+            NotificationChannel ch = watch ? new NotificationChannel(chId, "AI Watch alerts", NotificationManager.IMPORTANCE_HIGH) : agent ? new NotificationChannel(chId, "AI agents", NotificationManager.IMPORTANCE_HIGH) : new NotificationChannel(CHANNEL_LINKS, "Shared link activity", NotificationManager.IMPORTANCE_HIGH);
+            ch.setDescription(watch ? "Pop-up for messages and mails that need you, read during your AI Watch hours" : agent ? "Pop-up when an agent needs you: approvals, prepared requests, customers at the counter" : "Pop-up when someone opens or uses a tool link you shared");
             ch.enableVibration(true);
             c.getSystemService(NotificationManager.class).createNotificationChannel(ch);
         }
@@ -159,6 +168,14 @@ public class NotifyWorker extends Worker {
     @Override
     public Result doWork() {
         Context c = getApplicationContext();
+        check(c);
+        if (!BuildConfig.STATE_APP) { try { autopilotReminder(c); } catch (Throwable ignored) { } try { AutoReply.sync(c); } catch (Throwable ignored) { } }   // 📨 scheduled replies set on the web
+        checkUpdate(c, c.getSharedPreferences("notify", Context.MODE_PRIVATE));
+        return Result.success();
+    }
+
+    /** One look at the server: new surveys, messages, agent alerts … Returns true when the server answered. Also called by FastCheck. */
+    static synchronized boolean check(Context c) {
         SharedPreferences auth = c.getSharedPreferences("auth", Context.MODE_PRIVATE);
         SharedPreferences n = c.getSharedPreferences("notify", Context.MODE_PRIVATE);
         String user = auth.getString("session_user", null), token = auth.getString("session_token", null);
@@ -168,15 +185,16 @@ public class NotifyWorker extends Worker {
                         .put("username", user).put("token", token).put("device", (Build.MANUFACTURER + " " + Build.MODEL).trim())
                         .put("ver", BuildConfig.VERSION_NAME);
                 JSONObject res = Net.postAuth(body);
-                if (res != null && res.optBoolean("ok")) handle(c, n, auth, res);
+                if (res != null && res.optBoolean("ok")) { handle(c, n, auth, res); FastCheck.set(c, res.optInt("fast")); return true; }
+                if (res != null) { FastCheck.set(c, 0); return true; }   // logged out: no more quick looks
             } catch (Exception ignored) { }
+            return false;
         }
-        if (!BuildConfig.STATE_APP) { try { autopilotReminder(c); } catch (Throwable ignored) { } try { AutoReply.sync(c); } catch (Throwable ignored) { } }   // 📨 scheduled replies set on the web
-        checkUpdate(c, n);
-        return Result.success();
+        FastCheck.set(c, 0);
+        return true;
     }
 
-    private void handle(Context c, SharedPreferences n, SharedPreferences auth, JSONObject res) throws Exception {
+    private static void handle(Context c, SharedPreferences n, SharedPreferences auth, JSONObject res) throws Exception {
         JSONObject sv = res.optJSONObject("surveys");
         if (sv == null) sv = new JSONObject();
         if (BuildConfig.STATE_APP) {

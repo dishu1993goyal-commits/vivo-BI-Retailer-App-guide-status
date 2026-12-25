@@ -2761,6 +2761,19 @@ public class MainActivity extends FragmentActivity {
         adminWeb.loadUrl(START_URL + "admin.html?v=" + System.currentTimeMillis() + "#" + tab);
     }
 
+    private static String agentTitle(String pg) {   // 🎛 pages the agents' pop-ups open
+        switch (pg) {
+            case "agents.html": return "Agent Control Room"; case "relay.html": return "Relay"; case "requestdesk.html": return "Request Desk"; case "portalbot-rescue.html": return "Counter Rescue";
+            case "transferready.html": return "Transfer Ready-Check"; case "interpreter.html": return "Live Interpreter"; case "partnerdev.html": return "Partner Developer Agent"; default: return "BI";
+        }
+    }
+    // The screen stays on while a page needs it (Live Interpreter, the watch station of Counter Rescue), also across its short portal runs
+    private boolean pageKeep = false;
+    private void keepScreenNow() {
+        if (pageKeep || settings().getBoolean("keep_screen_on", false)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
     // ---------- Surveys (survey.html, shared with the web; admins build, state users answer) ----------
     private WebView surveyWeb;
     private boolean inSurveyPage = false;
@@ -2775,6 +2788,8 @@ public class MainActivity extends FragmentActivity {
 
         @JavascriptInterface
         public void surveysChanged() { ui.post(MainActivity.this::refreshNotify); }
+        @JavascriptInterface
+        public void keepScreen(boolean on) { ui.post(() -> { pageKeep = on; keepScreenNow(); }); }
         // ✨ vChat AI bubble (accessibility service): "on" when switched on in the phone's Accessibility settings
         @JavascriptInterface
         public String vchatAi() {
@@ -3875,7 +3890,7 @@ public class MainActivity extends FragmentActivity {
     private void permClose() {
         if (!inPerm) return;
         inPerm = false;
-        getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        keepScreenNow();
         if (!uOnLogin) unblockKeepCookies();
         CookieManager.getInstance().flush();
         if (vivoWeb != null) { try { vivoWeb.stopLoading(); vivoWeb.destroy(); } catch (Throwable ignored) { } vivoWeb = null; }
@@ -3958,7 +3973,7 @@ public class MainActivity extends FragmentActivity {
         if (sessionToken() == null) return;
         if (inPortal && portalWeb != null) { inPortal = false; try { portalWeb.destroy(); } catch (Throwable ignored) { } portalWeb = null; }
         toolFromHub = inSurveyPage && "hub.html".equals(toolFile) && !"hub.html".equals(file);
-        toolFile = file;
+        toolFile = file; if (pageKeep) { pageKeep = false; keepScreenNow(); }
         inProfile = true;
         unlocked = false;
         inAdminPage = false;
@@ -4077,6 +4092,7 @@ public class MainActivity extends FragmentActivity {
             openDashboard(); refreshNotify(); return;
         }
         if (toolFromHub) { toolFromHub = false; showHub(); return; }
+        if (pageKeep) { pageKeep = false; keepScreenNow(); }
         toolFile = null;
         inSurveyPage = false;
         openDashboard();
@@ -4141,6 +4157,7 @@ public class MainActivity extends FragmentActivity {
             JSONObject mx0 = res.optJSONObject("matrix");
             if (mx0 != null && mx0.optBoolean("pending")) tot++;
             authPrefs().edit().putInt("tools_badge", tot).apply();
+            NotifyWorker.vaiNews(this, res); FastCheck.set(this, res.optInt("fast"));   // 🎛 the agents' messages pop up while the app is open, too
             if (!STATE_APP) { JSONArray ln = NotifyWorker.linkNews(this, res); if (ln != null && unlocked) linkPopup(ln); }
             setBadge(supportBadge, su);
             setBadge(surveyBadge, n);
@@ -4260,7 +4277,7 @@ public class MainActivity extends FragmentActivity {
         else if (open.equals("security") && !STATE_APP) showToolPage("security.html", tr("account_security"), "#list");
         else if (open.equals("update")) checkForUpdate(true);
         else if (open.startsWith("toollinks:") && !STATE_APP) showToolPage("toollinks.html", "Tool links", "#log=" + Uri.encode(open.substring(10)));
-        else if (open.startsWith("tool:") && !STATE_APP) { String q = open.substring(5), pg = q.contains("#") ? q.substring(0, q.indexOf('#')) : q, h = q.contains("#") ? q.substring(q.indexOf('#')) : "#list"; if (pg.matches("[a-z\\-]+\\.html")) showToolPage(pg, pg.startsWith("ux") ? "UI/UX studio" : pg.startsWith("brd") ? "BRD / FRD studio" : "BI", h); }   // 🎨 from the AI bubble
+        else if (open.startsWith("tool:") && (!STATE_APP || open.matches("tool:(agents|relay|requestdesk|portalbot-rescue|transferready|interpreter)\\.html(#.*)?"))) { String q = open.substring(5), pg = q.contains("#") ? q.substring(0, q.indexOf('#')) : q, h = q.contains("#") ? q.substring(q.indexOf('#')) : "#list"; if (pg.matches("[a-z\\-]+\\.html")) showToolPage(pg, pg.startsWith("ux") ? "UI/UX studio" : pg.startsWith("brd") ? "BRD / FRD studio" : agentTitle(pg), h); }   // 🎨 from the AI bubble
         else if (open.startsWith("autopilot:") && !STATE_APP) showToolPage("portalbot-ai.html", "vWork AI", "#" + open.substring(10));   // 🌅 run / inbox
         else if (open.startsWith("watch:") && !STATE_APP) showToolPage("portalbot-ai.html", "vWork AI", "#watch=" + Uri.encode(open.substring(6)));   // ⏱ AI Watch alert / summary
     }
@@ -5646,6 +5663,7 @@ public class MainActivity extends FragmentActivity {
                         String code = e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ? "no-speech"
                                 : e == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ? "not-allowed"
                                 : e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT || e == SpeechRecognizer.ERROR_SERVER ? "network"
+                                : e == 12 || e == 13 ? "language-not-supported"   // Android 12+: this language isn't available on the phone
                                 : e == SpeechRecognizer.ERROR_AUDIO ? "audio-capture" : e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ? "aborted" : "aborted";
                         speechJs("error", code); speechJs("end", "");
                     }

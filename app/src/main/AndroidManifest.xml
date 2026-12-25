@@ -107,6 +107,8 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <!-- 🆘 Counter Rescue: quick looks for alerts while the EMI log is being watched -->
+        <receiver android:name=".FastCheck" android:exported="false" />
         <receiver android:name=".AgentReminder" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
