@@ -16,7 +16,7 @@ import { J, s, istDay, istTime, pool, may, note, news, people, later, codeState,
 import { judgeRows } from "./logjudge.mjs";
 import { APIERR } from "./apierr.mjs";
 
-const DEF = { every: 5, on: { V1: 1, V2: 1, V3: 1, V4: 1, V5: 0, V6: 1, V7: 1, V9: 1 }, h0: 10, h1: 22, min: 1, ho: 1 };
+const DEF = { every: 5, on: { V1: 1, V2: 1, V3: 1, V4: 1, V5: 0, V6: 1, V7: 1, V9: 1 }, h0: 10, h1: 22, min: 1, ho: 1, fast: 1 };
 export async function crsCfg(store) { const c = (await store.get("crs:cfg")) || {}; return Object.assign({}, DEF, c, { on: Object.assign({}, DEF.on, c.on || {}) }); }
 // what the state team does now (V = the simple cause)
 export const DO = {
@@ -73,6 +73,9 @@ async function bigOnes(ctx, C, fresh, simple) {   // the same failure at many st
 }
 
 // ------------------------------------------------------------------ numbers of a day
+export async function crsFast(store) {   // minutes between two looks of a state team's phone while the station is on, 0 = the usual 15
+  const C = await crsCfg(store), S = await store.get("crs:st"), h = new Date(Date.now() + IST).getUTCHours(); return C.fast && S && S.on && Date.now() - S.at < 25 * 6e4 && h >= C.h0 && h < C.h1 ? 4 : 0;
+}
 export async function crsOpen(store, st) {   // badge of a state team: customers of the last two hours nobody works on yet
   if (!st) return 0; const L = await dayDocs(store, istDay(Date.now()), st), from = Date.now() - 2 * 36e5; return L.filter((c) => (c.st === "open" || c.st === "ready") && !c.a && tms(c.tn) > from).length;
 }
@@ -109,7 +112,7 @@ export async function crsAction(b, ctx) {
     if (!ho) return J(403, { ok: false, error: "HO only" }); const n = Math.max(2, Math.min(31, +b.n || 14)), out = []; for (let i = n - 1; i >= 0; i--) { const d = istDay(t, i), k = "crs:sum:" + d; let S = i > 0 ? await store.get(k) : null; if (!S) { S = sumUp(await dayDocs(store, d)); if (i > 1 && S.n) await store.set(k, S); } out.push({ d, n: S.n, ok: S.sold + S.hand, med: S.med, val: S.val, valOk: S.valOk, V: S.V }); } return J(200, { ok: true, days: out });
   }
   if (a === "crs-cfg") {
-    if (!ho) return J(403, { ok: false, error: "HO only" }); const N = { every: [3, 5, 10, 15].includes(+b.every) ? +b.every : C.every, on: Object.assign({}, C.on), h0: Math.max(0, Math.min(23, b.h0 == null ? C.h0 : Math.round(+b.h0) || 0)), h1: Math.max(1, Math.min(24, b.h1 == null ? C.h1 : Math.round(+b.h1) || 24)), min: Math.max(1, Math.min(5, +b.min || C.min)), ho: b.ho == null ? C.ho : b.ho ? 1 : 0, by: who, at: t }; if (b.on && typeof b.on === "object") Object.keys(DEF.on).forEach((v) => { if (b.on[v] != null) N.on[v] = b.on[v] ? 1 : 0; }); if (N.h1 <= N.h0) return J(400, { ok: false, error: "The alerts must end later than they start." }); await store.set("crs:cfg", N); return J(200, { ok: true, cfg: N });
+    if (!ho) return J(403, { ok: false, error: "HO only" }); const N = { every: [3, 5, 10, 15].includes(+b.every) ? +b.every : C.every, on: Object.assign({}, C.on), h0: Math.max(0, Math.min(23, b.h0 == null ? C.h0 : Math.round(+b.h0) || 0)), h1: Math.max(1, Math.min(24, b.h1 == null ? C.h1 : Math.round(+b.h1) || 24)), min: Math.max(1, Math.min(5, +b.min || C.min)), ho: b.ho == null ? C.ho : b.ho ? 1 : 0, fast: b.fast == null ? C.fast : b.fast ? 1 : 0, by: who, at: t }; if (b.on && typeof b.on === "object") Object.keys(DEF.on).forEach((v) => { if (b.on[v] != null) N.on[v] = b.on[v] ? 1 : 0; }); if (N.h1 <= N.h0) return J(400, { ok: false, error: "The alerts must end later than they start." }); await store.set("crs:cfg", N); return J(200, { ok: true, cfg: N });
   }
   if (a === "crs-beat") {   // the watch station says that it is there (or stops)
     if (!ho) return J(403, { ok: false, error: "Only HO can run the watch station." }); const S = (await store.get("crs:st")) || {}, v = stView(S); if (b.on && v.on && S.sid && S.sid !== s(b.sid, 30) && !b.take) return J(200, { ok: false, busy: true, by: S.by, at: S.at, error: S.by + " is already watching on another device." }); const m = await may(store, "rescue", "read", 0); if (b.on && !m.ok) return J(200, { ok: false, off: true, error: m.why });

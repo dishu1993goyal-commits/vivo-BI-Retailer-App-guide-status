@@ -1100,9 +1100,9 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
       try { const cs = await cachedSnapshot(store); if (cs) { const al = await alertsFor(store, pool, cs.snap, app, rec), seen = ((await store.get(`insseen:${app}:${key}`)) || { ids: [] }).ids; insAlerts = al.filter((x) => !seen.includes(x.id) && (app !== "admin" || x.sev === "high")).length; } } catch (e) { } })()]);
       const wrN = rec.linkOnly ? 0 : await safe((async () => (await import("./wr-core.mjs")).wrOpen(store, app, key))(), 0);   // 🛟 answers not looked at yet
       const agN = rec.linkOnly ? null : await safe((async () => {   // 🎛 agents: what waits for this person's tap, requests, customers at the counter
-        const u = app + ":" + key, ho = app === "admin", [w, q, c] = await Promise.all([(await import("./agents-core.mjs")).waits(store, u, app).then((L) => L.length), (await import("./reqdesk-core.mjs")).rqdOpen(store, u, ho), ho ? 0 : (await import("./rescue-core.mjs")).crsOpen(store, rec.state || "")]); return { wait: w, desk: q, rescue: c };
+        const u = app + ":" + key, ho = app === "admin", [w, q, c, f] = await Promise.all([(await import("./agents-core.mjs")).waits(store, u, app).then((L) => L.length), (await import("./reqdesk-core.mjs")).rqdOpen(store, u, ho), ho ? 0 : (await import("./rescue-core.mjs")).crsOpen(store, rec.state || ""), ho ? 0 : (await import("./rescue-core.mjs")).crsFast(store)]); return { wait: w, desk: q, rescue: c, fast: f };
       })(), null);
-      return json(200, { ok: true, wr: wrN, ag: agN, surveys: sv, supportUnread: su.unread || 0, chat, matrix, pwreq, modules: mods,
+      return json(200, { ok: true, wr: wrN, ag: agN, fast: (agN || {}).fast || 0, surveys: sv, supportUnread: su.unread || 0, chat, matrix, pwreq, modules: mods,
         disputes: { unread: dp.unread || 0, assigned: dp.assignedOpen || 0, breached: dp.breached || 0 }, hygiene: hy.pending || 0, quizNew: mods.quiz ? en.quizNew || 0 : 0, pollNew: mods.polls ? en.pollNew || 0 : 0, autorep: ar.fresh || 0, iub: iubN.n || 0, hoReports: ml.fresh || 0, tlk, vai: vaiN, insAlerts, notices, calSoon, pinned, geoReq });
     }
     // ✨ tools not opened yet (highlighted in the hub until first opened) — pages opened, plus tools used in the last 60 days
