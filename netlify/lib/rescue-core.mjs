@@ -35,11 +35,11 @@ export const tms = (x) => Date.parse(String(x).replace(" ", "T") + "Z") - IST;  
 const mask = (im) => "•••••••••" + String(im).slice(-6);
 
 // ------------------------------------------------------------------ a read of the log → cases
-export async function takeRows(ctx, heads, raw) {
+export async function takeRows(ctx, heads, raw, part) {   // part: more pieces of the same read follow, the alerts wait for the last one
   const { store } = ctx, C = await crsCfg(store), now = Date.now(), simple = ((await store.get("eapimsg")) || {}).simple, rows = judgeRows("new", heads, raw).filter((x) => /^\d{15}$/.test(x.imei) && /^\d{4}-\d{2}-\d{2} \d{2}:/.test(x.time)).sort((a, b) => (a.time < b.time ? -1 : 1));
   const old = new Set((await store.get("crs:seen")) || []), keys = [], fresh = rows.filter((x) => { const k = fnv([x.imei, x.api, x.time, x.partner, x.st, x.trace].join("|")); if (old.has(k)) return false; old.add(k); keys.push(k); return true; });
   await store.set("crs:seen", [...old].slice(-8000)); const out = { rows: rows.length, fresh: fresh.length, cases: 0, sold: 0, ready: 0, newest: rows.length ? rows[rows.length - 1].time : "" }, tell = {};
-  for (const day of [...new Set(fresh.map((x) => x.time.slice(0, 10)))]) {
+  for (const day of [...new Set(fresh.map((x) => x.time.slice(0, 10)).concat(part ? [] : istDay(now)))]) {
     const ds = await pool(await store.list("crs:d:" + day + ":"), 20, async (k) => [k.slice(17), (await store.get(k)) || { c: {} }]), D = Object.fromEntries(ds), dirty = new Set(), OK = (await store.get("crs:ok:" + day)) || {}, H = (await store.get("crs:h:" + day)) || { h: {}, p: {} }; let okDirty = false;
     const find = (k) => { for (const st in D) if (D[st].c[k]) return st; return ""; };
     for (const x of fresh.filter((y) => y.time.slice(0, 10) === day)) {
@@ -54,8 +54,8 @@ export async function takeRows(ctx, heads, raw) {
       const z = D[st].c[k]; if (z.st === "sold") continue; Object.assign(z, { p: pn, api: s(x.api, 40), v, ec: e.code || s(x.err, 60), msg: s(x.msg, 200), d: s(x.dealer, 30), m: s(x.model, 60), tn: x.time, st: "open" }); z.n++; if (x.amt) z.amt = x.amt; if (x.scheme) z.sch = x.scheme; if (!z.ps.includes(pn)) z.ps = z.ps.concat(pn).slice(-8); dirty.add(st);
     }
     // who must know: typing mistakes get a few minutes, everything else goes out at once
-    if (day === istDay(now)) for (const st in D) for (const k in D[st].c) { const z = D[st].c[k]; if (z.st !== "open" || z.told) continue; const age = (now - tms(z.t1)) / 6e4; if (z.n < C.min || (z.v === "V1" && z.n < 2 && age < 4) || age > 180) continue; z.told = now; dirty.add(st); (tell[st] = tell[st] || []).push(z); }
-    await pool([...dirty], 8, (st) => store.set("crs:d:" + day + ":" + st, Object.assign({}, D[st], { upd: now }))); if (okDirty) await store.set("crs:ok:" + day, OK); await store.set("crs:h:" + day, H);
+    if (day === istDay(now) && !part) for (const st in D) for (const k in D[st].c) { const z = D[st].c[k]; if (z.st !== "open" || z.told) continue; const age = (now - tms(z.t1)) / 6e4; if (z.n < C.min || (z.v === "V1" && z.n < 2 && age < 4) || age > 180) continue; z.told = now; dirty.add(st); (tell[st] = tell[st] || []).push(z); }
+    await pool([...dirty], 8, (st) => store.set("crs:d:" + day + ":" + st, Object.assign({}, D[st], { upd: now }))); if (okDirty) await store.set("crs:ok:" + day, OK); if (fresh.length) await store.set("crs:h:" + day, H);
   }
   out.told = await sendAlerts(ctx, C, tell); await bigOnes(ctx, C, fresh, simple); return out;
 }
@@ -121,7 +121,7 @@ export async function crsAction(b, ctx) {
   }
   if (a === "crs-in") {
     if (!ho) return J(403, { ok: false, error: "Only HO can run the watch station." }); const m = await may(store, "rescue", "read", 0); if (!m.ok) return J(200, { ok: false, off: true, error: m.why }); const heads = (Array.isArray(b.heads) ? b.heads : []).slice(0, 40).map((h) => s(h, 80)), rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 4000).filter(Array.isArray).map((r) => r.slice(0, 40).map((v) => String(v == null ? "" : v).slice(0, 6000)));
-    const out = rows.length ? await takeRows(ctx, heads, rows) : { rows: 0, fresh: 0, cases: 0, sold: 0, ready: 0 }; if (!b.part) { const S = (await store.get("crs:st")) || {}; Object.assign(S, { at: Date.now(), n: (S.n || 0) + 1, err: "" }); if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(b.to || "")) S.last = b.to; await store.set("crs:st", S); } return J(200, Object.assign({ ok: true }, out));
+    const out = rows.length || !b.part ? await takeRows(ctx, heads, rows, !!b.part) : { rows: 0, fresh: 0, cases: 0, sold: 0, ready: 0 }; if (!b.part) { const S = (await store.get("crs:st")) || {}; Object.assign(S, { at: Date.now(), n: (S.n || 0) + 1, err: "" }); if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(b.to || "")) S.last = b.to; await store.set("crs:st", S); } return J(200, Object.assign({ ok: true }, out));
   }
   // one case
   const L = await dayDocs(store, day, ho ? s(b.s, 40) : rec.state), z = L.find((x) => x.id === b.id || fnv(x.id) === b.id); if (!z) return J(404, { ok: false, error: "This customer isn't in the list any more." }); const ak = "crs:a:" + day + ":" + z.s + ":" + z.id;
