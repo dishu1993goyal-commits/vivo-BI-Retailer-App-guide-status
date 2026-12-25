@@ -56,7 +56,7 @@
     var H = run.heads, M = lgHeadsMap(H, run.rows), at = function (r, i) { return i >= 0 ? r[i] || "" : ""; };
     return run.rows.map(function (r, n) {
       var o = LOGX.one(run.src, { imei: at(r, M.imei), partner: at(r, M.partner), api: at(r, M.api), req: at(r, M.req), res: at(r, M.res) }), api = String(at(r, M.api)).trim();
-      var x = { n: n, src: run.src, imei: o.imei, partner: o.partner, api: api, time: normT(at(r, M.time)), req: at(r, M.req), res: at(r, M.res), row: r, st: o.st, code: o.code, ec: o.ec, err: o.err, msg: o.err || o.msg || "", model: o.model, dealer: o.dealer, q: o.q || {}, dur: null, g: 0, fv: "", fvLast: false, pk: undefined };
+      var x = { n: n, src: run.src, imei: o.imei, partner: o.partner, api: api, time: normT(at(r, M.time)), req: at(r, M.req), res: at(r, M.res), row: r, st: o.st, code: o.code, ec: o.ec, err: o.err, msg: o.err || o.msg || "", model: o.model, dealer: o.dealer, q: o.q || {}, nt: o.nt || "", dur: null, g: 0, fv: "", fvLast: false, pk: undefined };
       if (M.dur >= 0) { var dv = parseFloat(String(r[M.dur] == null ? "" : r[M.dur]).replace(/[^\d.]/g, "")); if (!isNaN(dv)) x.dur = M.durMs ? +(dv / 1000).toFixed(3) : dv; }
       else if (M.rt >= 0) { var t1 = lgDtMs(r[M.durTime >= 0 ? M.durTime : M.time]), t2 = lgDtMs(r[M.rt]); if (!isNaN(t2) && !isNaN(t1) && t2 >= t1) x.dur = +((t2 - t1) / 1000).toFixed(3); }
       if (x.dur == null && o.a) x.dur = lgDurIn(o.a, 0);
@@ -170,7 +170,7 @@
     return E.done();
   }
   // ---------- ⬇ Excel of any size: rows are written and compressed piece by piece (10 lakh rows stay out of memory) ----------
-  var CRCT = null; function crc32(c, u) { if (!CRCT) { CRCT = new Uint32Array(256); for (var i = 0; i < 256; i++) { var v = i; for (var k = 0; k < 8; k++) v = v & 1 ? (v >>> 1) ^ 0xEDB88320 : v >>> 1; CRCT[i] = v >>> 0; } } for (var j = 0; j < u.length; j++) c = CRCT[(c ^ u[j]) & 255] ^ (c >>> 8); return c; }
+  var CRCT = null; function crcBig(c, u) { if (!CRCT) { CRCT = new Uint32Array(256); for (var i = 0; i < 256; i++) { var v = i; for (var k = 0; k < 8; k++) v = v & 1 ? (v >>> 1) ^ 0xEDB88320 : v >>> 1; CRCT[i] = v >>> 0; } } for (var j = 0; j < u.length; j++) c = CRCT[(c ^ u[j]) & 255] ^ (c >>> 8); return c; }
   function xlsxBig(sheets, prog) {   // sheets: [{ name, head: [], n, row: (i) → [] , widths }] → Promise<Blob>
     var te = new TextEncoder(), col = function (i) { var s = ""; i++; while (i) { s = String.fromCharCode(65 + (i - 1) % 26) + s; i = Math.floor((i - 1) / 26); } return s; }, X = function (v) { return String(v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
     var line = function (r, i, st) { var o = '<row r="' + i + '">'; for (var j = 0; j < r.length; j++) { var v = r[j]; if (v == null || v === "") continue; o += typeof v === "number" && isFinite(v) ? '<c r="' + col(j) + i + '"' + st + "><v>" + v + "</v></c>" : '<c r="' + col(j) + i + '" t="inlineStr"' + st + '><is><t xml:space="preserve">' + X(String(v).slice(0, 32000)) + "</t></is></c>"; } return o + "</row>"; };
@@ -182,7 +182,7 @@
     var out = [], ents = [], at = 0, tot = sheets.reduce(function (a, s) { return a + s.n; }, 0) || 1, did = 0;
     var file = async function (name, gen) {
       var cs = new CompressionStream("deflate-raw"), w = cs.writable.getWriter(), parts = [], sz = 0, crc = 0xFFFFFFFF, raw = 0, rd = (async function () { var r = cs.readable.getReader(); for (;;) { var z = await r.read(); if (z.done) break; parts.push(z.value); sz += z.value.length; } })();
-      for (;;) { var s = gen(); if (s == null) break; var u = te.encode(s); crc = crc32(crc, u); raw += u.length; await w.write(u); await new Promise(function (r) { setTimeout(r, 0); }); } await w.close(); await rd; crc = (crc ^ 0xFFFFFFFF) >>> 0;
+      for (;;) { var s = gen(); if (s == null) break; var u = te.encode(s); crc = crcBig(crc, u); raw += u.length; await w.write(u); await new Promise(function (r) { setTimeout(r, 0); }); } await w.close(); await rd; crc = (crc ^ 0xFFFFFFFF) >>> 0;
       var nb = te.encode(name), h = new DataView(new ArrayBuffer(30)); h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 8, true); h.setUint32(14, crc, true); h.setUint32(18, sz, true); h.setUint32(22, raw, true); h.setUint16(26, nb.length, true);
       ents.push({ nb: nb, crc: crc, sz: sz, raw: raw, at: at }); out.push(new Uint8Array(h.buffer), nb, new Blob(parts)); at += 30 + nb.length + sz;
     };

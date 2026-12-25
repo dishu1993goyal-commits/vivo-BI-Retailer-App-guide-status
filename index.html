@@ -4185,7 +4185,7 @@ window.HOX = (function () {
     try { const cvs = await htmlToImage.toCanvas(node, opt); cvs._b = Array.from(node.children).map(c => c.offsetTop * pr); return cvs; } finally { slot.remove(); }
   }
   // editable PPT / Word and a cleanly paged PDF of whatever is on screen (biexport.js — shared with the one-pager and the newsletter)
-  function bxOpen(o) { const go = () => window.BIEXPORT.open(Object.assign({say: m => A.say(m, 5000)}, o)); if (window.BIEXPORT) return go(); const s = document.createElement('script'); s.src = '/biexport.js?v=1'; s.onload = go; s.onerror = () => A.say('Could not load the export module — check the connection.', 5000); document.head.appendChild(s); }
+  function bxOpen(o) { const go = () => window.BIEXPORT.open(Object.assign({say: m => A.say(m, 5000)}, o)); if (window.BIEXPORT) return go(); const s = document.createElement('script'); s.src = '/biexport.js?v=8'; s.onload = go; s.onerror = () => A.say('Could not load the export module — check the connection.', 5000); document.head.appendChild(s); }
   async function creRoot() {
     let host = document.getElementById('hx-host'); if (!host) { host = E('div'); host.id = 'hx-host'; document.body.appendChild(host); }
     await hdPrepBg(); const node = buildCreative(COPT.mode === 'm', creativeOpts()); if (!node) throw new Error('No data for this period'); const slot = E('div'); slot.appendChild(node); host.appendChild(slot);

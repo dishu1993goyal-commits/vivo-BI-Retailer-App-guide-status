@@ -528,7 +528,7 @@ export function cliOf(req) {
   const model = (/Android[^;)]*;\s*([^;)]+?)(?:\sBuild|\))/.exec(ua) || [])[1] || "";
   return { ip, loc: loc.slice(0, 80), dev: [model && model !== "K" ? model : "", os, br].filter(Boolean).join(" · ").slice(0, 80) };
 }
-export async function handle(req, { store, now = () => Date.now(), payFetch = fetch, tcFetch = fetch, env = {}, aiFetch = fetch, mailFetch = fetch, jobFetch = fetch, imgFetch = fetch, siteFetch = fetch }) {
+export async function handle(req, { store, now = () => Date.now(), payFetch = fetch, tcFetch = fetch, env = {}, aiFetch = fetch, mailFetch = fetch, jobFetch = fetch, imgFetch = fetch, siteFetch = fetch, labTest = null }) {   // labTest: only the local tests hand in a stand-in network
   // The dashboard's Idea box talks to a "shared board" URL with plain GET / POST (no headers). tools-sync.js points it
   // here as /api/auth?tl=ideas&a=<app>&u=<user>&k=<token>; turn that into a normal session request.
   try {
@@ -958,7 +958,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
     "kb-list", "kb-read", "kb-get", "kb-att", "kb-save", "kb-delete",
     "aff-catalog", "aff-model", "aff-many", "aff-states", "aff-report-add", "aff-report-delete", "aff-report-verify", "aff-photo", "aff-refresh", "aff-hide", "aff-status", "aff-refresh-stale", "aff-keys", "aff-keys-test", "aff-model-edit", "aff-images", "aff-tpl-get", "aff-tpl-set", "aff-report-bulk", "aff-report-ai", "aff-amounts",
     "admin-security", "admin-set-auth", "admin-pwreq-decide", "admin-email-test", "admin-email-config", "admin-admin-emails", "vchat-link", "vdir-get", "vdir-import", "vdir-upsert", "vdir-delete", "vdir-unlink"];
-  const NEW_PREFIX = /^(cl|pdk|hot|rh|vx|bp|ph|ap|cr|dx|cs|vg|rpl|bot|eapi|hr|pc|ms|xm|oa|st|pp|sq|sf|tlk|ux|mod|faq|help|esc|flow|scheme|disp|hyg|quiz|poll|wall|recog|people|engage|autorep|inv|cust|ct|cxx|master|tl|sc|ml|theme|bnr|map|face|ins|board|cal|fest|launch|mkt|tr|my|acc|ds|pm|pt|rw|nl|ag|geo|store|phub|advis|scha|rp|pln|spol|roledir|rtp|iub|so|roi|fc|cmp|aid|man|bm|sal|kh|lh|ls|lt|mp|cv|du|ar|vbm|vmis|vai|meet|itb|r360|vcmd|gl|uat|xmap|mm|lin|apb|rad|au|uic|brd|sapi|lact|alg|vrs|fsw|de|mb|wr)-/;
+  const NEW_PREFIX = /^(lab|cl|pdk|hot|rh|vx|bp|ph|ap|cr|dx|cs|vg|rpl|bot|eapi|hr|pc|ms|xm|oa|st|pp|sq|sf|tlk|ux|mod|faq|help|esc|flow|scheme|disp|hyg|quiz|poll|wall|recog|people|engage|autorep|inv|cust|ct|cxx|master|tl|sc|ml|theme|bnr|map|face|ins|board|cal|fest|launch|mkt|tr|my|acc|ds|pm|pt|rw|nl|ag|geo|store|phub|advis|scha|rp|pln|spol|roledir|rtp|iub|so|roi|fc|cmp|aid|man|bm|sal|kh|lh|ls|lt|mp|cv|du|ar|vbm|vmis|vai|meet|itb|r360|vcmd|gl|uat|xmap|mm|lin|apb|rad|au|uic|brd|sapi|lact|alg|vrs|fsw|de|mb|wr)-/;
   if (SESSION_ACTIONS.includes(b.action) || NEW_PREFIX.test(b.action) || b.action === "hub" || b.action === "hub-seen" || b.action === "hub-seen-get") {
     const key = userKey(b.username), lnk = /^lnk_/i.test(String(b.username || "")), recKey = key ? (lnk ? "lnkuser:" + key : uKeyOf(key)) : "";
     const rec = key ? await store.get(recKey) : null;
@@ -1152,6 +1152,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
     if (/^fsw-/.test(b.action)) { const { fswAction } = await import("./fsw-core.mjs"); return fswAction(b, Object.assign(surveyCtx(), { jobFetch })); }   // 🎭 Face Swap Studio
     if (/^alg-/.test(b.action)) { const { alogAction } = await import("./alog-core.mjs"); return alogAction(b, surveyCtx()); }   // 🧠 API logic builder
     if (/^vrs-/.test(b.action)) { const { vrsAction } = await import("./vrs-core.mjs"); return vrsAction(b, surveyCtx()); }   // 🧾 VRS invoice studio
+    if (/^lab-/.test(b.action)) { if (rec.linkOnly) return json(403, { ok: false, error: "Not available on a shared link." }); const { labAction } = await import("./lab-core.mjs"); return labAction(b, Object.assign(surveyCtx(), labTest || {})); }   // 🧪 API Lab
     if (/^lact-/.test(b.action)) { const { lateactAction } = await import("./lateact-core.mjs"); return lateactAction(b, surveyCtx()); }   // 🕵️ late activation analysis
     if (/^brd-/.test(b.action)) { const { brdAction } = await import("./brd-core.mjs"); return brdAction(b, Object.assign(surveyCtx(), { jobFetch, siteUrl: env.SITE_URL || "" })); }   // 📑 BRD / FRD studio
     if (/^vx-/.test(b.action)) return vxAction(b, Object.assign(surveyCtx(), { jobFetch, siteUrl: env.SITE_URL || "" }));

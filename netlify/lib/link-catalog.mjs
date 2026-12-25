@@ -5811,6 +5811,90 @@ export const LINK_CATALOG = {
 ]
 ]
 },
+"apilab.html": {
+"id": "apilab",
+"icon": "🧪",
+"name": "API Lab (causes, fixes, tests)",
+"ho": true,
+"acts": [
+"eapi-cfg",
+"eapi-fix",
+"eapi-imei-list",
+"lab-ai",
+"lab-api-del",
+"lab-api-get",
+"lab-api-run",
+"lab-api-save",
+"lab-ask",
+"lab-fix-save",
+"lab-hist-save",
+"lab-home",
+"lab-live-save",
+"lab-read",
+"lab-run",
+"lab-vruns",
+"pp-log-del",
+"pp-log-get",
+"pp-log-list",
+"pp-log-part",
+"pp-log-part-get",
+"pp-log-save",
+"pp-vw-draft",
+"pp-vw-get"
+],
+"tabs": [
+[
+"dash",
+"📊 Dashboard"
+],
+[
+"fix",
+"🎯 Causes & fixes"
+],
+[
+"cmp",
+"⚖️ Compare"
+],
+[
+"live",
+"🚦 Go-live"
+],
+[
+"test",
+"🧪 Test an API"
+],
+[
+"tools",
+"🧰 All API tools"
+]
+],
+"feats": [
+[
+"smg",
+"Go (smg)"
+],
+[
+"ag2",
+"Go (ag2)"
+],
+[
+"acp",
+"📋 Copy (acp)"
+],
+[
+"q1",
+"📋 Copy (q1)"
+],
+[
+"q2",
+"🟢 WhatsApp"
+],
+[
+"q3",
+"✉️ Mail"
+]
+]
+},
 "manuals.html": {
 "id": "manuals",
 "icon": "📘",
@@ -7518,6 +7602,10 @@ export const LINK_CATALOG = {
 "💬 Ask AI about these logs"
 ],
 [
+"lglab",
+"🧪 Exact causes and fixes (API Lab)"
+],
+[
 "lgdb",
 "📊 AI dashboard"
 ],
@@ -7532,10 +7620,6 @@ export const LINK_CATALOG = {
 [
 "lgimg",
 "🖼 Image — after “📋 Copy IMEIs”"
-],
-[
-"lgpdf",
-"📄 PDF — after “📋 Copy IMEIs”"
 ]
 ]
 },
