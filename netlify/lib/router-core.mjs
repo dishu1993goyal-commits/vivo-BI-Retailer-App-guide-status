@@ -16,8 +16,8 @@ export const PROVIDERS = [
     how: "platform.openai.com → add billing → API keys → Create new secret key. Paid per use; API data is not used for training by default.", best: "Strong writing and analysis (paid)", vision: true, paid: true,
     def: { think: ["gpt-5.1", "gpt-5", "gpt-4.1"], fast: ["gpt-5-mini", "gpt-4.1-mini"], vision: ["gpt-5.1", "gpt-4.1"] } },
   { id: "gemini", name: "Google Gemini (AI Studio)", kind: "gemini", base: "https://generativelanguage.googleapis.com/v1beta", signup: "https://aistudio.google.com/apikey",
-    how: "Sign in with a Google account → Get API key → Create API key.", best: "Long context, writing, pictures (vision)", vision: true,
-    def: { think: ["gemini-3.5-flash", "gemini-2.5-flash"], fast: ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite"], vision: ["gemini-3.5-flash", "gemini-2.5-flash"] } },
+    how: "Sign in with a Google account → Get API key → Create API key.", best: "Long context, writing, pictures (vision)", vision: true, perModel: true,   // perModel: every model has its own free limit
+    def: { think: ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"], fast: ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash"], vision: ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"] } },
   { id: "groq", name: "Groq", kind: "oai", base: "https://api.groq.com/openai/v1", signup: "https://console.groq.com/keys",
     how: "Sign up (Google / e-mail) → API Keys → Create API Key.", best: "Very fast answers", vision: true,
     def: { think: ["openai/gpt-oss-120b", "llama-3.3-70b-versatile"], fast: ["openai/gpt-oss-20b", "llama-3.1-8b-instant"], vision: ["meta-llama/llama-4-scout-17b-16e-instruct"] } },
@@ -63,7 +63,7 @@ function day() { const d = new Date(Date.now() + 5.5 * 3600e3); return d.toISOSt
 export async function loadRouter(store, env = {}) {
   const c = (await store.get("config:airouter")) || {}, legacy = (await store.get("config:aikeys")) || {};
   const prov = {};
-  PROVIDERS.forEach((p) => { const x = (c.prov || {})[p.id] || {}; prov[p.id] = { keys: Array.isArray(x.keys) ? x.keys.filter(Boolean) : [], acct: x.acct || "", on: x.on !== false, conf: !!x.conf, models: x.models || {}, found: x.found || [], checked: x.checked || 0, status: x.status || "" }; });
+  PROVIDERS.forEach((p) => { const x = (c.prov || {})[p.id] || {}; prov[p.id] = { keys: Array.isArray(x.keys) ? x.keys.filter(Boolean) : [], acct: x.acct || "", on: x.on !== false, conf: !!x.conf, models: x.models || {}, found: x.found || [], no: Array.isArray(x.no) ? x.no : [], checked: x.checked || 0, status: x.status || "" }; });
   // keys the app already had (Netlify settings / Affordability → AI keys) take part too
   const extra = { groq: [env.GROQ_API_KEY, legacy.groq], gemini: [env.GEMINI_API_KEY, legacy.gemini] };
   Object.keys(extra).forEach((id) => extra[id].forEach((k) => { if (k && prov[id].keys.indexOf(k) < 0) { prov[id].keys.push(k); (prov[id].fixed = prov[id].fixed || []).push(k); } }));
@@ -74,11 +74,20 @@ function publicCfg(cfg, use) {
   return PROVIDERS.map((p) => { const x = cfg.prov[p.id]; return { id: p.id, name: p.name, paid: !!p.paid, signup: p.signup, how: p.how, best: p.best, vision: !!p.vision, acctNeeded: !!p.acct, acct: x.acct ? mask(x.acct) : "",
     keys: x.keys.filter((k) => !(x.fixed || []).includes(k)).map(mask), fixed: (x.fixed || []).length, on: x.on, conf: x.conf, models: x.models, found: (x.found || []).slice(0, 60), checked: x.checked, status: x.status, pick: pickModels(p, x), use: (use || {})[p.id] || null }; });
 }
+// Gemini: the newest version first. Google closes older ones to new users (2.5 since autumn 2026), so a fixed or alphabetical order breaks new keys.
+// Flash for thinking and pictures, Flash-Lite for short jobs; the other kind stands at the end because it has its own free limit.
+function pickGemini(x) {
+  const no = x.no || [], ver = (id) => +((/^gemini-(\d+(?:\.\d+)?)-/.exec(id) || [])[1] || 2.9), pre = (id) => (/preview|exp/.test(id) ? 1 : 0);
+  const L = (x.found || []).filter((id) => no.indexOf(id) < 0 && /^gemini-(\d+(\.\d+)?-flash|flash)(-lite)?(-latest|-preview[\w-]*|-exp[\w-]*|-\d{3})?$/.test(id) && !/image|tts|live|audio|native|computer|robot|transcri/.test(id)).sort((a, b) => pre(a) - pre(b) || ver(b) - ver(a) || a.length - b.length);
+  const lite = L.filter((id) => /-lite/.test(id)), flash = L.filter((id) => !/-lite/.test(id)); if (!L.length) return null;
+  const think = flash.slice(0, 3).concat(lite.slice(0, 1)); return { think, fast: lite.slice(0, 2).concat(flash.slice(0, 1)), vision: think.slice() };
+}
 function pickModels(p, x) {
-  const o = {};
+  const o = {}, G = p.id === "gemini" ? pickGemini(x) : null;
   TASKS.forEach((t) => {
     if (t === "vision" && !p.vision) return;
-    const set = (x.models || {})[t]; if (set) { o[t] = [set]; return; }
+    const set = (x.models || {})[t]; if (set && !(p.perModel && (x.no || []).indexOf(set) >= 0)) { o[t] = [set]; return; }   // chosen by HO (unless ✅ Check found it closed)
+    if (p.id === "gemini") { o[t] = G ? G[t] : p.def[t].filter((id) => (x.no || []).indexOf(id) < 0); if (!o[t].length) o[t] = p.def[t].slice(); return; }
     let ids = (x.found || []).filter((id) => !p.freeOnly || /:free$/.test(id)), out = [];
     PREF[t].forEach((re) => { ids.forEach((id) => { if (re.test(id) && out.indexOf(id) < 0) out.push(id); }); });
     o[t] = out.length ? out.slice(0, 2) : (p.def[t] || p.def.think || []).slice(0, 2);
@@ -88,6 +97,8 @@ function pickModels(p, x) {
 
 // ---------- calling ----------
 const COOL = {};   // provider → time it may be used again (free-tier limit hit)
+const GONE = {};   // "provider/model" → time it may be asked again (retired, or closed to this key)
+const badKey = (r) => r.status === 401 || r.status === 400 && /api key/i.test(String(r.err || "")), refused = (r) => !badKey(r) && (r.status === 404 || (r.status === 400 || r.status === 403) && /no longer available|not found|not supported for generateContent|shut ?down/i.test(String(r.err || "")));
 function withTimeout(f, url, init, ms) {
   const ac = typeof AbortController !== "undefined" ? new AbortController() : null, t = ac ? setTimeout(() => ac.abort(), ms) : null;
   return f(url, Object.assign({}, init, ac ? { signal: ac.signal } : {})).finally(() => t && clearTimeout(t));
@@ -102,7 +113,8 @@ function oaiMessages(rq) {
   return m;
 }
 // Gemini 2.5 and newer count their "thinking" inside maxOutputTokens: with a small limit the visible answer comes back empty, so they get room on top (it is a ceiling, not a cost)
-export const geminiMax = (model, n) => (n || 2000) + (/gemini-(2\.5|[3-9])|gemini-(flash|pro)(-lite)?-latest/.test(model || "") ? 3000 : 0);
+const THINKS = /^gemini-([3-9][\d.]*-)?flash(?!-lite)/;   // Flash from 3.0 on: thinks more than the older ones and more than Flash-Lite
+export const geminiMax = (model, n) => (n || 2000) + (THINKS.test(model || "") ? 8000 : /gemini-(2\.5|[3-9])|gemini-(flash|pro)(-lite)?-latest/.test(model || "") ? 3000 : 0);
 async function callOne(p, key, acct, model, rq, f, ms) {
   const t0 = Date.now();
   if (p.kind === "gemini") {
@@ -113,8 +125,10 @@ async function callOne(p, key, acct, model, rq, f, ms) {
     });
     const body = { contents, generationConfig: Object.assign({ temperature: rq.temperature != null ? rq.temperature : 0.5, maxOutputTokens: geminiMax(model, rq.maxTokens) }, rq.json ? { responseMimeType: "application/json" } : {}) };
     if (rq.system) body.systemInstruction = { parts: [{ text: rq.system }] };
-    const r = await withTimeout(f, `${p.base}/models/${model}:generateContent`, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) }, ms);
-    const j = await r.json().catch(() => ({}));
+    if (ms && ms < 30000 && THINKS.test(model)) body.generationConfig.thinkingConfig = { thinkingLevel: "low" };   // these think longer by default: too long for an answer that is needed within seconds
+    const ask = (left) => withTimeout(f, `${p.base}/models/${model}:generateContent`, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body) }, left);
+    let r = await ask(ms), j = await r.json().catch(() => ({}));
+    if (r.status === 400 && body.generationConfig.thinkingConfig && /think/i.test((j.error && j.error.message) || "")) { delete body.generationConfig.thinkingConfig; r = await ask(Math.max(1500, ms - (Date.now() - t0))); j = await r.json().catch(() => ({})); }
     const text = r.ok ? ((((j.candidates || [])[0] || {}).content || {}).parts || []).map((x) => (x.thought ? "" : x.text || "")).join("").trim() : "", fin = r.ok && !text ? ((j.candidates || [])[0] || {}).finishReason || (j.promptFeedback || {}).blockReason || "" : "";
     return { status: r.status, text, err: (j.error && j.error.message) || (fin ? "empty answer (" + fin + ")" : undefined), ms: Date.now() - t0 };
   }
@@ -158,22 +172,26 @@ export async function routerChat(cfg, rq, f = fetch, opts = {}) {
   for (const id of ids) {
     if ((COOL[id] || 0) > Date.now()) { tried.push(id + ": resting (free limit)"); continue; }
     const p = PBY[id], x = cfg.prov[id], models = pickModels(p, x)[task] || [], keys = x.keys.slice(), start = Math.floor(Date.now() / 60000) % keys.length;
-    let limited = 0, bad = 0;
-    for (const model of models) {
-      if (bad >= keys.length) break;   // every key refused: other models won't help
+    let full = 0, asked = 0; const wrong = new Set(), live = models.filter((m) => (GONE[id + "/" + m] || 0) < Date.now());
+    for (const model of live.length ? live : models) {
+      if (wrong.size >= keys.length) break;   // every key refused: other models won't help
+      let limited = 0, gone = 0; asked++;
       for (let k = 0; k < keys.length; k++) {
         const left = deadline - Date.now(); if (left < 1500) return { ok: false, error: "AI took too long (" + tried.join("; ") + ")", tried };
-        const key = keys[(start + k) % keys.length];
+        const key = keys[(start + k) % keys.length]; if (wrong.has(key)) continue;
         let res; try { res = await callOne(p, key, x.acct, model, rq, f, Math.min(opts.callMs || 45000, left - 500)); } catch (e) { res = { status: 0, err: e && e.name === "AbortError" ? "timed out" : String(e && e.message || e) }; }
         if (opts.log) try { await opts.log(id, res); } catch (e) { }
         if (res.status === 200 && res.text) return { ok: true, text: res.text, provider: id, model, ms: res.ms, tried };
         tried.push(id + "/" + model + ": " + (res.status || "") + " " + String(res.err || (res.status === 200 ? "empty answer" : "")).slice(0, 80));
         if (res.status === 429) { limited++; continue; }          // this key is at its limit: next key
-        if (res.status === 401 || res.status === 403) { bad++; continue; }   // bad key: next key
+        if (p.perModel && refused(res)) { gone++; continue; }     // this model isn't open for this key: another key may have it
+        if (res.status === 403 || badKey(res)) { wrong.add(key); continue; }   // bad key: next key
         break;                                                    // model problem: next model
       }
-      if (limited >= keys.length) { COOL[id] = Date.now() + 90000; break; }
+      if (!p.perModel) { if (limited >= keys.length) { COOL[id] = Date.now() + 90000; break; } continue; }
+      const good = keys.length - wrong.size; if (good && gone >= good) { GONE[id + "/" + model] = Date.now() + 6 * 3600e3; asked--; } else if (good && limited + gone >= good) full++;
     }
+    if (full && full >= asked) COOL[id] = Date.now() + 90000;   // all models are used up
   }
   return { ok: false, error: "Every AI provider is busy or at its free limit right now (" + tried.slice(-4).join("; ") + ")", tried };
 }
@@ -252,9 +270,15 @@ export async function arAction(b, ctx) {
     if (p.acct && !x.acct) return J(200, { ok: false, error: "Add the Account ID too" });
     const d = await discover(p, x.keys[0], x.acct, f), out = [];
     const xr = P(id); if (d.status === 200 && d.ids && d.ids.length) xr.found = d.ids.slice(0, 300);
-    const pick = pickModels(p, Object.assign({}, x, { found: xr.found || x.found }));
-    for (let i = 0; i < x.keys.length; i++) {
-      const r = await callOne(p, x.keys[i], x.acct, (pick.fast || pick.think)[0], { prompt: "Reply with the single word: ready", maxTokens: 20, temperature: 0 }, f, 12000).catch((e) => ({ status: 0, err: e.message }));
+    const probe = (key, m) => callOne(p, key, x.acct, m, { prompt: "Reply with the single word: ready", maxTokens: 20, temperature: 0 }, f, p.perModel ? 8000 : 12000).catch((e) => ({ status: 0, err: e && e.name === "AbortError" ? "timed out" : e.message }));
+    const base = Object.assign({}, x, { found: xr.found || x.found, no: [] }); let pick = pickModels(p, base), no = [];
+    if (p.perModel) {   // which of the chosen models are closed to these keys? (only when every working key gets the same refusal)
+      const auto = pickModels(p, Object.assign({}, base, { models: {} })), M = [...new Set([].concat(pick.fast, pick.think, pick.vision, auto.fast, auto.think))].slice(0, 9), R = await Promise.all(M.map((m) => Promise.all(x.keys.map((k) => probe(k, m)))));
+      no = M.filter((m, i) => { const L = R[i].filter((r) => !badKey(r)); return L.length && L.every(refused); }); xr.no = no; M.forEach((m) => { if (no.indexOf(m) < 0) delete GONE[id + "/" + m]; });
+      pick = pickModels(p, Object.assign({}, base, { no }));
+      x.keys.forEach((k, i) => { const L = M.map((m, n) => R[n][i]), good = L.find((r) => r.status === 200 && r.text), r = good || L.find((q) => !refused(q)) || L[0]; out.push({ key: mask(k), ok: !!good, status: r.status, err: good ? "" : String(r.err || "").slice(0, 120), ms: r.ms }); });
+    } else for (let i = 0; i < x.keys.length; i++) {
+      const r = await probe(x.keys[i], (pick.fast || pick.think)[0]);
       out.push({ key: mask(x.keys[i]), ok: r.status === 200 && !!r.text, status: r.status, err: r.status === 200 ? "" : String(r.err || "").slice(0, 120), ms: r.ms });
     }
     xr.checked = Date.now(); xr.status = out.every((o) => o.ok) ? "ok" : out.some((o) => o.ok) ? "some" : "fail";
