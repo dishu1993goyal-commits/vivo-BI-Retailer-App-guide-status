@@ -72,12 +72,23 @@ async function xBanner(tabId, text, color, stop) {
     full();
   }, args: [text, color, stop || ""] }).catch(() => { });
 }
+// Quiet jobs (Counter Rescue reads the EMI log every few minutes): they have a pinned vWork tab of their own, so they never change the page
+// somebody works on and never take the focus. If a hidden tab turns out not to be enough on this computer, the tab is shown while it reads.
+const sess = { get: async k => { try { return (await chrome.storage.session.get(k))[k]; } catch (e) { return undefined; } }, set: async (k, v) => { try { await chrome.storage.session.set({ [k]: v }); } catch (e) { } } };
+async function quietTab(url, host) {
+  const id = await sess.get("qtab");
+  if (id) { try { const t = await chrome.tabs.get(id); let same = false; try { same = new URL(t.url || t.pendingUrl || "").origin === host; } catch (e) { } if (!same) await chrome.tabs.update(id, { url }); else if (t.discarded) await chrome.tabs.reload(id); return t; } catch (e) { } }
+  const t = await chrome.tabs.create({ url, active: false, pinned: true }); await sess.set("qtab", t.id); try { await chrome.tabs.update(t.id, { autoDiscardable: false }); } catch (e) { } return t;
+}
+chrome.alarms.onAlarm.addListener(a => { if (a.name === "bix-awake") { try { chrome.power.releaseKeepAwake(); } catch (e) { } } });
+async function showTab(id) { try { await chrome.tabs.update(id, { active: true }); const t = await chrome.tabs.get(id); await chrome.windows.update(t.windowId, { focused: true }); } catch (e) { } }
 async function xSend(r, final) {
   const R = RX; if (!R) return;
   try { await chrome.tabs.sendMessage(R.biTab, { t: final ? "xresult" : "xstatus", r }); } catch (e) { }
   chrome.action.setBadgeText({ text: final ? "" : r.s === "login" || r.s === "you" ? "!" : "…" }).catch(() => { });
   if (final) {
     RX = null;
+    if (R.quiet) { if (r.state === "done") sess.set("qlogin", 0); setTimeout(() => xBanner(R.tab, ""), 300); if (!R.shown) return; }
     setTimeout(async () => { try { await xBanner(R.tab, ""); } catch (e) { } try { await chrome.tabs.update(R.biTab, { active: true }); const t = await chrome.tabs.get(R.biTab); await chrome.windows.update(t.windowId, { focused: true }); } catch (e) { } }, r.state === "done" ? 1800 : 300);
   }
 }
@@ -117,7 +128,8 @@ async function xTick() {
           if (result) {
             let r = {}; try { r = JSON.parse(result); } catch (e) { }
             const s = r.s, msg = r.msg || "";
-            if (s === "login") { R.onLogin = true; xBanner(R.tab, R.mail ? "🔑 Sign in to Outlook yourself. The helper carries on after that." : "🔑 Log in yourself: user ID, password and captcha. The helper carries on after that.", "#FFF4E5", "Stop"); }
+            if (s === "login") { if (R.quiet && !R.onLogin && !(await sess.get("qlogin"))) { await sess.set("qlogin", 1); showTab(R.tab); }   // the sign-in page comes to the front once, not every few minutes
+              if (!R.onLogin || R.ticks % 8 === 0) xSend({ kind: R.kind, id: R.job.id, s: "login" }, false); R.onLogin = true; xBanner(R.tab, R.mail ? "🔑 Sign in to Outlook yourself. The helper carries on after that." : "🔑 Log in yourself: user ID, password and captcha. The helper carries on after that.", "#FFF4E5", "Stop"); }
             else if (s === "wait") { }
             else if (s === "grab" && r.url && !R.grabbing) {
               R.grabbing = true;
@@ -140,6 +152,7 @@ async function xTick() {
         }
       }
     }
+    if (R.quiet && !R.shown && !R.onLogin && R.ticks > 75) { R.shown = true; await sess.set("qshow", 1); await showTab(R.tab); }
     if (++R.ticks > 4000) return xSend(R.kind === "ubl" ? { kind: "ubl", id: R.job.id, state: "closed", text: "" } : { kind: R.kind, id: R.job.id, state: "err", status: JSON.stringify({ s: "err", msg: "Took too long" }) }, true);
   } catch (e) { }
   if (RX === R) setTimeout(xTick, R.kind === "bot" ? 1300 : 1000);
@@ -154,10 +167,15 @@ async function xRun(m, sender) {
   let url = String(m.url || "") || (kind === "perm" || kind === "ubl" ? "https://in-transfer.vivo.xyz/login.htm" : "");
   if (mail ? !X_MAIL(url) : !X_VIVO(url)) return { ok: false, why: "bad" };
   const origin = new URL(sender.tab.url).origin, host = new URL(url).origin;
-  let tabs = (await chrome.tabs.query({ url: host + "/*" })).filter(t => t.id !== sender.tab.id), tab = tabs[0];
-  if (tab) { await chrome.tabs.update(tab.id, { active: true }); await chrome.windows.update(tab.windowId, { focused: true }); if (kind === "bot" && mode === "play" && job.fromStart !== false && job.start) await chrome.tabs.update(tab.id, { url: job.start }).catch(() => { }); }
+  const quiet = kind === "bot" && job.quiet === 1 && mode !== "play", show = quiet && !!(await sess.get("qshow"));
+  let tabs = quiet ? [] : (await chrome.tabs.query({ url: host + "/*" })).filter(t => t.id !== sender.tab.id), tab = quiet ? await quietTab(url, host) : tabs[0];
+  if (quiet) {
+    if (show) await showTab(tab.id); try { await chrome.tabs.update(sender.tab.id, { autoDiscardable: false }); } catch (e) { }   // Chrome doesn't put the watching page to sleep
+    try { chrome.power.requestKeepAwake("system"); chrome.alarms.create("bix-awake", { delayInMinutes: 25 }); } catch (e) { }   // the computer stays awake (the screen may go dark) while a station reads; 25 minutes after the last read it may sleep again
+  }
+  else if (tab) { await chrome.tabs.update(tab.id, { active: true }); await chrome.windows.update(tab.windowId, { focused: true }); if (kind === "bot" && mode === "play" && job.fromStart !== false && job.start) await chrome.tabs.update(tab.id, { url: job.start }).catch(() => { }); }
   else tab = await chrome.tabs.create({ url: job.start && kind === "bot" ? job.start : url, index: sender.tab.index + 1 });
-  RX = { injFail: 0, onUrl: 0, kind, job, mail, biTab: sender.tab.id, tab: tab.id, file: sc[0], fn: sc[1], code: kind === "once" ? null : await xLatest(origin, sc[0], sc[1]), ticks: 0, st: 0, nav: 0, seen: [], wait: 0, last: "" };
+  RX = { quiet, shown: show, injFail: 0, onUrl: 0, kind, job, mail, biTab: sender.tab.id, tab: tab.id, file: sc[0], fn: sc[1], code: kind === "once" ? null : await xLatest(origin, sc[0], sc[1]), ticks: 0, st: 0, nav: 0, seen: [], wait: 0, last: "" };
   if (kind === "once") RX.code = await xLatest(origin, sc[0], "__biCap");
   setTimeout(xTick, 1500);
   return { ok: true, reused: !!tabs[0] };

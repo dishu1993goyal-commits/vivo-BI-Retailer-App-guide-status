@@ -103,6 +103,10 @@
     ".biw-item b{font-size:15px}.biw-mut{color:#6b6657;font-size:12.5px}" +
     ".biw-toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:#0b0b0c;color:#e6cf86;border:1px solid #c9a227;padding:10px 16px;border-radius:12px;font:14px 'Segoe UI',system-ui,sans-serif;z-index:2147483600;opacity:0;transition:.25s;max-width:90vw}" +
     ".biw-toast.on{opacity:1;transform:translate(-50%,0)}" +
+    ".biw-news{position:fixed;right:14px;bottom:14px;z-index:2147483400;display:flex;flex-direction:column;gap:9px;width:min(340px,calc(100vw - 28px))}" +
+    ".biw-nw{position:relative;background:#fff;color:#12163A;border:1px solid #DCDFF0;border-radius:15px;padding:13px 14px 12px;box-shadow:0 10px 34px rgba(16,20,51,.24);animation:biwIn .22s ease-out}" +
+    ".biw-nw b{display:block;font-size:14.5px;line-height:1.35;padding-right:26px}.biw-nw p{margin:4px 0 0;font-size:13px;line-height:1.45;color:#4A4F6A;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}" +
+    ".biw-nw .x{position:absolute;right:6px;top:6px;width:32px;height:32px;border:0;background:none;font-size:20px;color:#6A7094;cursor:pointer}.biw-nw .o{margin-top:9px;border:0;border-radius:10px;background:#3F4FD4;color:#fff;font:600 13px 'Segoe UI',system-ui,sans-serif;padding:8px 16px;cursor:pointer}" +
     // login
     ".biw-login{position:fixed;inset:0;z-index:2147483000;background:radial-gradient(circle at 80% 0%,#2a2416,#0b0b0c 60%);display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto}" +
     ".biw-lcard{width:100%;max-width:400px;background:#fbf9f3;border-radius:20px;padding:22px 20px 18px;box-shadow:0 20px 50px rgba(0,0,0,.5);border:1px solid #c9a227}" +
@@ -732,8 +736,8 @@
       if (!res.ok) { sessionLost(res); return; }
       var sv = res.surveys || {}, dp = res.disputes || {};
       var total = (res.supportUnread || 0) + (isAdmin() ? (sv.newResponses || 0) : (sv.pending || 0)) + ((res.chat && res.chat.unread) || 0) + (dp.unread || 0) + (dp.assigned || 0) +
-        (res.hygiene || 0 ? 1 : 0) + (res.quizNew || 0) + (res.pollNew || 0) + (res.autorep || 0) + (res.matrix && res.matrix.pending ? 1 : 0);
-      setBadge(chBadgeEl, total);
+        (res.hygiene || 0 ? 1 : 0) + (res.quizNew || 0) + (res.pollNew || 0) + (res.autorep || 0) + (res.matrix && res.matrix.pending ? 1 : 0) + ((res.ag || {}).wait || 0) + ((res.ag || {}).rescue || 0);
+      setBadge(chBadgeEl, total); newsPop(res.vai);
       if (isAdmin()) {
         var pr = res.pwreq || 0;
         if (pr > PWREQ && !document.querySelector(".biw-frame,.biw-ov")) toast("🛡️ " + pr + " password reset request" + (pr > 1 ? "s" : "") + " waiting — Profile → Account security");
@@ -742,6 +746,17 @@
       if (!isAdmin()) { surveyPopup(sv.surveys || []); matrixPopup(res.matrix); }
     });
   }
+  // What the agents and the autopilot have to say: the apps show it as a phone notification, the web portal as a small card.
+  function newsPop(N) {
+    if (!N || !N.items || !N.items.length || document.querySelector(".biw-login")) return;
+    var was = store("biw-news"), now = Date.now(), L = N.items.filter(function (x) { return was == null ? now - x.at < 36e5 : x.seq > was && now - x.at < 12 * 36e5; }); store("biw-news", N.seq || 0); if (!L.length) return;
+    var box = document.querySelector(".biw-news") || ROOT.appendChild(el("div", "biw-news")); box.setAttribute("role", "status"); while (box.children.length > 2) box.firstChild.remove();
+    L.slice(-3).forEach(function (x) {
+      var c = el("div", "biw-nw", '<button class="x" aria-label="Close">×</button><b>' + esc(x.title) + "</b><p>" + esc(x.text) + '</p><button class="o">Open</button>'), go = function () { c.remove(); newsOpen(x); }; box.appendChild(c);
+      c.querySelector(".x").onclick = function () { c.remove(); }; c.querySelector(".o").onclick = go; if (!/rescue/.test(x.open || "")) setTimeout(function () { c.remove(); }, 30000);
+    });
+  }
+  function newsOpen(x) { var m = /^([\w-]+\.html)(#[\w=.&-]*)?$/.exec(x.open || ""), f = m ? m[1] : "portalbot-ai.html", k = toolByFile(f); if (!k) { k = f; TOOLS[k] = [f, "Tool", "Tool"]; } openTool(k, m ? m[2] || "#list" : x.kind === "task" ? "#todo" : "#inbox"); }
   // Feature usability matrix shared (or re-announced) and this state hasn't confirmed its row yet.
   function matrixPopup(mx) {
     if (!mx || !mx.pending || document.querySelector(".biw-frame,.biw-sd,.biw-ov,.biw-login")) return;
@@ -774,6 +789,7 @@
   // ---------- SURVEYS, MESSAGES, FEATURE MATRIX (shared pages, also used by the apps) ----------
   var svFrame = null;
   var TOOLS = { directory: ["directory.html", "vChat directory", "vChat directory"], security: ["security.html", "Account security", "Account security"], survey: ["survey.html", "Surveys", "Survey manager"], chat: ["chat.html", "Messages", "Messages"], matrix: ["matrix.html", "Feature usability", "Feature usability"], visits: ["visits.html", "Market visits", "Market visits"], knowledge: ["knowledge.html", "Knowledge", "Knowledge"], affordability: ["affordability.html", "Affordability Corner", "Affordability Corner"],
+    agents: ["agents.html", "Agent Control Room", "Agent Control Room"], relay: ["relay.html", "Relay", "Relay"], requestdesk: ["requestdesk.html", "Request Desk", "Request Desk"], rescue: ["portalbot-rescue.html", "Counter Rescue", "Counter Rescue"], transferready: ["transferready.html", "Transfer Ready-Check", "Transfer Ready-Check"], interpreter: ["interpreter.html", "Live Interpreter", "Live Interpreter"], partnerdev: ["partnerdev.html", "Partner Developer Agent", "Partner Developer Agent"],
     apilab: ["apilab.html", "API Lab", "API Lab"], warroom: ["warroom.html", "War Room", "War Room"], mandarin: ["mandarin.html", "Mandarin Bridge", "Mandarin Bridge"], esign: ["esign.html", "Sign a document", "Sign a document"], consent: ["consent.html", "Device-lock consent ledger", "Device-lock consent ledger"], pdesk: ["pdesk.html", "Partner AI Desk", "Partner AI Desk"], hotline: ["hotline.html", "BI Hotline", "BI Hotline"], replay: ["replay.html", "Month in 60 Seconds", "Month in 60 Seconds"],
     hub: ["hub.html", "All tools", "All tools"], reports: ["reports.html", "Reports", "Reports"], help: ["help.html", "Help centre", "Help centre"], disputes: ["disputes.html", "Disputes", "Disputes"],
     hygiene: ["hygiene.html", "Market hygiene", "Market hygiene"], engage: ["engage.html", "Engage", "Engage"], schemes: ["schemes.html", "Schemes & payout", "Schemes & payout"], admintools: ["admin-tools.html", "Admin tools", "Admin tools"],

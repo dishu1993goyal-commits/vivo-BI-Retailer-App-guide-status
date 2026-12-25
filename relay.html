@@ -260,6 +260,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .foot2{font-size:12px;color:var(--mut);line-height:1.5;margin:16px 4px 0}
 details>summary{cursor:pointer;font-weight:650;font-size:13.5px;color:var(--brand);padding:8px 0;list-style:none}details>summary::-webkit-details-marker{display:none}details>summary:before{content:"›";display:inline-block;margin-right:7px;transition:transform .15s;font-size:16px;line-height:1}details[open]>summary:before{transform:rotate(90deg)}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+.tabs[hidden]{display:none}
+.tabs button.on,.chips button.on{background:#3F4FD4;border-color:#3F4FD4;color:#fff}
+.st.nod{background:#E8EBFF;color:#2B33A6}.st.nod:before{display:none}
 
 .say{position:relative;margin-top:10px}.say textarea{padding-right:58px;min-height:112px}
 .micb{position:absolute;right:9px;bottom:12px;width:42px;height:42px;border-radius:50%;border:0;background:#1B1F5E;color:#fff;cursor:pointer}.micb.on{background:#C2362F}
@@ -508,6 +511,8 @@ details>summary{cursor:pointer;font-weight:650;font-size:13.5px;color:var(--bran
   function readX(f) { return libX().then(function (X) { return f.arrayBuffer().then(function (b) { var w = X.read(b, { type: "array", raw: false }), best = []; w.SheetNames.forEach(function (n) { var A = X.utils.sheet_to_json(w.Sheets[n], { header: 1, defval: "", raw: false }).filter(function (r) { return r.some(function (c) { return String(c).trim() !== ""; }); }); if (A.length > best.length) best = A; }); return best; }); }); }
   function xlDate() { return istDay(Date.now()); }
   function poll(ms, fn) { var t = setInterval(function () { if (document.visibilityState === "visible") fn(); }, ms); return function () { clearInterval(t); }; }
+  // back button of the app and the web portal: close a sheet, end a talk, leave a detail view, then the page itself
+  window.__pageBack = function () { var o = document.querySelectorAll(".ov"); if (o.length) { o[o.length - 1].remove(); return true; } var k = document.getElementById("tk") && document.getElementById("tx"); if (k) { k.click(); return true; } var b = document.querySelector("button.back"); if (b && b.offsetParent) { b.click(); return true; } return false; };
   function needLogin(v) { v.innerHTML = '<div class="card empty">' + I("lock", 34) + "<b>Please log in first</b>Open this page from the BI app or the web portal.</div>"; }
   function listen(btn, box, lang, done) {   // speech into a text box
     var A = window.AIXV; if (!A) return toast("Speaking isn't possible here"); if (btn.__v) { btn.__v.stop(); return; } var was = box.value ? box.value.replace(/\s*$/, " ") : ""; btn.classList.add("on"); btn.setAttribute("aria-pressed", "true");

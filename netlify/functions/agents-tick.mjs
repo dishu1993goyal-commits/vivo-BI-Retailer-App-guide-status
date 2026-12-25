@@ -9,6 +9,7 @@ export default async () => {
     list: async (prefix) => { const keys = []; for await (const page of blobs.list({ prefix, paginate: true })) for (const x of page.blobs) keys.push(x.key); return keys; } };
   const t = Date.now(), L = await dueWork(store, t), d = new Date(t + 19800000);
   if (d.getUTCMinutes() % 10 < 5 && !(await stopped(store, "desk"))) { try { const { deskDue } = await import("../lib/reqdesk-core.mjs"); (await deskDue(store)).forEach((ref) => L.push({ kind: "desk", ref })); } catch (e) { } }
+  try { await (await import("../lib/rescue-core.mjs")).stationCheck(store); } catch (e) { }
   if (d.getUTCHours() === 3 && d.getUTCMinutes() < 5) { try { await tidy(store); } catch (e) { } }
   if (L.length) await startWork({ store, siteUrl: Netlify.env.get("URL"), jobFetch: (u, o) => { const ac = new AbortController(); setTimeout(() => ac.abort(), 8000); return fetch(u, Object.assign({ signal: ac.signal }, o)); } }, L);
   return new Response(L.length ? "started " + L.length : "nothing due");

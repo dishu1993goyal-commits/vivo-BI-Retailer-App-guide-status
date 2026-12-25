@@ -117,6 +117,9 @@ export async function deskDue(store) {   // called every 5 minutes: who has the 
   const out = []; for (const k of await store.list("rqd:cfg:")) { const C = await store.get(k); if (C && (C.reply || C.watch) && Date.now() - (C.last || 0) > 9 * 6e4) out.push("in:" + k.slice(8)); } return out;
 }
 
+export async function rqdOpen(store, u, ho) {   // badge: requests that wait for this person (the newest ones are enough)
+  const ids = [...new Set((((await store.get("rqd:i:" + u)) || []).slice(0, 30)).concat(ho ? ((await store.get("rqd:team")) || []).slice(0, 30) : []))], L = (await pool(ids, 30, (k) => store.get("rqd:r:" + k))).filter(Boolean); return ho ? L.filter((R) => ["ready", "answer"].includes(R.st) && (!R.tu || R.tu === u)).length : 0;
+}
 // ------------------------------------------------------------------ actions
 const card = (R) => ({ id: R.id, title: R.title, who: R.who, st0: R.st0, src: R.src, kind: R.kind, at: R.at, upd: R.upd, st: R.st, now: R.now || "", team: !R.own, urgent: !!R.urgent, n: (R.f.imeis || []).length, run: R.run ? R.run.sum || "" : "", taker: R.taker || "", miss: (R.miss || []).length });
 export async function rqdAction(b, ctx) {

@@ -142,7 +142,7 @@ open('/home/claude/site-branch/khata-strings.js', 'w').write('// Shop Khata UI s
 print('khata strings', len(_out))
 # ---- link-catalog.mjs: for one-tool links — every hub tool page and the server actions that page uses ----
 _lc = {}
-_skip = {'access.html', 'toollinks.html', 'security.html', 'directory.html', 'invite.html', 'open.html'}
+_skip = {'access.html', 'toollinks.html', 'security.html', 'directory.html', 'invite.html', 'open.html', 'agents.html', 'relay.html', 'requestdesk.html', 'portalbot-rescue.html', 'transferready.html', 'interpreter.html', 'partnerdev.html'}   # the agents need a BI login (partner links and Relay forms have their own links)
 for _m in re.finditer(r'\["([a-z0-9]+)", "([^"]+)", "([^"]+)", (?:null|"[^"]*"), "t:([a-z0-9_-]+\.html)[^"]*"([^\]]*)\]', H):
     _id, _ic, _nm, _pg, _rest = _m.groups()
     if _pg in _skip or _pg in _lc: continue
