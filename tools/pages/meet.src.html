@@ -120,6 +120,7 @@ textarea.tx{width:100%;min-height:160px;font:inherit;font-size:13px;border:1px s
   }
   function nudge(k, L) { return "Hi " + k.split(" ")[0] + ", a gentle reminder on " + (L.length === 1 ? "this point" : "these points") + " from our meeting:\n" + L.map(function (a) { return "• " + a.task + " (due " + a.due + ")"; }).join("\n") + "\nCould you please share an update today? Thanks!"; }
   draw();
+  if (/^#m=\w+$/.test(location.hash)) api({ action: "meet-get", id: location.hash.slice(3) }).then(function (x) { if (x.ok) showMeet(x.meet); });   // handed over by the Live Interpreter
 })();
 </script>
 </body>

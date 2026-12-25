@@ -528,7 +528,7 @@ export function cliOf(req) {
   const model = (/Android[^;)]*;\s*([^;)]+?)(?:\sBuild|\))/.exec(ua) || [])[1] || "";
   return { ip, loc: loc.slice(0, 80), dev: [model && model !== "K" ? model : "", os, br].filter(Boolean).join(" · ").slice(0, 80) };
 }
-export async function handle(req, { store, now = () => Date.now(), payFetch = fetch, tcFetch = fetch, env = {}, aiFetch = fetch, mailFetch = fetch, jobFetch = fetch, imgFetch = fetch, siteFetch = fetch, labTest = null }) {   // labTest: only the local tests hand in a stand-in network
+export async function handle(req, { store, now = () => Date.now(), payFetch = fetch, tcFetch = fetch, env = {}, aiFetch = fetch, mailFetch = fetch, jobFetch = fetch, imgFetch = fetch, siteFetch = fetch, labTest = null, inner = null }) {   // labTest: only the local tests hand in a stand-in network
   // The dashboard's Idea box talks to a "shared board" URL with plain GET / POST (no headers). tools-sync.js points it
   // here as /api/auth?tl=ideas&a=<app>&u=<user>&k=<token>; turn that into a normal session request.
   try {
@@ -579,6 +579,10 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
   if (b.action === "vg-p-get") return vgPublic(b, { store, t });
   if (/^cs-p-/.test(b.action)) return csPublic(b, { store, t });   // shared lesson link (no login)   // shared step-by-step guide link   // shared UI prototype: play + user-test results   // one-tool link: sign a device in to that tool only
   if (/^(cl|pdk)-p-/.test(b.action)) { const { fxPublic } = await import("./fx-core.mjs"); return fxPublic(b, { store, t, pool, env, askAI, aiFetch }); }   // 🔐 device-lock partners post consent events (key) · 🤝 partner AI desk (secure link)
+  if (/^(pdv|rly)-p-/.test(b.action)) {   // 🧑‍💻 partner developer link · 🔗 Relay form / approval link (no login)
+    const X = { store, t, env, askAI, aiFetch, apiFetch: mailFetch, mailFetch, jobFetch, siteUrl: env.SITE_URL || "" };
+    return b.action.startsWith("pdv") ? (await import("./pdev-core.mjs")).pdvPublic(b, X) : (await import("./relay-core.mjs")).rlyPublic(b, X);
+  }
   if (/^iub-p-/.test(b.action)) return iubPublic(b, { store, t, pool, env, mailFetch });   // finance partner's secure link (no login)   // retailer's read-only link (no login)
   const uKeyOf = (k) => `user:${app}:${k}`;
   const pKeyOf = (p) => `phone:${app}:${p}`;
@@ -958,12 +962,12 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
     "kb-list", "kb-read", "kb-get", "kb-att", "kb-save", "kb-delete",
     "aff-catalog", "aff-model", "aff-many", "aff-states", "aff-report-add", "aff-report-delete", "aff-report-verify", "aff-photo", "aff-refresh", "aff-hide", "aff-status", "aff-refresh-stale", "aff-keys", "aff-keys-test", "aff-model-edit", "aff-images", "aff-tpl-get", "aff-tpl-set", "aff-report-bulk", "aff-report-ai", "aff-amounts",
     "admin-security", "admin-set-auth", "admin-pwreq-decide", "admin-email-test", "admin-email-config", "admin-admin-emails", "vchat-link", "vdir-get", "vdir-import", "vdir-upsert", "vdir-delete", "vdir-unlink"];
-  const NEW_PREFIX = /^(lab|cl|pdk|hot|rh|vx|bp|ph|ap|cr|dx|cs|vg|rpl|bot|eapi|hr|pc|ms|xm|oa|st|pp|sq|sf|tlk|ux|mod|faq|help|esc|flow|scheme|disp|hyg|quiz|poll|wall|recog|people|engage|autorep|inv|cust|ct|cxx|master|tl|sc|ml|theme|bnr|map|face|ins|board|cal|fest|launch|mkt|tr|my|acc|ds|pm|pt|rw|nl|ag|geo|store|phub|advis|scha|rp|pln|spol|roledir|rtp|iub|so|roi|fc|cmp|aid|man|bm|sal|kh|lh|ls|lt|mp|cv|du|ar|vbm|vmis|vai|meet|itb|r360|vcmd|gl|uat|xmap|mm|lin|apb|rad|au|uic|brd|sapi|lact|alg|vrs|fsw|de|mb|wr)-/;
+  const NEW_PREFIX = /^(lab|cl|pdk|hot|rh|vx|bp|ph|ap|cr|dx|cs|vg|rpl|bot|eapi|hr|pc|ms|xm|oa|st|pp|sq|sf|tlk|ux|mod|faq|help|esc|flow|scheme|disp|hyg|quiz|poll|wall|recog|people|engage|autorep|inv|cust|ct|cxx|master|tl|sc|ml|theme|bnr|map|face|ins|board|cal|fest|launch|mkt|tr|my|acc|ds|pm|pt|rw|nl|ag|geo|store|phub|advis|scha|rp|pln|spol|roledir|rtp|iub|so|roi|fc|cmp|aid|man|bm|sal|kh|lh|ls|lt|mp|cv|du|ar|vbm|vmis|vai|meet|itb|r360|vcmd|gl|uat|xmap|mm|lin|apb|rad|au|uic|brd|sapi|lact|alg|vrs|fsw|de|mb|wr|agc|rly|trc|liv|rqd|crs|pdv)-/;
   if (SESSION_ACTIONS.includes(b.action) || NEW_PREFIX.test(b.action) || b.action === "hub" || b.action === "hub-seen" || b.action === "hub-seen-get") {
     const key = userKey(b.username), lnk = /^lnk_/i.test(String(b.username || "")), recKey = key ? (lnk ? "lnkuser:" + key : uKeyOf(key)) : "";
     const rec = key ? await store.get(recKey) : null;
     const th = sha256(String(b.token || ""));
-    const sess = rec && (rec.sessions || []).find((x) => x.h === th);
+    const sess = rec && (inner && inner.app === app && inner.key === key && !rec.linkOnly ? { h: "agent", at: t } : (rec.sessions || []).find((x) => x.h === th));   // inner = an agent of this server works for this person (agents-core callTool); it can't come from a request
     if (rec && rec.disabled) return json(401, { ok: false, error: "Your account has been disabled by a BI admin. Please contact your BI admin.", loggedOut: true, disabled: true });
     if (!sess) return json(401, { ok: false, error: lnk ? "This link was switched off or reset by the sender. Ask them for a new one." : "You have been logged out. Please log in again.", loggedOut: true });
     if (rec.linkOnly || lnk) { if (!rec.linkOnly) return json(401, { ok: false, loggedOut: true, error: "Not allowed" }); const g = await linkGate(store, t, rec, b.action, app, b, sess, cliOf(req), () => store.set(recKey, rec)); if (g) return g;
@@ -1002,6 +1006,16 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
       if (rec.linkOnly) return json(403, { ok: false, error: "Not available on a shared link." });
       const X = { store, t, app, key, rec, env, aiFetch, askAI, jobFetch, siteUrl: env.SITE_URL || "" };
       return b.action.startsWith("mb-") ? (await import("./mb-core.mjs")).mbAction(b, X) : (await import("./wr-core.mjs")).wrAction(b, X);
+    }
+    if (/^(agc|rly|trc|liv|rqd|crs|pdv)-/.test(b.action)) {   // 🎛 the agents: Control Room, Relay, Transfer Ready-Check, Live Interpreter, Request Desk, Counter Rescue, Partner Developer
+      const X = { store, t, app, key, rec, env, aiFetch, askAI, apiFetch: mailFetch, mailFetch, jobFetch, siteFetch, siteUrl: env.SITE_URL || "" }, p = b.action.slice(0, 3);
+      if (p === "agc") return (await import("./agents-core.mjs")).agcAction(b, X);   // written out one by one: the bundler must see every file name
+      if (p === "rly") return (await import("./relay-core.mjs")).rlyAction(b, X);
+      if (p === "trc") return (await import("./ready-core.mjs")).trcAction(b, X);
+      if (p === "liv") return (await import("./interp-core.mjs")).livAction(b, X);
+      if (p === "rqd") return (await import("./reqdesk-core.mjs")).rqdAction(b, X);
+      if (p === "crs") return (await import("./rescue-core.mjs")).crsAction(b, X);
+      return (await import("./pdev-core.mjs")).pdvAction(b, X);
     }
     if (b.action.startsWith("vai-")) { if (rec.linkOnly) return json(403, { ok: false, error: "Not available on a shared link." }); return vaiOwner(b, { store, t, app, key, rec, env, aiFetch, askAI, jobFetch, siteUrl: env.SITE_URL || "" }); }
     if (b.action.startsWith("vdir-")) return vchatAdminAction(b, { store, t, app, rec, pool, normalizePhone, logEvent });

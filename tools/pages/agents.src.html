@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Agent Control Room</title>
+<style>
+/*@@CSS@@*/
+/*@@INC:ag.css@@*/
+.now{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.now .t{flex:1;min-width:200px}
+.now .t b{display:block;font-size:19px;line-height:1.3}
+.now .t span{font-size:13.5px;color:var(--ink2);line-height:1.45}
+.now.off{background:#FCE8E6;border-radius:12px;padding:12px}
+.now.off .t b,.now.off .t span{color:#7E1F1A}
+.wt{border:1px solid #F0D9A8;background:#FFFBF1;border-radius:14px;padding:13px;margin-top:10px}
+.wt h3{font-size:15px;display:block;margin:7px 0 0}
+.wt .pre{max-height:148px;overflow:hidden;color:var(--ink2);margin-top:6px}
+.wt .pre.all{max-height:none}
+.wt.hit{box-shadow:0 0 0 3px #F3C66B}
+.ags{display:grid;grid-template-columns:1fr;gap:10px;margin-top:10px}@media(min-width:680px){.ags{grid-template-columns:1fr 1fr}}
+.ag{border:1px solid var(--line);border-radius:14px;padding:13px;display:flex;flex-direction:column;gap:9px;background:var(--card)}
+.ag.no{background:#F4F5F9}
+.ag .h{display:flex;gap:11px;align-items:flex-start}
+.ag .h .ic{width:38px;height:38px;border-radius:11px;background:#EEF0FF;color:#3346C9;display:flex;align-items:center;justify-content:center;flex:none}
+.ag.no .h .ic{background:#E2E4EC;color:#5D6280}
+.ag .h b{font-size:15px;line-height:1.3;display:block}.ag .h p{margin:2px 0 0;font-size:12.5px;line-height:1.45;color:var(--mut)}
+.ag .c{display:flex;gap:14px;align-items:baseline;font-size:12.5px;color:var(--ink2);flex-wrap:wrap}.ag .c b{font-size:15px;color:var(--ink);font-variant-numeric:tabular-nums}
+.ag .l{font-size:12.5px;color:var(--mut);line-height:1.4;min-height:17px;overflow-wrap:anywhere}
+.ag .bar{margin-top:auto}
+.tl{position:relative;margin-top:8px}
+.tl .e{display:grid;grid-template-columns:46px 18px 1fr;gap:0 8px;padding:0 0 14px;position:relative}
+.tl .e time{font-size:12px;color:var(--mut);padding-top:2px;font-variant-numeric:tabular-nums}
+.tl .e i{width:11px;height:11px;border-radius:50%;margin:4px 0 0 3px;background:#8B93C9;position:relative;z-index:1}
+.tl .e:before{content:"";position:absolute;left:62px;top:14px;bottom:-4px;width:2px;background:var(--line)}
+.tl .e:last-child:before{display:none}
+.tl .e.x-done i{background:#1E9E61}.tl .e.x-fail i{background:#C2362F}.tl .e.x-wait i{background:#D99A1C}.tl .e.x-stop i{background:#C2362F;border-radius:3px}
+.tl .e b{font-size:14px;font-weight:650;line-height:1.35;display:block;overflow-wrap:anywhere}
+.tl .e span{font-size:12.5px;color:var(--mut);line-height:1.45;display:block;overflow-wrap:anywhere}
+.rt{display:grid;grid-template-columns:1fr;gap:7px;padding:12px 0;border-top:1px solid var(--line)}
+.rt b{font-size:14px;line-height:1.35;font-weight:650}.rt small{font-size:12px;color:var(--mut);line-height:1.4}
+.dy{display:flex;align-items:center;gap:6px}
+.dy button{border:1px solid #D5D8E8;background:var(--card);border-radius:10px;width:38px;height:38px;color:var(--ink2);cursor:pointer}
+.dy button:disabled{opacity:.4}
+.cols{display:flex;align-items:flex-end;gap:5px;height:132px;margin-top:12px}
+.cols div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;min-width:0;height:100%}
+.cols div i{display:block;border-radius:4px 4px 0 0;background:#4C5BE0;min-height:2px}.cols div i.f{background:#D9534B;border-radius:0}
+.cols div span{font-size:10.5px;color:var(--mut);text-align:center;margin-top:3px;white-space:nowrap}
+.cols div em{font-style:normal;font-size:10.5px;text-align:center;color:var(--ink2);font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo"></span><span class="sp"></span><span class="hic" id="hic"></span></div>
+<h1>Agent Control Room</h1><p>What every agent may do, what it did today and what waits for your tap. One button stops them all.</p></div>
+<div class="wrap"><div id="view"><div class="card loading"><div class="spin"></div>Loading the agents</div></div></div>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+/*@@INC:ag.js@@*/
+  $("hic").innerHTML = I("room", 22); var V = $("view"), D = null, DAY = "", FL = { a: "", st: "" }, OPEN = {}, HIT = (/wait=([\w]+)/.exec(location.hash) || [])[1] || "", BUSY = false;
+  var WORD = { self: "By itself", tap: "After a tap", off: "Off" }, NAME = function (id) { var x = D.agents.filter(function (a) { return a.id === id; })[0]; return x ? x.n : { relay: "Relay" }[id] || id; };
+  function load(quiet) { return api({ action: "agc-get", day: DAY || undefined }).then(function (r) { if (!r.ok) { if (!quiet) V.innerHTML = '<div class="card empty">' + I("lock", 34) + "<b>" + esc(r.error) + "</b></div>"; return; } var was = D && JSON.stringify(D); D = r; if (!quiet || JSON.stringify(r) !== was) draw(); }); }
+  function waitCard(w) {
+    var long = String(w.d || "").length > 260 || String(w.d || "").split("\n").length > 6, op = OPEN[w.id];
+    return '<div class="wt' + (HIT === w.id ? " hit" : "") + '" id="w-' + w.id + '">' + pill("wait", NAME(w.a)) + ' <span class="muted" style="font-size:12.5px">' + esc(ago(w.at)) + (w.who ? ", from " + esc(w.who) : "") + "</span><h3>" + esc(w.t) + "</h3>" + (w.d ? '<div class="pre' + (op || !long ? " all" : "") + '">' + esc(w.d) + "</div>" + (long && !op ? '<button class="btn link" data-more="' + w.id + '">Show all</button>' : "") : "") +
+      (w.rows && w.rows.length ? "<details><summary>" + pl(w.rows.length, "detail") + '</summary><div class="tscroll"><table>' + w.rows.map(function (r) { return "<tr><td>" + esc(r[0]) + "</td><td>" + esc(r[1]) + "</td></tr>"; }).join("") + "</table></div></details>" : "") +
+      (w.acts.length && w.note ? '<label class="lb" for="n-' + w.id + '">Note <small>(optional)</small></label><input class="tx" id="n-' + w.id + '" maxlength="500">' : "") +
+      '<div class="bar">' + w.acts.map(function (a, i) { return '<button class="btn ' + (i ? "ghost" : "pri") + '" data-dec="' + w.id + '" data-act="' + a[0] + '">' + esc(a[1]) + "</button>"; }).join("") + (w.page ? '<button class="btn ' + (w.acts.length ? "sec" : "pri") + '" data-go="' + esc(w.page) + '">' + (w.acts.length ? "Look at it" : "Open and finish") + "</button>" : "") + "</div></div>";
+  }
+  function agentCard(a) {
+    var on = a.on && !D.stop; return '<div class="ag' + (on ? "" : " no") + '"><div class="h"><span class="ic">' + I(a.id, 20) + '</span><div style="flex:1;min-width:0"><b>' + esc(a.n) + "</b><p>" + esc(a.d) + "</p></div>" + (D.ho ? '<label class="sw"><input type="checkbox" data-on="' + a.id + '"' + (a.on ? " checked" : "") + ' aria-label="' + esc(a.n) + ' on or off"><i></i></label>' : "") + "</div>" +
+      '<div class="c"><span><b>' + fmtN(a.done) + "</b> done</span>" + (a.wait ? "<span><b>" + fmtN(a.wait) + "</b> waiting</span>" : "") + (a.fail ? '<span style="color:#A32A24"><b style="color:inherit">' + fmtN(a.fail) + "</b> failed</span>" : "") + (a.lim && D.ho ? "<span>" + fmtN(a.used) + " of " + fmtN(a.lim) + " steps used</span>" : "") + "</div>" +
+      '<div class="l">' + (a.mine ? "Your set-up: " + esc(a.mine.on ? "on, " + a.mine.info : a.mine.info + ", off") : a.last ? esc(ago(a.last.at)) + ": " + esc(a.last.t) : "Nothing on this day") + "</div>" +
+      '<div class="bar"><button class="btn sec sm" data-go="' + esc(a.page) + '">Open</button>' + (D.ho ? '<button class="btn ghost sm" data-rights="' + a.id + '">What it may do</button>' : "") + "</div></div>";
+  }
+  function draw() {
+    if (!D) return; var on = D.agents.filter(function (a) { return a.on; }).length, W = D.wait, L = D.log.filter(function (x) { return (!FL.a || x.a === FL.a) && (!FL.st || x.st === FL.st); }), keep = document.activeElement && document.activeElement.id, kv = keep && /^n-/.test(keep) ? document.activeElement.value : null;
+    var h = '<div class="card"><div class="now' + (D.stop ? " off" : "") + '"><div class="t">' + (D.stop ? "<b>All agents are stopped</b><span>" + esc((D.stop.by ? "By " + D.stop.by + ", " : "") + ago(D.stop.at)) + (D.stop.why ? ". " + esc(D.stop.why) : "") + ". Nothing runs, nothing goes out. Work that was under way waits.</span>" : "<b>" + on + " of " + D.agents.length + " agents are on</b><span>" + (W.length ? pl(W.length, "decision waits", "decisions wait") + " for your tap." : "Nothing waits for you.") + "</span>") + "</div>" + (D.ho ? '<button class="btn ' + (D.stop ? "ok" : "stop") + '" id="stp">' + (D.stop ? I("play") + "Start again" : I("stop") + "Stop all") + "</button>" : "") + "</div></div>";
+    h += '<div class="card" id="waits"><h2>Waits for your tap</h2>' + (W.length ? W.map(waitCard).join("") : '<div class="empty">' + I("check", 30) + "<b>All decided</b>When an agent needs you, it appears here and as a pop-up on your phone.</div>") + "</div>";
+    h += '<div class="card"><h2>The agents</h2><p class="lead">The agents prepare the work. Saving in vWork and approving always stay with a person. Messages go out only when you send them or set a time for them.</p><div class="ags">' + D.agents.filter(function (a) { return !a.old; }).map(agentCard).join("") + "</div>" + (D.agents.some(function (a) { return a.old; }) ? '<details id="olds"' + (OPEN.olds ? " open" : "") + "><summary>Agents the app already had (" + D.agents.filter(function (a) { return a.old; }).length + ')</summary><div class="ags">' + D.agents.filter(function (a) { return a.old; }).map(agentCard).join("") + "</div></details>" : "") + "</div>";
+    h += '<div class="card"><div class="row"><h2 class="grow">' + (D.day === D.today ? "Today" : dfmt(Date.parse(D.day.replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3") + "T06:00:00Z"), { weekday: "long", day: "numeric", month: "long" })) + '</h2><span class="dy"><button id="dp" aria-label="Day before">' + I("back") + '</button><button id="dn" aria-label="Day after"' + (D.day === D.today ? " disabled" : "") + ">" + I("next") + "</button></span></div>" +
+      '<div class="chips"><button data-fs="" class="' + (!FL.st ? "on" : "") + '">All</button><button data-fs="done" class="' + (FL.st === "done" ? "on" : "") + '">Done</button><button data-fs="fail" class="' + (FL.st === "fail" ? "on" : "") + '">Failed</button><button data-fs="wait" class="' + (FL.st === "wait" ? "on" : "") + '">Waiting</button>' + (FL.a ? '<button data-fa="" class="on">' + esc(NAME(FL.a)) + " " + I("x", 13) + "</button>" : "") + "</div>" +
+      (L.length ? '<div class="tl">' + L.map(function (x) { return '<div class="e x-' + x.st + '"><time>' + clk(x.at) + "</time><i></i><div><b>" + esc(x.t) + "</b><span>" + esc(NAME(x.a)) + (D.ho && x.who ? ", " + esc(x.who) : "") + (x.d ? ". " + esc(x.d) : "") + "</span>" + (x.page ? '<button class="btn link" style="min-height:26px;padding:2px 0;font-size:12.5px" data-go="' + esc(x.page) + '">Open</button>' : "") + "</div></div>"; }).join("") + "</div>" : '<div class="empty">Nothing in the log' + (FL.st || FL.a ? " for this filter" : " on this day") + ".</div>") + "</div>";
+    if (D.ho) h += '<div class="card" id="days"><h2>Last 14 days</h2><div id="dg"><button class="btn ghost sm" id="dl" style="margin-top:10px">Show the numbers</button></div></div>';
+    V.innerHTML = h; wire(); if (keep && $(keep)) { $(keep).value = kv || ""; $(keep).focus(); } if (HIT && $("w-" + HIT)) { $("w-" + HIT).scrollIntoView({ block: "center" }); HIT = ""; }
+  }
+  function all(q, fn) { [].forEach.call(V.querySelectorAll(q), fn); }
+  function wire() {
+    all("[data-go]", function (b) { b.onclick = function () { go(b.dataset.go); }; }); all("[data-more]", function (b) { b.onclick = function () { OPEN[b.dataset.more] = 1; draw(); }; }); all("[data-fs]", function (b) { b.onclick = function () { FL.st = b.dataset.fs; draw(); }; }); all("[data-fa]", function (b) { b.onclick = function () { FL.a = b.dataset.fa; draw(); }; });
+    all("[data-dec]", function (b) { b.onclick = function () { if (BUSY) return; BUSY = true; var n = $("n-" + b.dataset.dec); busy(b, "One moment"); api({ action: "agc-decide", id: b.dataset.dec, act: b.dataset.act, note: n ? n.value : "" }).then(function (r) { BUSY = false; if (!r.ok) { busy(b, false); toast(r.error); if (/already/.test(r.error)) load(); return; } toast("Done"); load(); }); }; });
+    all("[data-on]", function (i) { i.onchange = function () { api({ action: "agc-set", id: i.dataset.on, on: i.checked }).then(function (r) { if (!r.ok) { i.checked = !i.checked; return toast(r.error); } toast(NAME(i.dataset.on) + (i.checked ? " is on" : " is off")); load(); }); }; });
+    all("[data-rights]", function (b) { b.onclick = function () { rights(b.dataset.rights); }; });
+    if ($("olds")) $("olds").ontoggle = function () { OPEN.olds = $("olds").open; };
+    if ($("stp")) $("stp").onclick = function () { if (D.stop) return ask2("Start all agents again?", "Work that was waiting goes on.", "Start again", function () { api({ action: "agc-stop", on: false }).then(function (r) { toast(r.ok ? "The agents are running again" : r.error); load(); }); }); var ov = sheet("Stop all agents?", "", [["", "Stop all agents now", function () { api({ action: "agc-stop", on: true, why: ov.querySelector("#why").value }).then(function (r) { toast(r.ok ? "All agents are stopped" : r.error); load(); }); }, "red"]], '<p class="lead" style="margin-top:8px">For everybody, in all states: no agent runs, asks vivo, sends an alert or hands a reply to a phone until HO starts them again. Work under way waits and is not lost.</p><label class="lb" for="why">Reason <small>(optional, everybody sees it)</small></label><input class="tx" id="why" maxlength="200">'); };
+    $("dp").onclick = function () { step(-1); }; $("dn").onclick = function () { step(1); }; if ($("dl")) $("dl").onclick = days;
+  }
+  function step(n) { var d = (DAY || D.today).replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3"), x = addDays(d, n).replace(/-/g, ""); if (x > D.today) return; DAY = x === D.today ? "" : x; load(); }
+  function rights(id) {
+    var a = D.agents.filter(function (x) { return x.id === id; })[0]; if (!a) return; var ov = sheet(a.n, a.d, [], '<div id="rts">' + a.acts.map(function (x, i) { return '<div class="rt"><b>' + esc(x.n) + "</b>" + (x.why ? "<small>" + esc(x.why) + "</small>" : "") + (x.can.length > 1 ? '<div class="sg" role="group">' + ["self", "tap", "off"].filter(function (v) { return x.can.indexOf(v) >= 0; }).map(function (v) { return '<button data-r="' + i + '" data-v="' + v + '" class="' + (x.v === v ? "on" : "") + '" aria-pressed="' + (x.v === v) + '">' + WORD[v] + "</button>"; }).join("") + "</div>" : "<small><b>" + I("lock", 13) + " " + WORD[x.v] + "</b></small>") + "</div>"; }).join("") + (a.lim ? '<div class="rt"><b>Most steps in one day</b><small>' + fmtN(a.used) + ' used today. A limit protects the AI keys and vivo\'s servers.</small><div class="row"><input class="tx" id="lim" type="number" inputmode="numeric" min="1" value="' + a.lim + '" style="flex:1"><button class="btn sec" id="ls">Save</button></div></div>' : "") + "</div>"); ov.querySelector("[data-x]").textContent = "Close";
+    [].forEach.call(ov.querySelectorAll("[data-r]"), function (b) { b.onclick = function () { var x = a.acts[+b.dataset.r]; api({ action: "agc-set", id: id, act: x.k, v: b.dataset.v }).then(function (r) { if (!r.ok) return toast(r.error); x.v = b.dataset.v; [].forEach.call(b.parentNode.children, function (c) { var on = c === b; c.className = on ? "on" : ""; c.setAttribute("aria-pressed", on); }); toast("Saved"); }); }; });
+    if (ov.querySelector("#ls")) ov.querySelector("#ls").onclick = function () { var v = +ov.querySelector("#lim").value; if (!(v > 0)) return toast("Type a number above 0"); api({ action: "agc-set", id: id, lim: v }).then(function (r) { toast(r.ok ? "Saved" : r.error); load(true); }); };
+  }
+  function days() {
+    $("dg").innerHTML = '<div class="loading"><div class="spin"></div></div>'; api({ action: "agc-days" }).then(function (r) { if (!r.ok) { $("dg").innerHTML = '<div class="help b">' + esc(r.error) + "</div>"; return; } var S = r.days.map(function (d) { var a = 0, f = 0; Object.keys(d.n).forEach(function (k) { a += d.n[k][0]; f += d.n[k][1]; }); return { d: d.day, a: a, f: f, n: d.n }; }), mx = Math.max.apply(null, S.map(function (x) { return x.a + x.f; }).concat([1])), T = {}; S.forEach(function (x) { Object.keys(x.n).forEach(function (k) { T[k] = T[k] || [0, 0]; T[k][0] += x.n[k][0]; T[k][1] += x.n[k][1]; }); });
+      $("dg").innerHTML = '<div class="cols" role="img" aria-label="Finished and failed jobs per day">' + S.map(function (x) { var n = x.a + x.f; return "<div>" + (n ? "<em>" + n + "</em>" : "") + (x.f ? '<i class="f" style="height:' + Math.round(x.f / mx * 92) + 'px"></i>' : "") + '<i style="height:' + Math.round(x.a / mx * 92) + 'px;' + (n ? "" : "background:#E1E4F0") + '"></i><span>' + +x.d.slice(6) + "</span></div>"; }).join("") + '</div><div class="legend"><span><i style="background:#4C5BE0"></i>finished</span><span><i style="background:#D9534B"></i>failed</span></div>' + table(["Agent", "Finished", "Failed"], Object.keys(T).sort(function (a, b) { return T[b][0] - T[a][0]; }).map(function (k) { return [esc(NAME(k)), fmtN(T[k][0]), fmtN(T[k][1])]; }), [1, 2]); });
+  }
+  if (!AUTH || !AUTH.token) return needLogin(V);
+  load(); poll(25000, function () { if (!document.querySelector(".ov") && !BUSY && !(document.activeElement && /^n-/.test(document.activeElement.id || ""))) load(true); });
+  window.addEventListener("hashchange", function () { HIT = (/wait=([\w]+)/.exec(location.hash) || [])[1] || ""; load(); });
+})();
+</script>
+</body>
+</html>

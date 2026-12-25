@@ -218,7 +218,7 @@ export async function emiApiAction(b, ctx) {
       signFail: status === 403 || /sign\s+is\s+not\s+pass|check\s+sign|signature/i.test(text) && !(res && String(res.code) === "200"), resp: mask(text).slice(0, 12000),
       code: res && (res.code != null && /^\d+$/.test(String(res.code)) ? +res.code : res.code), errorCode: res && (res.errorCode || (res.result && res.result.errorCode)) || "", message: res && (res.message || res.msg) || "", success: res ? !!res.success : null,
       processStatus: d.processStatus === undefined ? null : d.processStatus === true || d.processStatus === "true", errorMessage: d.errorMessage || "", traceId: res && (res.traceId || (res.result && res.result.traceId)) || "" };
-    await store.set("eapilog:" + log.id, log);
+    if (!ctx.nolog) await store.set("eapilog:" + log.id, log);   // agents that ask often keep their own record
     if (log.processStatus === true && ep === "processInstallment") await UW.winBlocked(store, "new", e, imeiV, b.cred || coName, ep, t);
     if (log.processStatus === true && ep === "releaseInstallment") await UW.winReleased(store, "new", e, imeiV);
     return json(200, { ok: true, call: log, headers: rh, rawFull: raw, sent: { url, headers: { "Content-Type": "application/json", gwSignature: headers.gwSignature ? log.sigShown : "(not sent)" } } });

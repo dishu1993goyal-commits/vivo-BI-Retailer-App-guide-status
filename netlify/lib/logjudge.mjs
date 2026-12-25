@@ -26,7 +26,7 @@ const rsn = (e) => String(e || "Failed").replace(/\b\d{14,17}\b/g, "<IMEI>");
 // one call as the War Room needs it: err = vivo's errorCode, msg = the exact text of the portal's Response, why / fix / side = BI's note beside it
 export function judgeRow(src, M, r) {
   const at = (i) => (i >= 0 ? r[i] || "" : ""), api = String(at(M.api)).trim(), o = LOGX.one(src, { imei: at(M.imei), partner: at(M.partner), api, req: at(M.req), res: at(M.res) }), N = lgNote(src, api, o.st, o.err, o.ec, o.code, o.nt);
-  return { src, imei: o.imei, partner: o.partner, api, time: normT(at(M.time)), st: o.st, code: o.code, err: o.ec, msg: o.err || o.msg || "", why: N.why, fix: N.fix, side: N.side, reason: o.st === "fail" ? rsn(o.err) : "", dealer: o.dealer, model: o.model, trace: String((o.a && deep(o.a, "traceId")) || "").slice(0, 60) };
+  return { src, imei: o.imei, partner: o.partner, api, time: normT(at(M.time)), st: o.st, code: o.code, err: o.ec, msg: o.err || o.msg || "", why: N.why, fix: N.fix, side: N.side, reason: o.st === "fail" ? rsn(o.err) : "", dealer: o.dealer, model: o.model, amt: +String((o.q || {}).financeAmount == null ? "" : o.q.financeAmount).replace(/[^\d.]/g, "") || 0, scheme: s((o.q || {}).scheme, 60), trace: String((o.a && deep(o.a, "traceId")) || "").slice(0, 60) };
 }
 export function judgeRows(src, H, rows) { const M = heads(H, rows); return rows.map((r) => judgeRow(src, M, r)); }
 

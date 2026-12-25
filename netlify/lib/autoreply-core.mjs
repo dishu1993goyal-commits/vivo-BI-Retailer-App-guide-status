@@ -10,6 +10,7 @@
 //                                   st: new|draft|scheduled|sending|sent|failed|dismissed, sendAt, sentAt, how, err, to, subj, edited }
 //   vrx:th:u:<hash>     [ { me, who, text, at } ]  the thread's last 40 messages (incoming + what was sent)
 import { createHash, randomBytes } from "node:crypto";
+import { stopped, note as agNote } from "./agents-core.mjs";   // 🎛 Control Room: stop button and log
 
 const J = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const s = (v, n) => String(v == null ? "" : v).replace(/[ \t]+/g, " ").trim().slice(0, n || 200);
@@ -86,7 +87,7 @@ export async function rxAction(b, ctx) {
     (Array.isArray(b.hist) ? b.hist : []).slice(-15).forEach((h) => { const x = { me: !!(h && h.me), who: s(h && h.who, 80), text: String(h && h.text || "").slice(0, 2000), at: +(h && h.at) || 0 }; if (x.text && !TH.some((y) => y.text === x.text && Math.abs((y.at || 0) - x.at) < 120000)) TH.push(x); });
     if (!TH.some((y) => y.text === it.msg && Math.abs((y.at || 0) - it.at) < 120000)) TH.push({ me: false, who: it.group ? s(b.sender, 80) || it.who : it.who, text: it.msg, at: it.at });
     TH.sort((x, y) => (x.at || 0) - (y.at || 0)); await store.set(tk, TH.slice(-40));
-    const d = await draftFor(ctx, u, it, cfg);
+    const off = await stopped(store, "reply"), d = off ? null : await draftFor(ctx, u, it, cfg);
     if (d) { Object.assign(it, { draft: d.draft, subj: d.subject || (it.subject ? (/^re:/i.test(it.subject) ? it.subject : "RE: " + it.subject) : ""), summary: d.summary, urgency: d.urgency, when: d.when, st: "draft" }); }
     if (it.app === "outlook") it.to = it.email;
     const rule = (cfg.rules || []).find((r) => r.id === it.rule); const at = d ? autoAt(rule, t) : 0;
@@ -118,12 +119,12 @@ export async function rxAction(b, ctx) {
   if (a === "vai-rx-done") {   // the phone: sent / failed / waiting for unlock
     const I = await L(store, ik), it = I.find((x) => x.id === b.id); if (!it) return J(404, { ok: false, error: "Not found" });
     it.st = ["sent", "failed", "waiting"].indexOf(b.st) >= 0 ? b.st : "failed"; it.how = s(b.how, 40); it.err = s(b.err, 300); if (it.st === "sent") { it.sentAt = +b.at || t; delete it.err; }
-    it.upd = t; await store.set(ik, I);
+    it.upd = t; await store.set(ik, I); await agNote(store, "reply", { u, who: (ctx.rec || {}).fullName || key, st: it.st === "sent" ? "done" : it.st === "failed" ? "fail" : "wait", t: (it.st === "sent" ? "Reply sent to " : it.st === "failed" ? "Reply not sent to " : "Waits for the phone: ") + it.who, d: it.err || it.summary || "", page: "portalbot-ai.html#reply" });
     if (it.st === "sent") { const tk = "vrx:th:" + u + ":" + hash(it.pkg + "|" + it.thread), TH = await L(store, tk); TH.push({ me: true, who: "ME", text: it.draft, at: it.sentAt }); await store.set(tk, TH.slice(-40)); }
     return J(200, { ok: true, item: it });
   }
   if (a === "vai-rx-sync") {   // the phone: settings + every scheduled message (also those set on the web)
-    const I = await L(store, ik);
+    const I = (await stopped(store, "reply")) ? [] : await L(store, ik);   // stopped in the Control Room: nothing is handed to the phone for sending
     return J(200, { ok: true, cfg: (await store.get(ck)) || cleanCfg({}), sched: I.filter((x) => (x.st === "scheduled" || x.st === "sending" || x.st === "waiting") && x.sendAt > t - 6 * 3600000).map((x) => ({ id: x.id, at: x.sendAt, text: x.draft, app: x.app, pkg: x.pkg, thread: x.thread, who: x.who, group: x.group, to: x.to || x.email, subj: x.subj, phone: x.phone, local: x.local, st: x.st })), now: t });
   }
   return J(400, { ok: false, error: "Unknown action" });

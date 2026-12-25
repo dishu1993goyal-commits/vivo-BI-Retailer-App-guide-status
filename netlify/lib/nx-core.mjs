@@ -10,6 +10,7 @@
 //   au:list [ recipe ]   au:runs [ run ]   au:pend [ {rid, due, recipe, hits} ]   aujob:<id>
 import { randomBytes } from "node:crypto";
 import { SQ_TABLES } from "./sq-core.mjs";
+import { stopped, note as agNote } from "./agents-core.mjs";   // 🎛 Control Room: stop button and log
 
 const J = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const s = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, n || 200);
@@ -112,9 +113,11 @@ export async function runRecipe(store, R, deps, by, opt) {
   }
   const L = (await store.get("au:list")) || [], x = L.find((r) => r.id === R.id); if (x) { x.last = { at: t, st: run.st, msg: s(run.msg, 200) }; if (by === "schedule") x.lastSlot = istDay(t) + "-" + istHour(t); await store.set("au:list", L); }
   const RUNS = (await store.get("au:runs")) || []; RUNS.unshift(run); await store.set("au:runs", RUNS.slice(0, 120));
+  await agNote(store, "autom", { who: R.by || "", st: run.st === "done" || run.st === "ok" ? "done" : run.st === "error" || run.st === "fail" ? "fail" : "info", t: R.name || "Automation", d: run.msg || "", page: "automation.html" });
   return run;
 }
 export async function dueRecipes(store, t) {   // called every hour by the schedule
+  if (await stopped(store, "autom")) return [];
   const L = (await store.get("au:list")) || [], h = istHour(t), dow = istDow(t), slot = istDay(t) + "-" + h, out = [];
   L.forEach((R) => { if (!R.on || R.lastSlot === slot) return; const w = R.when || {}; if (w.kind === "hourly" || (w.kind === "daily" && +w.hour === h) || (w.kind === "weekly" && +w.hour === h && (w.days || []).includes(dow))) out.push({ id: R.id }); });
   const P = (await store.get("au:pend")) || [], dueP = P.filter((p) => p.due <= t);

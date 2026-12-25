@@ -13,6 +13,7 @@
 //   vag:chat:u  [{ q, a, at }]                                the running conversation, the same on web and phone (30)
 import { randomBytes } from "node:crypto";
 import { xlsxFile, docxFile, pdfFile } from "./vai-files.mjs";
+import { stopped, note as agNote } from "./agents-core.mjs";   // 🎛 Control Room: stop button and log
 
 const J = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const s = (v, n) => String(v == null ? "" : v).replace(/[ \t]+/g, " ").trim().slice(0, n || 200);
@@ -369,10 +370,10 @@ export async function agentDue(store, u, t) {
 // ---------------------------------------------------------------- scheduled agent jobs (hourly check → background run)
 export async function dueAgentJobs(store, t, list) {
   const out = [], d = new Date(t + IST), day = istDay(t), dow = d.getUTCDay(), mins = d.getUTCHours() * 60 + d.getUTCMinutes();
-  const keys = list ? await list("vag:job:") : [];
+  const keys = list ? await list("vag:job:") : [], off = await stopped(store, "agent");
   for (const k of keys) {
     const u = k.slice(8), JB = await L(store, k);
-    JB.forEach((j) => { if (j.on && j.lastDay !== day && j.days.indexOf(dow) >= 0 && mins >= j.hour * 60 + j.min && mins < j.hour * 60 + j.min + 180) out.push({ u, id: j.id }); });
+    if (!off) JB.forEach((j) => { if (j.on && j.lastDay !== day && j.days.indexOf(dow) >= 0 && mins >= j.hour * 60 + j.min && mins < j.hour * 60 + j.min + 180) out.push({ u, id: j.id }); });
     // reminders also ring for web-only users (Inbox)
     try { await agentDue(store, u, t); } catch (e) { }
   }
@@ -385,7 +386,7 @@ export async function startAgentJob(store, u, id, { jobFetch, siteUrl, env } = {
   return job;
 }
 export async function runAgentJob(store, job, deps) {
-  const J0 = await store.get("vagjob:" + job); if (!J0) return; await store.delete("vagjob:" + job);
+  const J0 = await store.get("vagjob:" + job); if (!J0) return; await store.delete("vagjob:" + job); if (await stopped(store, "agent")) return;
   const u = J0.u, [app, ...kk] = u.split(":"), key = kk.join(":"), JB = await L(store, "vag:job:" + u), j = JB.find((y) => y.id === J0.id); if (!j) return;
   const t = Date.now(); j.lastDay = istDay(t); j.lastAt = t; await store.set("vag:job:" + u, JB);
   const rec = (await store.get(`user:${app}:${key}`)) || {}, ctx = Object.assign({ store, t, app, key, rec }, deps), who = { app, key };
@@ -403,4 +404,5 @@ export async function runAgentJob(store, job, deps) {
   const rk = "vai:runs:" + u, R = (await store.get(rk)) || [], head = reply.replace(/[#*_|>]/g, "").split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 2).join(" ").slice(0, 220);
   R.unshift({ id: "ag" + t.toString(36), flow: "agent:" + j.id, name: "🤖 " + j.name, at: t, st, msg: st === "done" ? "BI Agent job done" : "Stopped", hid, headline: head }); await store.set(rk, R.slice(0, 40));
   const nk = "vai:news:" + u, N = (await store.get(nk)) || { seq: 0, items: [] }; N.seq++; N.items.push({ seq: N.seq, id: hid, title: "🤖 " + j.name, text: head || "Ready — open 📬 Inbox", at: t }); N.items = N.items.slice(-10); await store.set(nk, N);
+  await agNote(store, "agent", { u, who: rec.fullName || key, st: st === "done" ? "done" : "fail", t: j.name, d: head, page: "portalbot-ai.html#inbox" });
 }

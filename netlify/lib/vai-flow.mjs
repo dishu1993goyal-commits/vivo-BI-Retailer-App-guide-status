@@ -19,6 +19,7 @@ import { randomBytes, createHash } from "node:crypto";
 import { runLogic, LOGIC } from "./vai-core.mjs";
 import { smartAsk, CALC_RX, cleanTables } from "./vai-calc.mjs";
 import { routerChat } from "./router-core.mjs";
+import { stopped, note as agNote } from "./agents-core.mjs";   // 🎛 Control Room: stop button and log
 
 const J = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const sha = (x) => createHash("sha256").update(String(x)).digest("hex");
@@ -112,7 +113,7 @@ export async function runFlow(store, u, flowId, deps, by) {
   const say = (m) => log.push(m);
   const runsK = "vai:runs:" + u, R0 = (await store.get(runsK)) || [];
   R0.unshift({ id: runId, flow: F.id, name: F.name, at: t, st: "running", msg: "Running…", by }); await store.set(runsK, R0.slice(0, 40));
-  const finish = async (st, msg, extra) => { const R = (await store.get(runsK)) || []; const i = R.findIndex((x) => x.id === runId); const row = Object.assign({ id: runId, flow: F.id, name: F.name, at: t, by }, R[i] || {}, { st, msg, log }, extra || {}); if (i >= 0) R[i] = row; else R.unshift(row); await store.set(runsK, R.slice(0, 40)); return row; };
+  const finish = async (st, msg, extra) => { const R = (await store.get(runsK)) || []; const i = R.findIndex((x) => x.id === runId); const row = Object.assign({ id: runId, flow: F.id, name: F.name, at: t, by }, R[i] || {}, { st, msg, log }, extra || {}); if (i >= 0) R[i] = row; else R.unshift(row); await store.set(runsK, R.slice(0, 40)); await agNote(store, "auto", { u, st: st === "done" ? "done" : "fail", t: F.name, d: msg, page: "portalbot-ai.html#inbox" }); return row; };
   try {
     for (const st of F.steps) {
       if (st.t === "report") {
@@ -170,7 +171,7 @@ export async function runFlow(store, u, flowId, deps, by) {
 
 // which workflows are due now (hourly check; "capture" workflows also start right after a capture)
 export async function dueFlows(store, t, list) {
-  const out = [];
+  const out = []; if (await stopped(store, "auto")) return out;
   const users = list ? (await list("vai:flow:")).map((k) => k.slice(9)) : [];
   for (const u of users) {
     const F = await flows(store, u), cap = await store.get("vai:cap:" + u);

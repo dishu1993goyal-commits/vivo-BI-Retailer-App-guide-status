@@ -293,3 +293,5 @@ export async function aix2Action(b, ctx) {
   if (a === "xmap-tpl-del") { await store.delete("xmap:t:" + u + ":" + s(b.id, 20)); return J(200, { ok: true }); }
   return J(400, { ok: false, error: "Unknown action" });
 }
+// the partner developer page (pdev-core.mjs) uses the same cases, bodies and checks
+export { uatPlan, buildBody, TYPE_APIS, TRK_SEED, lint, detectEp };

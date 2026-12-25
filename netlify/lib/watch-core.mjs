@@ -5,6 +5,7 @@
 //   vaiw:cfg:<app>:<key>          { me, from, to, days, every, apps[], web }
 //   vaiw:d:<app>:<key>:<day>      { day, items[], tasks[], notes[], final }
 //   vaiw:days:<app>:<key>         ["YYYY-MM-DD", …] newest first, last 30
+import { stopped, note as agNote } from "./agents-core.mjs";   // 🎛 Control Room: stop button and log
 const J = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const s = (v, n) => String(v == null ? "" : v).replace(/[ \t]+/g, " ").trim().slice(0, n);
 const istDay = (t) => new Date(t + 19800000).toISOString().slice(0, 10);
@@ -56,6 +57,7 @@ export async function watchAction(b, ctx, who) {
   }
 
   if (b.action === "vai-watch-push") {
+    if (await stopped(store, "watch")) return J(200, { ok: true, n: 0, alerts: [], off: true });
     const day = dayOf(b.day), doc = await getDay(day), have = new Set(doc.items.map((x) => x.id));
     const fresh = (Array.isArray(b.items) ? b.items : []).slice(0, 120).map((x) => cleanItem(x, t)).filter((x) => !have.has(x.id) && (x.text || x.title));
     if (!fresh.length) return J(200, { ok: true, n: 0, alerts: [] });
@@ -82,7 +84,7 @@ export async function watchAction(b, ctx, who) {
         doc.notes = doc.notes.slice(-80);
       }
     }
-    await putDay(doc);
+    await putDay(doc); if (alerts.length) await agNote(store, "watch", { u: app + ":" + key, who: (ctx.rec || {}).fullName || key, st: "done", t: alerts.length + " task" + (alerts.length > 1 ? "s" : "") + " found", d: alerts.slice(0, 3).map((x) => x.from + ": " + x.subject).join("; "), n: alerts.length, page: "portalbot-ai.html#watch" });
     return J(200, { ok: true, n: fresh.length, ai, alerts: alerts.slice(0, 8).map((x) => ({ id: x.id, title: (x.prio === "high" ? "🔴 " : "🟠 ") + (x.need === "reply" ? "Reply to " : "Action · ") + (x.from || x.app) + (x.app ? " (" + x.app + ")" : ""), text: (x.subject ? x.subject + " — " : "") + (x.why || x.action || "") + (x.draft ? "\nDraft ready — tap to copy / send." : "") })) });
   }
 

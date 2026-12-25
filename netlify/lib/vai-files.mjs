@@ -107,7 +107,7 @@ export function pdfFile(doc) {
   const fonts = [add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"), add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"), add("<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>"), add("<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>")];
   const pagesId = objs.length + 1 + pages.length * 2; const kids = [];
   pages.forEach((p, i) => {
-    const s = Buffer.from(p.concat([`BT /F1 7 Tf 50 25 Td (${pesc("vWork AI  -  page " + (i + 1) + " of " + pages.length)}) Tj ET`]).join("\n"), "latin1");
+    const s = Buffer.from(p.concat([`BT /F1 7 Tf 50 25 Td (${pesc((doc.foot || "vWork AI") + "  -  page " + (i + 1) + " of " + pages.length)}) Tj ET`]).join("\n"), "latin1");
     const c = add(`<< /Length ${s.length} >>\nstream\n${s.toString("latin1")}\nendstream`);
     kids.push(add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${fonts[0]} 0 R /F2 ${fonts[1]} 0 R /F3 ${fonts[2]} 0 R /F4 ${fonts[3]} 0 R >> >> /Contents ${c} 0 R >>`));
   });
