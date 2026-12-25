@@ -98,12 +98,13 @@
     ".cro{max-width:1180px;margin:0 auto;padding:4px 12px 40px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}.cro .pv{background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 8px 34px rgba(20,24,51,.18);line-height:0}.cro .pv svg{width:100%;height:auto;display:block}.cro .ed{background:#fff;border-radius:16px;padding:14px}.cro .ed label{display:block;font-size:12px;font-weight:700;color:#33385E;margin:11px 0 4px}.cro .ed input,.cro .ed textarea{width:100%;box-sizing:border-box;border:1px solid #DADDF0;border-radius:10px;padding:8px 10px;font:inherit;font-size:13px}.cro .ed .kv{display:grid;grid-template-columns:92px 1fr;gap:6px;margin-top:6px}" +
     "@media(max-width:860px){.crg{grid-template-columns:1fr 1fr;gap:10px;padding:4px 10px 40px}.cro{grid-template-columns:minmax(0,1fr)}}";
   var X = null;   // { S, M, T, D, ov }
-  function open(S, M) {
+  function prep(S, M, back) {   // back = where "All designs" leads (the gallery with the new one-pagers)
     if (!document.getElementById("crcss")) { var st = document.createElement("style"); st.id = "crcss"; st.textContent = CSS; document.head.appendChild(st); }
-    X = { S: S, M: M, T: Object.assign({}, (S.cfg && S.cfg.cr) || {}) }; X.D = data(M, X.T); S.ctx.toast("🎨 Drawing the designs…");
-    return parts().then(function () { return Promise.all([fonts(Object.keys(FT)), logo()]); }).then(function () { gallery(); });
+    X = { S: S, M: M, T: Object.assign({}, (S.cfg && S.cfg.cr) || {}), back: back }; X.D = data(M, X.T);
+    return parts().then(function () { return Promise.all([fonts(Object.keys(FT)), logo()]); }).then(function () { return X; });
   }
-  function parts() { return X && X.S ? X.S.ctx.lib("/apicr1.js?v=1", function () { return window.APICR.p1; }).then(function () { return X.S.ctx.lib("/apicr2.js?v=1", function () { return window.APICR.p2; }); }) : Promise.resolve(); }
+  function open(S, M) { S.ctx.toast("🎨 Drawing the designs…"); return prep(S, M).then(function () { gallery(); }); }
+  function parts() { return X && X.S ? X.S.ctx.lib("/apicr1.js?v=2", function () { return window.APICR.p1; }).then(function () { return X.S.ctx.lib("/apicr2.js?v=1", function () { return window.APICR.p2; }); }) : Promise.resolve(); }
   function shell(bar, body) { if (!X.ov) { X.ov = document.createElement("div"); X.ov.className = "pfo"; X.ov.setAttribute("data-tbfull", "1"); X.of = document.body.style.overflow; document.body.style.overflow = "hidden"; document.body.appendChild(X.ov); } X.ov.innerHTML = '<div class="pfo-bar">' + bar + "</div>" + body; X.ov.scrollTop = 0; }
   function close() { document.body.style.overflow = X.of || ""; X.ov.remove(); X.ov = null; }
   function gallery() {
@@ -121,7 +122,7 @@
   }
   function one(id) {
     var d = BY[id], i = L.indexOf(d), D = X.D, tx = text(d, D, X.T), inp = function (k, v, ta) { return ta ? '<textarea rows="' + ta + '" data-k="' + k + '">' + esc(v) + "</textarea>" : '<input data-k="' + k + '" value="' + esc(v) + '">'; };
-    shell('<button class="x" data-a="b">← All designs</button><button data-a="p">‹</button><button data-a="n">›</button><b style="font-size:14px">' + (i + 1) + " · " + esc(d.n) + '</b><span style="flex:1"></span><button data-a="png">🖼 PNG</button><button data-a="pdf">📄 PDF</button><button data-a="svg">✏️ SVG</button>',
+    shell('<button class="x" data-a="b">← All designs</button><button data-a="p">‹</button><button data-a="n">›</button><b style="font-size:14px">' + (i + 1) + " · " + esc(d.n) + '</b><span style="flex:1"></span>' + (X.back ? '<button data-a="mo">🎨 Banners, graphics, background</button>' : "") + '<button data-a="png">🖼 PNG</button><button data-a="pdf">📄 PDF</button><button data-a="svg">✏️ SVG</button>',
       '<div class="cro"><div class="pv" id="crpv"></div><div class="ed"><b>✏️ Texts of this design</b><label>Headline</label>' + inp("t", tx.t, 2) + "<label>Line below</label>" + inp("s", tx.s, 3) + '<b style="display:block;margin-top:18px">🔁 For all designs</b><label>Key figures</label>' + D.kp.map(function (k, j) { return '<div class="kv">' + inp("kv" + j, k.v) + inp("kl" + j, k.l) + "</div>"; }).join("") + "<label>Outcomes and benefits</label>" + D.ben.map(function (b, j) { return '<div class="kv">' + inp("bt" + j, b.t) + inp("bd" + j, b.d) + "</div>"; }).join("") + "<label>Flow</label>" + D.flow.map(function (b, j) { return '<div class="kv">' + inp("ft" + j, b.t) + inp("fd" + j, b.d) + "</div>"; }).join("") + "<label>Next step</label>" + inp("next", D.next, 2) + "<label>Source line</label>" + inp("foot", D.foot, 2) + '<label>Partner names shown (one per line)</label>' + inp("names", D.names.join("\n"), 4) + '<div class="bar2"><button class="btn sec" data-a="rs">↺ Texts as at the start</button></div><div class="muted" style="font-size:12px;margin-top:6px">Changes are saved for web and app.</div></div></div>');
     var pv = X.ov.querySelector("#crpv"), show = function () { pv.innerHTML = draw(d, X.D, X.T).svg(); }, tm = 0; show();
     [].forEach.call(X.ov.querySelectorAll("[data-k]"), function (e) { e.oninput = function () {
@@ -129,10 +130,10 @@
       else if ((m = /^k([vl])(\d)$/.exec(k))) { T.kp = X.D.kp.map(function (x) { return Object.assign({}, x); }); T.kp[+m[2]][m[1]] = v; } else if ((m = /^b([td])(\d)$/.exec(k))) { T.ben = X.D.ben.map(function (x) { return { t: x.t, d: x.d }; }); T.ben[+m[2]][m[1]] = v; } else if ((m = /^f([td])(\d)$/.exec(k))) { T.flow = X.D.flow.map(function (x) { return { t: x.t, d: x.d }; }); T.flow[+m[2]][m[1]] = v; } else if (k === "names") T.names = v.split("\n").map(function (x) { return x.trim(); }).filter(Boolean); else T[k] = v.trim();
       X.D = data(X.M, T); clearTimeout(tm); tm = setTimeout(function () { show(); window.PERFUI.save({ cr: T }); }, 450); }; });
     var c = X.S.ctx, nm = "API_migration_" + d.n.replace(/[^\w]+/g, "_"), q = function (a) { return X.ov.querySelector('[data-a="' + a + '"]'); }, go = function (a, f) { q(a).onclick = function () { var b = q(a), o = b.textContent; b.textContent = "⏳"; b.disabled = true; f().then(function () { b.textContent = o; b.disabled = false; }, function (e) { b.textContent = o; b.disabled = false; c.toast("Couldn't make the file: " + (e && e.message || e)); }); }; };
-    q("b").onclick = gallery; q("p").onclick = function () { one(L[(i + L.length - 1) % L.length].id); }; q("n").onclick = function () { one(L[(i + 1) % L.length].id); };
-    q("rs").onclick = function () { X.T = {}; X.D = data(X.M, X.T); window.PERFUI.save({ cr: {} }); one(id); };
+    q("b").onclick = function () { if (!X.back) return gallery(); var f = X.back; close(); f(); }; if (q("mo")) q("mo").onclick = function () { var f = X.back; close(); f(id); }; q("p").onclick = function () { one(L[(i + L.length - 1) % L.length].id); }; q("n").onclick = function () { one(L[(i + 1) % L.length].id); };
+    q("rs").onclick = function () { X.T = X.T.v2 ? { v2: X.T.v2 } : {}; X.D = data(X.M, X.T); window.PERFUI.save({ cr: X.T }); one(id); };
     go("png", function () { return blobOf(d, X.D, X.T, { w: d.w > d.h ? 2880 : 2480 }).then(function (b) { c.download(b, nm + ".png"); }); }); go("svg", function () { return blobOf(d, X.D, X.T, { w: d.w, svg: 1 }).then(function (b) { c.download(b, nm + ".svg"); }); });
     go("pdf", function () { return c.lib("/vendor/jspdf/jspdf.umd.min.js", function () { return window.jspdf; }).then(function () { var P = new window.jspdf.jsPDF({ unit: "pt", format: [595, 842], compress: true }); return pdfOf(P, d, X.D, X.T).then(function () { P.deletePage(1); c.download(P.output("blob"), nm + ".pdf"); }); }); });
   }
-  window.APICR = { open: open, add: add, list: L, by: BY, data: data, draw: draw, blob: blobOf, fonts: fonts, logo: logo, FT: FT, IC: IC, Board: Board };
+  window.APICR = { open: open, prep: prep, one: one, fontCss: fontCss, text: text, logoData: function () { return LOGO; }, add: add, list: L, by: BY, data: data, draw: draw, blob: blobOf, fonts: fonts, logo: logo, FT: FT, IC: IC, Board: Board };
 })();

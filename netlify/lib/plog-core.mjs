@@ -27,6 +27,7 @@ Be precise and practical; don't invent facts not in the logs; say "needs checkin
 
 const ints = (a) => (Array.isArray(a) ? a : []).slice(0, 400).map((n) => Math.max(0, Math.floor(+n) || 0));
 const cleanCx = (c) => ({ v: 1, src: c.src === "old" ? "old" : "new", n: Math.min(1000000, Math.floor(+c.n) || 0), ok: Math.floor(+c.ok) || 0, fail: Math.floor(+c.fail) || 0, nf: Math.floor(+c.nf) || 0, no: Math.floor(+c.no) || 0, nb: Math.floor(+c.nb), cols: ints(c.cols), dict: ints(c.dict), det: (Array.isArray(c.det) ? c.det : []).slice(0, 400).map((d) => ({ b: ints(d && d.b), lo: Math.floor(+(d && d.lo)) || 0, hi: Math.floor(+(d && d.hi)) || 0, n: Math.floor(+(d && d.n)) || 0 })) });
+const cid = (v) => String(v == null ? "" : v).replace(/[^a-z0-9_-]/gi, "").slice(0, 40);
 export async function plogAction(b, ctx) {
   const { store, t, rec, env, askAI, aiFetch } = ctx, by = (rec && (rec.fullName || rec.username)) || "";
   const idx = async () => (await store.get("pplog:idx")) || [];
@@ -92,6 +93,17 @@ export async function plogAction(b, ctx) {
     return J(200, { ok: true, digs: L });
   }
   if (b.action === "pp-log-dig-get") { const d = await store.get("pplog:dg:" + s(b.id, 30)); return J(200, d ? { ok: true, dig: d } : { ok: false, error: "No summary yet" }); }
+  // 📄 API one-pagers: the versions people changed (texts, background, banners, graphics, own pictures) — the same on the web portal and in the app
+  if (b.action === "pp-log-cir-list") return J(200, { ok: true, docs: (await store.get("ppcir:idx")) || [] });
+  if (b.action === "pp-log-cir-get") { const d = await store.get("ppcir:d:" + cid(b.id)); return d ? J(200, { ok: true, doc: d }) : J(404, { ok: false, error: "This version is not there any more" }); }
+  if (b.action === "pp-log-cir-set") {
+    const id = cid(b.id), d = b.doc; if (!id || !d || typeof d !== "object" || !Array.isArray(d.el) || d.el.length > 500 || !(+d.w >= 200 && +d.w <= 4200 && +d.h >= 200 && +d.h <= 4200)) return J(400, { ok: false, error: "No one-pager to save" });
+    if (JSON.stringify(d).length > 3_400_000) return J(413, { ok: false, error: "The pictures in this one-pager are too large together. Remove one or use a smaller one." });
+    await store.set("ppcir:d:" + id, d); const L = ((await store.get("ppcir:idx")) || []).filter((x) => x.id !== id); L.unshift({ id, n: s(b.name, 80), base: cid(b.base), copy: b.copy ? 1 : undefined, at: t, by, w: Math.round(+d.w), h: Math.round(+d.h) });
+    for (const x of L.splice(120)) { try { await store.delete("ppcir:d:" + x.id); } catch (e) { } }
+    await store.set("ppcir:idx", L); return J(200, { ok: true, docs: L });
+  }
+  if (b.action === "pp-log-cir-del") { const id = cid(b.id), L = ((await store.get("ppcir:idx")) || []).filter((x) => x.id !== id); try { await store.delete("ppcir:d:" + id); } catch (e) { } await store.set("ppcir:idx", L); return J(200, { ok: true, docs: L }); }
   if (b.action === "pp-log-ai") {
     if (!askAI) return J(500, { ok: false, error: "AI not available" });
     const rules = Object.entries(EAPI_ENDPOINTS).map(([k, v]) => `${k} (${v.biz}; old: ${v.name}): mandatory ${(v.fields || []).filter((f) => f !== "password").join(", ")}. ${s(v.desc, 240)}`).join("\n");

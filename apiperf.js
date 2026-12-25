@@ -23,14 +23,14 @@
 
   // ---------------------------------------------------------------- one read → its summary
   function digest(run, C, kind) {
-    var L = [], P = {}, i, g, x, o, A = C.A, days = {};
+    var L = [], P = {}, i, g, x, o, A = C.A, days = {}, TM = [];
     A.partner.forEach(function (a) { o = { k: a.k, n: a.n, ok: a.ok, fail: a.fail, nores: a.nores, ims: a.ims, p50: a.p50, p90: a.p90, mx: a.mx, nd: a.nd || 0, slow: a.slow || 0, q: 0, p: 0, r: 0, rOk: 0, tr: 0, blk: 0, end: 0, rel: 0, clean: 0, need: 0, after: 0, side: { partner: 0, vivo: 0, check: 0 }, e: {}, day: {}, hn: new Array(24).fill(0), hf: new Array(24).fill(0), api: {} }; P[a.k] = o; L.push(o); });
     for (i = 0; i < C.n; i++) {
       x = C.R[i]; o = P[x.partner || "—"]; var k = kind(x), st = x.st, d = x.day || "—", ap = x.api || "—", t = x.ts;
       if (k.t === 1) o.q++; else if (k.t === 2) o.p++; else if (k.t === 3) { o.r++; if (st === "ok") o.rOk++; }
       var D = o.day[d] || (o.day[d] = [0, 0, 0, 0]); D[0]++; var ai = o.api[ap] || (o.api[ap] = [0, 0, 0]); ai[0]++; days[d] = 1;
       if (st === "ok") { D[1]++; ai[1]++; } else if (st === "fail") { D[2]++; ai[2]++; var s = x.side; if (o.side[s] != null) o.side[s]++; var ek = x.reason + "\u0001" + (x.ec || "") + "\u0001" + (x.code || ""); o.e[ek] = (o.e[ek] || 0) + 1; }
-      if (t) { var h = Math.floor(t % 86400 / 3600); o.hn[h]++; if (st === "fail") o.hf[h]++; }
+      if (t) { TM.push(t); var h = Math.floor(t % 86400 / 3600); o.hn[h]++; if (st === "fail") o.hf[h]++; }
     }
     // every IMEI of every partner: tried to block → blocked → released, and how many calls it needed
     var all = { tr: 0, blk: 0, end: 0, rel: 0 };
@@ -54,7 +54,9 @@
       if (p.err.length > 25) p.err = p.err.slice(0, 25).concat([["(other error texts)", "", p.err.slice(25).reduce(function (a, e) { return a + e[2]; }, 0), ""]]);
     });
     var dl = Object.keys(days).filter(function (d) { return d !== "—"; }).sort(), bands = [0, 0, 0, 0, 0, 0], lim = [0.5, 1, 2, 3, 6]; for (i = 0; i < C.nd; i++) { var v = C.D[i], b = 0; while (b < 5 && v > lim[b]) b++; bands[b]++; }
-    return { v: 2, id: run.id || "", src: run.src, at: run.at || 0, from: dl[0] || "", to: dl[dl.length - 1] || "", days: dl.length || 1, dl: dl.slice(-31), trunc: !!run.trunc, n: A.n, ok: A.ok, fail: A.fail, nores: A.nores, ims: C.nIm, imF: A.nImF, tr: all.tr, blk: all.blk, end: all.end, rel: all.rel,
+    // most requests within 60 seconds and within the same second (0 = the log has no seconds)
+    var Q = Float64Array.from(TM).sort(), pm = 0, ps = 0, w0 = 0, sc = 0, hasS = false; for (i = 0; i < Q.length; i++) { if (Q[i] % 60) hasS = true; while (Q[i] - Q[w0] >= 60) w0++; if (i - w0 + 1 > pm) pm = i - w0 + 1; sc = i && Math.floor(Q[i]) === Math.floor(Q[i - 1]) ? sc + 1 : 1; if (sc > ps) ps = sc; }
+    return { v: 2, pk: pm && hasS ? { m: pm, s: ps } : undefined, id: run.id || "", src: run.src, at: run.at || 0, from: dl[0] || "", to: dl[dl.length - 1] || "", days: dl.length || 1, dl: dl.slice(-31), trunc: !!run.trunc, n: A.n, ok: A.ok, fail: A.fail, nores: A.nores, ims: C.nIm, imF: A.nImF, tr: all.tr, blk: all.blk, end: all.end, rel: all.rel,
       api: A.api.map(function (a) { return [a.k, a.n, a.ok, a.fail, a.p50, a.p90, a.mx]; }).slice(0, 20), dur: C.nd ? { n: C.nd, p50: C.qt(0.5), p90: C.qt(0.9), p99: C.qt(0.99), mx: C.D[C.nd - 1], bands: bands } : null, p: L.slice(0, 60), err: Object.keys(E).map(function (k) { return E[k]; }).sort(function (a, b) { return b.n - a.n; }).slice(0, 80) };
   }
 
