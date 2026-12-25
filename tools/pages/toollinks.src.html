@@ -84,7 +84,9 @@
     };
     wire();
   }
-  function load() { Promise.all([api({ action: "tlk-cat" }), api({ action: "tlk-list" })]).then(function (r) { if (!r[0].ok) { VIEW.innerHTML = '<div class="card empty"><div class="big">🔒</div><b>' + esc(r[0].error || "Not available") + "</b></div>"; return; } TOOLS = r[0].tools; ORIGIN = r[0].origin || ""; ROWS = r[1].ok ? r[1].rows : []; api({ action: "tlk-paycfg" }).then(function (q) { if (q.ok) PAYCFG = q.cfg; }); draw(); var hm = /log=([a-z0-9]+)/.exec(location.hash || ""); if (hm) { var lx = ROWS.filter(function (y) { return y.id === hm[1]; })[0]; if (lx) showLog(lx); } }); }
+  // a pop-up about an 🔗 info link comes with an id that starts with "i_": show that link's visitors instead
+  (function () { var m = /log=i_(\w+)/.exec(decodeURIComponent(location.hash || "")); if (m) location.replace("/infolinks.html?v=" + Date.now() + "#v=" + m[1]); })();
+  function load() { if (/log=i_/.test(location.hash || "")) return; Promise.all([api({ action: "tlk-cat" }), api({ action: "tlk-list" })]).then(function (r) { if (!r[0].ok) { VIEW.innerHTML = '<div class="card empty"><div class="big">🔒</div><b>' + esc(r[0].error || "Not available") + "</b></div>"; return; } TOOLS = r[0].tools; ORIGIN = r[0].origin || ""; ROWS = r[1].ok ? r[1].rows : []; api({ action: "tlk-paycfg" }).then(function (q) { if (q.ok) PAYCFG = q.cfg; }); draw(); var hm = /log=([a-z0-9]+)/.exec(location.hash || ""); if (hm) { var lx = ROWS.filter(function (y) { return y.id === hm[1]; })[0]; if (lx) showLog(lx); } }); }
   function draw() {
     var sel = PICK.map(tOf).filter(Boolean), anyHo = sel.some(function (t) { return t.ho; }), writes = sel.some(function (t) { return t.writes; });
     VIEW.innerHTML = '<div class="card"><b>1 · Which tools?</b> <span class="muted" style="font-size:12px">tap one or more</span><input class="tx" id="q" placeholder="Search tools" style="margin-top:6px" value="' + esc(Q) + '"><div class="tools" id="tl"></div></div>' +

@@ -482,5 +482,11 @@
     if (window.TLSYNC) { window.TLSYNC.start(); return; }
     var s = document.createElement("script"); s.src = "/tools-sync.js?v=65"; (document.head || document.documentElement).appendChild(s);
   }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { start(); refresh(); toolsSync(); }); else { start(); refresh(); toolsSync(); }
+  // 📄 one-pagers of the projects: section on the dashboard, button in the tools that belong to a project (see onep-link.js)
+  var OPL = "dashboard rhub affordability offersim promostudio schemecalc schemes material brandmat survey surveymaker msurvey retailerportal vrs-invoice vbmdash vbmmis matrix applab producthub apilab apiplatform partnerhub consent dashupdate execdeck bistudio".split(" ");
+  function onepLink() {
+    if (OPL.indexOf(PAGE) < 0 || window.ONEPL) return;
+    var s = document.createElement("script"); s.src = "/onep-link.js?v=1"; (document.head || document.documentElement).appendChild(s);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { start(); refresh(); toolsSync(); onepLink(); }); else { start(); refresh(); toolsSync(); onepLink(); }
 })();

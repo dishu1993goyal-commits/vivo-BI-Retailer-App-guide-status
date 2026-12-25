@@ -69,6 +69,12 @@
   to = "/shop.html"
   status = 200
 
+# 🔗 info links: /i/k7m2pq opens the page with the consent screen
+[[redirects]]
+  from = "/i/*"
+  to = "/i.html"
+  status = 200
+
 # Web login QR codes point here; the apps open these links directly when installed.
 [[redirects]]
   from = "/qr"

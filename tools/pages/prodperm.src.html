@@ -2042,7 +2042,7 @@
   }
   // 🏆 partner performance: final score, three criteria, matrices, old SOAP ↔ new JSON, management dashboard, creatives (apiperf.js + apiperfui.js)
   function lgPerf(run, C) {
-    lgLib("/apiperf.js?v=2", function () { return window.APIPERF; }).then(function () { return lgLib("/apiperfui.js?v=2", function () { return window.PERFUI; }); }).then(function () {
+    lgLib("/apiperf.js?v=2", function () { return window.APIPERF; }).then(function () { return lgLib("/apiperfui.js?v=3", function () { return window.PERFUI; }); }).then(function () {
       var el = $("lgperf"); if (!el || LG.run !== run) return;
       PERFUI.mount(el, run, { C: C, kind: lgKind, api: api, toast: toast, download: download, exp: tbExport, lib: lgLib, xlsx: xlsxBig, sheet: sheet, runs: function () { return LGRUNS; },
         load: function (id) { return new Promise(function (res, rej) { api({ action: "pp-log-get", id: id }).then(function (r) { if (!r.ok) return rej(new Error(r.error || "This read isn't there any more")); lgParts(r.run, function (x) { try { var c = lgCtx(x); res(APIPERF.digest(x, c, lgKind)); } catch (e) { rej(e); } }); }, rej); }); },

@@ -211,16 +211,16 @@ const EOTP_TTL = 10 * 60 * 1000, EOTP_TRIES = 5;
 export function normEmail(e) { const v = String(e || "").trim().toLowerCase(); return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) && v.length <= 80 ? v : null; }
 export async function sendEmailOtp(env, to, code, purpose, fetchImpl = fetch) {
   if (!env.BREVO_API_KEY || !env.OTP_FROM_EMAIL) return { ok: false, error: "Email OTP is not set up yet. Please contact your BI admin." };
-  const what = purpose === "reset" ? "reset your password" : "create your account";
+  const pg = /^page:/.test(purpose || ""), what = purpose === "reset" ? "reset your password" : pg ? "open the page “" + purpose.slice(5).replace(/[&<>"]/g, "") + "”" : "create your account";
   const html = `<div style="font-family:Segoe UI,Arial,sans-serif;max-width:420px;margin:auto;border:1px solid #eadfc4;border-radius:14px;overflow:hidden">
     <div style="background:#0b0b0c;color:#c9a227;padding:14px 18px;font-size:12px;letter-spacing:.18em">VIVO BUSINESS INNOVATION</div>
-    <div style="padding:20px 18px;color:#111"><p style="margin:0 0 10px">Use this code to ${what} on the BI KPI Dashboard:</p>
+    <div style="padding:20px 18px;color:#111"><p style="margin:0 0 10px">Use this code to ${what}${pg ? "" : " on the BI KPI Dashboard"}:</p>
     <div style="font-size:32px;font-weight:800;letter-spacing:8px;color:#0b0b0c;background:#fbf9f3;border:1px dashed #c9a227;border-radius:10px;text-align:center;padding:12px">${code}</div>
     <p style="color:#6b6657;font-size:13px">The code is valid for 10 minutes. Don't share it with anyone. If you didn't ask for it, ignore this email.</p></div></div>`;
   const r = await fetchImpl("https://api.brevo.com/v3/smtp/email", {
     method: "POST", headers: { "content-type": "application/json", accept: "application/json", "api-key": env.BREVO_API_KEY },
     body: JSON.stringify({ sender: { name: env.OTP_FROM_NAME || "vivo BI Dashboard", email: env.OTP_FROM_EMAIL }, to: [{ email: to }],
-      subject: code + " is your vivo BI Dashboard code", htmlContent: html }) });
+      subject: code + (pg ? " is your code" : " is your vivo BI Dashboard code"), htmlContent: html }) });
   if (r.ok) return { ok: true };
   const j = await r.json().catch(() => ({}));
   return { ok: false, error: "Couldn't send the email (" + r.status + (j.message ? ": " + String(j.message).slice(0, 100) : "") + "). Please try again." };
@@ -521,12 +521,12 @@ export function _resetKeyCache() { KEYCACHE = { at: 0, groq: "" }; }
 export function cliOf(req) {
   const h = (k) => { try { return req.headers.get(k) || ""; } catch (e) { return ""; } };
   const ip = (h("x-nf-client-connection-ip") || h("x-forwarded-for").split(",")[0] || h("x-real-ip")).trim().slice(0, 45);
-  let loc = ""; try { const g = JSON.parse(Buffer.from(h("x-nf-geo"), "base64").toString("utf8") || "{}"); loc = [g.city, g.subdivision && g.subdivision.name, g.country && (g.country.name || g.country.code)].filter(Boolean).join(", "); } catch (e) { }
+  let loc = "", g0 = {}; try { const g = JSON.parse(Buffer.from(h("x-nf-geo"), "base64").toString("utf8") || "{}"); g0 = { city: g.city || "", st: (g.subdivision && g.subdivision.name) || "", cc: (g.country && (g.country.name || g.country.code)) || "", pc: g.postalCode || "", lat: g.latitude, lng: g.longitude, tz: g.timezone || "" }; loc = [g.city, g.subdivision && g.subdivision.name, g.country && (g.country.name || g.country.code)].filter(Boolean).join(", "); } catch (e) { }
   const ua = h("user-agent"), av = (/Android\s([\d.]+)/.exec(ua) || [])[1];
   const os = /Android/i.test(ua) ? "Android" + (av ? " " + av : "") : /iPhone|iPad/i.test(ua) ? "iPhone/iPad" : /Windows/i.test(ua) ? "Windows" : /Mac OS/i.test(ua) ? "Mac" : /Linux/i.test(ua) ? "Linux" : "";
   const br = /vivoBI|; wv\)/i.test(ua) ? "vivo BI app" : /Edg\//.test(ua) ? "Edge" : /Chrome\//.test(ua) ? "Chrome" : /Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "";
   const model = (/Android[^;)]*;\s*([^;)]+?)(?:\sBuild|\))/.exec(ua) || [])[1] || "";
-  return { ip, loc: loc.slice(0, 80), dev: [model && model !== "K" ? model : "", os, br].filter(Boolean).join(" · ").slice(0, 80) };
+  return { ip, loc: loc.slice(0, 80), dev: [model && model !== "K" ? model : "", os, br].filter(Boolean).join(" · ").slice(0, 80), g: g0 };
 }
 export async function handle(req, { store, now = () => Date.now(), payFetch = fetch, tcFetch = fetch, env = {}, aiFetch = fetch, mailFetch = fetch, jobFetch = fetch, imgFetch = fetch, siteFetch = fetch, labTest = null, inner = null }) {   // labTest: only the local tests hand in a stand-in network
   // The dashboard's Idea box talks to a "shared board" URL with plain GET / POST (no headers). tools-sync.js points it
@@ -575,6 +575,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
   if (/^ms-p-/.test(b.action)) return msPublic(b, { store, t, pool, env });   // market survey link (no login)
   if (/^vai-p-/.test(b.action)) return withCors(await vaiPublic(b, { store, t, env, aiFetch, askAI, jobFetch, siteUrl: env.SITE_URL || "" }), vaiCorsOrigin(req));   // ✨ vWork AI panel (token)
   if (/^tlk-p-/.test(b.action)) return tlkPublic(b, { store, t, cli: cliOf(req), payFetch });
+  if (/^ilk-p-/.test(b.action)) { const { ilkPublic } = await import("./ilk-core.mjs"); return ilkPublic(b, { store, t, cli: cliOf(req), aiFetch, sendCode: (to, code, title) => sendEmailOtp(env, to, code, "page:" + title, mailFetch) }); }   // 🔗 info link: consent first, then the page (no login)
   if (/^ux-p-/.test(b.action)) return uxPublic(b, { store, t });
   if (b.action === "vg-p-get") return vgPublic(b, { store, t });
   if (/^cs-p-/.test(b.action)) return csPublic(b, { store, t });   // shared lesson link (no login)   // shared step-by-step guide link   // shared UI prototype: play + user-test results   // one-tool link: sign a device in to that tool only
@@ -962,7 +963,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
     "kb-list", "kb-read", "kb-get", "kb-att", "kb-save", "kb-delete",
     "aff-catalog", "aff-model", "aff-many", "aff-states", "aff-report-add", "aff-report-delete", "aff-report-verify", "aff-photo", "aff-refresh", "aff-hide", "aff-status", "aff-refresh-stale", "aff-keys", "aff-keys-test", "aff-model-edit", "aff-images", "aff-tpl-get", "aff-tpl-set", "aff-report-bulk", "aff-report-ai", "aff-amounts",
     "admin-security", "admin-set-auth", "admin-pwreq-decide", "admin-email-test", "admin-email-config", "admin-admin-emails", "vchat-link", "vdir-get", "vdir-import", "vdir-upsert", "vdir-delete", "vdir-unlink"];
-  const NEW_PREFIX = /^(lab|cl|pdk|hot|rh|vx|bp|ph|ap|cr|dx|cs|vg|rpl|bot|eapi|hr|pc|ms|xm|oa|st|pp|sq|sf|tlk|ux|mod|faq|help|esc|flow|scheme|disp|hyg|quiz|poll|wall|recog|people|engage|autorep|inv|cust|ct|cxx|master|tl|sc|ml|theme|bnr|map|face|ins|board|cal|fest|launch|mkt|tr|my|acc|ds|pm|pt|rw|nl|ag|geo|store|phub|advis|scha|rp|pln|spol|roledir|rtp|iub|so|roi|fc|cmp|aid|man|bm|sal|kh|lh|ls|lt|mp|cv|du|ar|vbm|vmis|vai|meet|itb|r360|vcmd|gl|uat|xmap|mm|lin|apb|rad|au|uic|brd|sapi|lact|alg|vrs|fsw|de|mb|wr|agc|rly|trc|liv|rqd|crs|pdv)-/;
+  const NEW_PREFIX = /^(lab|cl|pdk|hot|rh|vx|bp|ph|ap|cr|dx|cs|vg|rpl|bot|eapi|hr|pc|ms|xm|oa|st|pp|sq|sf|tlk|ux|mod|faq|help|esc|flow|scheme|disp|hyg|quiz|poll|wall|recog|people|engage|autorep|inv|cust|ct|cxx|master|tl|sc|ml|theme|bnr|map|face|ins|board|cal|fest|launch|mkt|tr|my|acc|ds|pm|pt|rw|nl|ag|geo|store|phub|advis|scha|rp|pln|spol|roledir|rtp|iub|so|roi|fc|cmp|aid|man|bm|sal|kh|lh|ls|lt|mp|cv|du|ar|vbm|vmis|vai|meet|itb|r360|vcmd|gl|uat|xmap|mm|lin|apb|rad|au|uic|brd|sapi|lact|alg|vrs|fsw|de|mb|wr|agc|rly|trc|liv|rqd|crs|pdv|pco|dpd|ilk)-/;
   if (SESSION_ACTIONS.includes(b.action) || NEW_PREFIX.test(b.action) || b.action === "hub" || b.action === "hub-seen" || b.action === "hub-seen-get") {
     const key = userKey(b.username), lnk = /^lnk_/i.test(String(b.username || "")), recKey = key ? (lnk ? "lnkuser:" + key : uKeyOf(key)) : "";
     const rec = key ? await store.get(recKey) : null;
@@ -1102,7 +1103,8 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
       const agN = rec.linkOnly ? null : await safe((async () => {   // 🎛 agents: what waits for this person's tap, requests, customers at the counter
         const u = app + ":" + key, ho = app === "admin", [w, q, c, f] = await Promise.all([(await import("./agents-core.mjs")).waits(store, u, app).then((L) => L.length), (await import("./reqdesk-core.mjs")).rqdOpen(store, u, ho), ho ? 0 : (await import("./rescue-core.mjs")).crsOpen(store, rec.state || ""), ho ? 0 : (await import("./rescue-core.mjs")).crsFast(store)]); return { wait: w, desk: q, rescue: c, fast: f };
       })(), null);
-      return json(200, { ok: true, wr: wrN, ag: agN, fast: (agN || {}).fast || 0, surveys: sv, supportUnread: su.unread || 0, chat, matrix, pwreq, modules: mods,
+      const dpdN = rec.linkOnly ? 0 : await safe((async () => { const m = await import("./dpdp-core.mjs"); return m.dpdDue(store, t, app === "admin" ? "ho" : m.entOf(rec.state || "none")); })(), 0);   // 🛡️ requests, breaches and late tasks
+      return json(200, { ok: true, dpd: dpdN, wr: wrN, ag: agN, fast: (agN || {}).fast || 0, surveys: sv, supportUnread: su.unread || 0, chat, matrix, pwreq, modules: mods,
         disputes: { unread: dp.unread || 0, assigned: dp.assignedOpen || 0, breached: dp.breached || 0 }, hygiene: hy.pending || 0, quizNew: mods.quiz ? en.quizNew || 0 : 0, pollNew: mods.polls ? en.pollNew || 0 : 0, autorep: ar.fresh || 0, iub: iubN.n || 0, hoReports: ml.fresh || 0, tlk, vai: vaiN, insAlerts, notices, calSoon, pinned, geoReq });
     }
     // ✨ tools not opened yet (highlighted in the hub until first opened) — pages opened, plus tools used in the last 60 days
@@ -1169,6 +1171,9 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
     if (/^fsw-/.test(b.action)) { const { fswAction } = await import("./fsw-core.mjs"); return fswAction(b, Object.assign(surveyCtx(), { jobFetch })); }   // 🎭 Face Swap Studio
     if (/^alg-/.test(b.action)) { const { alogAction } = await import("./alog-core.mjs"); return alogAction(b, surveyCtx()); }   // 🧠 API logic builder
     if (/^vrs-/.test(b.action)) { const { vrsAction } = await import("./vrs-core.mjs"); return vrsAction(b, surveyCtx()); }   // 🧾 VRS invoice studio
+    if (/^pco-/.test(b.action)) { const { pcoAction } = await import("./pco-core.mjs"); return pcoAction(b, surveyCtx()); }   // 📄 Project one-pagers
+    if (/^ilk-/.test(b.action)) { const { ilkAction } = await import("./ilk-core.mjs"); return ilkAction(b, surveyCtx()); }   // 🔗 info links
+    if (/^dpd-/.test(b.action)) { const { dpdpAction } = await import("./dpdp-core.mjs"); return dpdpAction(b, surveyCtx()); }   // 🛡️ DPDP kit
     if (/^lab-/.test(b.action)) { if (rec.linkOnly) return json(403, { ok: false, error: "Not available on a shared link." }); const { labAction } = await import("./lab-core.mjs"); return labAction(b, Object.assign(surveyCtx(), labTest || {})); }   // 🧪 API Lab
     if (/^lact-/.test(b.action)) { const { lateactAction } = await import("./lateact-core.mjs"); return lateactAction(b, surveyCtx()); }   // 🕵️ late activation analysis
     if (/^brd-/.test(b.action)) { const { brdAction } = await import("./brd-core.mjs"); return brdAction(b, Object.assign(surveyCtx(), { jobFetch, siteUrl: env.SITE_URL || "" })); }   // 📑 BRD / FRD studio

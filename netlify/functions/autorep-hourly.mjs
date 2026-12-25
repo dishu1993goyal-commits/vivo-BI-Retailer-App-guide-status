@@ -19,6 +19,7 @@ export default async () => {
     try { await runKhataDaily(store, { URL: Netlify.env.get("URL"), BREVO_API_KEY: Netlify.env.get("BREVO_API_KEY"), OTP_FROM_EMAIL: Netlify.env.get("OTP_FROM_EMAIL") }, Date.now(), fetch); } catch (e) { }   // Shop Khata: each shop's automatic reminders / alerts, once a day
     try { for (const d of (await dueFlows(store, Date.now(), store.list)).slice(0, 30)) await startJob(store, d.u, d.id, "schedule", { jobFetch: fetch, siteUrl: Netlify.env.get("URL") }); } catch (e) { }   // ✨ vWork AI workflows due this hour
     try { const { dueAgentJobs, startAgentJob } = await import("../lib/vai-agent.mjs"); for (const d of (await dueAgentJobs(store, Date.now(), store.list)).slice(0, 30)) await startAgentJob(store, d.u, d.id, { jobFetch: fetch, siteUrl: Netlify.env.get("URL") }); } catch (e) { }   // 🤖 BI Agent jobs + reminders
+    if (new Date().getUTCHours() === 21) { try { const { ilkPurge } = await import("../lib/ilk-core.mjs"), { dpdPurge } = await import("../lib/dpdp-core.mjs"); await ilkPurge(store, Date.now()); await dpdPurge(store, Date.now()); } catch (e) { } }   // 🔗 visitors of info links after their period, 🛡️ closed privacy requests after a year (2:30 AM IST)
     try { await startAuJob(store, await dueRecipes(store, Date.now()), { jobFetch: fetch, siteUrl: Netlify.env.get("URL") }); } catch (e) { }   // ⚙️ BI Automation Studio recipes due this hour
   } catch (e) { }
   const cfg = await blobs.get("config:autorep", { type: "json" });

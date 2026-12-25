@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script src="goto.js?v=1"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Info links</title>
+<style>
+
+:root{
+  --ink:#141833;--ink2:#4A4F6A;--mut:#7A7F99;--line:#E6E8F0;--bg:#F3F4F9;--card:#fff;
+  --brand:#4D5BF9;--brand2:#9152E0;--navy:#1B1F5E;--ok:#1E9E61;--warn:#E69A00;--bad:#D93B3B;--gold:#C9A227;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font-family:inherit}
+.hero{background:linear-gradient(135deg,var(--navy) 0%,#3A3FB8 55%,var(--brand2) 100%);color:#fff;padding:14px 16px 52px;position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.07)}
+.hero .top{display:flex;align-items:center;gap:10px;position:relative;z-index:1}
+.hero .logo{background:#fff;border-radius:12px;padding:5px 9px;height:40px;display:flex;align-items:center;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.hero .logo img{height:30px;width:auto;display:block}
+.hero .sp{flex:1}
+.hero .hic{width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;font-size:21px}
+.hero h1{margin:14px 0 2px;font-size:22px;position:relative;z-index:1;letter-spacing:.2px}
+.hero p{margin:0;opacity:.86;font-size:13px;position:relative;z-index:1}
+.wrap{max-width:860px;margin:-36px auto 0;padding:0 12px 60px;position:relative;z-index:2}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media(min-width:620px){.tiles{grid-template-columns:repeat(4,1fr)}}
+.tile{background:var(--card);border-radius:14px;padding:12px;box-shadow:0 2px 10px rgba(20,24,51,.06)}
+.tile .ic{width:32px;height:32px;border-radius:10px;display:flex;align-items:center;justify-content:center;margin-bottom:6px;font-size:16px}
+.tile b{display:block;font-size:22px;letter-spacing:-.3px}.tile span{font-size:12px;color:var(--mut)}.tile small{display:block;font-size:11px;color:var(--ink2);margin-top:2px}
+.card{background:var(--card);border-radius:16px;padding:14px;margin-top:12px;box-shadow:0 2px 10px rgba(20,24,51,.05)}
+.card h3{margin:0 0 2px;font-size:15px;display:flex;align-items:center;gap:8px}
+.card .sub{font-size:12px;color:var(--mut);margin-bottom:10px}
+.btn{border:0;border-radius:11px;padding:11px 15px;font:600 14px inherit;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;text-decoration:none}
+.btn.pri{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff;box-shadow:0 4px 12px rgba(77,91,249,.3)}
+.btn.sec{background:var(--card);color:var(--brand);border:1px solid #C9CDF7}
+.btn.ghost{background:#F1F2FA;color:var(--ink2)}
+.btn.ok{background:var(--ok);color:#fff}.btn.danger{background:#fff;color:var(--bad);border:1px solid #F2C4C4}
+.btn.sm{padding:7px 11px;font-size:13px;border-radius:9px}
+.btn.block{width:100%}
+.btn:disabled{opacity:.55;cursor:default}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grow{flex:1}
+.seg{display:flex;gap:6px;background:var(--card);border-radius:14px;padding:5px;box-shadow:0 6px 20px rgba(20,24,51,.08);margin-bottom:4px}
+.seg button{flex:1;border:0;background:none;padding:10px 6px;border-radius:10px;font:600 13.5px inherit;color:var(--ink2);cursor:pointer;white-space:nowrap}
+.seg button.on{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff}
+.seg button .n{display:inline-block;min-width:18px;border-radius:99px;background:rgba(0,0,0,.08);font-size:11px;padding:1px 5px;margin-left:4px}
+.seg button.on .n{background:rgba(255,255,255,.25)}
+.sv{display:flex;background:var(--card);border-radius:14px;margin-top:10px;overflow:hidden;box-shadow:0 2px 10px rgba(20,24,51,.05);cursor:pointer;border:1px solid transparent}
+.sv:hover{border-color:#D6D9F7}
+.sv .strip{width:5px;flex:none}
+.sv .in{padding:12px 14px;flex:1;min-width:0}
+.sv .t{font-size:16px;font-weight:700;margin:6px 0 3px}
+.sv .d{font-size:13px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.sv .meta{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-top:8px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:4px;border-radius:99px;padding:2px 9px;font-size:11px;font-weight:700;background:#EEF0FF;color:#3D47C8}
+.chip.live{background:#E6F4EA;color:var(--ok)}.chip.draft{background:#EEE;color:#616161}.chip.closed{background:#FDECEC;color:#B3402F}
+.chip.new{background:#E53935;color:#fff}.chip.done{background:#E6F4EA;color:var(--ok)}.chip.warn{background:#FFF4E5;color:#B26A00}
+.prog{height:7px;background:#EEF0F6;border-radius:99px;overflow:hidden;margin-top:8px}
+.prog i{display:block;height:100%;background:linear-gradient(90deg,var(--brand),var(--brand2));border-radius:99px}
+.empty{padding:36px 10px;text-align:center;color:var(--mut)}
+.empty .big{font-size:44px;margin-bottom:6px}
+.err{background:#FDECEC;color:var(--bad);border-radius:12px;padding:12px;margin-top:12px;font-size:14px}
+.loading{padding:40px 10px;text-align:center;color:var(--mut)}
+.spin{width:28px;height:28px;border:3px solid #DADCF5;border-top-color:var(--brand);border-radius:50%;margin:0 auto 10px;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.back{display:inline-flex;align-items:center;gap:6px;border:0;background:var(--card);color:var(--brand);font:600 13px inherit;border-radius:99px;padding:7px 12px;box-shadow:0 2px 10px rgba(20,24,51,.08);cursor:pointer;margin-bottom:6px}
+/* form */
+.q{background:var(--card);border-radius:16px;padding:16px;margin-top:12px;box-shadow:0 2px 10px rgba(20,24,51,.05);border:2px solid transparent;transition:border-color .2s}
+.q.bad{border-color:#F1A9A9}
+.q .qt{font-size:16px;font-weight:700;line-height:1.35}
+.q .qt .no{color:var(--brand);margin-right:4px}
+.q .req{color:var(--bad)}
+.q .qh{font-size:13px;color:var(--mut);margin:4px 0 0}
+.q .qe{color:var(--bad);font-size:13px;margin-top:8px;display:none}.q.bad .qe{display:block}
+.q .ans{margin-top:12px}
+.sec{margin:22px 4px 0;padding-bottom:6px;border-bottom:2px solid #DCDFF5}
+.sec b{font-size:17px}.sec p{margin:3px 0 0;font-size:13px;color:var(--mut)}
+input.tx,textarea.tx,select.tx{width:100%;border:1px solid #D8DAE5;background:#F7F8FC;border-radius:11px;padding:12px;font-size:15px;color:var(--ink)}
+input.tx:focus,textarea.tx:focus,select.tx:focus{outline:2px solid #BFC5FA;background:#fff}
+textarea.tx{min-height:110px;resize:vertical}
+.opt{display:flex;align-items:center;gap:10px;border:1px solid #E1E3EE;background:#FAFBFE;border-radius:11px;padding:11px 12px;margin-top:7px;cursor:pointer;font-size:15px}
+.opt:hover{background:#F3F4FD}
+.opt.on{border:2px solid var(--brand);background:#EEF0FF;padding:10px 11px}
+.opt .bx{width:20px;height:20px;border:2px solid #B5B9D6;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px}
+.opt.multi .bx{border-radius:6px}
+.opt.on .bx{background:var(--brand);border-color:var(--brand)}
+.opt input.other{flex:1;border:0;border-bottom:1px solid #C9CDF7;background:transparent;font-size:14px;padding:3px 2px;min-width:60px}
+.yn{display:flex;gap:10px}.yn .opt{flex:1;justify-content:center;font-weight:700}
+.stars{display:flex;gap:6px}
+.stars button{border:0;background:none;font-size:38px;line-height:1;color:#D5D8E8;cursor:pointer;padding:0}
+.stars button.on{color:#F5A623}
+.scale{display:flex;gap:5px;flex-wrap:wrap}
+.scale button{flex:1;min-width:34px;border:1px solid #D8DAE5;background:#F7F8FC;border-radius:9px;padding:10px 0;font:700 14px inherit;cursor:pointer;color:var(--ink2)}
+.scale button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.scale.nps button.d.on{background:#E05757;border-color:#E05757}.scale.nps button.p.on{background:#E6A100;border-color:#E6A100}.scale.nps button.g.on{background:var(--ok);border-color:var(--ok)}
+.lohi{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:6px}
+.unit{display:flex;align-items:center;gap:8px}.unit span{color:var(--mut);font-size:14px}
+.att{display:flex;align-items:center;gap:8px;background:#F5F6FA;border-radius:9px;padding:9px 11px;margin-top:6px;font-size:13.5px}
+.att span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.att button{border:0;background:none;color:#C62828;font-size:17px;cursor:pointer}
+.attbtn{width:100%;border:1.5px dashed #9AA1F5;background:#F7F8FF;color:var(--brand);border-radius:11px;padding:13px;font:600 14px inherit;cursor:pointer}
+.stick{position:sticky;bottom:0;background:linear-gradient(180deg,rgba(243,244,249,0),var(--bg) 30%);padding:18px 0 10px;margin-top:6px;z-index:5}
+.fillhead{background:var(--card);border-radius:16px;padding:16px;box-shadow:0 6px 20px rgba(20,24,51,.08);border-top:5px solid var(--brand)}
+.fillhead h2{margin:4px 0 4px;font-size:20px}
+.fillhead .d{font-size:14px;color:var(--ink2);white-space:pre-wrap;line-height:1.45}
+.progtxt{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:10px}
+.done{text-align:center;padding:30px 16px}
+.done .ck{width:76px;height:76px;border-radius:50%;background:linear-gradient(135deg,#27C281,#1E9E61);color:#fff;font-size:40px;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;box-shadow:0 10px 24px rgba(30,158,97,.35);animation:pop .4s ease-out}
+@keyframes pop{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
+.ro{background:#F7F8FC;border-radius:10px;padding:10px 12px;font-size:15px;white-space:pre-wrap;word-wrap:break-word}
+.ro.none{color:var(--mut);font-style:italic}
+/* builder */
+.bq{background:var(--card);border-radius:14px;margin-top:10px;box-shadow:0 2px 10px rgba(20,24,51,.05);border-left:4px solid var(--brand);overflow:hidden}
+.bq.secq{border-left-color:var(--gold)}
+.bq .bh{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#FAFBFE;border-bottom:1px solid #F0F1F6}
+.bq .bh .num{font-weight:800;color:var(--brand);font-size:13px}
+.bq .bh select{border:1px solid #D8DAE5;border-radius:8px;padding:6px 8px;font-size:13px;background:#fff;max-width:190px}
+.bq .bh .tools{margin-left:auto;display:flex;gap:2px}
+.bq .bh .tools button{border:0;background:none;width:32px;height:32px;border-radius:8px;cursor:pointer;font-size:15px;color:var(--ink2)}
+.bq .bh .tools button:hover{background:#EEF0FF}
+.bq .bb{padding:12px}
+.bq label.l{display:block;font-size:12px;color:var(--mut);margin:10px 2px 4px;font-weight:600}
+.bq input.tx,.bq textarea.tx,.bq select.tx{font-size:14px;padding:10px 11px}
+.bq textarea.tx{min-height:60px}
+.oprow{display:flex;gap:6px;align-items:center;margin-top:6px}
+.oprow .dot{width:16px;height:16px;border:2px solid #B5B9D6;border-radius:50%;flex:none}
+.oprow .dot.sq{border-radius:4px}
+.oprow input{flex:1}
+.oprow button{border:0;background:none;color:#9A9EB5;font-size:17px;cursor:pointer;width:30px}
+.tg{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;user-select:none}
+.tg input{display:none}
+.tg i{width:38px;height:22px;border-radius:99px;background:#D3D6E4;position:relative;flex:none;transition:.2s}
+.tg i:after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;background:#fff;top:2px;left:2px;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.tg input:checked+i{background:var(--ok)}.tg input:checked+i:after{left:18px}
+.opts2{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}
+.palette{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+@media(min-width:560px){.palette{grid-template-columns:repeat(3,1fr)}}
+.palette button{border:1px solid #E1E3EE;background:#FAFBFE;border-radius:12px;padding:12px 10px;text-align:left;cursor:pointer;font:600 13.5px inherit;color:var(--ink);display:flex;gap:9px;align-items:center}
+.palette button:hover{border-color:var(--brand);background:#EEF0FF}
+.palette button .e{font-size:19px}
+.palette button small{display:block;font-weight:400;color:var(--mut);font-size:11.5px}
+.tpl{display:grid;grid-template-columns:1fr;gap:9px}
+@media(min-width:560px){.tpl{grid-template-columns:1fr 1fr}}
+.tpl button{border:1px solid #E1E3EE;background:var(--card);border-radius:14px;padding:14px;text-align:left;cursor:pointer;font:inherit;display:flex;gap:12px;align-items:flex-start;box-shadow:0 2px 8px rgba(20,24,51,.04)}
+.tpl button:hover{border-color:var(--brand)}
+.tpl .e{font-size:26px;width:44px;height:44px;border-radius:12px;background:#EEF0FF;display:flex;align-items:center;justify-content:center;flex:none}
+.tpl b{display:block;font-size:14.5px}.tpl small{color:var(--mut);font-size:12px;line-height:1.35;display:block;margin-top:2px}
+.colors{display:flex;gap:8px}.colors button{width:28px;height:28px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #D8DAE5;cursor:pointer}
+.colors button.on{box-shadow:0 0 0 2px var(--ink)}
+.stchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.stchips label{border:1px solid #D8DAE5;border-radius:99px;padding:6px 11px;font-size:13px;cursor:pointer;background:#fff;user-select:none}
+.stchips label.on{background:#EEF0FF;border-color:var(--brand);color:#2B33A6;font-weight:700}
+.stchips input{display:none}
+.notice{background:#FFF7E0;border:1px solid #F0DCA0;border-radius:12px;padding:10px 12px;font-size:13px;color:#5C4300;margin-top:10px;line-height:1.45}
+.notice.info{background:#EEF0FF;border-color:#C9CDF7;color:#2B33A6}
+/* results */
+svg.chart{width:100%;height:auto;display:block;overflow:visible}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--ink2);margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.gauge{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.bigstat{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px}
+.bigstat div{background:#F7F8FC;border-radius:12px;padding:10px 14px;min-width:90px}
+.bigstat b{display:block;font-size:22px}.bigstat span{font-size:12px;color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--mut);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;padding:6px;border-bottom:1px solid var(--line)}
+td{padding:8px 6px;border-bottom:1px solid #F0F1F6;vertical-align:top}
+td.n,th.n{text-align:right;white-space:nowrap}
+.tscroll{overflow-x:auto;margin:0 -4px}
+.txtans{border-left:3px solid #C9CDF7;background:#FAFBFE;border-radius:0 10px 10px 0;padding:8px 11px;margin-top:7px;font-size:14px;white-space:pre-wrap;word-wrap:break-word}
+.txtans small{display:block;color:var(--mut);font-size:11.5px;margin-top:3px;white-space:normal}
+.words{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}
+.words span{background:#EEF0FF;color:#2B33A6;border-radius:99px;padding:3px 9px;font-size:12px;font-weight:600}
+.qlabel{font-size:11px;font-weight:800;color:var(--brand);text-transform:uppercase;letter-spacing:.06em}
+.filebtn{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #DADCF5;border-radius:9px;padding:8px 10px;margin-top:6px;color:#2B33A6;font-size:13.5px;cursor:pointer;width:100%;text-align:left}
+.ai{background:linear-gradient(135deg,#F4F1FF,#EEF6FF);border:1px solid #D9D3FA}
+.ai .out{white-space:pre-wrap;font-size:14px;line-height:1.5;margin-top:8px}
+.searchin{width:100%;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:14px;margin:6px 0}
+/* modal */
+.ov{position:fixed;inset:0;background:rgba(15,17,40,.5);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+@media(min-width:620px){.ov{align-items:center}}
+.sheet{background:#fff;width:100%;max-width:520px;max-height:88vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 16px 22px;animation:up .2s ease-out}
+@media(min-width:620px){.sheet{border-radius:20px}}
+@keyframes up{from{transform:translateY(30px);opacity:.5}to{transform:none;opacity:1}}
+.sheet h3{margin:0 0 4px;font-size:18px}
+.sheet .acts{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.sheet .act{display:flex;align-items:center;gap:12px;border:0;background:#F7F8FC;border-radius:12px;padding:13px 14px;font:600 15px inherit;cursor:pointer;text-align:left;color:var(--ink)}
+.sheet .act:hover{background:#EEF0FF}.sheet .act.red{color:var(--bad)}
+.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);background:#141833;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:60;opacity:0;transition:.25s;max-width:90vw;text-align:center}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.muted{color:var(--mut)}
+.foot{font-size:11px;color:var(--mut);text-align:center;margin-top:20px}
+
+.wrap{max-width:1080px}.seg[hidden]{display:none!important}.btn.sec{margin:0;padding-bottom:11px;border:1px solid #C9CDF7}.btn.sm{padding:9px 12px}.btn.sec.sm{padding-bottom:9px}label.btn{font-size:13.33px}.ov{z-index:75}.toast{z-index:90}.seg button{padding:12px 4px}
+.lk{color:#3D47C8;font-weight:600;background:none;border:0;padding:0;font-size:inherit;font-family:inherit;cursor:pointer;text-align:left}
+.lc{background:var(--card);border-radius:18px;padding:15px;margin-top:12px;box-shadow:0 2px 12px rgba(20,24,51,.06);border-left:5px solid var(--k,#4D5BF9)}.lc.off{opacity:.72}.lc .tt{display:flex;gap:11px;align-items:flex-start}.lc .tt>i{font-style:normal;font-size:25px;width:32px;text-align:center;flex:none}.lc .tt b{font-size:16.5px;line-height:1.3;display:block;overflow-wrap:anywhere}.lc .tt small{color:var(--mut);font-size:12.6px}.lc .sh{display:flex;align-items:center;gap:8px;background:#F4F5FD;border-radius:12px;padding:5px 5px 5px 13px;margin:11px 0;font-weight:700;color:#2B33A6;font-size:14.5px}.lc .sh span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fg{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-bottom:11px}.fg div{background:#F8F9FD;border-radius:12px;padding:9px 6px;text-align:center}.fg b{display:block;font-size:18px}.fg span{font-size:11.7px;color:var(--mut)}
+.lv{display:inline-flex;align-items:center;gap:5px;border-radius:99px;padding:3px 9px;font-size:11.8px;font-weight:700;white-space:nowrap}.lv.ok{background:#E3F4EA;color:#13693F}.lv.mid{background:#FFF1D6;color:#8A5300}.lv.bad{background:#FDE7E7;color:#A92A2A}.lv.no{background:#ECEEF5;color:#555B78}
+.kd{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:9px;margin-top:12px}.kd button{border:1px solid #E1E4F0;background:#FAFBFE;border-radius:15px;padding:13px;text-align:left;cursor:pointer;font:inherit;color:inherit}.kd button:hover{border-color:#8F99F8;background:#F3F4FF}.kd i{font-style:normal;font-size:25px;display:block}.kd b{display:block;font-size:14.6px;margin:5px 0 2px}.kd small{color:var(--ink2);font-size:12.4px;line-height:1.35;display:block}
+.sheet.wide{max-width:760px}.sheet.wide .acts .act.pri{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff}
+.fld{margin:12px 0}.fld>label,.fld .lb{display:block;font-size:13px;color:var(--ink2);margin-bottom:5px;font-weight:600}.fld small{display:block;color:var(--mut);font-size:12px;margin-top:4px;line-height:1.4}.f2{display:grid;grid-template-columns:minmax(0,1fr);gap:0 12px}@media(min-width:560px){.f2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}textarea.tx{min-height:0}
+.ed{position:fixed;inset:0;background:#EDEFF7;z-index:60;display:flex;flex-direction:column}.ed .eh{background:#1B1F5E;color:#fff;display:flex;align-items:center;gap:8px;padding:9px 10px;flex:none}.ed .eh b{flex:1;min-width:0;font-size:15.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ed .eh button{border:0;background:rgba(255,255,255,.15);color:#fff;border-radius:11px;min-width:42px;height:42px;font-size:15px;cursor:pointer;padding:0 12px;font-weight:600;font-family:inherit}.ed .eh .s3 button{background:none;height:36px;min-width:0;color:#fff;font-size:13px}.ed .eh .s3 button.on{background:#fff;color:#2B33A6}body.edo .cx-fab{display:none!important}.ed .eh .go{background:#fff;color:#2B33A6;font-weight:800}
+.ed .et{display:flex;background:#fff;border-bottom:1px solid #DFE2EE;flex:none}.ed .et button{flex:1;border:0;background:none;padding:13px 4px;font:700 14px inherit;font-family:inherit;color:var(--ink2);cursor:pointer;border-bottom:3px solid transparent}.ed .et button.on{color:#3D47C8;border-color:#4D5BF9}.ed .em{flex:1;display:flex;min-height:0}.ed .ef{flex:1;overflow:auto;padding:12px 12px 90px;-webkit-overflow-scrolling:touch}.ed .ep{display:none;flex:none;width:420px;background:#DCDFEC;overflow:auto;padding:18px}@media(min-width:960px){.ed .ep{display:block}.ed .pvb{display:none}.ed .ef>div{max-width:680px;margin:0 auto}}.ph1{border:9px solid #22252F;border-radius:34px;overflow:hidden;background:#EEF0F8;min-height:620px}.ph1 .ilk{min-height:602px}
+.bk{background:#fff;border-radius:15px;margin-top:10px;box-shadow:0 1px 8px rgba(20,24,51,.06);overflow:hidden;border:2px solid transparent}.bk.op{border-color:#AAB2FA}.bk .bh{display:flex;align-items:center;gap:6px;padding:4px 6px 4px 12px}.bk .bh .nm{flex:1;min-width:0;border:0;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer;padding:11px 0;display:flex;gap:9px;align-items:center}.bk .bh .nm span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14.3px;color:var(--ink2)}.bk .bh .nm b{font-size:14.3px;white-space:nowrap}.bk .bh .ib{width:36px;height:40px;border:0;background:none;font-size:15px;cursor:pointer;color:#656B87;border-radius:9px}.bk .bh .ib:hover{background:#EEF0FF}.bk .bb{padding:2px 13px 13px}.bk .bb .fld{margin:9px 0}
+.ab{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:7px;margin-top:10px}.ab button{border:1px solid #DFE2EF;background:#fff;border-radius:13px;padding:10px 4px;font:600 12.8px inherit;font-family:inherit;color:var(--ink);cursor:pointer}.ab i{display:block;font-style:normal;font-size:20px;margin-bottom:3px}
+.nd{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #EEF0F7}.nd:first-child{border-top:0}.nd .x{flex:1;min-width:0}.nd b{display:block;font-size:14.4px}.nd small{color:var(--ink2);font-size:12.3px;line-height:1.35;display:block}.s3{display:flex;background:#EFF1F8;border-radius:11px;padding:3px;flex:none}.s3 button{border:0;background:none;border-radius:9px;padding:9px 9px;font:700 12.4px inherit;font-family:inherit;color:#656B87;cursor:pointer;min-height:38px}.s3 .on{background:#fff;color:#2B33A6;box-shadow:0 1px 4px rgba(20,24,51,.15)}.s3 .on.m2{background:#4D5BF9;color:#fff}
+.cl{display:flex;gap:8px;flex-wrap:wrap}.cl button{width:38px;height:38px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1.5px #CFD3E6;cursor:pointer;padding:0}.cl button.on{box-shadow:0 0 0 3px #141833}.pk{display:flex;flex-wrap:wrap;gap:7px}.pk button{border:1px solid #D8DBEA;background:#fff;border-radius:99px;padding:9px 13px;font:600 13.2px inherit;font-family:inherit;color:var(--ink2);cursor:pointer}.pk button.on{background:#E9ECFF;border-color:#4D5BF9;color:#2B33A6}
+.lt{border-radius:14px;padding:12px 14px;font-size:13.8px;line-height:1.5;margin-top:12px}.lt.ok{background:#E6F6EC;color:#12573A}.lt.mid{background:#FFF3D9;color:#6A4600}.lt.bad{background:#FDE7E7;color:#8E2222}.lt ul{margin:5px 0 0;padding-left:18px}
+.ev{display:flex;gap:11px;padding:11px 2px;border-top:1px solid #EEF0F7;align-items:flex-start}.ev:first-child{border-top:0}.ev .t{flex:none;width:64px;color:var(--mut);font-size:12.3px;line-height:1.35}.ev b{font-size:14.4px}.ev small{display:block;color:var(--ink2);font-size:12.6px;line-height:1.4}.pr{background:var(--card);border-radius:14px;box-shadow:0 1px 7px rgba(20,24,51,.05);margin-top:8px;display:flex;align-items:center;gap:10px;padding:12px 14px;width:100%;border:0;font:inherit;color:inherit;text-align:left;cursor:pointer}.pr .av{width:38px;height:38px;border-radius:50%;background:#EEF0FF;color:#3D47C8;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none}.pr .x{flex:1;min-width:0}.pr b{font-size:14.8px;display:block}.pr small{display:block;color:var(--ink2);font-size:12.6px;line-height:1.4}
+.dm{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;font-size:13.9px;line-height:1.5;margin:8px 0}.dm dt{color:var(--mut)}.dm dd{margin:0 0 6px;overflow-wrap:anywhere}#map{height:360px;border-radius:14px;margin-top:8px;z-index:0}.gh{font-weight:800;font-size:15px;margin:18px 3px 6px}.g2{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:12px}.g2>.card{margin-top:0}@media(min-width:820px){.g2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.g2 .w2{grid-column:1/-1}}.fil{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.fil input{flex:1;min-width:150px;height:44px;border:1px solid #D8DAE5;border-radius:12px;padding:0 13px;font-size:15px;background:#fff;color:var(--ink)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#1E9E61;margin-right:6px;animation:pls 1.8s infinite}@keyframes pls{50%{opacity:.35}}@media(prefers-reduced-motion:reduce){.dot{animation:none}}
+@media(max-width:560px){.lc .row{gap:6px;flex-wrap:nowrap}.lc .row .btn{flex:1;white-space:nowrap;padding:10px 5px;font-size:12.7px;gap:4px}.lc .row .btn[data-a=more]{flex:0 0 44px}.dm{grid-template-columns:1fr}.dm dt{margin-top:4px}.dm dd{margin:0}.nd{flex-wrap:wrap}.nd .s3{width:100%}.nd .s3 button{flex:1}}
+
+</style>
+<script src="theme.js?v=8"></script>
+<script src="lang.js?v=3" defer></script>
+<script src="access.js?v=6"></script>
+<script src="cust.js?v=65"></script>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🔗</span></div>
+<h1>Info links</h1><p>Your own web page behind a short link. The visitor agrees first, then you see here who opened it, where, on which device and what was tapped.</p></div>
+<div class="wrap"><div class="seg" id="seg"></div><div id="view"><div class="loading"><div class="spin"></div>Loading your links…</div></div></div>
+<script src="/ilkview.js?v=1"></script>
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  var fmtN = function (n) { return (n == null || isNaN(n)) ? "—" : Number(n).toLocaleString("en-IN", { maximumFractionDigits: 1 }); };
+  var pct = function (a, b) { return b ? Math.round(a / b * 1000) / 10 : 0; };
+  var IST = "Asia/Kolkata";
+  var dfmt = function (t, o) { return t ? new Date(t).toLocaleString("en-IN", Object.assign({ timeZone: IST }, o)) : "—"; };
+  var dt = function (t) { return dfmt(t, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); };
+  var dOnly = function (t) { return dfmt(t, { day: "numeric", month: "short", year: "numeric" }); };
+  var istDay = function (t) { return new Date(t + 5.5 * 3600000).toISOString().slice(0, 10); };
+  var dayLabel = function (d) { var x = new Date(d + "T00:00:00Z"); return x.getUTCDate() + " " + x.toLocaleString("en", { month: "short", timeZone: "UTC" }); };
+  function addDays(d, n) { return new Date(Date.parse(d + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10); }
+  function mins(ms) { if (!ms) return "—"; var m = ms / 60000; return m < 1 ? Math.max(1, Math.round(ms / 1000)) + " sec" : m < 90 ? Math.round(m) + " min" : (Math.round(m / 6) / 10) + " h"; }
+  function ls(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || "null"); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } }
+  function toast(m) { var t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t); setTimeout(function () { t.classList.add("on"); }, 10); setTimeout(function () { t.classList.remove("on"); setTimeout(function () { t.remove(); }, 300); }, 3000); }
+  function uid() { return "q" + Math.random().toString(36).slice(2, 9); }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+  // ---------- auth + API (app bridge, or the web dashboard's login) ----------
+  var AUTH = null;
+  try { AUTH = window.BIApp ? JSON.parse(window.BIApp.getAuth()) : null; } catch (e) { AUTH = null; }
+  if (!AUTH || !AUTH.token) { var w = ls("biw-auth"); if (w && w.token) AUTH = { app: w.app, username: w.username, token: w.token }; }
+  var ADMIN = !!(AUTH && AUTH.app === "admin");
+  var VIA = window.BIApp ? "app" : "web";
+  function api(body) {
+    if (!AUTH || !AUTH.token) return Promise.resolve({ ok: false, error: "Please log in to the BI app or dashboard first." });
+    return fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json", "X-BI-App": "1" },
+      body: JSON.stringify(Object.assign({ app: AUTH.app, username: AUTH.username, token: AUTH.token }, body)) })
+      .then(function (r) { return r.json().catch(function () { return { ok: false, error: "Server error " + r.status }; }); })
+      .catch(function () { return { ok: false, error: "No internet connection. Please try again." }; });
+  }
+  function changed() { try { if (window.BIApp && window.BIApp.surveysChanged) window.BIApp.surveysChanged(); } catch (e) { } try { parent !== window && parent.postMessage({ biSurvey: "changed" }, location.origin); } catch (e) { } }
+
+  // ---------- charts (inline SVG) ----------
+  function colBars(labels, series, opts) {
+    // series: [{name, color, values[]}] stacked
+    opts = opts || {};
+    var W = 360, H = opts.h || 170, pl = 30, pb = 26, pt = 10, n = labels.length;
+    var tot = labels.map(function (_, i) { return series.reduce(function (s, x) { return s + (x.values[i] || 0); }, 0); });
+    var max = Math.max(1, Math.max.apply(null, tot)); var step = Math.pow(10, Math.floor(Math.log10(max))); var top = Math.max(4, Math.ceil(max / step) * step);
+    var bw = (W - pl - 6) / n, g = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img">';
+    for (var k = 0; k <= 4; k++) { var y = pt + (H - pt - pb) * k / 4, val = Math.round(top * (1 - k / 4));
+      g += '<line x1="' + pl + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="#EEF0F6"/><text x="' + (pl - 4) + '" y="' + (y + 3) + '" font-size="9" fill="#9A9EB5" text-anchor="end">' + val + "</text>"; }
+    var every = Math.ceil(n / (opts.maxLabels || 10));
+    labels.forEach(function (lab, i) {
+      var x = pl + i * bw + bw * 0.15, w = Math.max(2, bw * 0.7), base = H - pb;
+      series.forEach(function (s) {
+        var v = s.values[i] || 0, h = (H - pt - pb) * v / top;
+        if (v > 0) g += '<rect x="' + x.toFixed(1) + '" y="' + (base - h).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="' + Math.min(3, w / 3) + '" fill="' + s.color + '"><title>' + esc(lab + " · " + s.name + ": " + v) + "</title></rect>";
+        base -= h;
+      });
+      if (i % every === 0) g += '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (H - 9) + '" font-size="9" fill="#7A7F99" text-anchor="middle">' + esc(lab) + "</text>";
+    });
+    g += "</svg>";
+    if (series.length > 1) g += '<div class="legend">' + series.map(function (s) { return '<span><i style="background:' + s.color + '"></i>' + esc(s.name) + "</span>"; }).join("") + "</div>";
+    return g;
+  }
+  function hBars(items, color, opts) {
+    opts = opts || {};
+    if (!items.length) return '<div class="empty">No data for this period</div>';
+    var max = Math.max.apply(null, items.map(function (x) { return x[1]; })) || 1, rowH = 26, W = 360, lw = opts.lw || 120, rw = opts.rw || 44;
+    var H = items.length * rowH + 4, g = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '">';
+    items.forEach(function (it, i) {
+      var y = i * rowH + 4, w = (W - lw - rw) * it[1] / max;
+      g += '<text x="' + (lw - 6) + '" y="' + (y + 14) + '" font-size="11" fill="#4A4F6A" text-anchor="end">' + esc(String(it[0]).length > 22 ? String(it[0]).slice(0, 21) + "…" : it[0]) + "</text>" +
+        '<rect x="' + lw + '" y="' + (y + 3) + '" width="' + Math.max(2, w).toFixed(1) + '" height="16" rx="4" fill="' + (it[2] || color) + '"/>' +
+        '<text x="' + (lw + Math.max(2, w) + 5).toFixed(1) + '" y="' + (y + 15) + '" font-size="11" font-weight="700" fill="#141833">' + esc(opts.fmt ? opts.fmt(it[1], it) : fmtN(it[1])) + "</text>";
+    });
+    return g + "</svg>";
+  }
+  function donut(parts, center, sub) {
+    var tot = parts.reduce(function (s, p) { return s + p[1]; }, 0), R = 52, r = 34, cx = 70, cy = 66, a0 = -Math.PI / 2;
+    var g = '<div class="gauge"><svg viewBox="0 0 140 132" style="width:140px;flex:none">';
+    if (!tot) g += '<circle cx="' + cx + '" cy="' + cy + '" r="' + ((R + r) / 2) + '" fill="none" stroke="#EEF0F6" stroke-width="' + (R - r) + '"/>';
+    parts.forEach(function (p) {
+      if (!p[1]) return;
+      if (p[1] === tot) { g += '<circle cx="' + cx + '" cy="' + cy + '" r="' + ((R + r) / 2) + '" fill="none" stroke="' + p[2] + '" stroke-width="' + (R - r) + '"><title>' + esc(p[0] + ": " + p[1]) + "</title></circle>"; return; }
+      var a1 = a0 + 2 * Math.PI * p[1] / tot, large = a1 - a0 > Math.PI ? 1 : 0;
+      var pts = [cx + R * Math.cos(a0), cy + R * Math.sin(a0), cx + R * Math.cos(a1), cy + R * Math.sin(a1), cx + r * Math.cos(a1), cy + r * Math.sin(a1), cx + r * Math.cos(a0), cy + r * Math.sin(a0)].map(function (v) { return v.toFixed(2); });
+      g += '<path d="M' + pts[0] + " " + pts[1] + " A" + R + " " + R + " 0 " + large + " 1 " + pts[2] + " " + pts[3] + " L" + pts[4] + " " + pts[5] + " A" + r + " " + r + " 0 " + large + " 0 " + pts[6] + " " + pts[7] + 'Z" fill="' + p[2] + '"><title>' + esc(p[0] + ": " + p[1]) + "</title></path>";
+      a0 = a1;
+    });
+    g += '<text x="' + cx + '" y="' + (cy + 2) + '" font-size="20" font-weight="800" text-anchor="middle" fill="#141833">' + esc(center) + '</text><text x="' + cx + '" y="' + (cy + 17) + '" font-size="9" text-anchor="middle" fill="#7A7F99">' + esc(sub || "") + "</text></svg>";
+    g += '<div class="legend" style="flex-direction:column;gap:6px">' + parts.map(function (p) { return '<span><i style="background:' + p[2] + '"></i>' + esc(p[0]) + " · <b>" + fmtN(p[1]) + "</b> (" + pct(p[1], tot) + "%)</span>"; }).join("") + "</div></div>";
+    return g;
+  }
+  function tile(icon, color, bg, value, label, note) {
+    return '<div class="tile"><div class="ic" style="background:' + bg + ';color:' + color + '">' + ic(icon) + "</div><b>" + value + "</b><span>" + esc(label) + "</span>" + (note ? "<small>" + note + "</small>" : "") + "</div>";
+  }
+  function card(icon, title, sub, body) { return '<div class="card"><h3>' + ic(icon) + esc(title) + "</h3>" + (sub ? '<div class="sub">' + esc(sub) + "</div>" : "") + body + "</div>"; }
+  function table(head, rows, numCols) {
+    numCols = numCols || [];
+    if (!rows.length) return '<div class="empty">Nothing to show</div>';
+    return '<div class="tscroll"><table><thead><tr>' + head.map(function (h, i) { return "<th" + (numCols.indexOf(i) >= 0 ? ' class="n"' : "") + ">" + esc(h) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      rows.map(function (r) { return "<tr>" + r.map(function (c, i) { return "<td" + (numCols.indexOf(i) >= 0 ? ' class="n"' : "") + ">" + c + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table></div>";
+  }
+  function count(arr, fn) { var m = {}; arr.forEach(function (x) { var k = fn(x); if (k == null || k === "") return; m[k] = (m[k] || 0) + 1; }); return m; }
+  function topN(m, n) { return Object.keys(m).map(function (k) { return [k, m[k]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, n || 10); }
+
+  // ---------- Excel (.xlsx) writer, no libraries ----------
+  var CRC = (function () { var t = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(b) { var c = 0xFFFFFFFF; for (var i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function zip(files) {
+    var enc = new TextEncoder(), parts = [], central = [], off = 0;
+    files.forEach(function (f) {
+      var name = enc.encode(f.name), data = enc.encode(f.data), crc = crc32(data);
+      var h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(8, 0, true); h.setUint32(14, crc, true);
+      h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+      parts.push(new Uint8Array(h.buffer), name, data);
+      var c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint32(16, crc, true);
+      c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+      central.push(new Uint8Array(c.buffer), name);
+      off += 30 + name.length + data.length;
+    });
+    var csize = central.reduce(function (s, a) { return s + a.length; }, 0);
+    var e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, csize, true); e.setUint32(16, off, true);
+    return new Blob(parts.concat(central, [new Uint8Array(e.buffer)]), { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  }
+  function xesc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, ""); }
+  function colName(i) { var s = ""; i++; while (i) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+  function sheetXml(rows) {
+    var widths = []; rows.forEach(function (r) { r.forEach(function (v, i) { widths[i] = Math.min(60, Math.max(widths[i] || 8, String(v == null ? "" : v).length + 2)); }); });
+    var x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>' +
+      widths.map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join("") + "</cols><sheetData>";
+    rows.forEach(function (r, ri) {
+      x += '<row r="' + (ri + 1) + '">';
+      r.forEach(function (v, ci) {
+        var ref = colName(ci) + (ri + 1), st = ri === 0 ? ' s="1"' : "";
+        if (typeof v === "number" && isFinite(v)) x += '<c r="' + ref + '"' + st + "><v>" + v + "</v></c>";
+        else if (v != null && v !== "") x += '<c r="' + ref + '" t="inlineStr"' + st + "><is><t xml:space=\"preserve\">" + xesc(v) + "</t></is></c>";
+      });
+      x += "</row>";
+    });
+    return x + "</sheetData></worksheet>";
+  }
+  function xlsx(sheets) {
+    var files = [
+      { name: "[Content_Types].xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+        sheets.map(function (_, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join("") + "</Types>" },
+      { name: "_rels/.rels", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+      { name: "xl/workbook.xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
+        sheets.map(function (s, i) { return '<sheet name="' + xesc(s.name.slice(0, 31)) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join("") + "</sheets></workbook>" },
+      { name: "xl/_rels/workbook.xml.rels", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        sheets.map(function (_, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join("") +
+        '<Relationship Id="rId' + (sheets.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+      { name: "xl/styles.xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF4D5BF9"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/></cellXfs></styleSheet>' }
+    ];
+    sheets.forEach(function (s, i) { files.push({ name: "xl/worksheets/sheet" + (i + 1) + ".xml", data: sheetXml(s.rows) }); });
+    return zip(files);
+  }
+
+  function download(blob, name) {
+    if (window.AndroidDL && window.AndroidDL.save) {
+      var fr = new FileReader();
+      fr.onload = function () { window.AndroidDL.save(String(fr.result).split(",")[1], name, blob.type || ""); };
+      fr.readAsDataURL(blob); return;
+    }
+    var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+  }
+  function b64ToBlob(b64, mime) { var bin = atob(b64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: mime || "application/octet-stream" }); }
+  function tileS(e, bg, v, l, note) { return '<div class="tile"><div class="ic" style="background:' + bg + '">' + e + "</div><b>" + v + "</b><span>" + esc(l) + "</span>" + (note ? "<small>" + note + "</small>" : "") + "</div>"; }
+  // ---------- modal sheet ----------
+  function sheet(title, sub, acts, body) {
+    var ov = document.createElement("div"); ov.className = "ov";
+    ov.innerHTML = '<div class="sheet"><h3>' + esc(title) + "</h3>" + (sub ? '<div class="muted" style="font-size:13px">' + esc(sub) + "</div>" : "") + (body || "") +
+      '<div class="acts">' + acts.map(function (a, i) { return '<button class="act ' + (a[3] || "") + '" data-i="' + i + '"><span>' + a[0] + "</span>" + esc(a[1]) + "</button>"; }).join("") +
+      '<button class="act" data-x="1" style="justify-content:center;background:none;color:var(--mut)">Cancel</button></div></div>';
+    document.body.appendChild(ov);
+    var close = function () { ov.remove(); };
+    ov.onclick = function (e) { if (e.target === ov) close(); };
+    [].forEach.call(ov.querySelectorAll(".act"), function (b) { b.onclick = function () { if (b.dataset.x) return close(); var a = acts[+b.dataset.i]; if (a[2](ov) !== false) close(); }; });
+    return ov;
+  }
+  // ---------- 🔗 info links: list, live log, address, sharing
+  var VW = $("view"), K = window.ILK, TAB = "list", RS = [], FEED = [], ORG = "", SITE = "", MASTER = false, LB = {}, ACT = {}, CHG = {}, TMR = null, VIS = null;
+  var KIND = { info: ["📄", "Information", "Text, pictures, buttons"], news: ["📣", "Circular", "With “I have read this”"], offer: ["🏷️", "Offer or scheme", "Steps, dates, questions"], event: ["🎉", "Invitation", "Date, place, yes or no"], file: ["📎", "File", "PDF, Excel, picture"], video: ["🎬", "Video", "YouTube or a video file"], link: ["🔘", "Tool or website", "Leads on to another link"], form: ["📋", "Form", "Collect answers"], train: ["🎓", "Training", "Rules to read and confirm"], ask: ["🙋", "Privacy requests", "Goes into the DPDP kit"], blank: ["➕", "Empty page", "Start from zero"] };
+  function lib(src, test) { if (test && test()) return Promise.resolve(); return LB[src] || (LB[src] = new Promise(function (ok, no) { var s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = function () { delete LB[src]; no(new Error("A part couldn't be loaded. Check the internet connection.")); }; document.head.appendChild(s); })); }
+  var toast0 = toast; toast = function (m) { [].forEach.call(document.querySelectorAll(".toast"), function (x) { x.remove(); }); toast0(m); };
+  document.addEventListener("click", function (e) { var b = e.target.closest && e.target.closest("[data-a]"); if (!b || b.disabled) return; var f = ACT[b.dataset.a]; if (f) { if (b.tagName !== "LABEL") e.preventDefault(); f(b, e); } });
+  document.addEventListener("change", function (e) { var b = e.target.closest && e.target.closest("[data-c]"); if (b && CHG[b.dataset.c]) CHG[b.dataset.c](b, e); });
+  function big(title, sub, acts, body, pri) { var ov = sheet(title, sub, acts, body); ov.querySelector(".sheet").classList.add("wide"); if (pri !== 0 && acts.length) ov.querySelector('.act[data-i="0"]').classList.add("pri"); ov.querySelector(".acts [data-x]").textContent = acts.length ? "Cancel" : "Close"; return ov; }
+  function fld(l, n, v, o) { o = o || {}; return '<div class="fld"><label for="f_' + n + '">' + esc(l) + "</label>" + (o.rows ? '<textarea class="tx" id="f_' + n + '" rows="' + o.rows + '" placeholder="' + esc(o.ph || "") + '" maxlength="' + (o.max || 6000) + '">' + esc(v || "") + "</textarea>" : o.opts ? '<select class="tx" id="f_' + n + '">' + o.opts.map(function (x) { return '<option value="' + esc(x[0]) + '"' + (String(v) === String(x[0]) ? " selected" : "") + ">" + esc(x[1]) + "</option>"; }).join("") + "</select>" : '<input class="tx" id="f_' + n + '" type="' + (o.type || "text") + '" value="' + esc(v == null ? "" : v) + '" placeholder="' + esc(o.ph || "") + '" maxlength="' + (o.max || 200) + '">') + (o.note ? "<small>" + esc(o.note) + "</small>" : "") + "</div>"; }
+  function row(id) { return RS.filter(function (r) { return r.id === id; })[0]; }
+  function direct(id) { return (ORG || SITE || location.origin).replace(/\/+$/, "") + "/i/" + id; } function addr(r) { return ORG ? direct(r.id) : r.short || direct(r.id); }
+  function ago(t) { if (!t) return "never"; var m = Math.round((Date.now() - t) / 6e4); return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : dOnly(t); }
+  function copy(t, say) { var ok = function () { toast(say || "✓ Copied"); }, old = function () { var a = document.createElement("textarea"); a.value = t; a.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(a); a.select(); try { document.execCommand("copy") ? ok() : toast("Copying didn't work here"); } catch (e) { toast("Copying didn't work here"); } a.remove(); }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, old); else old(); }
+  function ext(u) { try { if (window.BIApp && window.BIApp.openExternal) return window.BIApp.openExternal(u); } catch (e) { } window.open(u, "_blank"); }
+
+  function load() { return api({ action: "ilk-list" }).then(function (r) { if (!r.ok) { VW.innerHTML = '<div class="card empty"><div class="big">🔒</div>' + esc(r.error || "Please log in again.") + "</div>"; throw 0; } RS = r.rows; FEED = r.feed; ORG = r.origin; SITE = r.site; MASTER = r.master; }); }
+  function stat(r) { return r.off ? ["no", "Off"] : r.exp && r.exp < Date.now() ? ["bad", "Ended"] : ["ok", "Open"]; }
+  function draw() {
+    $("seg").innerHTML = [["list", "🔗 Pages"], ["live", "🟢 Live"], ["dom", "🌐 Own address"]].map(function (x) { return '<button data-a="tab" data-t="' + x[0] + '" class="' + (TAB === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join(""); $("seg").hidden = !!VIS; clearInterval(TMR); if (VIS) return visDraw();
+    if (TAB === "live") return live(); if (TAB === "dom") return dom(); var S = { v: 0, s: 0, n: 0 }; RS.forEach(function (r) { S.v += r.vis; S.s += r.seen; S.n += r.no; });
+    var h = '<div class="tiles" style="margin-top:12px">' + tileS("🔗", "#EEF0FF", RS.filter(function (r) { return stat(r)[0] === "ok"; }).length, "open pages") + tileS("👥", "#E3F4EA", fmtN(S.v), "visitors who agreed") + tileS("🚪", "#FFF1D6", fmtN(S.n), "said no", "nothing saved about them") + tileS("👀", "#EEF0FF", fmtN(S.s), "opened the link", "and saw the question") + '</div><div class="row" style="margin-top:12px"><button class="btn pri" data-a="neu">＋ New page</button><button class="btn sec" data-a="ai">✨ Write it with AI</button></div>';
+    h += RS.length ? RS.map(card).join("") : '<div class="card"><div class="empty"><div class="big">🔗</div>No page yet. Make the first one: choose a template, change the text, share the short link.</div></div>'; VW.innerHTML = h;
+  }
+  function card(r) { var k = KIND[r.kind] || KIND.info, s = stat(r); return '<div class="lc ' + (s[0] === "ok" ? "" : "off") + '" style="--k:' + K.color({ th: { c: r.c } }) + '"><div class="tt"><i>' + k[0] + '</i><div style="flex:1;min-width:0"><b>' + esc(r.t) + "</b><small>" + esc(k[1]) + " · " + (r.mine ? "" : "by " + esc(r.by) + " · ") + (r.last ? "last visit " + ago(r.last) : "made " + ago(r.at)) + (r.pin ? " · 🔐 PIN" : "") + (r.exp && s[0] === "ok" ? " · until " + dOnly(r.exp) : "") + '</small></div><span class="lv ' + s[0] + '">' + s[1] + '</span></div><div class="sh"><span>' + esc(addr(r).replace(/^https:\/\//, "")) + '</span><button class="btn ghost sm" data-a="cp" data-id="' + r.id + '" aria-label="Copy the link">📋 Copy</button></div><div class="fg"><div><b>' + fmtN(r.seen) + "</b><span>opened</span></div><div><b>" + fmtN(r.vis) + "</b><span>agreed</span></div><div><b>" + fmtN(r.no) + "</b><span>said no</span></div><div><b>" + (r.seen ? Math.min(100, Math.round(r.vis / Math.max(r.seen, r.vis) * 100)) + "%" : "—") + '</b><span>yes rate</span></div></div><div class="row"><button class="btn pri sm" data-a="share" data-id="' + r.id + '">📤 Share</button><button class="btn sec sm" data-a="vis" data-id="' + r.id + '">👥 Visitors</button><button class="btn sec sm" data-a="edit" data-id="' + r.id + '">✏️ Edit</button><button class="btn ghost sm" data-a="more" data-id="' + r.id + '" aria-label="More">⋯</button></div></div>'; }
+  ACT.tab = function (b) { TAB = b.dataset.t; draw(); }; ACT.cp = function (b) { var r = row(b.dataset.id); if (!ORG && !r.short) return mkShort(r).then(function () { copy(addr(r), "✓ Link copied"); draw(); }, function () { copy(addr(r), "✓ Direct link copied"); }); copy(addr(r), "✓ Link copied"); };
+  ACT.more = function (b) { var r = row(b.dataset.id); sheet(r.t, "", [["👁", "See it as a visitor", function () { ext(direct(r.id)); }], [r.off ? "▶️" : "⏸", r.off ? "Open the page again" : "Switch it off", function () { api({ action: "ilk-off", id: r.id, off: !r.off }).then(function (x) { if (!x.ok) return toast(x.error); r.off = x.off; draw(); toast(x.off ? "The page is off" : "✓ The page is open"); }); }], ["⧉", "Copy as a new page", function () { edit(r.id, 1); }], ["🗑", "Delete", function () { sheet("Delete “" + r.t + "”?", r.vis + " visitors, all their data and the files go for good. The short link then leads nowhere. From May 2027 the Rules ask to keep data and logs for at least one year, so switch the page off instead if it was in use.", [["🗑", "Delete everything", function () { api({ action: "ilk-del", id: r.id }).then(function (x) { if (!x.ok) return toast(x.error); RS = RS.filter(function (y) { return y !== r; }); draw(); toast("Deleted"); }); }, "red"]]); }, "red"]]); };
+
+  // ---------- share: short link, message, QR code
+  function mkShort(r, alias, svc) { return api({ action: "ilk-short", id: r.id, alias: alias || "", svc: svc || "", site: location.origin }).then(function (x) { if (!x.ok) { toast(x.error); throw new Error(x.error); } r.short = x.short; return x.short; }); }
+  function qrCanvas(t, size) { var q = window.qrcode(0, "M"), n, c = document.createElement("canvas"), g, s, i, j; q.addData(t); q.make(); n = q.getModuleCount(); s = Math.floor(size / (n + 8)); c.width = c.height = s * (n + 8); g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.fillStyle = "#14182B"; for (i = 0; i < n; i++) for (j = 0; j < n; j++) if (q.isDark(i, j)) g.fillRect((j + 4) * s, (i + 4) * s, s, s); return c; }
+  ACT.share = function (b) { var r = row(b.dataset.id); shareS(r); };
+  function shareS(r, first) {
+    var go = function () { [].forEach.call(document.querySelectorAll(".toast"), function (x) { x.remove(); });
+      var u = addr(r), hi = 0, msg = function () { return hi ? "नमस्ते, " + r.t + " की जानकारी यहाँ है:\n" + addr(r) + "\nखोलने पर पहले आपकी अनुमति पूछी जाएगी।" : "Hello, here is the page “" + r.t + "”:\n" + addr(r) + "\nIt first asks for your permission, then it opens."; }, ov = big(first ? "✓ Saved. Now share it" : "Share", r.t, [], '<div class="lc" style="margin:10px 0 0;box-shadow:none;border:1px solid #E1E4F0;padding:12px"><div class="sh" style="margin:0;font-size:16px"><span id="su">' + esc(u.replace(/^https:\/\//, "")) + '</span><button class="btn pri sm" id="sc">📋 Copy</button></div></div>' + (ORG ? "" : '<div class="row" style="margin-top:10px"><input class="tx" id="sal" style="flex:1;min-width:120px" placeholder="Own ending, e.g. vivo_diwali" maxlength="30" aria-label="Own ending"><button class="btn sec" id="sas">Set</button></div>') + '<div class="fld"><label for="sm">Message <button class="lk" id="shi" type="button">हिंदी</button></label><textarea class="tx" id="sm" rows="4">' + esc(msg()) + '</textarea></div><div class="row"><button class="btn pri" id="swa">WhatsApp</button><button class="btn sec" id="smc">📋 Copy the message</button><button class="btn sec" id="sml">✉️ Mail</button></div><div class="gh">QR code</div><div class="row" style="align-items:center"><span id="sq" style="border:1px solid #E1E4F0;border-radius:14px;overflow:hidden;line-height:0"></span><button class="btn sec" id="sqd">⬇ Save the picture</button></div>' + (ORG ? "" : '<div class="notice info">The short link hides the hosting address in messages, on posters and in the QR code. When the page is open, the browser shows the real address. Only your own address changes that: <button class="lk" id="sdo">set it up once</button>.</div>'));
+      var qd = function () { lib("/vendor/qrcode/qrcode.js", function () { return !!window.qrcode; }).then(function () { var c = qrCanvas(addr(r), 900); c.style.cssText = "width:128px;height:128px"; var s = ov.querySelector("#sq"); s.innerHTML = ""; s.appendChild(c); }, function () { }); }, S = function (i) { return ov.querySelector("#" + i); }; qd(); S("sc").onclick = function () { copy(addr(r), "✓ Link copied"); }; S("smc").onclick = function () { copy(S("sm").value, "✓ Message copied"); }; S("swa").onclick = function () { ext("https://wa.me/?text=" + encodeURIComponent(S("sm").value)); }; S("sml").onclick = function () { ext("mailto:?subject=" + encodeURIComponent(r.t) + "&body=" + encodeURIComponent(S("sm").value)); }; S("shi").onclick = function () { hi = !hi; S("sm").value = msg(); S("shi").textContent = hi ? "English" : "हिंदी"; };
+      S("sqd").onclick = function () { S("sq").firstChild.toBlob(function (bl) { download(bl, "QR_" + r.t.replace(/[^\w]+/g, "_").slice(0, 40) + ".png"); toast("✓ QR code saved"); }); }; if (S("sas")) S("sas").onclick = function () { var a = S("sal").value.trim(), bt = this; if (a.length < 5) return toast("At least 5 letters or digits"); bt.disabled = true; mkShort(r, a).then(function (u2) { bt.disabled = false; S("su").textContent = u2.replace(/^https:\/\//, ""); S("sm").value = msg(); qd(); toast("✓ New short link. The old one still works."); draw(); }, function () { bt.disabled = false; }); }; if (S("sdo")) S("sdo").onclick = function () { ov.remove(); TAB = "dom"; VIS = null; draw(); };
+    };
+    if (ORG || r.short) return go(); toast("⏳ Making the short link…"); mkShort(r).then(function () { draw(); go(); }, go);
+  }
+
+  // ---------- live log of all pages
+  function evRow(x) { return '<div class="ev"><span class="t">' + dfmt(x.at, { hour: "numeric", minute: "2-digit" }) + "<br>" + dfmt(x.at, { day: "numeric", month: "short" }) + "</span><span><b>" + esc(x.who) + '</b><small>' + esc(x.w) + "</small><small>" + (x.loc ? "📍 " + esc(x.loc) + " · " : "") + '<button class="lk" data-a="vis" data-id="' + x.id + '">' + esc(x.t) + "</button></small></span></div>"; }
+  function live() {
+    var h = function () { return '<div class="card" style="margin-top:12px"><h3><span class="dot"></span>What happens now</h3><div class="sub">All your pages, newest first. This view refreshes itself. New visitors also appear as a pop-up in the app and on the web portal.</div><div id="fd">' + (FEED.length ? FEED.map(evRow).join("") : '<div class="empty">Nobody has opened a page yet</div>') + "</div></div>"; }; VW.innerHTML = h();
+    TMR = setInterval(function () { if (document.visibilityState !== "visible" || TAB !== "live" || VIS) return; api({ action: "ilk-feed" }).then(function (r) { if (r.ok && $("fd") && JSON.stringify(r.feed) !== JSON.stringify(FEED)) { FEED = r.feed; $("fd").innerHTML = FEED.map(evRow).join(""); } }); }, 9000);
+  }
+  // ---------- own address
+  function dom() { VW.innerHTML = '<div class="card" style="margin-top:12px"><h3>🌐 Links with your own address</h3><div class="sub">' + (ORG ? "In use: <b>" + esc(ORG) + "</b>" : "Now the links run over is.gd or TinyURL, free and without an account.") + '</div><p style="font-size:14.5px;line-height:1.55;margin:4px 0 10px">With an own domain the link looks like <b>bi.yourdomain.in/i/k7m2pq</b>. It is short, needs no other service, and the hosting address is nowhere to be seen, also after opening.</p><div class="les"><ol style="padding-left:20px;margin:0 0 12px;font-size:14.3px;line-height:1.55"><li>Ask the IT team for a subdomain, for example <b>bi.yourcompany.in</b>, or buy a domain.</li><li>Netlify → your site → Domain management → Add a domain. Netlify shows one CNAME entry.</li><li>The IT team adds this CNAME entry. Netlify makes the certificate by itself.</li><li>When the address opens your BI portal, type it here.</li></ol></div>' + fld("Your address", "org", ORG, { ph: "https://bi.yourdomain.in", note: "The same address is used for tool links." }) + '<div class="row"><button class="btn pri" data-a="orgs">Save</button>' + (ORG ? '<button class="btn ghost" data-a="orgd">Back to short links</button>' : "") + '</div></div><div class="card"><h3>Good to know</h3><div class="les"><ul style="padding-left:20px;margin:0;font-size:14.3px;line-height:1.6"><li>Links in bulk SMS have to be registered with the operator. Ask your SMS provider before you use a short link there.</li><li>Every page asks for consent first. This can\'t be switched off, and the list of saved data is made from your own settings.</li><li>An email address can only be typed by the visitor. With “Check the email with a code” you know that it is right.</li><li>Visitor data is deleted by itself after the period of the page.</li></ul></div></div>'; }
+  ACT.orgs = function () { var o = $("f_org").value.trim().replace(/\/+$/, ""); if (o && !/^https:\/\//i.test(o)) o = "https://" + o; var chk = o ? fetch(o + "/version.json", { cache: "no-store" }).then(function (r) { return r.ok; }).catch(function () { return false; }) : Promise.resolve(true); chk.then(function (ok) { var sv = function () { api({ action: "tlk-origin", origin: o }).then(function (r) { if (!r.ok) return toast(r.error); ORG = r.origin; draw(); toast(ORG ? "✓ All links use your address now" : "✓ Saved"); }); }; if (ok) return sv(); sheet("This address doesn't open the BI portal yet", "Links with it would not work. Finish the steps with the IT team first, then save it.", [["💾", "Save it anyway", sv]]); }); }; ACT.orgd = function () { api({ action: "tlk-origin", origin: "" }).then(function (r) { if (!r.ok) return toast(r.error); ORG = ""; draw(); toast("✓ Short links are used again"); }); };
+
+  function route() { var h = location.hash, m = /[#&](?:v|log)=(?:i_)?(\w+)/.exec(h), e = /[#&]e=(\w+)/.exec(h), n = /[#&]new=(\w+)(?:\/([^/&]*))?(?:\/([^/&]*))?/.exec(h); if (m && row(m[1])) return ACT.vis({ dataset: { id: m[1] } }); if (e && row(e[1])) return edit(e[1]); if (n && KIND[n[1]]) { try { history.replaceState(null, "", location.pathname + location.search); } catch (x) { } neu(n[1], decodeURIComponent(n[2] || ""), decodeURIComponent(n[3] || "")); } }
+  function boot() { if (!K) { VW.innerHTML = '<div class="err">A part of this page couldn\'t be loaded. Check the internet connection and open it again.</div>'; return; } var s = document.createElement("style"); s.textContent = K.css; document.head.appendChild(s); load().then(function () { draw(); route(); api({ action: "tl-use", tool: "infolinks", kind: "opens" }); }, function () { }); window.addEventListener("hashchange", function () { if (!document.querySelector(".ed")) route(); }); }
+
+  // ---------- ✏️ templates and editor with a live preview
+  var E = null, PROF = {}, DEFN = { ip: 2, dev: 2, gps: 1, name: 2, mob: 1, email: 1, city: 1 };
+  var TPL = {
+    info: function () { return { why: "Show you this information and see how it is used", bl: [{ t: "p", x: "Write here what it is about, in two or three sentences." }, { t: "h", x: "The main points" }, { t: "list", s: "check", x: "First point\nSecond point\nThird point" }, { t: "btn", x: "Call us", u: "" }] }; },
+    news: function () { return { why: "Send you this circular and see who has read it", need: { ip: 2, dev: 2, name: 2, mob: 1, code: 1, comp: 1 }, bl: [{ t: "note", s: "info", x: "**Valid from** [date]" }, { t: "p", x: "What changes, and why." }, { t: "h", x: "What you do now" }, { t: "list", s: "num", x: "First step\nSecond step" }, { t: "ok", x: "I have read and understood this circular", b: "I have read this" }] }; },
+    offer: function () { return { why: "Explain the offer to you and answer questions about it", need: { ip: 2, dev: 2, name: 2, mob: 1, comp: 1, city: 1, gps: 1 }, bl: [{ t: "p", x: "Who gets the offer, and what it is worth." }, { t: "h", x: "How it works" }, { t: "list", s: "num", x: "Choose the phone\nCheck the offer\nPay and take the bill" }, { t: "date", x: "The offer ends in", d: "" }, { t: "qa", x: "Can I combine it with other offers? | Write the answer here.\nWhat do I need? | Write the answer here." }, { t: "btn", x: "Ask us", u: "" }] }; },
+    event: function () { return { why: "Plan the event and send you the details", need: { ip: 2, dev: 2, name: 2, mob: 2, comp: 1, email: 1 }, bl: [{ t: "p", x: "We would like to invite you." }, { t: "date", x: "It starts in", d: "" }, { t: "addr", x: "Name of the place", a: "Address" }, { t: "rsvp", x: "Will you come?", o: ["Yes", "No", "Maybe"] }, { t: "list", s: "dot", x: "10:00 Welcome\n10:30 New products\n12:00 Lunch" }] }; },
+    file: function () { return { why: "Give you this file and see who received it", need: { ip: 2, dev: 2, name: 2, mob: 1, email: 1, comp: 1 }, bl: [{ t: "p", x: "What the file is about, and for whom." }, { t: "file", x: "", f: 0 }] }; },
+    video: function () { return { why: "Show you the video and see how many people watch it", bl: [{ t: "p", x: "What you see in the video." }, { t: "vid", u: "", x: "" }] }; },
+    link: function () { return { why: "Give you the link and see who uses it", bl: [{ t: "p", x: "What you find behind this button." }, { t: "btn", x: "Open", u: "" }] }; },
+    form: function () { return { why: "Collect your answers and use them for [purpose]", need: { ip: 2, dev: 2, name: 2, mob: 1, comp: 1 }, bl: [{ t: "p", x: "Please answer these questions. It takes two minutes." }, { t: "form", x: "Your answers", b: "Send", y: "Thank you, your answers have arrived.", q: [{ id: "a1", l: "How satisfied are you?", t: "sel", o: ["Very satisfied", "Satisfied", "Not satisfied"], must: 1 }, { id: "a2", l: "What should we improve?", t: "area", must: 0 }] }] }; },
+    blank: function () { return { why: "", bl: [] }; }
+  };
+  function base() { return { t: "", sub: "", kind: "info", who: PROF.legal || PROF.short || "", ct: PROF.mail || PROF.phone || "", why: "", need: clone(DEFN), own: [], vmail: 0, terms: { en: "", hi: "" }, lang: "en", ret: 365, free: 0, max: 0, exp: 0, pop: 1, ent: "ho", role: "", th: { c: "blue", k: "card", cov: 0, logo: 1 }, bl: [] }; }
+  function profOf(ent) { return api({ action: "dpd-get", e: ent || "ho" }).then(function (r) { PROF = r.ok && r.parts.p._ || {}; return PROF; }); }
+  ACT.neu = function () { var ov = big("New page", "Choose a template. Everything on it can be changed.", [], '<div class="kd">' + Object.keys(KIND).map(function (k) { return '<button data-k="' + k + '"><i>' + KIND[k][0] + "</i><b>" + esc(KIND[k][1]) + "</b><small>" + esc(KIND[k][2]) + "</small></button>"; }).join("") + "</div>"); [].forEach.call(ov.querySelectorAll("[data-k]"), function (b) { b.onclick = function () { ov.remove(); neu(b.dataset.k); }; }); };
+  // role and company come from the DPDP kit (#new=train/store/Bihar, #new=ask/x/Bihar)
+  function neu(k, role, ent) {
+    ent = ent || "ho"; Promise.all([profOf(ent), k === "train" ? lib("/dpdpdata.js?v=1", function () { return !!window.DPDP; }) : null]).then(function () {
+      var L = base(); L.kind = k; L.ent = ent; if (k === "train") { var D = window.DPDP, pick = function (rl) { L.role = rl.id; L.t = "Data protection: " + rl.n; L.sub = "Five rules, two minutes. Please confirm at the end."; L.why = "Train you in data protection and keep proof of it"; L.need = { name: 2, code: 1, comp: 1, ip: 2, dev: 2 }; L.th.c = "teal"; L.bl = [{ t: "list", s: "num", x: rl.r.join("\n") }, { t: "note", s: "warn", x: "**Something lost, or sent to the wrong person?** Call at once: " + (PROF.phone || "[phone]") + (PROF.person ? " (" + PROF.person + ")" : "") }, { t: "ok", x: "I have read and understood these rules", b: "I have read this" }]; open1(L); }, r0 = D.roles.filter(function (r) { return r.id === role; })[0]; if (r0) return pick(r0); var ov = big("Training for whom?", "", [], '<div class="kd">' + D.roles.map(function (r) { return '<button data-k="' + r.id + '"><i>' + r.ic + "</i><b>" + esc(r.n) + "</b><small>" + esc(r.w) + "</small></button>"; }).join("") + "</div>"); [].forEach.call(ov.querySelectorAll("[data-k]"), function (b) { b.onclick = function () { ov.remove(); pick(D.roles.filter(function (r) { return r.id === b.dataset.k; })[0]); }; }); return; }
+      if (k === "ask") { L.t = "Your data at " + (PROF.short || PROF.legal || "vivo"); L.sub = "Ask, correct, delete or take back a consent"; L.why = "Answer your request about your data"; L.need = { name: 2, mob: 2, email: 1 }; L.th.c = "navy"; L.free = 0; L.ret = 365; L.bl = [{ t: "p", x: "We check your number with a short call or a code, so that nobody else gets your data. We don't need a copy of your ID card." }, { t: "p", x: "Questions? " + [PROF.person, PROF.mail, PROF.phone].filter(Boolean).join(", ") }]; return open1(L); }
+      var x = TPL[k](); L.why = x.why; if (x.need) L.need = x.need; L.bl = x.bl; open1(L);
+    }).catch(function (e) { toast(e && e.message || "That didn't work"); });
+  }
+  function edit(id, dup) { Promise.all([api({ action: "ilk-get", id: id }), profOf("ho")]).then(function (r) { r = r[0]; if (!r.ok) return toast(r.error); var L = r.link; if (dup) { var keep = L.id; L = clone(L); delete L.id; L.t += " (copy)"; L.short = ""; L.pin = ""; L._from = keep; } open1(L); }); }
+  ACT.edit = function (b) { edit(b.dataset.id); };
+  ACT.ai = function () { big("Write a page with AI", "Paste a text, a circular or your idea. Only facts from this text are used.", [["✨", "Write the page", function (o) { var t = o.querySelector("#f_ai").value.trim(), b = o.querySelector('.act[data-i="0"]'); if (t.length < 10) { toast("One or two sentences, please"); return false; } b.disabled = true; b.innerHTML = "<span>⏳</span>Writing…"; Promise.all([api({ action: "ilk-ai", text: t, hi: /[\u0900-\u097F]/.test(t) || o.querySelector("#f_la").value === "hi" ? 1 : 0 }), profOf("ho")]).then(function (r) { r = r[0]; if (!r.ok) { b.disabled = false; b.innerHTML = "<span>✨</span>Write the page"; return toast(r.error); } o.remove(); var L = base(); L.t = r.t; L.sub = r.sub; L.why = r.why; L.bl = r.bl; if (r.bl.some(function (x) { return x.t === "rsvp"; })) L.kind = "event"; open1(L); }); return false; }]], fld("Text or idea", "ai", "", { rows: 8, max: 16000, ph: "e.g. Invitation for retailers in Patna to the launch on 12 January, 11 am, Hotel …, please answer by 8 January." }) + fld("Language of the page", "la", "en", { opts: [["en", "English"], ["hi", "Hindi"]] })); };
+
+  // ---------- the editor
+  var PC = {};   // pictures and files: number or t1, t2 … (not uploaded yet) → { n, m, b, z, u }
+  function picOf(f) { if (!f) return ""; if (PC[f]) return PC[f].u || ""; var id = E && (E.L.id || E.L._from); if (id && /^\d+$/.test(String(f))) { PC[f] = { u: "" }; api({ action: "ilk-file-get", id: id, n: f }).then(function (r) { if (!r.ok) return; PC[f] = { n: r.n, m: r.m, b: r.b, z: Math.round(r.b.length * .75), u: "data:" + r.m + ";base64," + r.b, old: 1 }; prev(); }); } return ""; }
+  function open1(L) { PC = {}; E = { L: L, tab: "c", op: L.bl.length && !L.id ? 0 : -1, dirty: 0, pin: null }; E.L.own = E.L.own || []; var d = document.createElement("div"); d.className = "ed"; d.innerHTML = '<div class="eh"><button data-a="ex" aria-label="Close">✕</button><b></b><button class="pvb" data-a="epv">👁 Preview</button><button class="go" data-a="esv">Save</button></div><div class="et"></div><div class="em"><div class="ef"><div id="ef"></div></div><div class="ep"><div class="row" style="margin-bottom:10px"><div class="s3"><button data-a="pvm" data-m="q" class="on">Question</button><button data-a="pvm" data-m="p">Page</button></div></div><div class="ph1"><div class="ilk" id="epv"></div></div></div></div>'; document.body.appendChild(d); document.body.style.overflow = "hidden"; document.body.classList.add("edo"); E.el = d; E.pm = "p"; form(); }
+  function shut() { E.el.remove(); document.body.style.overflow = ""; document.body.classList.remove("edo"); E = null; }
+  ACT.ex = function () { if (!E.dirty) return shut(); sheet("Close without saving?", "Your changes get lost.", [["💾", "Save first", function () { ACT.esv(); }], ["🗑", "Close without saving", shut, "red"]]); };
+  function touch() { E.dirty = 1; clearTimeout(E.pt); E.pt = setTimeout(prev, 220); }
+  function qOwn() { return E.L.kind === "ask" ? [{ id: "typ", l: "What would you like?", t: "sel", o: ["See my data", "Correct my data", "Delete my data", "Take back my consent", "Name a nominee", "Grievance"], must: 1 }, { id: "txt", l: "Please describe it in a few words", t: "area" }] : E.L.own; }
+  function paint(host) { var L = E.L, c = K.color(L); host.style.setProperty("--c", c); host.style.setProperty("--ct", K.ink(c)); host.innerHTML = '<div class="bx0">' + (E.pm === "q" ? K.consent(Object.assign({}, L, { own: qOwn(), t: L.t || "Title", who: L.who || "[who asks]", why: L.why || "[purpose]" }), L.lang) : K.page(Object.assign({}, L, { t: L.t || "Title" }), picOf)) + "</div>"; K.count(host); [].forEach.call(host.querySelectorAll("a,button,form"), function (x) { x.onclick = x.onsubmit = function (e) { e.preventDefault(); e.stopPropagation(); }; }); }
+  function prev() { if (!E) return; var h = $("epv"); if (h && h.offsetParent) paint(h); [].forEach.call(E.el.querySelectorAll("[data-m]"), function (b) { b.classList.toggle("on", b.dataset.m === E.pm); }); }
+  ACT.pvm = function (b) { E.pm = b.dataset.m; if (E.pf) { paint(E.pf); [].forEach.call(document.querySelectorAll("[data-a=pvm]"), function (x) { x.classList.toggle("on", x.dataset.m === E.pm); }); } prev(); };
+  ACT.epv = function () { var d = document.createElement("div"); d.className = "ed"; d.style.zIndex = 65; d.innerHTML = '<div class="eh"><button data-z="1">✕</button><b>Preview</b><div class="s3" style="background:rgba(255,255,255,.2)"><button data-a="pvm" data-m="q">Question</button><button data-a="pvm" data-m="p">Page</button></div></div><div style="flex:1;overflow:auto"><div class="ilk"></div></div>'; document.body.appendChild(d); E.pf = d.querySelector(".ilk"); paint(E.pf); [].forEach.call(d.querySelectorAll("[data-m]"), function (x) { x.classList.toggle("on", x.dataset.m === E.pm); }); d.querySelector("[data-z]").onclick = function () { d.remove(); E.pf = null; }; };
+  function form() { var L = E.L; E.el.querySelector(".eh b").textContent = L.id ? L.t : "New: " + KIND[L.kind][1]; E.el.querySelector(".et").innerHTML = [["c", "1. Content"], ["q", "2. Consent"], ["s", "3. Look and rules"]].map(function (x) { return '<button data-a="etab" data-t="' + x[0] + '" class="' + (E.tab === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join(""); $("ef").innerHTML = { c: fContent, q: fAsk, s: fSet }[E.tab](); bindF(); prev(); }
+  ACT.etab = function (b) { E.tab = b.dataset.t; E.pm = E.tab === "q" ? "q" : "p"; form(); E.el.querySelector(".ef").scrollTop = 0; };
+  // simple fields: data-e = path in the link
+  function inp(l, path, o) { o = o || {}; var v = path.split(".").reduce(function (a, k) { return a == null ? a : a[k]; }, E.L), id = "e_" + path.replace(/\./g, "_"); return '<div class="fld"><label for="' + id + '">' + esc(l) + "</label>" + (o.rows ? '<textarea class="tx" id="' + id + '" data-e="' + path + '" rows="' + o.rows + '" maxlength="' + (o.max || 6000) + '" placeholder="' + esc(o.ph || "") + '">' + esc(v || "") + "</textarea>" : o.opts ? '<select class="tx" id="' + id + '" data-e="' + path + '">' + o.opts.map(function (x) { return '<option value="' + esc(x[0]) + '"' + (String(v == null ? "" : v) === String(x[0]) ? " selected" : "") + ">" + esc(x[1]) + "</option>"; }).join("") + "</select>" : '<input class="tx" id="' + id + '" data-e="' + path + '" type="' + (o.type || "text") + '" value="' + esc(v == null ? "" : v) + '" maxlength="' + (o.max || 300) + '" placeholder="' + esc(o.ph || "") + '">') + (o.note ? "<small>" + esc(o.note) + "</small>" : "") + "</div>"; }
+  function setP(path, v) { var k = path.split("."), l = k.pop(), o = k.reduce(function (a, x) { return a[x]; }, E.L); o[l] = v; }
+  function bindF() { [].forEach.call($("ef").querySelectorAll("[data-e]"), function (x) { var f = function () { var p = x.dataset.e, v = x.value; if (/\.s$/.test(p) && /^\d$/.test(v)) v = +v; setP(p, v); touch(); if (x.tagName === "SELECT" && x.dataset.re) form(); if (p === "t") E.el.querySelector(".eh b").textContent = v || "New page"; }; x.addEventListener(x.tagName === "SELECT" ? "change" : "input", f); }); }
+
+  // ---- 1. content
+  function sumB(b) { var x = b.x || b.n || b.u || b.a || ""; return String(x).split("\n")[0].slice(0, 60); }
+  function fContent() { var L = E.L; return '<div class="card" style="margin-top:0">' + inp("Title", "t", { max: 120, ph: "e.g. New exchange offer in Bihar" }) + inp("One line below it", "sub", { max: 200 }) + '<div class="fld"><span class="lb">Cover picture</span>' + (L.th.cov ? '<div class="row"><img src="' + esc(picOf(L.th.cov) || "") + '" alt="" style="height:64px;border-radius:10px"><button class="btn ghost sm" data-a="covx">Remove</button></div>' : '<label class="btn sec sm">🖼️ Choose a picture<input type="file" accept="image/*" data-c="cov" style="display:none"></label>') + "</div></div>" + L.bl.map(function (b, i) { var k = K.kinds[b.t], op = E.op === i; return '<div class="bk ' + (op ? "op" : "") + '" data-bi="' + i + '"><div class="bh"><button class="nm" data-a="bop" data-i="' + i + '" aria-expanded="' + op + '"><span style="font-size:18px">' + k[0] + "</span><b>" + k[1] + "</b><span>" + esc(op ? "" : sumB(b)) + '</span></button><button class="ib" data-a="bup" data-i="' + i + '" aria-label="Up"' + (i ? "" : " disabled") + '>▲</button><button class="ib" data-a="bdn" data-i="' + i + '" aria-label="Down"' + (i < L.bl.length - 1 ? "" : " disabled") + '>▼</button><button class="ib" data-a="bdel" data-i="' + i + '" aria-label="Delete">🗑</button></div>' + (op ? '<div class="bb">' + fBlock(b, "bl." + i) + "</div>" : "") + "</div>"; }).join("") + '<div class="gh">＋ Add</div><div class="ab">' + Object.keys(K.kinds).map(function (k) { return '<button data-a="badd" data-k="' + k + '"><i>' + K.kinds[k][0] + "</i>" + K.kinds[k][1] + "</button>"; }).join("") + "</div>"; }
+  function fBlock(b, p) {
+    var B = "**bold** and web addresses work here."; switch (b.t) {
+      case "h": return inp("Text", p + ".x", { max: 160 }) + inp("Size", p + ".s", { opts: [[1, "Large"], [2, "Small"]] }); case "p": return inp("Text", p + ".x", { rows: 6, note: B }); case "note": return inp("Text", p + ".x", { rows: 3, max: 1500, note: B }) + inp("Colour", p + ".s", { opts: [["info", "Blue: note"], ["ok", "Green: good news"], ["warn", "Yellow: careful"]] }); case "list": return inp("One point in each line", p + ".x", { rows: 6 }) + inp("Look", p + ".s", { opts: [["dot", "Dots"], ["num", "Numbers"], ["check", "Ticks"]] });
+      case "tbl": return inp("One row in each line, cells divided by |", p + ".x", { rows: 6, ph: "Model | Price\nV60 | …", note: "You can also paste cells from Excel." }); case "qa": return inp("One question in each line: question | answer", p + ".x", { rows: 6 }); case "btn": return inp("Text on the button", p + ".x", { max: 80 }) + inp("Leads to", p + ".u", { ph: "https://…, a phone number or an email", max: 800 }) + '<button class="btn sec sm" data-a="tpick" data-p="' + p + '">🧰 One of your tool links</button>' + inp("Look", p + ".s", { opts: [[1, "Filled"], [2, "Outline"]] }); case "line": return '<div class="muted" style="padding:8px 0">A line between two parts.</div>';
+      case "img": return (b.f && picOf(b.f) ? '<img src="' + esc(picOf(b.f)) + '" alt="" style="max-width:100%;max-height:220px;border-radius:12px;display:block;margin-bottom:9px">' : "") + '<label class="btn sec sm">🖼️ ' + (b.f ? "Another picture" : "Choose a picture") + '<input type="file" accept="image/*" data-c="bimg" data-p="' + p + '" style="display:none"></label>' + inp("Text below the picture", p + ".x", { max: 200 }); case "file": return (b.n ? '<div class="notice info" style="margin:0 0 9px">📎 ' + esc(b.n) + (b.z ? ", " + (b.z / 1048576).toFixed(1) + " MB" : "") + "</div>" : "") + '<label class="btn sec sm">📎 ' + (b.f ? "Another file" : "Choose a file, up to 4 MB") + '<input type="file" accept=".pdf,.xlsx,.xls,.csv,.docx,.doc,.pptx,.ppt,.txt,.zip,.png,.jpg,.jpeg,.webp,.mp3,.mp4" data-c="bfile" data-p="' + p + '" style="display:none"></label>' + inp("Name on the page", p + ".x", { max: 120 }) + '<small class="muted">Larger files: put them on Google Drive and use a button.</small>';
+      case "vid": return inp("Address of the video", p + ".u", { ph: "YouTube link or https://….mp4", max: 800 }) + inp("Text below", p + ".x", { max: 160 }); case "date": return inp("Text", p + ".x", { max: 120 }) + inp("Counts down to", p + ".d", { type: "datetime-local" }); case "addr": return inp("Name of the place", p + ".x", { max: 120 }) + inp("Address", p + ".a", { max: 240, note: "A tap opens the map." }) + inp("Own map link, if you have one", p + ".u", { max: 800 }); case "rsvp": return inp("Question", p + ".x", { max: 200 }) + '<div class="fld"><label>Answers, one in each line</label><textarea class="tx" rows="3" data-c="opts" data-p="' + p + '">' + esc((b.o || []).join("\n")) + "</textarea></div>"; case "ok": return inp("What does the visitor confirm?", p + ".x", { max: 300 }) + inp("Text on the button", p + ".b", { max: 60 });
+      case "form": return inp("Heading", p + ".x", { max: 120 }) + qList(b.q || [], p + ".q") + inp("Text on the button", p + ".b", { max: 40 }) + inp("Shown after sending", p + ".y", { max: 240 });
+    } return "";
+  }
+  function qList(Q, p) { return '<div class="fld"><span class="lb">Questions</span>' + Q.map(function (q, i) { return '<div class="bk" style="box-shadow:none;border:1px solid #E1E4F0;padding:10px 12px;margin-top:7px"><div class="row" style="flex-wrap:nowrap"><input class="tx" data-e="' + p + "." + i + '.l" value="' + esc(q.l) + '" placeholder="Question" maxlength="120" style="flex:1" aria-label="Question"><button class="ib btn ghost sm" data-a="qdel" data-p="' + p + '" data-i="' + i + '" aria-label="Delete the question">🗑</button></div><div class="row" style="margin-top:8px"><select class="tx" data-e="' + p + "." + i + '.t" data-re="1" style="width:auto;padding:9px" aria-label="Kind of answer">' + [["text", "Short text"], ["area", "Long text"], ["num", "Number"], ["date", "Date"], ["tel", "Phone"], ["sel", "Choice"]].map(function (x) { return '<option value="' + x[0] + '"' + (q.t === x[0] ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + '</select><label class="tg"><input type="checkbox" data-c="qmust" data-p="' + p + "." + i + '"' + (q.must ? " checked" : "") + "><i></i> Needed</label></div>" + (q.t === "sel" ? '<textarea class="tx" rows="3" style="margin-top:8px" data-c="opts" data-p="' + p + "." + i + '" placeholder="One choice in each line" aria-label="Choices">' + esc((q.o || []).join("\n")) + "</textarea>" : "") + "</div>"; }).join("") + '<button class="btn sec sm" data-a="qadd" data-p="' + p + '" style="margin-top:9px">＋ Question</button></div>'; }
+  function at(p) { return p.split(".").reduce(function (a, k) { return a[k]; }, E.L); }
+  ACT.bop = function (b) { var i = +b.dataset.i; E.op = E.op === i ? -1 : i; form(); }; function mv(i, d) { var B = E.L.bl, x = B.splice(i, 1)[0]; B.splice(i + d, 0, x); if (E.op === i) E.op = i + d; else if (E.op === i + d) E.op = i; touch(); form(); } ACT.bup = function (b) { mv(+b.dataset.i, -1); }; ACT.bdn = function (b) { mv(+b.dataset.i, 1); }; ACT.bdel = function (b) { E.L.bl.splice(+b.dataset.i, 1); E.op = -1; touch(); form(); };
+  ACT.badd = function (b) { var k = b.dataset.k, x = { t: k }; if (k === "rsvp") { x.x = "Will you come?"; x.o = ["Yes", "No"]; } if (k === "ok") { x.x = "I have read this"; x.b = "Confirm"; } if (k === "form") { x.q = [{ id: nq(), l: "", t: "text", must: 1 }]; x.b = "Send"; } if (k === "list") x.s = "dot"; if (k === "note") x.s = "info"; if (k === "h" || k === "btn") x.s = 1; E.L.bl.push(x); E.op = E.L.bl.length - 1; touch(); form(); var n = E.el.querySelector('.bk[data-bi="' + E.op + '"]'); if (n) n.scrollIntoView({ block: "center", behavior: "smooth" }); };
+  function nq() { return "q" + Math.random().toString(36).slice(2, 7); } ACT.qadd = function (b) { var p = b.dataset.p, o = p.split("."), l = o.pop(), h = o.length ? at(o.join(".")) : E.L; h[l] = h[l] || []; h[l].push({ id: nq(), l: "", t: "text", must: 0 }); touch(); form(); }; ACT.qdel = function (b) { at(b.dataset.p).splice(+b.dataset.i, 1); touch(); form(); }; CHG.qmust = function (b) { at(b.dataset.p).must = b.checked ? 1 : 0; touch(); }; CHG.opts = function (b) { at(b.dataset.p).o = b.value.split("\n").map(function (x) { return x.trim(); }).filter(Boolean); touch(); };
+  ACT.covx = function () { E.L.th.cov = 0; touch(); form(); };
+  function shrink(f, max) { return new Promise(function (ok, no) { var u = URL.createObjectURL(f), i = new Image(); i.onload = function () { var s = Math.min(1, max / Math.max(i.width, i.height)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(i.width * s)); c.height = Math.max(1, Math.round(i.height * s)); var g = c.getContext("2d"), png = /png|webp/.test(f.type); if (!png) { g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); } g.drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); var d = c.toDataURL(png && f.size < 9e5 ? "image/png" : "image/jpeg", .85); if (d.length > 1.4e6) d = c.toDataURL("image/jpeg", .75); ok({ n: f.name.replace(/\.\w+$/, "") + (/png/.test(d.slice(0, 20)) ? ".png" : ".jpg"), m: d.slice(5, d.indexOf(";")), b: d.split(",")[1], z: Math.round(d.length * .75), u: d }); }; i.onerror = function () { no(new Error("This picture couldn't be read")); }; i.src = u; }); }
+  function tmp(o) { var k = "t" + (Object.keys(PC).length + 1) + Date.now().toString(36).slice(-3); PC[k] = o; return k; }
+  CHG.cov = function (b) { if (b.files[0]) shrink(b.files[0], 1600).then(function (o) { E.L.th.cov = tmp(o); touch(); form(); }, function (e) { toast(e.message); }); }; CHG.bimg = function (b) { var p = b.dataset.p; if (b.files[0]) shrink(b.files[0], 1500).then(function (o) { at(p).f = tmp(o); touch(); form(); }, function (e) { toast(e.message); }); };
+  CHG.bfile = function (b) { var f = b.files[0], p = b.dataset.p; if (!f) return; if (f.size > 4.1e6) return toast("This file has " + (f.size / 1048576).toFixed(1) + " MB. Up to 4 MB work here. Put it on Google Drive and use a button."); var r = new FileReader(); r.onload = function () { var d = String(r.result), x = at(p); x.f = tmp({ n: f.name, m: f.type || "application/octet-stream", b: d.split(",")[1], z: f.size, u: d }); x.n = f.name; x.z = f.size; if (!x.x) x.x = f.name.replace(/\.\w+$/, "").replace(/[_-]+/g, " "); touch(); form(); }; r.readAsDataURL(f); };
+  ACT.tpick = function (b) { var p = b.dataset.p; api({ action: "tlk-list" }).then(function (r) { var L = (r.rows || []).filter(function (x) { return x.url && !x.off; }).slice(0, 60); big("Your tool links", L.length ? "The button on the page opens this tool. Its own log goes on in Tool links." : "", L.map(function (x) { return [x.icon || "🔗", x.label + " · " + x.tool, function () { var o = at(p); o.u = x.short || x.url; if (!o.x || o.x === "Open") o.x = "Open " + x.tool.split(",")[0]; touch(); form(); }]; }), L.length ? "" : '<div class="empty">No tool link yet. Make one in “Tool links” first.</div>', 0); }); };
+
+  // ---- 2. consent
+  var LVN = ["No", "Optional", "Needed"];
+  function light() { var L = E.L, n = L.need, W1 = [], hard = 0, typed = ["name", "email", "mob", "addr", "pin", "city", "comp", "code", "role"].filter(function (k) { return n[k] === 2; }).length; if (!L.who || !L.ct || L.why.trim().length < 8) W1.push("Who asks, the contact and the purpose have to be complete."); if (/\[[^\]]+\]/.test(L.why)) W1.push("The purpose still has a gap in [brackets]."); if (n.gps === 2 && !/place|location|visit|store|deliver|event|attend|field|address|near/i.test(L.why)) { hard++; W1.push("The exact location is “Needed”, but the purpose doesn't say why. Make it optional, or explain it in the purpose."); } if (n.addr === 2 && !/deliver|send|ship|post|visit|courier|prize/i.test(L.why)) { hard++; W1.push("A full address needs a reason, for example a delivery."); } if (typed > 4) { hard++; W1.push(typed + " fields are “Needed”. Every extra field costs visitors, and the Act allows only what the purpose needs."); } if (/offer|advert|promot|marketing/i.test(L.why) && (n.mob || n.email)) W1.push("Advertising by SMS, WhatsApp or mail needs an own consent for each channel. Ask for it with a separate question."); if (L.kind === "info" && typed > 2) W1.push("For pure information, name or mobile number is enough."); return '<div class="lt ' + (hard ? "bad" : W1.length ? "mid" : "ok") + '"><b>' + (hard ? "⚠️ More than the purpose needs" : W1.length ? "Please check" : "✓ This question looks fair") + "</b>" + (W1.length ? "<ul>" + W1.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : "") + "</div>"; }
+  function fAsk() {
+    var L = E.L; return '<div class="card" style="margin-top:0"><h3>Who asks, and why</h3><div class="sub">The visitor reads this before the page opens.</div>' + inp("Company or person", "who", { max: 120, ph: "Legal name of the company" }) + inp("Contact for questions", "ct", { max: 120, ph: "Email or phone" }) + inp("What the data is for", "why", { rows: 2, max: 400, note: "One honest sentence. It is shown to the visitor." }) + '</div><div id="lt">' + light() + "</div>" + '<div class="card"><h3>What is saved</h3><div class="sub">“Needed”: without it the page stays closed. “Optional”: the visitor decides. The visit itself (time, clicks, later visits) is always saved after the yes.</div>' + K.order.map(function (k) { var v = L.need[k] || 0, x = K.items[k]; return '<div class="nd"><span style="font-size:20px">' + x[0] + '</span><span class="x"><b>' + esc(x[1].replace(/^Your ([a-z])/, function (m, c) { return c.toUpperCase(); })) + "</b>" + (x[2] ? "<small>" + esc(x[2]) + "</small>" : "<small>Typed by the visitor</small>") + '</span><span class="s3">' + LVN.map(function (n, i) { return '<button data-a="need" data-k="' + k + '" data-v="' + i + '" class="' + (v === i ? "on m" + i : "") + '" aria-pressed="' + (v === i) + '">' + n + "</button>"; }).join("") + "</span></div>"; }).join("") + (L.need.email ? '<label class="tg" style="margin-top:12px"><input type="checkbox" data-c="vmail"' + (L.vmail ? " checked" : "") + "><i></i> Check the email with a code. The visitor types 6 digits from the mail.</label>" : "") + "</div>" + (L.kind === "ask" ? "" : '<div class="card"><h3>Own questions before the page opens</h3>' + qList(L.own, "own") + "<small class=\"muted\">Passwords, codes, Aadhaar, PAN and bank data can't be asked here.</small></div>") + '<div class="card"><h3>Terms and conditions</h3><div class="sub">Empty means the standard text of the kit. {who} and {ct} are filled in.</div>' + inp("English", "terms.en", { rows: 5, max: 5000, ph: K.fill(K.terms.en, { who: L.who || "{who}", ct: L.ct || "{ct}" }) }) + inp("Hindi", "terms.hi", { rows: 5, ph: K.fill(K.terms.hi, { who: L.who || "{who}", ct: L.ct || "{ct}" }) }) + "</div>" + '<div class="card"><h3>Rules</h3><div class="f2">' + '<div class="fld"><label for="e_ret">Delete visitor data after the last visit</label><select class="tx" id="e_ret" data-c="ret">' + [[30, "30 days"], [90, "90 days"], [180, "6 months"], [365, "1 year"], [730, "2 years"], [1095, "3 years"]].map(function (x) { return '<option value="' + x[0] + '"' + (L.ret === x[0] ? " selected" : "") + ">" + x[1] + "</option>"; }).join("") + "</select><small>" + (L.ret < 365 ? "From 13 May 2027, Rule 8(3) asks to keep data and logs for at least one year." : "One year is the minimum of Rule 8(3) from 13 May 2027.") + "</small></div>" + inp("Language of the question", "lang", { opts: [["en", "English, visitor can change"], ["hi", "Hindi, visitor can change"]] }) + '</div><label class="tg" style="margin-top:6px"><input type="checkbox" data-c="free"' + (L.free ? " checked" : "") + "><i></i> People who say no can read the page all the same. Nothing is saved about them.</label><small class=\"muted\" style=\"display:block;margin-top:7px\">Good for information that everybody needs. A consent that is forced may not count under section 6.</small></div>";
+  }
+  ACT.need = function (b) { var y = E.el.querySelector(".ef").scrollTop; E.L.need[b.dataset.k] = +b.dataset.v; if (!E.L.need.email) E.L.vmail = 0; touch(); form(); E.el.querySelector(".ef").scrollTop = y; }; CHG.vmail = function (b) { E.L.vmail = b.checked ? 1 : 0; touch(); }; CHG.free = function (b) { E.L.free = b.checked ? 1 : 0; touch(); }; CHG.ret = function (b) { E.L.ret = +b.value; touch(); form(); };
+  document.addEventListener("input", function (e) { if (E && E.tab === "q" && e.target.dataset && /^(who|ct|why)$/.test(e.target.dataset.e || "")) { var l = $("lt"); if (l) l.innerHTML = light(); } });
+
+  // ---- 3. look and rules
+  function fSet() { var L = E.L, d = L.exp ? new Date(L.exp + 19800000).toISOString().slice(0, 10) : ""; return '<div class="card" style="margin-top:0"><h3>Look</h3><div class="fld"><span class="lb">Colour</span><div class="cl">' + Object.keys(K.themes).map(function (c) { return '<button data-a="thc" data-v="' + c + '" class="' + (L.th.c === c ? "on" : "") + '" style="background:' + K.themes[c][0] + '" aria-label="' + K.themes[c][1] + '" title="' + K.themes[c][1] + '"></button>'; }).join("") + '<input type="color" value="' + K.color(L) + '" data-c="thx" aria-label="Own colour" style="width:44px;height:38px;border:0;background:none;padding:0"></div></div><div class="fld"><span class="lb">Style</span><div class="pk">' + Object.keys(K.looks).map(function (k) { return '<button data-a="thk" data-v="' + k + '" class="' + (L.th.k === k ? "on" : "") + '">' + K.looks[k] + "</button>"; }).join("") + '</div></div><label class="tg"><input type="checkbox" data-c="logo"' + (L.th.logo !== 0 ? " checked" : "") + "><i></i> Show the logo</label></div>" + '<div class="card"><h3>Who can open it, and how long</h3><div class="f2"><div class="fld"><label for="e_exp">Open until (empty: no end)</label><input class="tx" id="e_exp" type="date" value="' + d + '" data-c="exp"></div><div class="fld"><label for="e_max">Highest number of visitors (0: no limit)</label><input class="tx" id="e_max" type="number" min="0" value="' + (L.max || 0) + '" data-c="max"></div><div class="fld"><label for="e_pin">PIN, 4 to 12 digits (empty: none)</label><input class="tx" id="e_pin" inputmode="numeric" maxlength="12" autocomplete="off" value="' + esc(E.pin || "") + '" placeholder="' + (L.pin && E.pin === null ? "a PIN is set" : "") + '" data-c="pin">' + (L.pin && E.pin === null ? '<small><button class="lk" data-a="pinx">Remove the PIN</button></small>' : "") + "</div></div>" + '<label class="tg"><input type="checkbox" data-c="pop"' + (L.pop !== 0 ? " checked" : "") + "><i></i> Pop-up in the app and on the web portal when somebody opens the page or answers</label></div>" + (L.kind === "ask" || L.kind === "train" ? '<div class="card"><h3>DPDP kit</h3><div class="fld"><label for="e_ent">' + (L.kind === "ask" ? "Requests go to" : "Trained people go into the list of") + '</label><select class="tx" id="e_ent" data-e="ent">' + ["ho"].concat(STS).map(function (s) { return '<option value="' + esc(s) + '"' + (L.ent === s ? " selected" : "") + ">" + (s === "ho" ? "vivo HO" : esc(s)) + "</option>"; }).join("") + "</select></div></div>" : ""); }
+  var STS = ["Bihar", "Chhattisgarh", "Delhi", "Gujarat", "Haryana", "Himachal Pradesh", "Jammu & Kashmir", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "MHA", "MHM", "MHN", "MHP", "North East", "Odisha", "Punjab", "Rajasthan", "Tamil Nadu", "Telangana", "Uttar Pradesh", "Uttarakhand", "West Bengal"];
+  ACT.thc = function (b) { E.L.th.c = b.dataset.v; touch(); form(); }; CHG.thx = function (b) { E.L.th.c = b.value; touch(); form(); }; ACT.thk = function (b) { E.L.th.k = b.dataset.v; touch(); form(); }; CHG.logo = function (b) { E.L.th.logo = b.checked ? 1 : 0; touch(); }; CHG.exp = function (b) { E.L.exp = b.value ? Date.parse(b.value + "T23:59:59+05:30") : 0; touch(); }; CHG.max = function (b) { E.L.max = Math.max(0, +b.value || 0); touch(); }; CHG.pin = function (b) { var v = b.value.replace(/\D/g, ""); if (v && v.length < 4) { toast("At least 4 digits"); return; } E.pin = v || null; touch(); }; CHG.pop = function (b) { E.L.pop = b.checked ? 1 : 0; touch(); }; ACT.pinx = function () { E.pin = ""; E.L.pin = false; touch(); form(); };
+
+  // ---- save: the page, then its new pictures and files, then the page with their numbers
+  function gaps() { var L = E.L, bad = ""; if (!L.t.trim()) return ["c", "Type a title"]; L.bl.some(function (b, i) { var n = K.kinds[b.t][1]; if (b.t === "btn" && !K.url(b.u)) bad = "The button “" + (b.x || "") + "” needs an address, a phone number or an email"; else if (b.t === "img" && !b.f) bad = "Choose a picture, or delete the empty picture"; else if (b.t === "file" && !b.f) bad = "Choose the file, or delete the empty file"; else if (b.t === "vid" && !K.url(b.u)) bad = "The video needs an address"; else if (b.t === "date" && !b.d) bad = "The countdown needs a date"; else if (b.t === "form" && !(b.q || []).some(function (q) { return q.l; })) bad = "The form needs a question"; if (bad) E.op = i; return !!bad; }); if (bad) return ["c", bad]; if (!L.who.trim()) return ["q", "Who asks? Type the name of the company"]; if (!L.ct.trim()) return ["q", "Type a contact for questions"]; if (L.why.trim().length < 8 || /\[[^\]]+\]/.test(L.why)) return ["q", "Write in one sentence what the data is for"]; if (JSON.stringify(L.bl).match(/\[(date|phone|purpose|name)\]/)) return ["c", "There is still a gap in [brackets] in the text"]; return null; }
+  ACT.esv = function () {
+    var g = gaps(), L = E.L, bt = E.el.querySelector(".go"), isNew = !L.id; if (g) { E.tab = g[0]; form(); return toast(g[1]); } bt.disabled = true; bt.textContent = "Saving…"; var fail = function (m, a) { bt.disabled = false; bt.textContent = "Save"; if (a && /^(who|why|ct|own)$/.test(a)) { E.tab = "q"; form(); } toast(m || "Not saved"); };
+    var refs = [], has = function (f) { return f && !/^\d+$/.test(String(f)); }, out = function () { var x = clone(L); delete x._from; if (has(x.th.cov)) x.th.cov = 0; x.bl.forEach(function (b) { if (has(b.f)) b.f = 0; }); return x; }; if (L._from) { L.bl.forEach(function (b) { if (b.f && PC[b.f] && PC[b.f].old) { PC["t" + b.f] = PC[b.f]; b.f = "t" + b.f; } }); if (L.th.cov && PC[L.th.cov] && PC[L.th.cov].old) { PC["t" + L.th.cov] = PC[L.th.cov]; L.th.cov = "t" + L.th.cov; } }
+    if (has(L.th.cov)) refs.push([L.th, "cov"]); L.bl.forEach(function (b) { if (has(b.f)) refs.push([b, "f"]); }); var send = function () { return api({ action: "ilk-set", id: L.id, link: out(), pin: E.pin === null ? undefined : E.pin }); };
+    send().then(function (r) { if (!r.ok) return fail(r.error, r.at); var id = r.link.id, i = 0; L.id = id; delete L._from; var up = function () { if (i >= refs.length) return Promise.resolve(r); var o = refs[i][0], k = refs[i][1], f = PC[o[k]]; i++; bt.textContent = "File " + i + " of " + refs.length; return api({ action: "ilk-file-set", id: id, n: f.n, m: f.m, b: f.b }).then(function (z) { if (!z.ok) throw new Error(z.error); PC[z.f] = Object.assign(f, { old: 1 }); o[k] = z.f; return up(); }); }; return up().then(function () { return refs.length ? send() : r; }).then(function (r2) { if (!r2.ok) return fail(r2.error, r2.at); var re = r2.renew || r.renew; shut(); return load().then(function () { TAB = "list"; VIS = null; draw(); var x = row(id); if (isNew && x) shareS(x, 1); else toast(re ? "✓ Saved. The question has changed, so visitors are asked again." : "✓ Saved"); }); }); }).catch(function (e) { fail(e && e.message); });
+  };
+
+  // ---------- 👥 visitors of one page: figures, places, map, each person with all details, Excel, proof of consent
+  var VQ = "", DN = { model: "Model", os: "System", br: "Browser", app: "Opened in", scr: "Screen", vp: "Window", lang: "Language", tz: "Time zone", net: "Connection", bat: "Battery", mem: "Memory", cpu: "Processor", touch: "Touch screen", dark: "Colours", ref: "Came from" }, EI = { agree: "✅", back: "🔁", btn: "🔘", link: "🔗", file: "📎", vid: "🎬", map: "📍", qa: "❓", read: "📖", rsvp: "🙌", ok: "✅", leave: "🚪", form: "📋", wd: "↩️" }, EN = K ? K.evn : {};
+  ACT.vis = function (b) { var id = b.dataset.id; [].forEach.call(document.querySelectorAll(".ov"), function (o) { o.remove(); }); VIS = { id: id }; VQ = ""; $("seg").hidden = true; VW.innerHTML = '<div class="loading"><div class="spin"></div>Reading the visitors…</div>'; visLoad(); window.scrollTo(0, 0); };
+  function visLoad() { return api({ action: "ilk-vis", id: VIS.id }).then(function (r) { if (!VIS) return; if (!r.ok) { VIS = null; draw(); return toast(r.error); } r.rows.forEach(function (v, i) { v.no = r.rows.length - i; }); r.rows.slice().sort(function (a, b) { return a.at - b.at; }).forEach(function (v, i) { v.no = i + 1; }); VIS = Object.assign({ id: VIS.id }, r); draw(); }); }
+  function vName(v) { return v.wd ? "Consent taken back" : v.f && v.f.name || (v.f && (v.f.mob || v.f.email)) || "Visitor " + v.no; }
+  function vPlace(v) { if (v.wd) return ""; var g = v.g && v.g.c, i = (v.ip || [])[0]; return g && g.city ? [g.city, g.st].filter(Boolean).join(", ") : i && i.city ? [i.city, i.st].filter(Boolean).join(", ") : ""; }
+  function dur(s) { s = Math.round(s || 0); return s < 60 ? s + " s" : s < 3600 ? Math.floor(s / 60) + " min " + (s % 60 ? s % 60 + " s" : "") : Math.floor(s / 3600) + " h " + Math.floor(s % 3600 / 60) + " min"; }
+  function clicks(v) { return (v.ev || []).filter(function (e) { return ["btn", "link", "file", "vid", "map", "rsvp", "ok", "form"].indexOf(e.k) >= 0; }).length; }
+  ACT.vback = function () { VIS = null; try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { } load().then(draw, draw); };
+  function visDraw() {
+    var r = row(VIS.id) || {}, R = VIS.rows; if (!R) return; var L = VIS.link, live0 = R.filter(function (v) { return !v.wd; }), n = VIS.n || {}, seen = Math.max((n.seen || 0), R.length), avg = live0.length ? live0.reduce(function (a, v) { return a + (v.sec || 0); }, 0) / live0.length : 0, act = live0.filter(function (v) { return clicks(v); }).length, cnt = function (f) { return topN(count(live0, f), 8); };
+    var h = '<button class="back" data-a="vback">‹ All pages</button><div class="card" style="margin-top:4px"><h3>' + (KIND[L.kind] || KIND.info)[0] + " " + esc(L.t) + '</h3><div class="sub">' + esc((r.id ? addr(r) : "").replace(/^https:\/\//, "")) + " · data is deleted " + L.ret + ' days after the last visit</div><div class="row"><button class="btn pri sm" data-a="vxl">📗 Excel</button><button class="btn sec sm" data-a="proof">🛡️ Consent text</button><button class="btn sec sm" data-a="edit" data-id="' + VIS.id + '">✏️ Edit</button><button class="btn ghost sm" data-a="vref">↻ Refresh</button></div></div>';
+    h += '<div class="tiles" style="margin-top:12px">' + tileS("👀", "#EEF0FF", fmtN(seen), "opened the link", "and saw the question") + tileS("👥", "#E3F4EA", fmtN(R.length), "agreed", seen ? Math.min(100, Math.round(R.length / seen * 100)) + "% of them" : "") + tileS("🚪", "#FFF1D6", fmtN(n.no || 0), "said no") + tileS("⏱", "#EEF0FF", dur(avg), "average time on the page", live0.length ? Math.round(act / live0.length * 100) + "% pressed something" : "") + "</div>"; if (!R.length) { VW.innerHTML = h + '<div class="card"><div class="empty"><div class="big">👥</div>Nobody has agreed yet. Share the link first.<br><button class="btn pri" style="margin-top:12px" data-a="share" data-id="' + VIS.id + '">📤 Share</button></div></div>'; return; }
+    var pts = live0.filter(function (v) { return v.g || (v.ip || [])[0] && v.ip[0].lat != null; }), pl = cnt(vPlace), dv = cnt(function (v) { var d = v.d || {}; return d.model || d.os || ""; }), wh = Array.apply(null, Array(24)).map(function () { return 0; }); live0.forEach(function (v) { (v.ev || []).forEach(function (e) { if (e.k === "agree" || e.k === "back") wh[new Date(e.at + 19800000).getUTCHours()]++; }); }); var act2 = topN(count([].concat.apply([], live0.map(function (v) { return (v.ev || []).filter(function (e) { return ["btn", "link", "file", "rsvp", "ok", "map", "vid"].indexOf(e.k) >= 0; }); })), function (e) { return (EI[e.k] || "") + " " + (e.w || EN[e.k]); }), 8);
+    h += '<div class="g2">' + (pts.length ? '<div class="card w2"><h3>📍 Where the page was opened</h3><div class="sub">Filled: exact location with permission. Ring: rough place from the internet address, it can be some kilometres off.</div><div id="map"></div></div>' : "") + (pl.length ? '<div class="card"><h3>Places</h3>' + hBars(pl, "#4D5BF9") + "</div>" : "") + (act2.length ? '<div class="card"><h3>What was used</h3>' + hBars(act2, "#0E8C86", { lw: 160 }) + "</div>" : "") + (dv.length ? '<div class="card"><h3>Devices</h3>' + hBars(dv, "#7C3AED") + "</div>" : "") + '<div class="card"><h3>Time of day</h3><div class="sub">Visits by hour, India time</div>' + colBars(wh.map(function (_, i) { return String(i); }), [{ name: "Visits", color: "#4D5BF9", values: wh }], { h: 150, maxLabels: 12 }) + "</div></div>";
+    h += '<div class="fil"><input type="search" id="vq" placeholder="Search a name, number, place or answer" value="' + esc(VQ) + '" aria-label="Search visitors"></div><div id="vl">' + vList() + "</div>"; VW.innerHTML = h; var t; $("vq").oninput = function () { VQ = this.value; clearTimeout(t); t = setTimeout(function () { $("vl").innerHTML = vList(); }, 200); }; if (pts.length) vMap(pts);
+  }
+  function vList() { var q = VQ.trim().toLowerCase(), R = VIS.rows.filter(function (v) { return !q || !v.wd && JSON.stringify([v.f, v.o, v.fm, v.g, v.ip, v.d]).toLowerCase().indexOf(q) >= 0; }); return R.slice(0, 300).map(function (v) { var nm = vName(v), d = v.d || {}; return '<button class="pr" data-a="one" data-v="' + v.v + '"><span class="av">' + (v.wd ? "🔒" : esc((v.f && v.f.name || String(v.no)).charAt(0).toUpperCase())) + '</span><span class="x"><b>' + esc(nm) + (v.vm ? ' <span class="lv ok">✓ email</span>' : "") + "</b><small>" + (v.wd ? "Data locked, deleted on " + dOnly(v.del) : [vPlace(v), d.model || d.os, dur(v.sec), clicks(v) + " clicks"].filter(Boolean).map(esc).join(" · ")) + '</small></span><small style="flex:none;text-align:right;color:var(--mut);font-size:12.3px">' + ago(v.last) + (v.n > 1 ? "<br>" + v.n + " visits" : "") + "</small></button>"; }).join("") + (R.length > 300 ? '<div class="muted" style="padding:10px;font-size:13px">300 of ' + R.length + " shown. The Excel file has all.</div>" : R.length ? "" : '<div class="empty">Nobody with this word</div>'); }
+  ACT.vref = function () { visLoad().then(function () { toast("✓ Up to date"); }); };
+  var LF = null; function leaf() { if (window.L) return Promise.resolve(); return LF || (LF = new Promise(function (ok, no) { var c = document.createElement("link"); c.rel = "stylesheet"; c.href = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"; document.head.appendChild(c); var s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"; s.onload = ok; s.onerror = function () { LF = null; no(); }; document.head.appendChild(s); })); }
+  function vMap(P) { leaf().then(function () { var e = $("map"); if (!e) return; var m = window.L.map(e, { scrollWheelZoom: false }); window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "&copy; OpenStreetMap contributors" }).addTo(m); var B = P.slice(0, 1500).map(function (v) { var g = v.g || v.ip[0], ex = !!v.g; window.L.circleMarker([g.lat, g.lng], { radius: ex ? 7 : 8, color: ex ? "#fff" : "#D2600E", weight: ex ? 2 : 3, fillColor: ex ? "#1E9E61" : "#D2600E", fillOpacity: ex ? .95 : .12 }).addTo(m).bindPopup("<b>" + esc(vName(v)) + "</b><br>" + esc(v.g && v.g.a || vPlace(v)) + "<br>" + dt(v.last)); return [g.lat, g.lng]; }); m.fitBounds(B, { padding: [26, 26], maxZoom: 14 }); }).catch(function () { var e = $("map"); if (e) { e.style.height = "auto"; e.innerHTML = '<div class="muted" style="font-size:13.5px">The map couldn\'t load. The places are in the list below.</div>'; } }); }
+  ACT.one = function (b) {
+    var v = VIS.rows.filter(function (x) { return x.v === b.dataset.v; })[0], L = VIS.link; if (!v) return; if (v.wd) return big("Consent taken back", "", [], '<div class="notice info">This visitor took back the consent on ' + dt(v.wd) + ". The data is locked and can't be opened by anybody in the BI app. It is deleted on " + dOnly(v.del) + ".</div>");
+    var dl = function (R) { return '<dl class="dm">' + R.filter(function (x) { return x && x[1]; }).map(function (x) { return "<dt>" + esc(x[0]) + "</dt><dd>" + (x[2] ? x[1] : esc(x[1])) + "</dd>"; }).join("") + "</dl>"; }, d = v.d || {}, f = v.f || {}, g = v.g, mail = f.email ? '<a href="mailto:' + esc(f.email) + '">' + esc(f.email) + "</a>" + (v.vm ? ' <span class="lv ok">✓ checked with a code</span>' : ' <span class="lv no">typed, not checked</span>') : "", mob = f.mob ? '<a href="tel:+91' + esc(f.mob) + '">' + esc(f.mob) + "</a>" : "", names = { comp: "Company or store", code: "Code", role: "Job", city: "City", pin: "PIN code", addr: "Address" };
+    var h = dl([["Name", f.name], ["Email", mail, 1], ["Mobile", mob, 1]].concat(Object.keys(names).map(function (k) { return [names[k], f[k]]; }), (L.own || []).map(function (q) { return [q.l, (v.o || {})[q.id]]; }), [["Quick answer", (v.o || {}).rsvp]])); (v.fm || []).forEach(function (m) { h += '<div class="gh">📋 ' + esc(m.x || "Form") + ", " + dt(m.at) + "</div>" + dl(m.a); });
+    h += '<div class="gh">📍 Place</div>' + dl([["Exact location", g ? esc(g.a || "") + (g.a ? "<br>" : "") + '<a href="https://www.google.com/maps?q=' + g.lat + "," + g.lng + '" target="_blank" rel="noopener">' + g.lat.toFixed(5) + ", " + g.lng.toFixed(5) + "</a> (±" + fmtN(g.acc) + " m, " + dt(g.at) + ")" + (g.a ? "" : ' <button class="lk" id="ga">Find the address</button>') : (L.need || {}).gps ? '<span class="muted">not shared</span>' : "", 1]].concat((v.ip || []).map(function (p, i) { return [i ? "Earlier IP" : "IP address", '<b>' + esc(p.ip || "unknown") + "</b>" + (p.city || p.st ? "<br>" + esc([p.city, p.st, p.pc, p.cc].filter(Boolean).join(", ")) + ' <span class="muted">(rough)</span>' : "") + ' <span class="muted">' + dt(p.at) + "</span>", 1]; }))) + (Object.keys(d).length ? '<div class="gh">📱 Device</div>' + dl(Object.keys(DN).map(function (k) { return [DN[k], d[k]]; })) : "");
+    h += '<div class="gh">🕒 Visits</div>' + dl([["First", dt(v.at)], ["Last", dt(v.last)], ["Visits", String(v.n || 1)], ["Time on the page", dur(v.sec)], ["Read", (v.sc || 0) + "% of the page"], ["Consent", "Version " + v.cv + " on " + dt((v.ch || [[0, v.at]]).slice(-1)[0][1]) + ", " + (v.la === "hi" ? "Hindi" : "English") + ((v.ch || []).length > 1 ? ". Before: version " + v.ch.slice(0, -1).map(function (c) { return c[0] + " on " + dt(c[1]); }).join(", version ") : "") + '. 18 or older confirmed. <button class="lk" id="pf">Show the text</button>', 1], ["Deleted on", dOnly(v.del)]]) + '<div class="gh">What was done</div>' + (v.ev || []).slice().reverse().map(function (e) { return '<div class="ev"><span class="t">' + dfmt(e.at, { hour: "numeric", minute: "2-digit", second: "2-digit" }) + "<br>" + dfmt(e.at, { day: "numeric", month: "short" }) + "</span><span>" + (EI[e.k] || "•") + " " + esc((EN[e.k] || "") + e.w) + "</span></div>"; }).join("");
+    var ov = big(vName(v), vPlace(v) + (d.model ? " · " + d.model : ""), [["📋", "Copy all details", function () { copy(vText(v), "✓ Copied"); return false; }], ["🗑", "Delete this visitor", function () { sheet("Delete “" + vName(v) + "”?", "All data of this person goes for good. From May 2027 the Rules ask to keep data and logs for at least one year, so do this only for test visits or if the legal team says so.", [["🗑", "Delete", function () { api({ action: "ilk-visdel", id: VIS.id, v: v.v }).then(function (r) { if (!r.ok) return toast(r.error); VIS.rows = VIS.rows.filter(function (x) { return x !== v; }); draw(); toast("Deleted"); }); }, "red"]]); }, "red"]], h, 0);
+    ov.querySelector("#pf").onclick = function () { proof(v.cv); }; var a = ov.querySelector("#ga"); if (a) a.onclick = function () { a.textContent = "⏳"; api({ action: "ilk-addr", id: VIS.id, v: v.v }).then(function (r) { if (!r.ok) { a.textContent = "Find the address"; return toast(r.error); } v.g = r.g; ov.remove(); ACT.one({ dataset: { v: v.v } }); }); };
+  };
+  function vText(v) { var f = v.f || {}, d = v.d || {}, L = VIS.link; return [["Page", L.t], ["Name", f.name], ["Email", f.email], ["Mobile", f.mob], ["Company", f.comp], ["Code", f.code], ["Job", f.role], ["City", f.city], ["PIN", f.pin], ["Address", f.addr]].concat((L.own || []).map(function (q) { return [q.l, (v.o || {})[q.id]]; }), [["Location", v.g ? (v.g.a ? v.g.a + " " : "") + v.g.lat.toFixed(5) + ", " + v.g.lng.toFixed(5) : ""], ["IP", (v.ip || []).map(function (p) { return p.ip + " " + [p.city, p.st].filter(Boolean).join(", "); }).join("; ")]], Object.keys(DN).map(function (k) { return [DN[k], d[k]]; }), [["First visit", dt(v.at)], ["Last visit", dt(v.last)], ["Visits", v.n], ["Time", dur(v.sec)]]).filter(function (x) { return x[1]; }).map(function (x) { return x[0] + ": " + x[1]; }).join("\n"); }
+  function proof(cv) { api({ action: "ilk-proof", id: VIS.id, cv: cv }).then(function (r) { if (!r.ok) return toast(r.error); var p = r.p, d = big("Consent text, version " + (cv || VIS.link.cv), "Used from " + dt(p.at) + ". This is what visitors read and agreed to.", [], '<div class="ilk" style="border-radius:16px;overflow:hidden;margin-top:8px"><div class="bx0">' + K.consent(p, "en") + "</div></div>"); [].forEach.call(d.querySelectorAll(".ilk button,.ilk input"), function (x) { x.disabled = true; }); }); } ACT.proof = function () { proof(VIS.link.cv); };
+  ACT.vxl = function () {
+    var L = VIS.link, R = VIS.rows, own = L.own || [], fk = ["name", "email", "mob", "comp", "code", "role", "city", "pin", "addr"], fn0 = { name: "Name", email: "Email", mob: "Mobile", comp: "Company or store", code: "Code", role: "Job", city: "City", pin: "PIN code", addr: "Address" }, dk = Object.keys(DN), head = ["No."].concat(fk.map(function (k) { return fn0[k]; }), ["Email checked"], own.map(function (q) { return q.l; }), ["Quick answer", "Location address", "Latitude", "Longitude", "Accuracy m", "IP address", "Rough place", "Rough PIN code"], dk.map(function (k) { return DN[k]; }), ["First visit", "Last visit", "Visits", "Seconds on the page", "Read %", "Clicks", "Consent version", "Agreed on", "Consent taken back", "Deleted on"]);
+    var rows = R.map(function (v) { if (v.wd) return [v.no].concat(head.slice(1).map(function (x) { return x === "Consent taken back" ? dt(v.wd) : x === "Deleted on" ? dOnly(v.del) : x === "Consent version" ? v.cv : x === "Agreed on" ? dt(v.at) : ""; })); var f = v.f || {}, d = v.d || {}, p = (v.ip || [])[0] || {}, g = v.g || {}; return [v.no].concat(fk.map(function (k) { return f[k] || ""; }), [v.vm ? "Yes" : ""], own.map(function (q) { return (v.o || {})[q.id] || ""; }), [(v.o || {}).rsvp || "", g.a || "", g.lat != null ? g.lat : "", g.lng != null ? g.lng : "", g.acc || "", p.ip || "", [p.city, p.st, p.cc].filter(Boolean).join(", "), p.pc || ""], dk.map(function (k) { return d[k] || ""; }), [dt(v.at), dt(v.last), v.n || 1, v.sec || 0, v.sc || 0, clicks(v), v.cv, dt((v.ch || [[0, v.at]]).slice(-1)[0][1]), "", dOnly(v.del)]); });
+    var E1 = [["Time", "Visitor", "What", "Detail"]], F1 = [["Time", "Visitor", "Form", "Question", "Answer"]]; R.forEach(function (v) { if (v.wd) return; (v.ev || []).forEach(function (e) { E1.push([dfmt(e.at, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" }), vName(v), ({ agree: "Agreed", back: "Came back", form: "Form", wd: "Consent taken back" }[e.k] || EN[e.k] || e.k).replace(/:? $/, ""), e.w]); }); (v.fm || []).forEach(function (m) { m.a.forEach(function (a) { F1.push([dt(m.at), vName(v), m.x || "", a[0], a[1]]); }); }); });
+    download(xlsx([{ name: "Visitors", rows: [head].concat(rows) }, { name: "What was done", rows: E1 }].concat(F1.length > 1 ? [{ name: "Answers", rows: F1 }] : [])), "Visitors_" + L.t.replace(/[^\w]+/g, "_").slice(0, 40) + "_" + istDay(Date.now()) + ".xlsx"); toast("✓ Excel saved. It holds personal data, so keep it safe and delete it when you are done.");
+  };
+
+  boot();
+})();
+</script>
+</body>
+</html>
