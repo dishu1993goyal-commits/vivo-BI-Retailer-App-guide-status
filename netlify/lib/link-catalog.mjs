@@ -2280,6 +2280,10 @@ export const LINK_CATALOG = {
 "🧾 Design"
 ],
 [
+"qr",
+"🔳 QR codes"
+],
+[
 "plan",
 "🛡 V-Shield"
 ],
@@ -2328,6 +2332,50 @@ export const LINK_CATALOG = {
 [
 "tsv",
 "💾 Save this design as a template"
+],
+[
+"qsee",
+"🧾 See it in the invoice"
+],
+[
+"qchk",
+"✅ Legal check"
+],
+[
+"qcp",
+"📋 Copy the code s text"
+],
+[
+"qpn",
+"🖼 Picture — after “📋 Copy the code s text”"
+],
+[
+"qfs",
+"📱 Full screen"
+],
+[
+"qcn",
+"🖼 Picture — after “📱 Full screen”"
+],
+[
+"qrd",
+"Read it"
+],
+[
+"qjs",
+"📂 Portal s file (JSON)"
+],
+[
+"qph",
+"📷 Photo or PDF"
+],
+[
+"qx",
+"Remove"
+],
+[
+"qtk",
+"Use GSTINs, number and date of the code"
 ],
 [
 "pdes",
