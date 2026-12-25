@@ -1020,7 +1020,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
       return json(200, { ok: true, profile: await profOut(rec) });
     }
 
-    if (b.action === "ai-status") return json(200, { ok: true, ai: !!(env.GEMINI_API_KEY || env.GROQ_API_KEY), provider: env.GROQ_API_KEY ? "groq" : "gemini" });
+    if (b.action === "ai-status") return json(200, { ok: true, ai: !!(env.GEMINI_API_KEY || env.GROQ_API_KEY || env.__AIR && env.__AIR.custom && Object.values(env.__AIR.prov).some((x) => x.on && x.keys.length)), provider: env.GROQ_API_KEY ? "groq" : "gemini" });
     if (b.action === "ai-ask") {
       const q = String(b.question || "").trim();
       if (!q) return json(400, { ok: false, error: "Ask a question." });
