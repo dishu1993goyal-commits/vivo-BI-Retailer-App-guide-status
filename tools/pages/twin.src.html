@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>vivo BI Twin</title>
+<style>
+/*@@CSS@@*/
+label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:10px 0 4px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg2{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.seg2 button{border:1px solid #DDE0EF;background:var(--card);border-radius:99px;padding:6px 13px;font:inherit;font-size:13px;cursor:pointer}.seg2 button.on{background:#2F6FD6;color:#fff;border-color:#2F6FD6}
+.lay{display:flex;gap:8px;align-items:center;border:1px solid #EEF0F6;border-radius:12px;padding:9px;margin-top:8px;font-size:13px}.lay b{flex:1}.lay.on{border-color:#2F6FD6;background:#F2F6FF}
+.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}.kpi div{background:var(--card);border-radius:14px;padding:10px;box-shadow:0 1px 8px rgba(20,24,51,.06);text-align:center}.kpi b{display:block;font-size:19px}.kpi span{font-size:11.5px;color:var(--mut)}
+.up{color:#1E9E61}.dn{color:#E05757}
+.crumb{display:flex;gap:4px;flex-wrap:wrap;font-size:12.5px;margin:8px 0}.crumb a{color:#2F6FD6;cursor:pointer;text-decoration:none}.crumb span{color:var(--mut)}
+#tm{width:100%;border-radius:14px;overflow:hidden;background:#EEF0F6;touch-action:manipulation}
+#tm g{cursor:pointer}#tm text{pointer-events:none}
+.legend{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--mut);margin-top:6px}.legend i{flex:1;height:8px;border-radius:99px;background:linear-gradient(90deg,#D64545,#F3B3B3,#ECEEF4,#A8DCC0,#1E9E61)}
+.chain{position:relative;margin:10px 0 0 6px;padding-left:16px;border-left:3px solid #DDE3F5}
+.step{position:relative;margin-bottom:12px;font-size:13.5px}.step:before{content:"";position:absolute;left:-23px;top:3px;width:11px;height:11px;border-radius:50%;background:#2F6FD6;border:2px solid #fff;box-shadow:0 0 0 1px #2F6FD6}
+.step .w{font-size:12px;color:var(--mut)}
+.bar{display:flex;align-items:center;gap:8px;font-size:12.5px;margin-top:5px}.bar .nm{width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bar .tr{flex:1;height:10px;position:relative;background:#F1F2F8;border-radius:99px}.bar .tr i{position:absolute;top:0;height:100%;border-radius:99px}.bar .v{width:74px;text-align:right;font-variant-numeric:tabular-nums}
+.tb{width:100%;border-collapse:collapse;font-size:12.5px;background:var(--card)}
+.tb th{background:#F3F4FA;text-align:left;padding:7px 8px;font-size:11px;color:var(--mut);position:sticky;top:0}
+.tb td{padding:6px 8px;border-top:1px solid #EEF0F6;vertical-align:top}.tb td.n,.tb th.n{text-align:right;font-variant-numeric:tabular-nums}
+.tbw{overflow:auto;max-height:420px;margin-top:8px;border-radius:12px;border:1px solid #EEF0F6}
+.ans{font-size:13.5px;line-height:1.55;white-space:pre-wrap;background:#F6F7FB;border-radius:10px;padding:10px;margin-top:8px}
+.chip{display:inline-block;border-radius:99px;padding:1px 8px;font-size:11px;font-weight:700;background:#EEF0F6;margin:2px 2px 0 0}
+.hint{font-size:12px;color:var(--mut);margin-top:6px;line-height:1.5}
+.guide-a{color:#fff;text-decoration:none;font-size:12px;border:1px solid rgba(255,255,255,.5);border-radius:99px;padding:3px 10px}
+</style>
+</head>
+<body>
+<div class="hero">
+  <div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><a class="guide-a" href="guide.html#twin">📘 How to</a></div>
+  <h1>🧬 vivo BI Twin</h1><p>A living copy of the business: every state, partner, store, model and IMEI on one zoomable map — tap any number to see why it moved, and find the moves nobody expected</p>
+</div>
+<div class="wrap"><div class="seg2" id="tabs"></div><div id="view"></div></div>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var V = $("view"), TAB = "data", L = [], CUR = null, PATH = [], REPS = null, AIX = {};
+  var XL = null;
+  function xl() { return XL || (XL = new Promise(function (res, rej) { var s = document.createElement("script"); s.src = "/vendor/xlsx.full.min.js"; s.onload = res; s.onerror = function () { XL = null; rej(new Error("Couldn't load the Excel reader — check the internet connection.")); }; document.head.appendChild(s); })); }
+  var fmt = function (n) { n = +n || 0; var a = Math.abs(n); return (a >= 1e7 ? (n / 1e7).toFixed(2) + " Cr" : a >= 1e5 ? (n / 1e5).toFixed(2) + " L" : Math.round(n * 10) / 10 === Math.round(n) ? Math.round(n).toLocaleString("en-IN") : (Math.round(n * 10) / 10).toLocaleString("en-IN")); };
+  var sg = function (n) { return (n > 0 ? "+" : "") + fmt(n); };
+  var pc = function (a, b) { return b ? (a - b) / Math.abs(b) * 100 : a ? 100 : 0; };
+  var pcs = function (a, b) { if (!b && !a) return "0%"; if (!b) return "new"; var p = pc(a, b); return (p > 0 ? "+" : "") + (Math.abs(p) >= 100 ? Math.round(p) : Math.round(p * 10) / 10) + "%"; };
+  var nv = function (x) { if (x == null || x === "") return null; if (typeof x === "number") return x; var n = Number(String(x).replace(/[,₹\s%]/g, "")); return isFinite(n) ? n : null; };
+  function day(v) {
+    if (v == null || v === "") return "";
+    if (typeof v === "number" && v > 20000 && v < 80000) return new Date(Math.round((v - 25569) * 864e5)).toISOString().slice(0, 10);
+    var s = String(v).trim(), m;
+    if ((m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(s))) return m[1] + "-" + m[2].padStart(2, "0") + "-" + m[3].padStart(2, "0");
+    if ((m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/.exec(s))) { var y = m[3].length === 2 ? "20" + m[3] : m[3]; return y + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0"); }
+    var MO = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+    if ((m = /^(\d{1,2})[-\s/]([a-z]{3})[a-z]*[-\s/,]+(\d{2,4})/i.exec(s)) && MO[m[2].toLowerCase()]) { var y2 = m[3].length === 2 ? "20" + m[3] : m[3]; return y2 + "-" + String(MO[m[2].toLowerCase()]).padStart(2, "0") + "-" + m[1].padStart(2, "0"); }
+    return "";
+  }
+  // ---------- 1 · a layer = one table read twice (now vs before) ----------
+  // { id, name, src, head, A:rows(now), B:rows(before), la, lb, cols:[{i,h,kind}], measure:-1|i, levels:[i…] }
+  function profileCols(head, rows) {
+    var S = rows.slice(0, 3000);
+    return head.map(function (h, i) {
+      var filled = 0, nums = 0, dates = 0, set = {}, nd = 0, d15 = 0;
+      S.forEach(function (r) { var v = r[i], s = String(v == null ? "" : v).trim(); if (!s) return; filled++; if (nv(v) != null) nums++; if (day(v)) dates++; if (/^\d{15}$/.test(s.replace(/\.0+$/, ""))) d15++; if (nd < 6000 && !set[s]) { set[s] = 1; nd++; } });
+      var lh = h.toLowerCase(), kind = "skip";
+      if (!filled) kind = "skip";
+      else if (d15 > filled * 0.6 || /imei|serial/.test(lh)) kind = "id";
+      else if (dates > filled * 0.7 && /date|day|time|month|on$/.test(lh)) kind = "date";
+      else if (nums > filled * 0.85 && !/(^|\s|_)(code|id|no|mobile|phone|pin|year)(\s|$|_)/.test(lh) && (nd > 3 || /qty|quantity|amount|value|count|units|sale|volume|payout|price|incentive|target|achiev/.test(lh))) kind = "num";
+      else if (nd >= 2 && nd <= Math.max(60, filled * 0.6)) kind = "dim";
+      else if (nd > 1 && /code|dealer|retailer|store|outlet|name|model|partner|financ/.test(lh)) kind = "dim";
+      return { i: i, h: h, kind: kind, nd: nd };
+    });
+  }
+  var PRI = [/state|company|region|zone/, /partner|financ|bank|lender|nbfc|scheme|program|channel/, /dist|asm|city|town|area/, /dealer|retailer|store|outlet|party|shop/, /model|product|sku|series/];
+  function autoLevels(cols) {
+    var dims = cols.filter(function (c) { return c.kind === "dim"; }), out = [];
+    PRI.forEach(function (re) { var c = dims.find(function (d) { return re.test(d.h.toLowerCase()) && out.indexOf(d.i) < 0 && !(/code/.test(d.h.toLowerCase()) && dims.some(function (o) { return o !== d && re.test(o.h.toLowerCase()) && /name/.test(o.h.toLowerCase()); })); }); if (c) out.push(c.i); });
+    dims.sort(function (a, b) { return a.nd - b.nd; }).forEach(function (d) { if (out.length < 5 && out.indexOf(d.i) < 0) out.push(d.i); });
+    return out.slice(0, 5);
+  }
+  function makeLayer(name, src, head, A, B, la, lb) {
+    var cols = profileCols(head, A.concat(B.slice(0, 1500)));
+    var meas = cols.filter(function (c) { return c.kind === "num"; }), m = meas.find(function (c) { return /amount|value|qty|quantity|volume|sale|count|units|payout/.test(c.h.toLowerCase()); });
+    return { id: uid(), name: name, src: src, head: head, A: A, B: B, la: la, lb: lb, cols: cols, measure: -1, measCand: meas.map(function (c) { return c.i; }), suggest: m ? m.i : -1, levels: autoLevels(cols) };
+  }
+  function draw() { tabs(); ({ data: dData, map: dMap, explain: dExplain, odd: dOdd, find: dFind })[TAB](); }
+  function tabs() { $("tabs").innerHTML = [["data", "🗂 Data"], ["map", "🗺 Map"], ["explain", "🔍 Explain"], ["odd", "⚡ Unusual moves"], ["find", "🔎 Find"]].map(function (t) { return '<button data-t="' + t[0] + '" class="' + (TAB === t[0] ? "on" : "") + '"' + (t[0] !== "data" && !CUR ? " disabled style=\"opacity:.45\"" : "") + ">" + t[1] + "</button>"; }).join(""); [].forEach.call($("tabs").children, function (b) { b.onclick = function () { if (b.dataset.t !== "data" && !CUR) return toast("Add data first."); TAB = b.dataset.t; draw(); }; }); }
+  function dData() {
+    var h = '<div class="card"><h3>🗂 What the Twin knows</h3>' + (L.length ? L.map(function (l) { return '<div class="lay' + (CUR === l ? " on" : "") + '" data-l="' + l.id + '"><span style="font-size:20px">' + (l.src === "vwork" ? "📡" : "📄") + "</span><b>" + esc(l.name) + '<br><span class="muted" style="font-size:11.5px;font-weight:400">' + esc(l.la) + " (" + l.A.length.toLocaleString("en-IN") + " rows) vs " + esc(l.lb) + " (" + l.B.length.toLocaleString("en-IN") + ' rows)</span></b><button class="btn ghost" data-x="' + l.id + '">✕</button></div>'; }).join("") : '<div class="muted" style="font-size:13px">Nothing yet. Add a saved vWork report (two days of it) or an Excel — EMI validation, sell-out, activations, payouts, inventory…</div>') +
+      '<div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn pri grow" id="vw">📡 From a saved vWork report</button><button class="btn sec grow" id="xf">📄 From Excel / CSV</button></div><div class="row" style="margin-top:6px"><button class="btn ghost grow" id="demo">✨ Try with sample data</button></div></div>';
+    if (CUR) h += setupCard(CUR);
+    V.innerHTML = h;
+    $("vw").onclick = fromVwork; $("xf").onclick = fromFile; $("demo").onclick = demo;
+    [].forEach.call(V.querySelectorAll("[data-l]"), function (x) { x.onclick = function (e) { if (e.target.dataset.x) return; CUR = L.find(function (l) { return l.id === x.dataset.l; }); PATH = []; draw(); }; });
+    [].forEach.call(V.querySelectorAll("[data-x]"), function (x) { x.onclick = function () { L = L.filter(function (l) { return l.id !== x.dataset.x; }); if (CUR && CUR.id === x.dataset.x) CUR = L[0] || null; PATH = []; draw(); }; });
+    if (CUR) wireSetup(CUR);
+  }
+  function setupCard(l) {
+    var dims = l.cols.filter(function (c) { return c.kind === "dim" || c.kind === "id"; });
+    var sel = function (k, v) { return '<select class="tx" data-lv="' + k + '"><option value="-1">—</option>' + dims.map(function (c) { return '<option value="' + c.i + '"' + (v === c.i ? " selected" : "") + ">" + esc(c.h) + "</option>"; }).join("") + "</select>"; };
+    return '<div class="card"><h3>⚙️ ' + esc(l.name) + '</h3><label class="lb">Measure</label><select class="tx" id="ms"><option value="-1">Number of rows (count)</option>' + l.measCand.map(function (i) { return '<option value="' + i + '"' + (l.measure === i ? " selected" : "") + ">Sum of " + esc(l.head[i]) + "</option>"; }).join("") + "</select>" + (l.suggest >= 0 && l.measure < 0 ? '<div class="hint">Tip: “Sum of ' + esc(l.head[l.suggest]) + '” may be what you track.</div>' : "") +
+      '<label class="lb">Map levels — from the top down</label><div class="g2">' + [0, 1, 2, 3, 4].map(function (k) { return "<div>" + (k + 1) + ". " + sel(k, l.levels[k] != null ? l.levels[k] : -1) + "</div>"; }).join("") + '</div><div class="hint">Picked from the column names (state → partner → area → store → model). Change them freely; Explain also looks at every other column.</div>' +
+      '<div class="row" style="margin-top:12px"><button class="btn pri grow" id="gomap">🗺 Open the map</button><button class="btn sec grow" id="goex">🔍 Explain the change</button></div></div>';
+  }
+  function wireSetup(l) {
+    $("ms").onchange = function () { l.measure = +$("ms").value; };
+    [].forEach.call(V.querySelectorAll("[data-lv]"), function (s) { s.onchange = function () { var a = []; [].forEach.call(V.querySelectorAll("[data-lv]"), function (x) { var v = +x.value; if (v >= 0 && a.indexOf(v) < 0) a.push(v); }); l.levels = a; PATH = []; }; });
+    $("gomap").onclick = function () { TAB = "map"; draw(); }; $("goex").onclick = function () { TAB = "explain"; draw(); };
+  }
+  function fromVwork() {
+    var go = function () {
+      if (!REPS.length) return sheet("No saved vWork reports yet", "Open a report in vWork (Chrome with the vivo BI helper or the BI Admin app), press Query, tap ✨ → ⭐ Save for Autopilot. Each day it's read becomes a snapshot the Twin can compare.", []);
+      sheet("Pick a saved vWork report", "", [["📡", "Next", function () { var rid = document.getElementById("rp").value, r = REPS.find(function (x) { return x.rid === rid; }); api({ action: "vai-snap-get", rid: rid }).then(function (s) { var D = s.days || []; if (D.length < 1) return toast("That report has no snapshot yet."); pickDays(r, D); }); }, "pri"]],
+        '<select class="tx" id="rp" style="margin-top:8px">' + REPS.map(function (r) { return '<option value="' + esc(r.rid) + '">' + esc(r.name) + "</option>"; }).join("") + "</select>");
+    };
+    if (REPS) return go();
+    api({ action: "vai-rep-list" }).then(function (r) { REPS = (r.ok && r.reps) || []; go(); });
+  }
+  function pickDays(r, D) {
+    var o = function (sel) { return D.map(function (d, i) { return '<option value="' + d + '"' + (i === sel ? " selected" : "") + ">" + d + "</option>"; }).join(""); };
+    sheet(r.name, D.length < 2 ? "Only one day is saved, so the map shows it without a comparison. Read it again tomorrow to compare." : "Compare two days of this report.", [["🧬", "Load", function () {
+      var a = document.getElementById("da").value, b = document.getElementById("db") ? document.getElementById("db").value : "";
+      VIEW_LOADING("Reading the snapshots…");
+      Promise.all([api({ action: "vai-snap-get", rid: r.rid, day: a, full: true }), b ? api({ action: "vai-snap-get", rid: r.rid, day: b, full: true }) : Promise.resolve({ ok: true, snap: null })]).then(function (x) {
+        var A = x[0].snap, B = x[1].snap; if (!A) return toast("Couldn't read that day.");
+        var head = A.head, bi = B ? head.map(function (h) { return B.head.indexOf(h); }) : [], BR = B ? B.rows.map(function (row) { return bi.map(function (j) { return j >= 0 ? row[j] : ""; }); }) : [];
+        add(makeLayer(r.name, "vwork", head, A.rows, BR, a, b || "—"));
+        if (A.n > A.rows.length) toast("Using the first " + A.rows.length.toLocaleString("en-IN") + " of " + A.n.toLocaleString("en-IN") + " rows");
+      });
+    }, "pri"]], '<div class="g2" style="margin-top:8px"><div><label class="lb">Now</label><select class="tx" id="da">' + o(0) + "</select></div>" + (D.length > 1 ? '<div><label class="lb">Compare with</label><select class="tx" id="db">' + o(1) + "</select></div>" : "") + "</div>");
+  }
+  function VIEW_LOADING(t) { V.insertAdjacentHTML("afterbegin", '<div class="loading" id="ld"><div class="spin"></div>' + esc(t) + "</div>"); }
+  function add(l) { if ($("ld")) $("ld").remove(); L.push(l); CUR = l; PATH = []; api({ action: "tl-use", tool: "twin" }); draw(); toast("Added — check the measure and levels, then open the map"); }
+  function fromFile() {
+    var inp = document.createElement("input"); inp.type = "file"; inp.accept = ".xlsx,.xls,.csv"; inp.multiple = true;
+    inp.onchange = function () {
+      var fs = [].slice.call(inp.files || []).slice(0, 2); if (!fs.length) return;
+      VIEW_LOADING("Reading " + fs.length + " file(s)…");
+      xl().then(function () { return Promise.all(fs.map(function (f) { return f.arrayBuffer().then(function (buf) { return readTable(f.name, buf); }); })); }).then(function (T) {
+        if ($("ld")) $("ld").remove();
+        if (T.some(function (t) { return !t; })) return toast("No table with a header row was found.");
+        if (T.length === 2) { var bi = T[0].head.map(function (h) { return T[1].head.indexOf(h); }); return add(makeLayer(T[0].name.replace(/\.\w+$/, ""), "file", T[0].head, T[0].rows, T[1].rows.map(function (r) { return bi.map(function (j) { return j >= 0 ? r[j] : ""; }); }), T[0].name, T[1].name)); }
+        splitByDate(T[0]);
+      }).catch(function (e) { if ($("ld")) $("ld").remove(); toast(e.message || "Couldn't read the file."); });
+    };
+    inp.click();
+  }
+  function readTable(name, buf) {
+    var wb = window.XLSX.read(buf, { type: "array" }), best = null;
+    wb.SheetNames.forEach(function (n) { var rows = window.XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: "", raw: true }); var hi = rows.findIndex(function (r, i) { return i < 30 && r.filter(function (v) { return String(v).trim() && nv(v) == null; }).length >= 3; }); if (hi >= 0 && (!best || rows.length > best.rows.length)) best = { rows: rows, hi: hi }; });
+    if (!best) return null;
+    var head = best.rows[best.hi].map(function (h, i) { return String(h).trim() || "Column " + (i + 1); });
+    return { name: name, head: head, rows: best.rows.slice(best.hi + 1).filter(function (r) { return r.some(function (v) { return String(v).trim(); }); }).slice(0, 150000) };
+  }
+  function splitByDate(T) {
+    var cols = profileCols(T.head, T.rows), dc = cols.filter(function (c) { return c.kind === "date"; });
+    if (!dc.length) return add(makeLayer(T.name.replace(/\.\w+$/, ""), "file", T.head, T.rows, [], T.name, "—"));
+    sheet("How should I compare?", "One file: the Twin splits it by a date column. Or add two files at once (now + before).", [["🧬", "Compare", function () {
+      var di = +document.getElementById("dc").value, mode = document.getElementById("md").value, D = T.rows.map(function (r) { return day(r[di]); }), mx = D.filter(Boolean).sort().pop();
+      if (!mx) return toast("No dates in that column.");
+      var ym = mx.slice(0, 7), y = +ym.slice(0, 4), m = +ym.slice(5, 7), pm = (m === 1 ? (y - 1) + "-12" : y + "-" + String(m - 1).padStart(2, "0")), dd = mx.slice(8, 10), A = [], B = [], la, lb;
+      if (mode === "week") { var end = Date.parse(mx), s1 = new Date(end - 6 * 864e5).toISOString().slice(0, 10), s0 = new Date(end - 13 * 864e5).toISOString().slice(0, 10); T.rows.forEach(function (r, i) { var d = D[i]; if (!d) return; if (d >= s1 && d <= mx) A.push(r); else if (d >= s0 && d < s1) B.push(r); }); la = s1 + " to " + mx; lb = s0 + " to " + new Date(Date.parse(s1) - 864e5).toISOString().slice(0, 10); }
+      else { T.rows.forEach(function (r, i) { var d = D[i]; if (!d) return; if (d.slice(0, 7) === ym) A.push(r); else if (d.slice(0, 7) === pm && (mode === "month" || d.slice(8, 10) <= dd)) B.push(r); }); la = ym + (mode === "mtd" ? " (1–" + +dd + ")" : ""); lb = pm + (mode === "mtd" ? " (1–" + +dd + ")" : ""); }
+      add(makeLayer(T.name.replace(/\.\w+$/, ""), "file", T.head, A, B, la, lb));
+    }, "pri"]], '<label class="lb">Date column</label><select class="tx" id="dc">' + dc.map(function (c) { return '<option value="' + c.i + '">' + esc(c.h) + "</option>"; }).join("") + '</select><label class="lb">Compare</label><select class="tx" id="md"><option value="mtd">This month to date vs the same days last month</option><option value="month">Latest month vs the month before</option><option value="week">Last 7 days vs the 7 days before</option></select>');
+  }
+  function demo() {
+    var ST = ["Bihar", "Gujarat", "Telangana (AP & TS)", "Maharashtra · Pune", "North East"], PT = ["Bajaj Finance", "HDB", "IDFC First", "DMI", "TVS Credit", "Home Credit"], MD = ["Y300", "V50", "T4", "Y29", "X200"], seed = 7, rnd = function () { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+    var mk = function (n, now) { var R = []; for (var i = 0; i < n; i++) { var st = ST[Math.floor(rnd() * ST.length)], pt = PT[Math.floor(rnd() * PT.length)], sn = Math.floor(rnd() * 12), md = MD[Math.floor(rnd() * MD.length)]; if (now && st === "Bihar" && pt === "DMI" && rnd() < 0.75) continue; if (now && st === "Bihar" && sn === 3 && rnd() < 0.5) continue; R.push([st, pt, st.slice(0, 2).toUpperCase() + "E0" + (1000 + sn), "Store " + (sn + 1) + " " + st.split(" ")[0], md, Math.round(9000 + rnd() * 22000)]); } if (now) for (var k = 0; k < 160; k++) R.push(["Gujarat", "TVS Credit", "GJE01005", "Store 6 Gujarat", "Y300", 15999]); return R; };
+    add(makeLayer("Sample · EMI validations", "file", ["State", "Financier", "Dealer Code", "Dealer Name", "Model", "Invoice Value"], mk(3000, true), mk(3000, false), "Dec 2026 (1–25)", "Nov 2026 (1–25)"));
+  }
+  // ---------- 2 · numbers ----------
+  function val(l, r) { return l.measure < 0 ? 1 : nv(r[l.measure]) || 0; }
+  function inPath(l, r) { for (var k = 0; k < PATH.length; k++) if (String(r[l.levels[k]] == null ? "" : r[l.levels[k]]).trim() !== PATH[k]) return false; return true; }
+  function filtered(l) { return { A: PATH.length ? l.A.filter(function (r) { return inPath(l, r); }) : l.A, B: PATH.length ? l.B.filter(function (r) { return inPath(l, r); }) : l.B }; }
+  function group(l, R, i) { var m = {}; R.forEach(function (r) { var k = String(r[i] == null ? "" : r[i]).trim() || "(blank)"; m[k] = (m[k] || 0) + val(l, r); }); return m; }
+  function tot(l, R) { var s = 0; R.forEach(function (r) { s += val(l, r); }); return s; }
+  function diffBy(l, A, B, i) { var ga = group(l, A, i), gb = group(l, B, i), keys = Object.keys(ga).concat(Object.keys(gb).filter(function (k) { return !(k in ga); })); return keys.map(function (k) { var a = ga[k] || 0, b = gb[k] || 0; return { k: k, a: a, b: b, d: a - b }; }); }
+  var mName = function (l) { return l.measure < 0 ? "rows" : l.head[l.measure]; };
+  // ---------- 3 · map (squarified treemap) ----------
+  function squarify(items, x, y, w, h) {
+    var out = [], tot0 = items.reduce(function (s, it) { return s + it.v; }, 0); if (!tot0) return out;
+    var scale = w * h / tot0, rest = items.map(function (it) { return { it: it, a: it.v * scale }; });
+    function worst(row, side) { var s = 0, mx = 0, mn = Infinity; row.forEach(function (r) { s += r.a; mx = Math.max(mx, r.a); mn = Math.min(mn, r.a); }); return Math.max(side * side * mx / (s * s), s * s / (side * side * mn)); }
+    while (rest.length) {
+      var side = Math.min(w, h), row = [rest[0]], i = 1;
+      while (i < rest.length && worst(row.concat([rest[i]]), side) <= worst(row, side)) { row.push(rest[i]); i++; }
+      var s = row.reduce(function (q, r) { return q + r.a; }, 0), thick = s / side, off = 0;
+      row.forEach(function (r) { var len = r.a / thick; if (w >= h) out.push({ it: r.it, x: x, y: y + off, w: thick, h: len }); else out.push({ it: r.it, x: x + off, y: y, w: len, h: thick }); off += len; });
+      if (w >= h) { x += thick; w -= thick; } else { y += thick; h -= thick; }
+      rest = rest.slice(row.length);
+    }
+    return out;
+  }
+  function col(p, hasB) { if (!hasB) return "#7FA6E8"; var t = Math.max(-1, Math.min(1, p / 40)), c = t < 0 ? [214, 69, 69] : [30, 158, 97], base = [236, 238, 244], k = Math.abs(t); return "rgb(" + base.map(function (b, i) { return Math.round(b + (c[i] - b) * k); }).join(",") + ")"; }
+  function dMap() {
+    var l = CUR, lv = PATH.length, hasB = l.B.length > 0;
+    if (!l.levels.length) { V.innerHTML = '<div class="card">Pick at least one map level in 🗂 Data.</div>'; return; }
+    var F = filtered(l), ta = tot(l, F.A), tb = tot(l, F.B);
+    var h = '<div class="kpi"><div><b>' + fmt(ta) + "</b><span>" + esc(mName(l)) + " · " + esc(l.la) + '</span></div><div><b class="' + (ta >= tb ? "up" : "dn") + '">' + (hasB ? sg(ta - tb) : "—") + "</b><span>change vs " + esc(l.lb) + '</span></div><div><b class="' + (ta >= tb ? "up" : "dn") + '">' + (hasB ? pcs(ta, tb) : "—") + "</b><span>change %</span></div></div>" +
+      '<div class="crumb"><a data-p="0">🇮🇳 All</a>' + PATH.map(function (p, i) { return "<span>›</span><a data-p=\"" + (i + 1) + '">' + esc(p) + "</a>"; }).join("") + "</div>";
+    if (lv >= l.levels.length) { h += '<div class="card">This is the deepest level. <a href="#" id="exh">Explain this →</a></div>'; V.innerHTML = h; wireCrumb(); $("exh").onclick = function (e) { e.preventDefault(); TAB = "explain"; draw(); }; return; }
+    var i = l.levels[lv], D = diffBy(l, F.A, F.B, i).filter(function (x) { return x.a > 0 || x.b > 0; }).sort(function (a, b) { return Math.max(b.a, b.b) - Math.max(a.a, a.b); });
+    var top = D.slice(0, 40), others = D.slice(40), W = Math.min(760, (V.clientWidth || 360)), H = Math.round(W * 0.78);
+    if (others.length) top.push({ k: "Others (" + others.length + ")", a: others.reduce(function (s, x) { return s + x.a; }, 0), b: others.reduce(function (s, x) { return s + x.b; }, 0), other: true });
+    top.forEach(function (x) { x.d = x.a - x.b; x.v = Math.max(x.a, x.b * 0.15, 0.0001); });
+    var R = squarify(top, 0, 0, W, H);
+    h += '<svg id="tm" viewBox="0 0 ' + W + " " + H + '" height="' + H + '">' + R.map(function (r, n) { var x = r.it, p = pc(x.a, x.b), big = r.w > 70 && r.h > 34, fs = Math.max(9, Math.min(15, Math.sqrt(r.w * r.h) / 9)); return '<g data-k="' + n + '"><rect x="' + r.x.toFixed(1) + '" y="' + r.y.toFixed(1) + '" width="' + Math.max(0, r.w - 1.5).toFixed(1) + '" height="' + Math.max(0, r.h - 1.5).toFixed(1) + '" rx="4" fill="' + col(p, hasB) + '"></rect>' + (r.w > 40 && r.h > 18 ? '<text x="' + (r.x + 5).toFixed(1) + '" y="' + (r.y + fs + 3).toFixed(1) + '" font-size="' + fs.toFixed(1) + '" font-weight="700" fill="#1F2347">' + esc(String(x.k).slice(0, Math.floor(r.w / (fs * 0.55)))) + "</text>" : "") + (big ? '<text x="' + (r.x + 5).toFixed(1) + '" y="' + (r.y + fs * 2 + 6).toFixed(1) + '" font-size="' + (fs * 0.85).toFixed(1) + '" fill="#3B3F5C">' + fmt(x.a) + (hasB ? " · " + pcs(x.a, x.b) : "") + "</text>" : "") + "</g>"; }).join("") + "</svg>" +
+      (hasB ? '<div class="legend">−40%<i></i>+40%</div>' : "") + '<div class="hint">Size = ' + esc(mName(l)) + " now · colour = change vs " + esc(l.lb) + " · tap a box to zoom into " + esc(l.head[l.levels[lv + 1]] || "its rows") + ".</div>" +
+      '<div class="card"><h3>' + esc(l.head[i]) + ' — biggest changes</h3><div class="tbw"><table class="tb"><tr><th>' + esc(l.head[i]) + '</th><th class="n">Now</th><th class="n">Before</th><th class="n">Change</th></tr>' + D.slice().sort(function (a, b) { return Math.abs(b.d) - Math.abs(a.d); }).slice(0, 60).map(function (x) { return '<tr data-z="' + esc(x.k) + '" style="cursor:pointer"><td><b>' + esc(x.k) + '</b></td><td class="n">' + fmt(x.a) + '</td><td class="n">' + fmt(x.b) + '</td><td class="n ' + (x.d >= 0 ? "up" : "dn") + '">' + sg(x.d) + " (" + pcs(x.a, x.b) + ")</td></tr>"; }).join("") + "</table></div></div>";
+    V.innerHTML = h; wireCrumb();
+    [].forEach.call(V.querySelectorAll("#tm g"), function (g) { g.onclick = function () { var x = top[+g.dataset.k]; if (!x || x.other) return toast("Small items — see the table below."); PATH.push(x.k); draw(); }; });
+    [].forEach.call(V.querySelectorAll("[data-z]"), function (tr) { tr.onclick = function () { PATH.push(tr.dataset.z); draw(); }; });
+  }
+  function wireCrumb() { [].forEach.call(V.querySelectorAll("[data-p]"), function (a) { a.onclick = function () { PATH = PATH.slice(0, +a.dataset.p); draw(); }; }); }
+  // ---------- 4 · explain: walk down the biggest cause, step by step ----------
+  // dir = -1: what pulled the number down · dir = +1: what pushed it up. At each step pick the column where ONE value carries most of
+  // that direction's movement (among many values), then look only inside that value and repeat.
+  function explainChain(l, dir) {
+    var F = filtered(l), A = F.A, B = F.B, steps = [], used = {};
+    l.levels.slice(0, PATH.length).forEach(function (i) { used[i] = 1; });
+    var dimsAll = l.cols.filter(function (c) { return c.kind === "dim"; }).map(function (c) { return c.i; });
+    for (var depth = 0; depth < 5; depth++) {
+      var best = null;
+      dimsAll.forEach(function (i) {
+        if (used[i]) return;
+        var D = diffBy(l, A, B, i); if (D.length < 2 || D.length > 3000) return;
+        var same = D.filter(function (x) { return dir > 0 ? x.d > 0 : x.d < 0; }).sort(function (a, b) { return Math.abs(b.d) - Math.abs(a.d); });
+        if (!same.length) return;
+        var S = same.reduce(function (s, x) { return s + x.d; }, 0), share = same[0].d / S, score = Math.abs(same[0].d) * Math.sqrt(share) * (1 - 1 / Math.sqrt(D.length + 1)) * (l.levels.indexOf(i) >= 0 ? 1.15 : 1);   // big, concentrated and among many values; map levels read best
+        if (!best || score > best.score) best = { i: i, top: same[0], share: share, S: S, score: score, list: D.slice().sort(function (a, b) { return Math.abs(b.d) - Math.abs(a.d); }).slice(0, 8), n: D.length };
+      });
+      if (!best && !depth) steps.none = true;
+      if (!best || (best.share < 0.3 && depth > 0) || best.share < 0.15) break;
+      steps.push({ col: l.head[best.i], k: best.top.k, a: best.top.a, b: best.top.b, d: best.top.d, share: best.share, of: best.S, list: best.list, n: best.n });
+      used[best.i] = 1;
+      var ii = best.i, kk = best.top.k, f = function (r) { return (String(r[ii] == null ? "" : r[ii]).trim() || "(blank)") === kk; };
+      A = A.filter(f); B = B.filter(f);
+    }
+    return steps;
+  }
+  function chainHtml(steps, dir) {
+    if (steps.none) return '<div class="step">Nothing ' + (dir < 0 ? "fell" : "rose") + ".</div>";
+    if (!steps.length) return '<div class="step">Nothing ' + (dir < 0 ? "fell" : "rose") + " in a way one place explains — the movement is spread thin.</div>";
+    return steps.map(function (s, n) { return '<div class="step">' + (n ? "of which " : "") + "<b>" + esc(s.col) + " = " + esc(s.k) + '</b>: <b class="' + (s.d >= 0 ? "up" : "dn") + '">' + sg(s.d) + "</b> (" + pcs(s.a, s.b) + ')<div class="w">' + Math.round(s.share * 100) + "% of " + (n ? "that " + (dir < 0 ? "fall" : "rise") : "all the " + (dir < 0 ? "falls" : "rises")) + " (" + sg(s.of) + ") · " + fmt(s.b) + " → " + fmt(s.a) + " · among " + s.n + " " + esc(s.col.toLowerCase()) + " values</div></div>"; }).join("");
+  }
+  function dExplain() {
+    var l = CUR; if (!l.B.length) { V.innerHTML = '<div class="card">Explain needs a “before” to compare with. Add the report with two days, or an Excel with a date column.</div>'; return; }
+    var F = filtered(l), ta = tot(l, F.A), tb = tot(l, F.B), net = ta >= tb ? 1 : -1, DN = explainChain(l, -1), UP = explainChain(l, 1), FIRST = net < 0 ? [DN, -1] : [UP, 1], SECOND = net < 0 ? [UP, 1] : [DN, -1], X = { steps: FIRST[0] }, scope = PATH.length ? PATH.join(" › ") : "All India";
+    var h = '<div class="crumb"><a data-p="0">🇮🇳 All</a>' + PATH.map(function (p, i) { return "<span>›</span><a data-p=\"" + (i + 1) + '">' + esc(p) + "</a>"; }).join("") + "</div>" +
+      '<div class="card"><h3>Why did ' + esc(mName(l)) + " " + (ta >= tb ? "rise" : "fall") + " in " + esc(scope) + '?</h3><div style="font-size:15px"><b class="' + (ta >= tb ? "up" : "dn") + '">' + sg(ta - tb) + " (" + pcs(ta, tb) + ")</b> · " + fmt(tb) + " → " + fmt(ta) + '</div><h4 style="margin:12px 0 0">' + (FIRST[1] < 0 ? "🔻 What pulled it down" : "🔺 What pushed it up") + '</h4><div class="chain">' + chainHtml(FIRST[0], FIRST[1]) + '</div><h4 style="margin:4px 0 0">' + (SECOND[1] < 0 ? "🔻 What pulled it down" : "🔺 What pushed it up") + ' <span class="muted" style="font-weight:400;font-size:12px">(working the other way)</span></h4><div class="chain">' + chainHtml(SECOND[0], SECOND[1]) + "</div>" +
+      '<div class="row" style="margin-top:6px"><button class="btn pri grow" id="ai">✨ Tell me the story</button><button class="btn sec" id="cpy">📋 Copy</button></div><div id="aio"></div></div>';
+    FIRST[0].concat(SECOND[0].slice(0, 1)).slice(0, 3).forEach(function (s, n) { var mx = Math.max.apply(null, s.list.map(function (x) { return Math.abs(x.d); }).concat([1])); h += '<div class="card"><h3>' + (n + 1) + ". " + esc(s.col) + " — who moved most</h3>" + s.list.map(function (x) { var w = Math.abs(x.d) / mx * 50; return '<div class="bar"><span class="nm">' + esc(x.k) + '</span><span class="tr"><i style="' + (x.d >= 0 ? "left:50%;width:" + w + "%;background:#1E9E61" : "right:50%;width:" + w + "%;background:#E05757") + '"></i></span><span class="v ' + (x.d >= 0 ? "up" : "dn") + '">' + sg(x.d) + "</span></div>"; }).join("") + "</div>"; });
+    V.innerHTML = h; wireCrumb();
+    var txt = "Why " + mName(l) + " moved in " + scope + ": " + sg(ta - tb) + " (" + pcs(ta, tb) + "), " + fmt(tb) + " → " + fmt(ta) + "\n" + [[DN, "Pulled down by"], [UP, "Pushed up by"]].map(function (p) { return p[1] + ":\n" + (p[0].length ? p[0].map(function (s, n) { return (n ? "  ↳ " : "• ") + s.col + " = " + s.k + ": " + sg(s.d) + " (" + Math.round(s.share * 100) + "%)"; }).join("\n") : "• spread thin"); }).join("\n");
+    $("cpy").onclick = function () { navigator.clipboard.writeText(txt).then(function () { toast("Copied"); }); };
+    $("ai").onclick = function () {
+      var key = l.id + "|" + PATH.join("|") + "|" + l.measure; if (AIX[key]) { $("aio").innerHTML = '<div class="ans">' + esc(AIX[key]) + "</div>"; return; }
+      $("aio").innerHTML = '<div class="loading"><div class="spin"></div>Writing…</div>';
+      var ctx = { dataset: l.name, measure: mName(l), now: l.la, before: l.lb, scope: scope, total: { now: Math.round(ta), before: Math.round(tb) }, pulledDownBy: DN.map(st), pushedUpBy: UP.map(st) }; function st(s) { return { column: s.col, value: s.k, now: Math.round(s.a), before: Math.round(s.b), shareOfThatDirection: Math.round(s.share * 100) + "%", othersInThatColumn: s.list.slice(1, 6).map(function (x) { return { value: x.k, change: Math.round(x.d) }; }) }; }
+      api({ action: "ai-ask", question: "You are the vivo India Business Innovation analyst. Explain in plain English for a busy manager why this number moved: a 2-line headline with the numbers, then what pulled it down and what pushed it up, step by step (what each step means for the business — e.g. a financier pulling back, a store stopping, a model shortage), then 3 concrete checks or actions for the state team. Use only these numbers; say what you can't tell from them. Short bullets, Indian number format.", context: JSON.stringify(ctx).slice(0, 10000), history: [] })
+        .then(function (r) { if (r.ok) AIX[key] = r.text; $("aio").innerHTML = r.ok ? '<div class="ans">' + esc(r.text) + "</div>" : '<div class="err" style="margin-top:8px">' + esc(r.error || "AI busy — try again") + "</div>"; }, function () { $("aio").innerHTML = '<div class="err" style="margin-top:8px">No connection — try again.</div>'; });
+    };
+  }
+  // ---------- 5 · unusual moves: members that moved far away from their parent ----------
+  function dOdd() {
+    var l = CUR; if (!l.B.length) { V.innerHTML = '<div class="card">Unusual moves need a “before” to compare with.</div>'; return; }
+    var out = [], lv = l.levels, SEP = "\u0001";
+    lv.forEach(function (ci, d) {
+      var key = function (r) { return lv.slice(0, d).map(function (i) { return String(r[i] == null ? "" : r[i]).trim(); }).join(SEP); }, groups = {};
+      l.A.forEach(function (r) { var k = key(r); (groups[k] = groups[k] || { A: [], B: [] }).A.push(r); });
+      l.B.forEach(function (r) { var k = key(r); (groups[k] = groups[k] || { A: [], B: [] }).B.push(r); });
+      Object.keys(groups).forEach(function (pk) { var g = groups[pk], ga = tot(l, g.A), gb = tot(l, g.B), path = d ? pk.split(SEP) : []; diffBy(l, g.A, g.B, ci).forEach(function (x) { out.push(Object.assign({ path: path, col: l.head[ci], pa: ga, pb: gb }, x)); }); });
+    });
+    var all = tot(l, l.A) + tot(l, l.B), minV = all / 400;
+    out = out.filter(function (x) { return Math.max(x.a, x.b) >= minV && x.k !== "(blank)"; }).map(function (x) { var exp = x.pb ? x.b * (x.pa / x.pb) : x.b, gap = x.a - exp; x.gap = gap; x.score = Math.abs(gap) / Math.sqrt(Math.max(exp, 1)); x.why = !x.b ? "new — wasn't there before" : !x.a ? "stopped completely" : (gap < 0 ? "fell" : "rose") + " while its " + (x.path.length ? "parent" : "country") + " moved " + pcs(x.pa, x.pb); return x; }).sort(function (a, b) { return b.score - a.score; }).slice(0, 25);
+    V.innerHTML = '<div class="card"><h3>⚡ Moves nobody expected</h3><div class="hint">Each row is a ' + l.levels.map(function (i) { return esc(l.head[i]); }).join(" / ") + " value whose change is far from what its parent's trend predicts — the places to look first.</div>" + (out.length ? out.map(function (x) { return '<div class="lay" data-go="' + esc(JSON.stringify(x.path.concat([x.k]))) + '" style="cursor:pointer"><span style="font-size:18px">' + (x.gap < 0 ? "🔻" : "🔺") + "</span><b>" + esc(x.k) + ' <span class="chip">' + esc(x.col) + "</span>" + (x.path.length ? ' <span class="muted" style="font-weight:400;font-size:11.5px">in ' + esc(x.path.join(" › ")) + "</span>" : "") + '<br><span class="muted" style="font-weight:400;font-size:12px">' + fmt(x.b) + " → " + fmt(x.a) + " · " + esc(x.why) + " · " + (x.gap < 0 ? "" : "+") + fmt(x.gap) + ' vs expected</span></b><span class="' + (x.d >= 0 ? "up" : "dn") + '" style="font-weight:800">' + pcs(x.a, x.b) + "</span></div>"; }).join("") : '<div class="muted">Nothing unusual — every value moved with its parent.</div>') + "</div>";
+    [].forEach.call(V.querySelectorAll("[data-go]"), function (el) { el.onclick = function () { PATH = JSON.parse(el.dataset.go); TAB = "explain"; draw(); }; });
+  }
+  // ---------- 6 · find anything across every layer ----------
+  function dFind() {
+    V.innerHTML = '<div class="card"><h3>🔎 Find a state, partner, store, model or IMEI</h3><input class="tx" id="q" placeholder="Shree Mobiles · BRE010294 · DMI · 356938035643809"><div id="fr"></div></div>';
+    var run = function () {
+      var q = $("q").value.trim().toLowerCase(); if (q.length < 2) { $("fr").innerHTML = ""; return; }
+      var h = "";
+      L.forEach(function (l) {
+        var hit = {}, n = 0;
+        l.cols.forEach(function (c) { if (c.kind !== "dim" && c.kind !== "id") return; [l.A, l.B].forEach(function (R, w) { R.forEach(function (r) { var s = String(r[c.i] == null ? "" : r[c.i]).trim(); if (s && s.toLowerCase().indexOf(q) >= 0) { var k = c.h + "\u0001" + s, x = hit[k] = hit[k] || { col: c.h, v: s, a: 0, b: 0, ra: [], ci: c.i }; if (w) x.b += val(l, r); else { x.a += val(l, r); if (x.ra.length < 3) x.ra.push(r); } } }); }); });
+        var K = Object.keys(hit).slice(0, 12); if (!K.length) return;
+        h += '<h4 style="margin:12px 0 4px">' + (l.src === "vwork" ? "📡 " : "📄 ") + esc(l.name) + "</h4>" + K.map(function (k) { var x = hit[k]; return '<div class="lay"><b>' + esc(x.v) + ' <span class="chip">' + esc(x.col) + '</span><br><span class="muted" style="font-weight:400;font-size:12px">' + esc(mName(l)) + ": " + fmt(x.a) + (l.B.length ? " now · " + fmt(x.b) + " before · " + pcs(x.a, x.b) : "") + "</span>" + (x.ra[0] ? '<br><span class="muted" style="font-weight:400;font-size:11.5px">' + l.levels.map(function (i) { return esc(x.ra[0][i]); }).filter(Boolean).join(" › ") + "</span>" : "") + "</b></div>"; }).join("");
+      });
+      $("fr").innerHTML = h || '<div class="muted" style="margin-top:8px">Not found in any layer.</div>';
+    };
+    var tm; $("q").oninput = function () { clearTimeout(tm); tm = setTimeout(run, 250); };
+  }
+  window.__pageBack = function () { if (PATH.length && (TAB === "map" || TAB === "explain")) { PATH.pop(); draw(); return true; } if (TAB !== "data") { TAB = "data"; draw(); return true; } return false; };
+  window.__TWIN = { L: function () { return L; }, chain: function (d) { return explainChain(CUR, d || -1); } };
+  if (!AUTH || !AUTH.token) { V.innerHTML = '<div class="err">Please log in first.</div>'; return; }
+  api({ action: "tl-use", tool: "twin" });
+  draw();
+})();
+</script>
+</body>
+</html>

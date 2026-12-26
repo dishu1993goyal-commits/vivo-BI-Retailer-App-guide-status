@@ -1277,6 +1277,49 @@ export const LINK_CATALOG = {
 ]
 ]
 },
+"twin.html": {
+"id": "twin",
+"icon": "🧬",
+"name": "vivo BI Twin (map · explain · unusual moves)",
+"ho": false,
+"acts": [
+"ai-ask",
+"tl-use",
+"vai-rep-list",
+"vai-snap-get"
+],
+"tabs": [],
+"feats": [
+[
+"vw",
+"📡 From a saved vWork report"
+],
+[
+"xf",
+"📄 From Excel / CSV"
+],
+[
+"demo",
+"✨ Try with sample data"
+],
+[
+"gomap",
+"🗺 Open the map"
+],
+[
+"goex",
+"🔍 Explain the change"
+],
+[
+"ai",
+"✨ Tell me the story"
+],
+[
+"cpy",
+"📋 Copy"
+]
+]
+},
 "dashupdate.html": {
 "id": "dashupdate",
 "icon": "📊",
