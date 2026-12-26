@@ -45,6 +45,27 @@ export async function addressOf(f, lat, lng) {   // position → address (OpenSt
 // a visitor who took back the consent, or was deleted, goes out of the live log and the pop-ups too
 async function forget(store, L, V) { const fk = "ilkfeed:" + L.byKey, F = (await store.get(fk)) || [], pk = "tlkfeed:" + L.byKey, X = await store.get(pk), nm = (V.f && V.f.name) || "Visitor " + V.v.slice(0, 4); await store.set(fk, F.filter((x) => x.v !== V.v)); if (X && X.items) { X.items = X.items.filter((x) => !(x.id === "i_" + L.id && x.who === nm)); await store.set(pk, X); } }
 const nameE = { agree: "✅ Agreed and opened the page", back: "👀 Came back" };
+// Short-link services that need no account. is.gd is not used any more: Airtel blocks the whole domain, so nobody on that network could open such a link
+// (public list of blocked domains: github.com/qurbat/dnsblocks.in; the two services below are on it for no network).
+const SHORT = { "tinyurl.com": (u, al) => "https://tinyurl.com/api-create.php?url=" + encodeURIComponent(u) + (al ? "&alias=" + encodeURIComponent(al) : ""), "da.gd": (u, al) => "https://da.gd/s?url=" + encodeURIComponent(u) + (al ? "&shorturl=" + encodeURIComponent(al) : "") };
+const DEADS = /^https?:\/\/(www\.)?is\.gd\//i, within = (ms) => { const a = new AbortController(); setTimeout(() => a.abort(), ms); return a.signal; };
+async function makeShort(f, s, u, al) {
+  const r = await f(SHORT[s](u, al), { signal: within(8000), headers: { "user-agent": "vivo-BI-info-links/1.0", accept: "text/plain, */*" } }), x = (await r.text()).trim().replace(/^http:/, "https:").replace("https://www.", "https://");
+  if (!/^https:\/\/[a-z.]+\/[\w-]{3,60}$/i.test(x) || x.split("/")[2] !== s) return { err: al && r.status < 500 ? "This ending is taken or not allowed. Try another one." : s + " refused (" + r.status + ")" };
+  let to = "?"; try { const q = await f(x, { redirect: "manual", signal: within(6000) }), l = (q.headers.get("location") || "").split(/[?#]/)[0].replace(/\/+$/, ""); to = q.status >= 300 && q.status < 400 && l ? (l === u ? "ok" : "bad") : q.status === 404 || q.status === 410 ? "bad" : "?"; } catch (e) { }
+  return to === "bad" ? { err: "The new short link did not lead to the page" } : { short: x, to };   // the link is followed once before anybody gets it
+}
+// one short link per service to a tiny picture of this site: the tool loads it, so the phone itself proves that the service opens on its network
+async function probes(store, f, t, site) {
+  const N = await store.get("ilkn:_img"), same = N && N.site === site; if (same && (Object.keys(SHORT).every((s) => N.r[s]) || t - N.at < 36e5)) return N.r; const r = same ? N.r : {};
+  await Promise.all(Object.keys(SHORT).filter((s) => !r[s]).map(async (s) => { try { const x = await makeShort(f, s, site + "/op/ok.png", ""); if (x.short) r[s] = x.short; } catch (e) { } })); await store.set("ilkn:_img", { at: t, site, r }); return r;
+}
+// GET /api/auth?ilk=<id> — is this page open? (no figures, nothing is counted)   &net=1 — can the server make short links right now? (kept for ten minutes)
+export async function ilkPing(id, net, { store, t, env, f = fetch }) {
+  const L = await store.get("ilk:" + idOk(id)), o = { ok: true, page: !L ? "unknown" : live(L, t) ? "open" : "closed" };
+  if (net) { let N = await store.get("ilkn:_net"); if (!N || t - N.at > 6e5) { N = { at: t, r: {} }; const u = String((env || {}).SITE_URL || "").replace(/\/+$/, "") + "/i/test12"; for (const s in SHORT) { try { const x = await makeShort(f, s, u, ""); N.r[s] = x.err || (x.to === "ok" ? "ok" : "made, not followed"); } catch (e) { N.r[s] = "no answer"; } } await store.set("ilkn:_net", N); } o.short = N.r; o.at = new Date(N.at).toISOString(); }
+  return new Response(JSON.stringify(o), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+}
 
 // ============================================================ public page
 export async function ilkPublic(b, ctx) {
@@ -112,7 +133,7 @@ export async function ilkAction(b, ctx) {
   const me = String(ctx.key || "").toLowerCase(), by = one(rec.fullName || rec.username, 60), a = b.action, id = idOk(b.id), base = async () => ((await store.get("cfg:share")) || {}).origin || "", may = (L) => L && L.id && L.th && (L.byKey === me || rec.master), all = async (p) => (await pmap(await store.list(p), 30, (k) => store.get(k))).filter(Boolean);
   if (a === "ilk-list") {
     const Ls = (await all("ilk:")).filter(may).sort((x, y) => y.at - x.at).slice(0, 400), cnt = {}; (await store.list("ilkv:")).forEach((k) => { const i = k.split(":")[1]; cnt[i] = (cnt[i] || 0) + 1; }); const N = await pmap(Ls, 30, (l) => store.get(nk(l.id)));
-    return J(200, { ok: true, origin: await base(), site: (ctx.env || {}).SITE_URL || "", me, master: !!rec.master, rows: Ls.map((l, i) => ({ id: l.id, t: l.t, kind: l.kind, off: !!l.off, exp: l.exp || 0, at: l.at, upd: l.upd, by: l.by, mine: l.byKey === me, short: l.short || "", pin: !!l.pin, need: l.need, ret: l.ret, c: l.th.c, ent: l.ent, vis: cnt[l.id] || 0, seen: (N[i] || {}).seen || 0, no: (N[i] || {}).no || 0, last: (N[i] || {}).last || 0, max: l.max || 0 })), feed: ((await store.get("ilkfeed:" + me)) || []).slice(-80).reverse() });
+    return J(200, { ok: true, origin: await base(), site: (ctx.env || {}).SITE_URL || "", me, master: !!rec.master, rows: Ls.map((l, i) => ({ id: l.id, t: l.t, kind: l.kind, off: !!l.off, exp: l.exp || 0, at: l.at, upd: l.upd, by: l.by, mine: l.byKey === me, short: DEADS.test(l.short || "") ? "" : l.short || "", was: DEADS.test(l.short || "") ? l.short : "", prev: l.prev || [], alias: l.alias || "", pin: !!l.pin, need: l.need, ret: l.ret, c: l.th.c, ent: l.ent, vis: cnt[l.id] || 0, seen: (N[i] || {}).seen || 0, no: (N[i] || {}).no || 0, last: (N[i] || {}).last || 0, max: l.max || 0 })), feed: ((await store.get("ilkfeed:" + me)) || []).slice(-80).reverse() });
   }
   if (a === "ilk-feed") return J(200, { ok: true, feed: ((await store.get("ilkfeed:" + me)) || []).slice(-120).reverse() });
   if (a === "ilk-set") {
@@ -120,15 +141,20 @@ export async function ilkAction(b, ctx) {
     if (!x.t) return J(400, { ok: false, at: "t", error: "Type a title" }); if (!x.who) return J(400, { ok: false, at: "who", error: "Type the name of the company or person who asks. Visitors have to know it." }); if (x.why.length < 8) return J(400, { ok: false, at: "why", error: "Write in one sentence what the data is for" }); if (!x.ct) return J(400, { ok: false, at: "ct", error: "Type an email or phone for questions" });
     const bad = [].concat(x.own, ...x.bl.filter((q) => q.t === "form").map((q) => q.q || [])).find((q) => BAD.test(q.l)); if (bad) return J(400, { ok: false, at: "own", error: "“" + bad.l + "” can't be asked on such a page. Passwords, codes, ID numbers and bank data don't belong here." });
     if (!old && (await store.list("ilk:")).length >= 800) return J(400, { ok: false, error: "800 links are saved. Delete old ones first." });
-    const L = Object.assign(x, { id: old ? old.id : rid(6), at: old ? old.at : t, by: old ? old.by : by, byKey: old ? old.byKey : me, upd: t, off: old ? old.off : 0, short: old ? old.short : "", alias: old ? old.alias : "", cv: old ? old.cv : 1, pin: b.pin === "" ? "" : b.pin ? hashPin(one(b.pin, 12)) : old ? old.pin || "" : "" }); if (old && sig(old) !== sig(L)) L.cv = old.cv + 1;
+    const L = Object.assign(x, { id: old ? old.id : rid(6), at: old ? old.at : t, by: old ? old.by : by, byKey: old ? old.byKey : me, upd: t, off: old ? old.off : 0, short: old ? old.short : "", alias: old ? old.alias : "", prev: old ? old.prev || [] : [], cv: old ? old.cv : 1, pin: b.pin === "" ? "" : b.pin ? hashPin(one(b.pin, 12)) : old ? old.pin || "" : "" }); if (old && sig(old) !== sig(L)) L.cv = old.cv + 1;
     if (!old || L.cv !== old.cv) await store.set(`ilkc:${L.id}:${L.cv}`, { at: t, by, t: L.t, who: L.who, ct: L.ct, why: L.why, need: L.need, own: L.own, terms: L.terms, ret: L.ret, vmail: L.vmail }); await store.set("ilk:" + L.id, L); if (ctx.logEvent && !old) await ctx.logEvent(store, t, app, rec, "info-link", { device: L.t.slice(0, 50), ver: "" });
     return J(200, { ok: true, link: Object.assign({}, L, { pin: !!L.pin }), renew: !!old && L.cv !== old.cv });
   }
-  if (a === "ilk-short") {
-    const L = await store.get("ilk:" + id); if (!may(L)) return J(403, { ok: false, error: "Not your link" }); const org = (await base()) || (ctx.env || {}).SITE_URL || one(b.site, 120).replace(/\/+$/, ""); if (!/^https:\/\//.test(org)) return J(400, { ok: false, error: "The address of the site is not known" }); const u = org.replace(/\/+$/, "") + "/i/" + L.id, al = String(b.alias || "").trim().replace(/[^A-Za-z0-9_]/g, "").slice(0, 30), f = ctx.aiFetch || fetch, sv = ["is.gd", "tinyurl.com"].includes(b.svc) ? [b.svc] : ["is.gd", "tinyurl.com"]; let err = "";
-    if (al && al.length < 5) return J(400, { ok: false, error: "The own ending needs at least 5 letters or digits" });
-    for (const s of sv) { try { const r = await f(s === "is.gd" ? "https://is.gd/create.php?format=json&url=" + encodeURIComponent(u) + (al ? "&shorturl=" + al : "") : "https://tinyurl.com/api-create.php?url=" + encodeURIComponent(u) + (al ? "&alias=" + al : "")), x = (await r.text()).trim(); let sh = ""; if (s === "is.gd") { try { const o = JSON.parse(x); sh = o.shorturl || ""; if (!sh) err = o.errormessage || "is.gd refused"; } catch (e) { err = "is.gd refused"; } } else if (/^https?:\/\/(www\.)?tinyurl\.com\/[\w-]+$/.test(x)) sh = x.replace(/^http:/, "https:"); else err = al ? "This ending is taken already" : "TinyURL refused"; if (/^https:\/\/(is\.gd|tinyurl\.com)\/[\w-]+$/.test(sh)) { L.short = sh; L.alias = al; L.sfor = u; await store.set("ilk:" + id, L); return J(200, { ok: true, short: sh }); } } catch (e) { err = "The short-link service didn't answer"; } }
-    return J(502, { ok: false, error: one(err || "No short link", 160) + (al ? ". Try another ending." : "") });
+  if (a === "ilk-net") { const site = String((ctx.env || {}).SITE_URL || one(b.site, 120)).replace(/\/+$/, ""); return J(200, { ok: true, probe: /^https:\/\//.test(site) ? await probes(store, ctx.aiFetch || fetch, t, site) : {} }); }
+  if (a === "ilk-short") {   // skip: services that the caller's network blocks
+    const L = await store.get("ilk:" + id); if (!may(L)) return J(403, { ok: false, error: "Not your link" }); const org = (await base()) || (ctx.env || {}).SITE_URL || one(b.site, 120).replace(/\/+$/, ""); if (!/^https:\/\//.test(org)) return J(400, { ok: false, error: "The address of the site is not known" }); const u = org.replace(/\/+$/, "") + "/i/" + L.id, al = String(b.alias || "").trim().replace(/\s+/g, "-").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 30), f = ctx.aiFetch || fetch, skip = arr(b.skip, 6, (x) => String(x)), sv = Object.keys(SHORT).filter((x) => !skip.includes(x)); let err = "";
+    if (b.alias && al.length < 5) return J(400, { ok: false, error: "The own ending needs at least 5 letters or digits" });
+    for (const s of sv.length ? sv : Object.keys(SHORT)) {
+      let x; try { x = await makeShort(f, s, u, al); } catch (e) { x = { err: s + " didn't answer" }; }
+      if (x.short) { const W = await store.get("ilk:" + id); if (W.short && W.short !== x.short) W.prev = [...new Set([W.short].concat(W.prev || []))].filter((y) => y !== x.short).slice(0, 5); W.short = x.short; W.alias = al; W.sfor = u; await store.set("ilk:" + id, W); return J(200, { ok: true, short: x.short, prev: W.prev || [], checked: x.to === "ok" }); }
+      err = x.err; if (al) break;
+    }
+    return J(502, { ok: false, error: one(err || "No short link", 160) });
   }
   if (a === "ilk-ai") {
     const text = S(b.text, 16000); if (text.length < 10) return J(400, { ok: false, error: "Describe the page in one or two sentences, or paste a text" }); if (!(await quota(store, t, app + ":" + me, "ilkai", 60))) return J(429, { ok: false, error: "60 drafts today. Please continue tomorrow." });
