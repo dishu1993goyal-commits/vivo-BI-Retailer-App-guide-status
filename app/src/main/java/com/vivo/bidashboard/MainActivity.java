@@ -2790,6 +2790,19 @@ public class MainActivity extends FragmentActivity {
         public void surveysChanged() { ui.post(MainActivity.this::refreshNotify); }
         @JavascriptInterface
         public void keepScreen(boolean on) { ui.post(() -> { pageKeep = on; keepScreenNow(); }); }
+        // 🛡️ Garantie API tester (HO app): one call to Garantie from the network of this phone. The key comes with the call and is not kept.
+        @JavascriptInterface
+        public void garCall(String req, String json) {
+            if (STATE_APP || req == null || !req.matches("[\\w-]{4,60}")) return;
+            ui.post(() -> {
+                String at = surveyWeb == null ? null : surveyWeb.getUrl();
+                if (at == null || !at.startsWith(START_URL) || !at.substring(START_URL.length()).matches("garantie(\\.html)?([?#].*)?")) return;
+                new Thread(() -> {
+                    final String js = "window.__garRes&&window.__garRes(" + JSONObject.quote(req) + "," + JSONObject.quote(garSend(json).toString()) + ")";
+                    ui.post(() -> { if (surveyWeb != null) surveyWeb.evaluateJavascript(js, null); });
+                }).start();
+            });
+        }
         // ✨ vChat AI bubble (accessibility service): "on" when switched on in the phone's Accessibility settings
         @JavascriptInterface
         public String vchatAi() {
@@ -2912,6 +2925,42 @@ public class MainActivity extends FragmentActivity {
 
         @JavascriptInterface
         public void deleteCred(String id) { if (id != null) portalPrefs().edit().remove(portalPrefKey(id)).apply(); }
+    }
+
+    /** Only https addresses of garantie.in under /api/. Sent once: no redirects, no silent second try. */
+    private static JSONObject garSend(String json) {
+        long t0 = System.currentTimeMillis();
+        HttpURLConnection c = null;
+        try {
+            JSONObject q = new JSONObject(json == null ? "{}" : json);
+            URL u = new URL(q.optString("url"));
+            String h = u.getHost() == null ? "" : u.getHost().toLowerCase(java.util.Locale.ROOT);
+            if (!"https".equals(u.getProtocol()) || !(h.equals("garantie.in") || h.endsWith(".garantie.in")) || (u.getPort() != -1 && u.getPort() != 443) || u.getUserInfo() != null || !u.getPath().startsWith("/api/"))
+                return obj("ok", false, "err", "Only the addresses of Garantie's API can be called");
+            boolean get = "GET".equals(q.optString("m"));
+            String k = q.optString("key");
+            if (!k.isEmpty() && !k.matches("[\\x21-\\x7E]{1,400}")) return obj("ok", false, "err", "The Auth-Key contains characters that can't be sent");
+            c = (HttpURLConnection) u.openConnection();
+            c.setInstanceFollowRedirects(false); c.setUseCaches(false); c.setConnectTimeout(10000); c.setReadTimeout(12000);
+            c.setRequestMethod(get ? "GET" : "POST");
+            c.setRequestProperty("Accept", "application/json"); c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("Connection", "close");
+            if (!k.isEmpty()) c.setRequestProperty("Auth-Key", k);
+            if (!get) {
+                byte[] b = q.optString("raw").getBytes(StandardCharsets.UTF_8);
+                c.setDoOutput(true); c.setFixedLengthStreamingMode(b.length);
+                try (java.io.OutputStream os = c.getOutputStream()) { os.write(b); }
+            }
+            int st = c.getResponseCode();
+            java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+            try (InputStream in = st >= 400 ? c.getErrorStream() : c.getInputStream()) {
+                if (in != null) { byte[] b = new byte[16384]; int n; while (o.size() < 2000000 && (n = in.read(b)) > 0) o.write(b, 0, n); }
+            }
+            return obj("ok", true, "status", st, "ms", System.currentTimeMillis() - t0, "text", new String(o.toByteArray(), StandardCharsets.UTF_8));
+        } catch (java.net.SocketTimeoutException e) { return obj("ok", true, "status", 0, "ms", System.currentTimeMillis() - t0, "text", "", "err", "No answer in time");
+        } catch (java.net.UnknownHostException e) { return obj("ok", true, "status", 0, "ms", System.currentTimeMillis() - t0, "text", "", "err", "Garantie's address wasn't found. Check the internet connection of this phone.");
+        } catch (javax.net.ssl.SSLException e) { return obj("ok", true, "status", 0, "ms", System.currentTimeMillis() - t0, "text", "", "err", "The secure connection to Garantie failed");
+        } catch (Throwable e) { return obj("ok", true, "status", 0, "ms", System.currentTimeMillis() - t0, "text", "", "err", "The connection to Garantie failed");
+        } finally { if (c != null) c.disconnect(); }
     }
 
     // ---------- Partner portals: partner websites inside the app, signed in automatically ----------
