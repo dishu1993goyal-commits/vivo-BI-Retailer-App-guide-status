@@ -1174,7 +1174,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
     if (/^vrs-/.test(b.action)) { const { vrsAction } = await import("./vrs-core.mjs"); return vrsAction(b, surveyCtx()); }   // 🧾 VRS invoice studio
     if (/^pco-/.test(b.action)) { const { pcoAction } = await import("./pco-core.mjs"); return pcoAction(b, surveyCtx()); }   // 📄 Project one-pagers
     if (/^ims-/.test(b.action)) { const { imsAction } = await import("./ims-core.mjs"); return imsAction(b, Object.assign(surveyCtx(), { apiFetch: mailFetch })); }   // 🔎 IMEI search engine
-    if (/^ilk-/.test(b.action)) { const { ilkAction } = await import("./ilk-core.mjs"); return ilkAction(b, surveyCtx()); }   // 🔗 info links
+    if (/^ilk-/.test(b.action)) { const { ilkAction } = await import("./ilk-core.mjs"); return ilkAction(b, Object.assign(surveyCtx(), { mailFetch, waFetch: mailFetch })); }   // 🔗 info links
     if (/^dpd-/.test(b.action)) { const { dpdpAction } = await import("./dpdp-core.mjs"); return dpdpAction(b, surveyCtx()); }   // 🛡️ DPDP kit
     if (/^lab-/.test(b.action)) { if (rec.linkOnly) return json(403, { ok: false, error: "Not available on a shared link." }); const { labAction } = await import("./lab-core.mjs"); return labAction(b, Object.assign(surveyCtx(), labTest || {})); }   // 🧪 API Lab
     if (/^lact-/.test(b.action)) { const { lateactAction } = await import("./lateact-core.mjs"); return lateactAction(b, surveyCtx()); }   // 🕵️ late activation analysis

@@ -10,6 +10,7 @@ for src, dst in [('imei.src.html', 'portalbot-imei.html'), ('onepagers.src.html'
     except FileNotFoundError: continue
     t = t.replace('/*@@CSS@@*/', css).replace('  /*@@CORE@@*/', core)
     t = re.sub(r'/\*@@INC:([\w.-]+)@@\*/', lambda m: open('/home/claude/site-branch/tools/pages/inc/' + m.group(1), encoding='utf-8').read(), t)
+    if '/*@@ILKMIX@@*/' in t: t = t.replace('/*@@ILKMIX@@*/', re.sub(r'^export ', '', open('/home/claude/site-branch/netlify/lib/ilk-mix.mjs', encoding='utf-8').read(), flags=re.M))   # 🔗 Info links: the preview fills in the details of a person with the server's own functions
     if '/*@@LGHELP@@*/' in t:   # 🧪 API Lab reads the saved logs with the same helpers as 📜 API logs (one source: prodperm.src.html)
         _pp = open('/home/claude/site-branch/tools/pages/prodperm.src.html', encoding='utf-8').read(); _a, _b = _pp.index('  var OLD_NEW = {'), _pp.index('/*@@INC:lgcore.js@@*/'); t = t.replace('/*@@LGHELP@@*/', _pp[_a:_b])
         _c, _d = _pp.index('  function evCols(H) {'), _pp.index('  var EV_DIMS = ['); _e, _f0 = _pp.index('  function ymdAny(v) {'), _pp.index('  function evRecs(run) {'); _g0, _h = _pp.index('  var EV_ALT = {'), _pp.index('  function evMapPanel(run, C) {'); t = t.replace('/*@@EVHELP@@*/', _pp[_c:_d] + _pp[_e:_f0] + _pp[_g0:_h])
