@@ -17,6 +17,7 @@
     if (d.biAi === "watch") chrome.runtime.sendMessage({ t: "autoWatch", watch: d.watch || null }, function () { void chrome.runtime.lastError; window.postMessage({ biAiAck: { ok: true, watch: true } }, "*"); });   // ⏱ AI Watch: re-read the saved vWork pages every N minutes in the hours
     if (d.biAi === "state") chrome.storage.local.get(["biaiTok", "biaiOff"], function (v) { window.postMessage({ biAiState: { on: !!v.biaiTok && !v.biaiOff } }, "*"); });
     if (d.biAi === "sites" || d.biAi === "sitesSync") chrome.runtime.sendMessage({ t: d.biAi === "sites" ? "sitesOpen" : "sitesSync" }, function (r) { void chrome.runtime.lastError; window.postMessage({ biAiSites: r || { ok: false } }, "*"); });   // 🌐 apps & websites: open the helper's settings / pick up changes made in BI
+    if (d.biGar === "call") chrome.runtime.sendMessage({ t: "garcall", url: d.url, m: d.m, raw: d.raw, key: d.key }, function (r) { void chrome.runtime.lastError; window.postMessage({ biGarRes: Object.assign({ req: d.req }, r || { ok: false, err: "The helper didn't answer. Reload this page." }) }, "*"); });   // Garantie API tester
     if (d.biX === "state") chrome.runtime.sendMessage({ t: "xstate" }, function (r) { window.postMessage({ biXState: r || { ok: false } }, "*"); });
   });
   chrome.runtime.onMessage.addListener(function (m) {

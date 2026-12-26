@@ -963,7 +963,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
     "kb-list", "kb-read", "kb-get", "kb-att", "kb-save", "kb-delete",
     "aff-catalog", "aff-model", "aff-many", "aff-states", "aff-report-add", "aff-report-delete", "aff-report-verify", "aff-photo", "aff-refresh", "aff-hide", "aff-status", "aff-refresh-stale", "aff-keys", "aff-keys-test", "aff-model-edit", "aff-images", "aff-tpl-get", "aff-tpl-set", "aff-report-bulk", "aff-report-ai", "aff-amounts",
     "admin-security", "admin-set-auth", "admin-pwreq-decide", "admin-email-test", "admin-email-config", "admin-admin-emails", "vchat-link", "vdir-get", "vdir-import", "vdir-upsert", "vdir-delete", "vdir-unlink"];
-  const NEW_PREFIX = /^(lab|cl|pdk|hot|rh|vx|bp|ph|ap|cr|dx|cs|vg|rpl|bot|eapi|hr|pc|ms|xm|oa|st|pp|sq|sf|tlk|ux|mod|faq|help|esc|flow|scheme|disp|hyg|quiz|poll|wall|recog|people|engage|autorep|inv|cust|ct|cxx|master|tl|sc|ml|theme|bnr|map|face|ins|board|cal|fest|launch|mkt|tr|my|acc|ds|pm|pt|rw|nl|ag|geo|store|phub|advis|scha|rp|pln|spol|roledir|rtp|iub|so|roi|fc|cmp|aid|man|bm|sal|kh|lh|ls|lt|mp|cv|du|ar|vbm|vmis|vai|meet|itb|r360|vcmd|gl|uat|xmap|mm|lin|apb|rad|au|uic|brd|sapi|lact|alg|vrs|fsw|de|mb|wr|agc|rly|trc|liv|rqd|crs|pdv|pco|dpd|ilk)-/;
+  const NEW_PREFIX = /^(lab|cl|pdk|hot|rh|vx|bp|ph|ap|cr|dx|cs|vg|rpl|bot|eapi|hr|pc|ms|xm|oa|st|pp|sq|sf|tlk|ux|mod|faq|help|esc|flow|scheme|disp|hyg|quiz|poll|wall|recog|people|engage|autorep|inv|cust|ct|cxx|master|tl|sc|ml|theme|bnr|map|face|ins|board|cal|fest|launch|mkt|tr|my|acc|ds|pm|pt|rw|nl|ag|geo|store|phub|advis|scha|rp|pln|spol|roledir|rtp|iub|so|roi|fc|cmp|aid|man|bm|sal|kh|lh|ls|lt|mp|cv|du|ar|vbm|vmis|vai|meet|itb|r360|vcmd|gl|uat|xmap|mm|lin|apb|rad|au|uic|brd|sapi|lact|alg|vrs|fsw|de|mb|wr|agc|rly|trc|liv|rqd|crs|pdv|pco|dpd|ilk|gar)-/;
   if (SESSION_ACTIONS.includes(b.action) || NEW_PREFIX.test(b.action) || b.action === "hub" || b.action === "hub-seen" || b.action === "hub-seen-get") {
     const key = userKey(b.username), lnk = /^lnk_/i.test(String(b.username || "")), recKey = key ? (lnk ? "lnkuser:" + key : uKeyOf(key)) : "";
     const rec = key ? await store.get(recKey) : null;
@@ -1018,6 +1018,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
       if (p === "crs") return (await import("./rescue-core.mjs")).crsAction(b, X);
       return (await import("./pdev-core.mjs")).pdvAction(b, X);
     }
+    if (b.action.startsWith("gar-")) return (await import("./garantie-core.mjs")).garAction(b, { store, t, app, key, rec, env, aiFetch, askAI, apiFetch: mailFetch, ip: cliOf(req).ip, siteUrl: env.SITE_URL || "" });   // 🛡 Garantie API tester (V-Shield plans for VRS)
     if (b.action.startsWith("vai-")) { if (rec.linkOnly) return json(403, { ok: false, error: "Not available on a shared link." }); return vaiOwner(b, { store, t, app, key, rec, env, aiFetch, askAI, jobFetch, siteUrl: env.SITE_URL || "" }); }
     if (b.action.startsWith("vdir-")) return vchatAdminAction(b, { store, t, app, rec, pool, normalizePhone, logEvent });
     const surveyCtx = () => ({ store, t, app, rec, key, who, sameUser, userKey, pool, logEvent, askAI, env, aiFetch });

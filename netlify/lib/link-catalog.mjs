@@ -2265,6 +2265,8 @@ export const LINK_CATALOG = {
 "name": "VRS invoice studio (EBO, V-Shield)",
 "ho": true,
 "acts": [
+"gar-call",
+"gar-plans",
 "tl-use",
 "vrs-ai",
 "vrs-get",
@@ -2378,12 +2380,16 @@ export const LINK_CATALOG = {
 "Use GSTINs, number and date of the code"
 ],
 [
+"glk",
+"Look up a plan at Garantie"
+],
+[
 "pdes",
 "Open in the designer"
 ],
 [
 "pdl",
-"⬇️ PDF of both"
+"⬇️ PDF"
 ],
 [
 "gcp",

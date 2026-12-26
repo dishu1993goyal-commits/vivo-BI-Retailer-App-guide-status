@@ -158,8 +158,21 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     .then(reply, () => reply({ ok: false, error: "No connection to the BI server." }));
   return true;
 });
+// Garantie API tester: one call from this computer's network, because Garantie only answers addresses it has on its list. Only the BI site may ask, only https://….garantie.in/api/…
+// The key comes from the page for this one call and isn't kept here.
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
-  if (m && (m.t === "xrun" || m.t === "xstop" || m.t === "xstate" || m.t === "aicall" || m.t === "aiLive" || m.t === "aifetch" || m.t === "autoMine" || m.t === "autoNext" || m.t === "autoRun" || m.t === "autoSched" || /^sites(Sync|Open|Apply|Op)$/.test(m.t))) return false;
+  if (!m || m.t !== "garcall") return false;
+  let u, from = ""; try { u = new URL(m.url); from = new URL((sender.tab && sender.tab.url) || sender.url || "").origin; } catch (e) { reply({ ok: false, err: "The address isn't valid" }); return false; }
+  if (u.protocol !== "https:" || !/(^|\.)garantie\.in$/i.test(u.hostname) || !u.pathname.startsWith("/api/")) { reply({ ok: false, err: "Only calls to Garantie are allowed" }); return false; }
+  if (from !== BI_SITE && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(from)) { reply({ ok: false, err: "Only the BI site may use this" }); return false; }
+  const get = m.m === "GET", h = { "Content-Type": "application/json", Accept: "application/json" }, t0 = Date.now(), ac = new AbortController(), to = setTimeout(() => ac.abort(), 20000); if (typeof m.key === "string" && m.key) h["Auth-Key"] = m.key.slice(0, 400);
+  fetch(u.href, Object.assign({ method: get ? "GET" : "POST", headers: h, credentials: "omit", cache: "no-store", redirect: "manual", signal: ac.signal }, get ? {} : { body: String(m.raw || "").slice(0, 20000) }))
+    .then(async (r) => reply(r.type === "opaqueredirect" ? { ok: true, status: 0, ms: Date.now() - t0, text: "", err: "Garantie's server points to another address. Check the address in Set-up." } : { ok: true, status: r.status, ms: Date.now() - t0, text: (await r.text()).slice(0, 60000) }))
+    .catch((e) => reply({ ok: true, status: 0, ms: Date.now() - t0, text: "", err: e && e.name === "AbortError" ? "No answer within 20 seconds" : "Garantie's server can't be reached from this computer" })).finally(() => clearTimeout(to));
+  return true;
+});
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (m && (m.t === "xrun" || m.t === "xstop" || m.t === "xstate" || m.t === "aicall" || m.t === "aiLive" || m.t === "aifetch" || m.t === "autoMine" || m.t === "autoNext" || m.t === "autoRun" || m.t === "autoSched" || m.t === "garcall" || /^sites(Sync|Open|Apply|Op)$/.test(m.t))) return false;
   (async () => {
     if (m.t === "xrun" || m.t === "xstop" || m.t === "xstate") return;   // handled in runner.js
     if (m.t === "stop") { if (RUN) send({ s: "stopped", mode: "vw", id: RUN.job.id, rep: RUN.job.rep, msg: "Stopped" }, true); return reply({ ok: true }); }
