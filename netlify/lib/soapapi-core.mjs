@@ -132,13 +132,14 @@ export async function soapApiAction(b, ctx) {
     const body = envelope(op, v), masked = envelope(op, Object.assign({}, v, pwK ? { [pwK]: "••••••" } : {}));
     const t0 = Date.now(); let status = 0, text = "", err = "";
     try {
-      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 20000);
+      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), Math.min(20000, ctx.tmo || 20000));
       const r = await apiFetch(url, { method: "POST", headers: { "Content-Type": "text/xml; charset=utf-8", SOAPAction: '"' + NS + op + '"' }, body, signal: ac.signal });
       clearTimeout(tm); status = r.status; text = (await r.text()).slice(0, 200000);
-    } catch (e) { err = e && e.name === "AbortError" ? "No answer from the API in 20 seconds" : "Couldn't reach the API: " + (e && e.message || e); }
+    } catch (e) { err = e && e.name === "AbortError" ? "No answer from the API in " + Math.round(Math.min(20000, ctx.tmo || 20000) / 1000) + " seconds" : "Couldn't reach the API: " + (e && e.message || e); }
     const ms = Date.now() - t0, R = err ? { fields: {} } : readSoap(op, text), V = err ? { ok: false, kind: "net", code: "", t: "Not reached", why: err } : status >= 500 && !R.fault ? { ok: false, kind: "http", code: String(status), t: "HTTP " + status, why: text.slice(0, 300) } : verdict(op, R);
     if (V.ok && o.grp === "block" && o.res !== "act") await UW.winBlocked(store, "old", "prod", imeiV, company, op, t);
     if (V.ok && o.grp === "unblock") await UW.winReleased(store, "old", "prod", imeiV);
+    if (!ctx.noims && /^\d{15}$/.test(imeiV)) try { const I = await import("./ims-core.mjs"), R0 = I.oldRes(V); await I.noteTest(store, imeiV, { sys: "old", env: "prod", ep: op, ok: R0.ok, st: R0.st, code: R0.code, msg: R0.msg, co: company, by, at: t, ms }); await I.noteLast(store, [[imeiV, t]]); } catch (x) { }   // 🔎 the same result stands in the IMEI search engine
     const L = (await store.get("sapilog")) || [];
     L.unshift({ at: t, by, op, imei: str(v.strIMEINo || v.IMEINo || v.imei || v.imeiNO, 20), company, ok: V.ok, code: V.code, t: V.t, why: str(V.why, 300), ms, req: masked.slice(0, 6000), res: text.slice(0, 12000), status });
     await store.set("sapilog", L.slice(0, 300));

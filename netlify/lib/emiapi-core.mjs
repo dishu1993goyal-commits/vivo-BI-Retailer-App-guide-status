@@ -199,7 +199,7 @@ export async function emiApiAction(b, ctx) {
     }
     const t0 = Date.now(); let status = 0, text = "", err = "", rh = {};
     try {
-      const ac = new AbortController(), to = setTimeout(() => ac.abort(), 9000);
+      const ac = new AbortController(), to = setTimeout(() => ac.abort(), Math.min(9000, ctx.tmo || 9000));
       const r = await apiFetch(url, { method: "POST", headers, body: raw, signal: ac.signal });
       clearTimeout(to);
       status = r.status; text = (await r.text()).slice(0, 30000);
@@ -219,6 +219,7 @@ export async function emiApiAction(b, ctx) {
       code: res && (res.code != null && /^\d+$/.test(String(res.code)) ? +res.code : res.code), errorCode: res && (res.errorCode || (res.result && res.result.errorCode)) || "", message: res && (res.message || res.msg) || "", success: res ? !!res.success : null,
       processStatus: d.processStatus === undefined ? null : d.processStatus === true || d.processStatus === "true", errorMessage: d.errorMessage || "", traceId: res && (res.traceId || (res.result && res.result.traceId)) || "" };
     if (!ctx.nolog) await store.set("eapilog:" + log.id, log);   // agents that ask often keep their own record
+    if (!ctx.noims && !ctx.nolog && /^\d{15}$/.test(imeiV) && sig === "ok") try { const I = await import("./ims-core.mjs"), R = I.newRes(log); await I.noteTest(store, imeiV, { sys: "new", env: e, ep, ok: R.ok, st: R.st, code: R.code, msg: R.msg, co: b.cred || coName, by, at: t, ms }); await I.noteLast(store, [[imeiV, t]]); } catch (x) { }   // 🔎 the same result stands in the IMEI search engine
     if (log.processStatus === true && ep === "processInstallment") await UW.winBlocked(store, "new", e, imeiV, b.cred || coName, ep, t);
     if (log.processStatus === true && ep === "releaseInstallment") await UW.winReleased(store, "new", e, imeiV);
     return json(200, { ok: true, call: log, headers: rh, rawFull: raw, sent: { url, headers: { "Content-Type": "application/json", gwSignature: headers.gwSignature ? log.sigShown : "(not sent)" } } });

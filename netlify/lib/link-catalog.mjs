@@ -6266,6 +6266,10 @@ export const LINK_CATALOG = {
 "📋 Paste from Excel"
 ],
 [
+"bims",
+"🔎 Find IMEIs in vWork"
+],
+[
 "brun",
 "▶ Test selected"
 ],
@@ -6507,6 +6511,10 @@ export const LINK_CATALOG = {
 [
 "xall",
 "⬇ Export all"
+],
+[
+"bims",
+"🔎 Find IMEIs in vWork"
 ],
 [
 "use",

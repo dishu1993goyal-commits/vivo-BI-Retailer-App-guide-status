@@ -634,6 +634,605 @@
   }
   function eimLoad() { try { return JSON.parse(sessionStorage.getItem("__bieim") || "null"); } catch (e) { return null; } }
   function eimSave(E) { try { sessionStorage.setItem("__bieim", JSON.stringify(E)); } catch (e) { } }
+  /*@@IMS*/
+  // ================= 🔎 IMEI search engine (tools/robots/ims.js, put into vivo_evd.js by tools/pages/build.py) =================
+  //   job = { id, mode: "evd", op: "ims", imeis: ["15 digits", …], co: "" | company | [companies], want: { f, i, v }, know: { imei: company }, cos: [company, …],
+  //           al: { platform text: company }, tpl: { f, i, v, sw }, all: 1 (look in every company), slow: 1 (screen only) }
+  //   f = Report → Factory → Indian IMEI…            : Platform/State of every IMEI (the state company)
+  //   i = Warehouse → Inventory Management → String Query, with that state company chosen at the top right
+  //   v = EMI Mgmt → Affordability Mgmt → EMI validation detail (only when asked for)
+  //   First time it works on the screen like a person: every filter emptied, IMEIs typed into the search box, answer read. It remembers which question
+  //   the page asked vWork, and from then on asks the same question directly for all IMEIs at once. When that fails, it goes back to the screen.
+  //   It only looks: nothing is changed, saved or exported; the company chosen in vWork is put back at the end.
+  var IR = {
+    f: { lab: "Factory report", app: /^factory$/i, sec: /^report$/i, menu: /^indian\s*imei/i },
+    i: { lab: "Inventory management", app: /^inventory\s*management$/i, sec: /^warehouse$/i, menu: /^string\s*query$/i },
+    v: { lab: "EMI validation detail", app: /^emi\s*mgmt$/i, sec: null, grp: /^affordability\s*mgmt$/i, menu: /^emi\s*validation\s*det(ail)?s?\.*…?$/i }
+  };
+  var IM15 = /^\d{15}$/, IMMASK = /^\d{3,9}\*{2,9}\d{2,8}$/, COKEY = /comp|org|tenant|corp|agency|agent|branch|platf|belong|subsid|cid$/i, SECRETH = /token|auth|cookie|sign|ticket|session|passw|secret|nonce|timestamp|trace|csrf|xsrf/i;
+  // ---------- network: every question of the page with its answer (kept in this page only)
+  function imsHook(w) {
+    if (!w || w.__biImsNet) return; var N; try { N = w.__biImsNet = []; } catch (e) { return; } var n = 0;
+    var start = function (r) { r.at = Date.now(); r.done = 0; r.w = w; r.no = ++n; N.push(r); if (N.length > 120) N.shift(); return r; };
+    var keepT = function (r, ct) { return (W.__biImsOn || r.no < 110) && !/event-stream|image|video|audio|font|zip|pdf|octet|excel|spreadsheet/i.test(ct || ""); };   // files and live streams are left alone
+    var end = function (r, st, t) { r.st = st; r.done = Date.now(); if (t && (W.__biImsOn ? t.length < 4e6 : r.no < 110 && t.length < 6e5) && /^\s*[\[{]/.test(t)) r.t = t; else r.t = ""; var sz = 0; for (var i = N.length - 1; i >= 0; i--) { sz += (N[i].t || "").length; if (sz > 14e6) N[i].t = ""; } if (W.__biImsWake) try { W.__biImsWake(); } catch (e) { } };
+    var abs = function (u) { try { return new w.URL(String(u), w.location.href).href; } catch (e) { return String(u || ""); } }, bodyS = function (b) { return typeof b === "string" ? b : b == null ? "" : (w.URLSearchParams && b instanceof w.URLSearchParams) ? b.toString() : (w.FormData && b instanceof w.FormData) ? fdS(b) : null; };
+    try { var of = w.fetch; if (of) w.fetch = function (inp, init) { var r = null; try { r = start({ u: abs(typeof inp === "string" ? inp : inp && inp.url || inp), m: String((init && init.method) || (inp && inp.method) || "GET").toUpperCase(), h: Object.assign({}, hdrObj(inp && inp.headers), hdrObj(init && init.headers)), b: bodyS(init && init.body) }); } catch (e) { } return of.apply(this, arguments).then(function (x) { try { if (r && !keepT(r, x.headers.get("content-type"))) end(r, x.status, ""); else if (r) x.clone().text().then(function (t) { end(r, x.status, t); }, function () { end(r, x.status, ""); }); } catch (e) { } return x; }, function (e) { if (r) end(r, 0, ""); throw e; }); }; } catch (e) { }
+    try {
+      var XP = w.XMLHttpRequest.prototype, XO = XP.open, XH = XP.setRequestHeader, XS = XP.send;
+      XP.open = function (m, u) { try { this.__bi = { u: abs(u), m: String(m || "GET").toUpperCase(), h: {} }; } catch (e) { } return XO.apply(this, arguments); };
+      XP.setRequestHeader = function (k, v) { try { if (this.__bi) this.__bi.h[k] = v; } catch (e) { } return XH.apply(this, arguments); };
+      XP.send = function (body) { var x = this, r = null; try { if (x.__bi && !x.__biOwn) { x.__bi.b = bodyS(body); r = start(x.__bi); x.addEventListener("loadend", function () { var t = ""; if (keepT(r, "")) try { t = !x.responseType || x.responseType === "text" ? x.responseText : x.responseType === "json" ? JSON.stringify(x.response) : ""; } catch (e) { } end(r, x.status, t); }); } } catch (e) { } return XS.apply(this, arguments); };
+    } catch (e) { }
+  }
+  function fdS(b) { var L = []; try { b.forEach(function (v, k) { if (typeof v === "string") L.push(encodeURIComponent(k) + "=" + encodeURIComponent(v)); }); } catch (e) { } return "\u0001" + L.join("&"); }   // form data, marked so that it is sent the same way again
+  function imsHooks() { docs().forEach(function (d) { imsHook(d.defaultView); }); }
+  function netAll() { var L = []; docs().forEach(function (d) { var w = d.defaultView; if (w && w.__biImsNet) L.push.apply(L, w.__biImsNet); }); return L.sort(function (a, b) { return a.at - b.at; }); }
+  function dec(s) { s = String(s || ""); try { return decodeURIComponent(s.replace(/\+/g, " ")); } catch (e) { return s; } }
+  function askedFor(r, part) { var s = (r.b || "") + " " + r.u; if (/%/.test(s)) s += " " + dec(s); return part.some(function (x) { return s.indexOf(x) >= 0; }); }
+  try { if (/(^|\.)vivo\.(xyz|com|in|com\.cn)$/i.test(location.hostname) || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) imsHook(W); } catch (e) { }
+  // ---------- waiting: quick on screen events and answers, not slowed down in a background tab
+  var TKW = null, WK = []; W.__biImsWake = function () { WK.splice(0).forEach(function (f) { f(); }); };
+  function sleep(ms) {
+    if (!D0.hidden) return new Promise(function (r) { setTimeout(r, ms); });
+    if (TKW === null) { try { var wk = new Worker(URL.createObjectURL(new Blob(["onmessage=function(e){setTimeout(function(){postMessage(e.data[0])},e.data[1])}"], { type: "text/javascript" }))), wt = {}, wi = 0; wk.onmessage = function (e) { var f = wt[e.data]; delete wt[e.data]; if (f) f(); }; TKW = function (t) { return new Promise(function (r) { var i = ++wi, done = 0, f = function () { if (!done) { done = 1; delete wt[i]; r(); } }; wt[i] = f; wk.postMessage([i, t]); setTimeout(f, t + 1500); }); }; } catch (e) { TKW = false; } }
+    return TKW ? TKW(ms) : new Promise(function (r) { setTimeout(r, ms); });
+  }
+  async function until(fn, ms, step) {   // the first true answer of fn, or null after ms
+    var t0 = Date.now(), v; for (;;) { try { v = fn(); } catch (e) { v = null; } if (v) return v; if (W.__biImsE && W.__biImsE.login) t0 = Date.now(); if (Date.now() - t0 >= ms) return null; if (W.__biImsE && W.__biImsE.stop) throw "stop"; await new Promise(function (r) { var d = 0, go = function () { if (!d) { d = 1; r(); } }; WK.push(go); sleep(step || 70).then(go); }); }
+  }
+  // ---------- small tools
+  function nc(s) { return String(s == null ? "" : s).toLowerCase().replace(/[^a-z0-9]/g, ""); }
+  function pj(t) { try { return JSON.parse(t); } catch (e) { return null; } }
+  function prim(v) { return v == null || typeof v !== "object"; }
+  function at(o, p) { return (p || []).reduce(function (x, k) { return x == null ? undefined : x[k]; }, o); }
+  function setAt(o, p, v) { var x = o; for (var i = 0; i < p.length - 1; i++) { if (x[p[i]] == null || typeof x[p[i]] !== "object") return false; x = x[p[i]]; } x[p[p.length - 1]] = v; return true; }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  // the list of rows in an answer: the longest list of objects that carries IMEIs (whole or as 86746*****18595)
+  function rowsIn(j) {
+    var best = null; (function walk(o, p, d) {
+      if (o == null || typeof o !== "object" || d > 7) return;
+      if (Array.isArray(o)) { if (o.length && o[0] && typeof o[0] === "object" && !Array.isArray(o[0])) { var ki = Object.keys(o[0]).filter(function (k) { return o.slice(0, 5).some(function (r) { var v = String(r && r[k] == null ? "" : r[k]).trim(); return IM15.test(v) || IMMASK.test(v); }); }); if (ki.length && (!best || o.length > best.arr.length)) { best = { arr: o, p: p, ki: ki }; } } for (var i = 0; i < Math.min(o.length, 3); i++) walk(o[i], p.concat(i), d + 1); return; }
+      Object.keys(o).forEach(function (k) { if (typeof o[k] === "string" && /^\s*[\[{]/.test(o[k]) && o[k].length > 40) { return; } walk(o[k], p.concat(k), d + 1); });
+    })(j, [], 0);
+    if (best) { var im = best.ki.filter(function (k) { return /imei/i.test(k) && !/2|ii$/i.test(k); })[0] || best.ki.filter(function (k) { return !/2$/.test(k); })[0] || best.ki[0]; best.im = im; best.im2 = best.ki.filter(function (k) { return k !== im; })[0] || ""; }
+    return best;
+  }
+  function msgOf(j) { var m = ""; (function w(o, d) { if (m || !o || typeof o !== "object" || d > 3) return; ["msg", "message", "errorMsg", "errMsg", "errorMessage", "desc"].forEach(function (k) { if (!m && typeof o[k] === "string" && o[k].length > 1 && o[k].length < 300) m = o[k]; }); Object.keys(o).forEach(function (k) { if (o[k] && typeof o[k] === "object" && !Array.isArray(o[k])) w(o[k], d + 1); }); })(j, 0); return m; }
+  function codeOf(j) { if (!j || typeof j !== "object") return null; var k = ["code", "status", "retCode", "resultCode", "errno", "errorCode", "success"].filter(function (x) { return x in j && prim(j[x]); })[0]; return k ? [k, j[k]] : null; }
+  function limitOf(s) { s = String(s || ""); if (!/(max|most|exceed|up\s*to|more\s*than|limit|at\s*a\s*time|最多|超过|不能超)/i.test(s)) return 0; var m = (s.match(/\d{1,5}/g) || []).map(Number).filter(function (x) { return x > 0 && x < 20000; }); return m.length ? Math.min.apply(null, m) : 0; }
+  // ---------- the same question again, for other IMEIs
+  function imFill(v, F, to, C) {
+    if (Array.isArray(v)) {
+      if (v.length && v.every(function (x) { return (typeof x === "string" || typeof x === "number") && IM15.test(String(x).trim()); }) && v.some(function (x) { return F[String(x).trim()]; })) { C.n++; return to.map(function (x) { return typeof v[0] === "number" ? +x : x; }); }
+      if (v.length && v.every(function (x) { return x && typeof x === "object" && !Array.isArray(x) && Object.keys(x).some(function (k) { return prim(x[k]) && F[String(x[k]).trim()]; }); })) { C.n++; var o0 = v[0], kk = Object.keys(o0).filter(function (k) { return prim(o0[k]) && F[String(o0[k]).trim()]; })[0]; return to.map(function (x) { var c = clone(o0); c[kk] = x; return c; }); }
+      return v.map(function (x) { return imFill(x, F, to, C); });
+    }
+    if (v && typeof v === "object") { Object.keys(v).forEach(function (k) { v[k] = imFill(v[k], F, to, C); }); return v; }
+    if (typeof v === "string") {
+      var m = v.match(/\d{15}/g); if (!m || !m.some(function (x) { return F[x]; })) return v;
+      if (/^\s*[\[{]/.test(v)) { var j = pj(v); if (j) return JSON.stringify(imFill(j, F, to, C)); }
+      if (/^[\d\s,;|，；、]+$/.test(v)) { var sp = (v.match(/\d{15}([^\d]+)\d{15}/) || [])[1] || ",", tr = (v.match(/\d([^\d]+)$/) || [])[1] || ""; C.n++; return to.join(sp) + tr; }
+    }
+    return v;
+  }
+  function pairs(s, F, to, C) { return String(s).split("&").map(function (p) { var i = p.indexOf("="); if (i < 0) return p; var v = dec(p.slice(i + 1)); if (!/\d{15}/.test(v)) return p; var n = imFill(v, F, to, C); return n === v ? p : p.slice(0, i + 1) + encodeURIComponent(n); }).join("&"); }
+  function sepOf(tp) { return tp.from && tp.from.length > 1; }
+  function askWith(tp, imeis) {   // { url, method, headers, body, kind, w } for these IMEIs, or null
+    var F = {}, C = { n: 0 }; tp.from.forEach(function (x) { F[x] = 1; }); var u = tp.o + tp.p, qi = u.indexOf("?"), b = tp.b || "";
+    if (/^\s*[\[{]/.test(b)) { var j = pj(b); if (j) b = JSON.stringify(imFill(j, F, imeis, C)); } else if (/=/.test(b)) b = pairs(b, F, imeis, C);
+    if (qi >= 0) u = u.slice(0, qi + 1) + pairs(u.slice(qi + 1), F, imeis, C);
+    return C.n ? { url: u, method: tp.m, body: b, kind: "xhr" } : null;
+  }
+  function seg2(u) { try { return new URL(u, location.href).pathname.split("/").slice(0, 3).join("/"); } catch (e) { return ""; } }
+  function liveHdrs(tp, since) {   // header names from the learned question, values from what the page sends right now
+    var near = {}, cur = {}, o = {}, miss = [], sg = seg2(tp.o + (tp.p || "")); netAll().forEach(function (r) { if (since && r.at < since) return; if (r.u.indexOf(tp.o + "/") !== 0) return; var nr = tp.p && seg2(r.u) === sg; Object.keys(r.h || {}).forEach(function (k) { cur[k.toLowerCase()] = r.h[k]; if (nr) near[k.toLowerCase()] = r.h[k]; }); });
+    (tp.hn || []).forEach(function (n) { var l = n.toLowerCase(), c = (tp.hc || {})[l], v; if (l === "content-type") v = c || cur[l]; else if (COKEY.test(l)) v = near[l] != null ? near[l] : cur[l], c = null; else v = near[l] != null ? near[l] : c != null ? c : cur[l]; if (v == null) { if (c != null) o[n] = c; else miss.push(n); } else o[n] = v; }); return { h: o, miss: miss };
+  }
+  function xhr1(method, url, headers, body) {
+    return new Promise(function (res, rej) {
+      try { var x = new W.XMLHttpRequest(); x.__biOwn = 1; x.open(method || "GET", url, true); x.withCredentials = true; Object.keys(headers || {}).forEach(function (k) { if (body && body.charAt(0) === "\u0001" && /^content-type$/i.test(k)) return; try { x.setRequestHeader(k, headers[k]); } catch (e) { } }); x.timeout = 60000; x.onload = function () { res({ st: x.status, j: pj(x.responseText), t: x.responseText }); }; x.onerror = x.ontimeout = function () { rej("net"); }; if (body && body.charAt(0) === "\u0001") { var fd = new W.FormData(); body.slice(1).split("&").forEach(function (p) { var i = p.indexOf("="); if (i > 0) fd.append(dec(p.slice(0, i)), dec(p.slice(i + 1))); }); body = fd; } x.send(/^(GET|HEAD)$/i.test(method || "GET") ? null : body); } catch (e) { rej("send"); }
+    });
+  }
+  function sizeOf(rq) { var z = 0; try { var w = function (x, d) { if (!x || typeof x !== "object" || d > 3) return; Object.keys(x).forEach(function (k) { if (SZ_RX.test(k) && +x[k] > 0) z = z || +x[k]; else if (x[k] && typeof x[k] === "object") w(x[k], d + 1); }); }; if (/^\s*[{\[]/.test(rq.body || "")) w(JSON.parse(rq.body), 0); else (rq.body || "").replace(/^\u0001/, "").split("&").concat((rq.url.split("?")[1] || "").split("&")).forEach(function (p) { var i = p.indexOf("="); if (i > 0 && SZ_RX.test(dec(p.slice(0, i))) && +p.slice(i + 1) > 0) z = z || +p.slice(i + 1); }); } catch (e) { } return z || 20; }
+  // asks for up to 200 IMEIs at a time, four questions side by side, every page of the answer
+  async function askDirect(tp, imeis, cx) {
+    var Q = [], out = [], i, hk = Object.keys((cx && cx.h) || {}).map(function (k) { return k.toLowerCase(); }), LH = function () { var x = liveHdrs(tp, cx && cx.since); x.miss = x.miss.filter(function (n) { return hk.indexOf(n.toLowerCase()) < 0; }); return x; }, H = LH(); if (H.miss.length) H = await until(function () { var x = LH(); return x.miss.length ? null : x; }, 2500, 40) || LH();
+    if (H.miss.length) throw "headers: " + H.miss.join(","); if (cx && cx.h) Object.keys(cx.h).forEach(function (k) { var kk = Object.keys(H.h).filter(function (x) { return x.toLowerCase() === k.toLowerCase(); })[0] || k; H.h[kk] = cx.h[k]; });
+    var size = Math.max(1, Math.min(200, tp.max || 200)); for (i = 0; i < imeis.length; i += size) Q.push(imeis.slice(i, i + size));
+    var one = async function (part, dep) {
+      var rq = askWith(tp, part), fd = 0; if (!rq) throw "shape"; if (cx && cx.b && cx.b.length && /^\s*[\[{]/.test(rq.body)) { var bj = pj(rq.body); cx.b.forEach(function (z) { setAt(bj, z[0], z[1]); }); rq.body = JSON.stringify(bj); }
+      if (cx && cx.q && cx.q.length) { var qx = function (t) { return t.split("&").map(function (p) { var i = p.indexOf("="), k = i > 0 ? dec(p.slice(0, i)) : "", z = cx.q.filter(function (y) { return y[0] === k; })[0]; return z ? p.slice(0, i + 1) + encodeURIComponent(z[1]) : p; }).join("&"); }, qi = rq.url.indexOf("?"); if (qi >= 0) rq.url = rq.url.slice(0, qi + 1) + qx(rq.url.slice(qi + 1)); if (rq.body && !/^\s*[\[{]/.test(rq.body)) rq.body = (rq.body.charAt(0) === "\u0001" ? "\u0001" : "") + qx(rq.body.replace(/^\u0001/, "")); }
+      if (rq.body && rq.body.charAt(0) === "\u0001") { fd = 1; rq.body = rq.body.slice(1); }
+      var go = async function (pg, sz) { var r = reqWith(rq, pg, sz), a = await xhr1(rq.method, r ? r.url : rq.url, H.h, (fd ? "\u0001" : "") + (r ? r.body : rq.body || "")); if (a.st === 401 || a.st === 403) throw "login"; if (a.st !== 200 || !a.j) throw "http " + a.st; var R = rowsIn(a.j), c = codeOf(a.j), ms = msgOf(a.j), lim = R ? 0 : limitOf(ms); if (lim && lim < part.length) throw { lim: lim }; if (!R && tp.sc && c && String(c[1]) !== String(tp.sc[1])) throw { bad: "answer: " + ms.slice(0, 90) }; return { arr: R ? R.arr : [], total: totalIn(a.j), paged: !!r }; };
+      var own = sizeOf(rq), SZ = tp.ps ? [tp.ps, own] : [Math.max(100, Math.min(1000, part.length * 5)), 100, own], a = null;
+      for (var q0 = 0; q0 < SZ.length && !a; q0++) { try { a = await go(1, SZ[q0]); if (q0) tp.ps = SZ[q0]; } catch (e) { if (e && e.lim && (dep || 0) < 6) { tp.max = e.lim; var L = []; for (var q = 0; q < part.length; q += e.lim) L = L.concat(await one(part.slice(q, q + e.lim), (dep || 0) + 1)); return L; } if (e === "login" || q0 === SZ.length - 1) throw e && e.bad || e; } }
+      var all = a.arr.slice(), per = all.length, p, b2; if (a.paged && per && a.total > per) { for (p = 2; p <= Math.min(80, Math.ceil(a.total / per)); p++) { b2 = await go(p, per); if (!b2.arr.length) break; all = all.concat(b2.arr); } if (all.length < a.total && all.length < part.length) throw "pages"; }
+      else if (a.paged && per >= 10 && a.total < 0) { var k1 = JSON.stringify(a.arr[0]); for (p = 2; p <= 40; p++) { b2 = await go(p, per); if (!b2.arr.length || JSON.stringify(b2.arr[0]) === k1) break; all = all.concat(b2.arr); if (b2.arr.length < per) break; } }
+      return all;
+    };
+    var nx = 0, dn = 0, work = async function () { while (nx < Q.length) { var k = nx++; out[k] = await one(Q[k]); dn += Q[k].length; if (cx && cx.say) cx.say(dn); } }; await Promise.all([work(), work(), work(), work()]);
+    return [].concat.apply([], out);
+  }
+  // the same, and what is missing is asked a second time (a service that quietly cuts long lists is found out this way)
+  async function askSure(tp, imeis, cx) {
+    var A = await askDirect(tp, imeis, cx), miss = function () { var FI = finder(imeis), h = {}; A.forEach(function (o) { FI(o[tp.im]).concat(tp.im2 ? FI(o[tp.im2]) : []).forEach(function (x) { h[x] = 1; }); }); return imeis.filter(function (x) { return !h[x]; }); }, M = miss();
+    var cutOff = function () { var h = {}, sz = Math.max(1, Math.min(200, tp.max || 200)); M.forEach(function (x) { h[x] = 1; }); for (var i = 0; i < imeis.length; i += sz) { var P = imeis.slice(i, i + sz); if (P.length > 20 && P.slice(-3).every(function (x) { return h[x]; })) return true; } return false; };   // when the end of a list was answered, nothing was cut off
+    for (var n = 0; n < 4 && M.length && M.length < imeis.length && cutOff(); n++) { var z = tp.max || 200; if (z > 40) tp.max = Math.max(20, Math.floor(z / 2)); var B = await askDirect(tp, M, cx); if (!B.length) { tp.max = z; break; } A = A.concat(B); M = miss(); }
+    return A;
+  }
+  // IMEI or 86746*****18595 → the IMEIs of the list it can be
+  function finder(L) {
+    var S = {}, by = {}; L.forEach(function (x) { S[x] = 1; });
+    return function (m) { m = String(m == null ? "" : m).replace(/\s/g, ""); if (S[m]) return [m]; var a = m.indexOf("*"); if (a < 3) return []; var b = m.length - 1 - m.lastIndexOf("*"), k = a + "," + b + "," + m.length; if (!by[k]) { by[k] = {}; L.forEach(function (x) { if (x.length !== m.length) return; var q = x.slice(0, a) + "|" + x.slice(x.length - b); (by[k][q] = by[k][q] || []).push(x); }); } return (by[k][m.slice(0, a) + "|" + m.slice(m.length - b)] || []).filter(function (x) { return maskEq(m, x); }); };
+  }
+  // ---------- columns: which field of the answer stands under which heading (asked from the table itself, else compared by the values on the screen)
+  function colPairs(L) { var out = [], tx = function (t) { return typeof t === "string" ? t : typeof t === "number" ? String(t) : ""; }; (function w(A, g) { (A || []).forEach(function (c) { if (!c || typeof c !== "object") return; var gt = tx(c.title) || tx(c.label); if (Array.isArray(c.children) && c.children.length) return w(c.children, gt); var k = c.dataIndex != null ? c.dataIndex : c.field != null ? c.field : c.property != null ? c.property : c.prop != null ? c.prop : c.key != null ? c.key : c.colKey, t = tx(c.title) || tx(c.label) || tx(c.headerName) || tx(c.name) || tx(c.columnName); if (Array.isArray(k)) k = k.join("."); if (typeof k === "string" && k && t) out.push([t.trim(), k, String(g || "").trim()]); }); })(L, ""); return out; }
+  function compCols(el, heads) {
+    var want = {}; heads.forEach(function (h) { if (h) want[nc(h)] = 1; }); var good = function (L) { var P = colPairs(L), n = P.filter(function (p) { return want[nc(p[0])]; }).length; return n >= Math.max(3, Object.keys(want).length * 0.5) ? P : null; };
+    var tryO = function (o) { if (!o || typeof o !== "object") return null; var r = null; ["columns", "tableColumns", "columnList", "tableColumn", "fullColumn", "innerColumns", "showColumns", "cols"].some(function (k) { var v; try { v = o[k]; if (v && !Array.isArray(v) && Array.isArray(v.value)) v = v.value; } catch (e) { } if (Array.isArray(v) && v.length > 2) r = good(v); return !!r; }); if (!r) { try { if (typeof o.getTableColumn === "function") { var g = o.getTableColumn(); r = good(g.fullColumn || g.collectColumn); } } catch (e) { } } if (!r) { try { if (o.store && o.store.states) { var sc = o.store.states.columns; r = good(sc && sc.value || sc || []); } } catch (e) { } } return r; };
+    var e, k, r;
+    for (e = el, k = 0; e && k < 10; e = e.parentElement, k++) {   // Vue 2 / React keep the component on the element
+      try { var vm = e.__vue__, d = 0; while (vm && d++ < 7) { r = tryO(vm) || tryO(vm.$props) || tryO(vm._data); if (r) return r; vm = vm.$parent; } } catch (x) { }
+      try { var fk = Object.keys(e).filter(function (q) { return /^__react(Fiber|InternalInstance)\$/.test(q); })[0], fb = fk && e[fk], d2 = 0; while (fb && d2++ < 45) { r = tryO(fb.memoizedProps); if (r) return r; fb = fb.return; } } catch (x) { }
+      try { var ci = e.__vueParentComponent, d3 = 0; while (ci && d3++ < 9) { r = tryO(ci.props) || tryO(ci.setupState) || tryO(ci.ctx) || tryO(ci.exposed); if (r) return r; ci = ci.parent; } } catch (x) { }
+    }
+    try {   // Vue 3 in production: from the app's root down to the table
+      var roots = []; for (e = el; e; e = e.parentElement) if (e._vnode || e.__vue_app__) roots.push(e._vnode || (e.__vue_app__._instance && e.__vue_app__._instance.subTree)); var st = roots.filter(Boolean), seen = 0;
+      while (st.length && seen++ < 30000) { var vn = st.pop(); if (!vn || typeof vn !== "object") continue; var c = vn.component; if (c) { r = tryO(c.props) || tryO(c.setupState) || tryO(c.exposed) || tryO(c.ctx); if (r) return r; if (c.subTree) st.push(c.subTree); } if (Array.isArray(vn.children)) for (var i = 0; i < vn.children.length; i++) if (vn.children[i] && typeof vn.children[i] === "object") st.push(vn.children[i]); if (vn.suspense && vn.suspense.activeBranch) st.push(vn.suspense.activeBranch); }
+    } catch (x) { }
+    return null;
+  }
+  var DTF = { d: function (d, p) { return d.y + p + d.m + p + d.d; }, t: function (d) { return d.h + ":" + d.i; }, ts: function (d) { return d.h + ":" + d.i + ":" + d.s; } };
+  function dparts(v) { var s = String(v == null ? "" : v).trim(), m = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(s), z = function (x) { return ("0" + (x || 0)).slice(-2); }; if (m) return { y: m[1], m: z(m[2]), d: z(m[3]), h: z(m[4]), i: z(m[5]), s: z(m[6]) }; if (/^\d{12,13}$/.test(s) && +s > 1e12 && +s < 3e12) { var x = new Date(+s); return { y: "" + x.getFullYear(), m: z(x.getMonth() + 1), d: z(x.getDate()), h: z(x.getHours()), i: z(x.getMinutes()), s: z(x.getSeconds()) }; } return null; }
+  function dshow(v, f) { var d = dparts(v); if (!d) return null; var p = f.charAt(1) || "/", b = f.charAt(0); return b === "d" ? DTF.d(d, p) : b === "t" ? DTF.t(d) : b === "s" ? DTF.ts(d) : b === "m" ? DTF.d(d, p) + " " + DTF.t(d) : DTF.d(d, p) + " " + DTF.ts(d); }
+  function sameT(a, b) { a = String(a == null ? "" : a).replace(/\s+/g, ""); b = String(b == null ? "" : b).replace(/\s+/g, ""); return a === b || (/(…|\.\.\.)$/.test(b) && b.length > 6 && a.indexOf(b.replace(/(…|\.\.\.)$/, "")) === 0); }
+  function learnCols(tb, D, R, old) {   // → [[heading, field, format, { raw: shown }], …]
+    var P = tb ? compCols(tb, D.heads) : null, by = {}, nth = {}, arr = R.arr, prs = []; (P || []).forEach(function (p) { var t = nc(p[0]); (by[t] = by[t] || []).push(p[1]); if (p[2]) by[nc(p[2]) + "|" + t] = [p[1]]; });
+    D.rows.forEach(function (r, i) { var o = arr[i], ii = D.heads.findIndex(function (h) { return /^imei\s*1?$/i.test(h); }); if (ii < 0) return; var sh = String(r[ii] || "").trim(); if (!o || String(o[R.im]).trim() !== sh) o = arr.filter(function (x) { return String(x[R.im]).trim() === sh || (x[R.im2] && String(x[R.im2]).trim() === sh); })[0]; if (o) prs.push([r, o]); });
+    var ks = {}; arr.slice(0, 30).forEach(function (o) { Object.keys(o).forEach(function (k) { if (prim(o[k])) ks[k] = 1; else if (o[k] && !Array.isArray(o[k])) Object.keys(o[k]).forEach(function (q) { if (prim(o[k][q])) ks[k + "." + q] = 1; }); }); }); ks = Object.keys(ks);
+    var val = function (o, k) { return k in o ? o[k] : at(o, String(k).split(".")); }, used = {}, out = [], fits = function (raw, sh) { if (sh === "" || sh === "-" || sh === "--") return raw == null || raw === "" ? 1 : 0; if (sameT(raw, sh)) return 2; var F = ["d/", "d-", "t", "s", "m/", "m-", "f/", "f-"]; for (var i = 0; i < F.length; i++) { var x = dshow(raw, F[i]); if (x && x === sh) return F[i]; } return 0; };
+    D.heads.forEach(function (h, ci) {
+      if (!h || /^(#|no\.?|seq|operation|action)$/i.test(h)) return; var tk = nc(h), g = (D.groups || [])[ci] || "", n0 = nth[tk] = (nth[tk] || 0) + 1, k = (by[nc(g) + "|" + tk] || [])[0] || (by[tk] || [])[Math.min(n0, (by[tk] || []).length) - 1] || "", dup = D.heads.filter(function (x) { return nc(x) === tk; }).length > 1;
+      if (k && !prs.some(function (p) { return val(p[1], k) !== undefined; }) && prs.length) { var alt = ks.filter(function (x) { return nc(x) === nc(k); })[0]; if (alt) k = alt; }
+      var ok = ((old && old.cols || []).filter(function (c) { return nc(c[0]) === nc(dup && g ? g + h : h) || nc(c[0]) === tk; })[0] || [])[1] || ""; if (!k && ok && prs.length && prs.every(function (p) { var sh = String(p[0][ci] || "").trim(); return fits(val(p[1], ok), sh); })) k = ok;
+      if (!k) {   // by the values on the screen, then by the name
+        var sc = ks.map(function (x) { var n = 0, bad = 0; prs.forEach(function (p) { var sh = String(p[0][ci] || "").trim(), f = fits(val(p[1], x), sh); if (f && f !== 1) n++; else if (!f) bad++; }); return { k: x, n: n, bad: bad, nm: nc(x) === tk ? 4 : nc(x).indexOf(tk) >= 0 || tk.indexOf(nc(x)) >= 0 ? 2 : /(name|desc|text|label)$/i.test(x) ? 1 : 0, used: used[x] ? 1 : 0 }; }).filter(function (x) { return x.n > 0 && x.bad === 0; }).sort(function (a, b) { return b.nm - a.nm || a.used - b.used || b.n - a.n; })[0];
+        if (sc) k = sc.k; else { var words = String(h).toLowerCase().match(/[a-z0-9]+/g) || [], ini = ks.filter(function (x) { return !used[x] && (nc(x) === tk || (words.length > 1 && words.every(function (w) { return w.length < 3 || nc(x).indexOf(w.slice(0, 4)) >= 0; }))); })[0]; k = ini || ""; }
+      }
+      var fm = "", dic = {}, nd = 0; prs.forEach(function (p) { var sh = String(p[0][ci] || "").trim(); if (!k || !sh || sh === "-" || sh === "--") return; var raw = val(p[1], k), f = fits(raw, sh); if (f === 2 || f === 1) return; if (f) { fm = fm || f; return; } if (prim(raw) && raw != null && String(raw).length < 60) { dic[String(raw)] = sh; nd++; } });
+      if (k) used[k] = 1; out.push([dup ? (g ? g + " · " + h : n0 > 1 ? h + " " + n0 : h) : h, k, fm, nd ? dic : 0]);
+    });
+    return { cols: out, sure: !!P };
+  }
+  function shown(o, c, U) {   // one cell as vWork shows it
+    if (!c[1]) return ""; var v = c[1] in o ? o[c[1]] : at(o, String(c[1]).split(".")); if (v == null) return ""; if (typeof v === "object") return Array.isArray(v) ? v.filter(prim).join(", ") : ""; var s = String(v).trim();
+    if (c[3]) { if (c[3][s] != null) return c[3][s]; if (s && U && /^[A-Z0-9_]{1,24}$/i.test(s) && !/\s/.test(s)) U.n++; return s; }
+    if (c[2]) { var d = dshow(v, c[2]); if (d) return d; } if (/^\d{12,13}$/.test(s) && /time|date/i.test(c[0] + c[1])) return dshow(v, /time/i.test(c[0]) ? "m/" : "d/") || s; return s;
+  }
+  // ---------- the report on the screen
+  function phBox(re, no) { return [].filter.call(qa("input,textarea"), function (i) { var p = i.placeholder || i.getAttribute("aria-label") || ""; return vis(i) && re.test(p) && !(no && no.test(p)) && !i.closest("table,.vxe-table,.ant-table,.el-table,.arco-table"); })[0] || null; }
+  function repBox(rep) {
+    if (rep === "v") { var b = [].filter.call(qa("input,textarea"), function (i) { return vis(i) && /imei/i.test(i.placeholder || "") && !i.closest("table"); })[0] || boxFor(/^input\s*imei$/i, "input,textarea"); if (b && !/^(INPUT|TEXTAREA)$/.test(b.tagName)) b = b.querySelector("input,textarea"); return b; }
+    return rep === "i" ? phBox(/box\s*(code|no|number)|箱码/i) : phBox(/serial\s*(code|no|number)|串码|串号/i, /box\s*(code|no|number)/i);
+  }
+  function onRep(rep) {
+    if (rep === "v") return formOn(); var b = repBox(rep); if (!b) return false;
+    return rep === "f" ? !!(labRect(/^platform\s*\/\s*state$/i) || labRect(/^shipping\s*date$/i) || head(/^platform\s*\/\s*state$/i)) : !!(labRect(/^the\s*corresponding\s*warehouse$/i) || labRect(/^business\s*status$/i) || head(/^product\s*\(sku\)$/i));
+  }
+  var PHTXT = /^(select|please\s*(select|enter)|start|end|-|–|—|~|to|all|start\s*(date|time)?|end\s*(date|time)?|请选择|请输入|开始.*|结束.*|\s)*$/i;
+  function boxText(b) {   // what is chosen in a filter box ("" = empty)
+    if (!b) return ""; if (b.tagName === "SELECT") { var o1 = b.options[b.selectedIndex]; return o1 && o1.value && !PHTXT.test(o1.text) && !/^all$/i.test(o1.text.trim()) ? o1.text : ""; } var I = b.matches("input,textarea") ? [b] : [].slice.call(b.querySelectorAll("input,textarea")), v = I.map(function (i) { return /^(checkbox|radio|hidden)$/.test(i.type) ? "" : String(i.value || "").trim(); }).filter(function (x) { return x && !PHTXT.test(x); });
+    if (v.length) return v.join(" "); if (b.matches(SELR) || b.querySelector(SELR)) { var s = selShown(b.matches(SELR) ? b : b.querySelector(SELR)); if (s && !PHTXT.test(s)) return s; }
+    var t = txt(b); return PHTXT.test(t) ? "" : t;
+  }
+  function filled(rep) {   // every filter that is not empty: [{ lab, box, re }]
+    var out = [], sb = repBox(rep), seen = [], T0 = "table,.vxe-table,.ant-table,.el-table,.arco-table,.el-pagination,.ant-pagination,.vxe-pager,[class*=pagination],header," + NAVX, tb = tableEl(), tt = tb ? tb.getBoundingClientRect().top : 1e9;
+    var add = function (lab, box, re) { if (!box || seen.some(function (x) { return x === box || x.contains(box) || box.contains(x); }) || (sb && (box === sb || box.contains(sb)))) return; if (boxText(box)) { seen.push(box); out.push({ lab: lab, box: box, re: re }); } };
+    (rep === "f" ? [["Shipping date", /^shipping\s*date$/i], ["Is this the latest shipping record?", /^is\s*this\s*the\s*latest/i], ["IMEI status", /^imei\s*status$/i], ["Platform/State", /^platform\s*\/\s*state$/i], ["Activation date", /^activation\s*date$/i], ["Return date", /^return\s*date$/i], ["Online/Offline", /^online\s*\/\s*offline$/i]] : rep === "i" ? [["Select product", /^select\s*product$/i], ["Business status", /^business\s*status$/i], ["First sales time", /^first\s*sales\s*time$/i], ["Background status", /^background\s*status$/i], ["Background activation time", /^background\s*activation\s*time$/i], ["Category", /^category$/i], ["The corresponding warehouse", /^the\s*corresponding\s*warehouse$/i]] : [["Company", /^company$/i], ["Late Activation Ageing", /^late\s*activation\s*ageing$/i], ["Finance Company", /^finance\s*company$/i], ["Late Activation", /^late\s*activation$/i], ["Pre Activation", /^pre\s*activation$/i]]).forEach(function (f) { add(f[0], frameOf(f[1]), f[1]); });
+    if (rep === "v") return out;
+    var top1 = function (r) { var q = r.getBoundingClientRect(); return q.top > tt || (q.top < 70 && q.left > W.innerWidth * 0.55); };
+    [].forEach.call(qa("input,textarea"), function (i) { if (!vis(i) || i === sb || /^(checkbox|radio|hidden|password)$/.test(i.type) || i.closest(T0) || !String(i.value || "").trim() || PHTXT.test(i.value)) return; var r = i.closest(".ant-picker,.arco-picker,.el-date-editor,.el-range-editor,.ant-select,.el-select,.arco-select,.vxe-select") || i; if (!top1(r)) add("another filter", r); });
+    [].forEach.call(qa(".ant-select,.el-select,.el-select-v2,.vxe-select,.ivu-select,.arco-select,.t-select"), function (r) { if (vis(r) && !r.closest(T0) && !top1(r)) add("another filter", r); });
+    return out;
+  }
+  function frameOf(re) {   // the whole box that belongs to a label: right under it, else right beside it
+    var LR = labRect(re); if (!LR) return null; var r = LR.r, POP = drops(), T0 = "table,.arco-table,.el-table,.ant-table,.vxe-table," + NAVX, U = null, ua = 0, S = null, sa = 0;
+    [].forEach.call(qa("div,span,section,label,button,input,textarea,select"), function (e) {
+      if (e === LR.el || e.contains(LR.el)) return; var q = e.getBoundingClientRect(); if (q.width < 50 || q.width > 760 || q.height < 14 || q.height > 64) return; var under = q.top >= r.bottom - 8 && q.top <= r.bottom + 16 && Math.abs(q.left - r.left) <= 24, side = !under && q.left >= r.right - 4 && q.left - r.right < 44 && q.top <= r.top + 6 && q.bottom >= r.bottom - 6; if (!under && !side) return;
+      if (!vis(e) || LR.el.contains(e) || e.closest(T0) || POP.some(function (p) { return p.contains(e) || e.contains(p); })) return; var ar = q.width * q.height; if (under) { if (ar > ua) { ua = ar; U = e; } } else if (ar > sa) { sa = ar; S = e; }
+    });
+    var x = U || S; if (!x) return boxFor(re); if (x.tagName === "INPUT" || x.tagName === "TEXTAREA") x = x.closest(".ant-picker,.arco-picker,.el-date-editor,.el-range-editor,.ant-select,.el-select,.arco-select,.vxe-select") || x; var n = x.tagName === "SELECT" ? x : x.querySelectorAll("select").length === 1 ? x.querySelector("select") : null; return n || x;
+  }
+  function hoverAll(b) { var L = [], e = b; for (var k = 0; e && k < 4; k++, e = e.parentElement) L.unshift(e); [].slice.call(b.querySelectorAll("*"), 0, 14).forEach(function (x) { L.push(x); }); L.forEach(hover); }
+  function cls(x) { var c = x.className; return String(c && c.baseVal != null ? c.baseVal : c || "") + " " + (x.getAttribute("aria-label") || "") + " " + (x.getAttribute("title") || "") + " " + (x.getAttribute("data-icon") || "") + " " + (x.tagName === "use" ? (x.getAttribute("href") || x.getAttribute("xlink:href") || "") : ""); }
+  function clearIcon(b, had) {   // the ✕ of a filter box: by its name, else the little thing that appeared under the mouse
+    var w0 = b.getBoundingClientRect().width || 1, r = b;
+    for (var z = 0; r && z < 3; z++, r = r.parentElement) {
+      if (z) { var q = r.getBoundingClientRect(); if (q.height > 96 || q.width > w0 * 1.6 + 40) break; }
+      var L = [].filter.call(r.querySelectorAll("*"), function (x) { return x.tagName !== "INPUT" && /clear|close|remove|delete|cancel/i.test(cls(x).replace(/clearable|allow-?clear|closable|closeable|with-?clear|has-?clear/gi, "")) && !(x.querySelector("input") || (x.children.length > 3)); });
+      if (L.length) return L.filter(function (x) { return !L.some(function (o) { return o !== x && o.contains(x) && /icon|btn|button/i.test(cls(o)); }); })[0] || L[0];
+    }
+    var R = b.getBoundingClientRect(); return [].filter.call(b.querySelectorAll("*"), function (x) { var q = x.getBoundingClientRect(); return had.indexOf(x) < 0 && x.tagName !== "INPUT" && q.width > 4 && q.width < 30 && q.left > R.left + R.width * 0.5; })[0] || null;
+  }
+  async function clearOne(f, n) {
+    var b = f.box, own = function () { return b.matches("input,textarea") ? [b] : [].filter.call(b.querySelectorAll("input,textarea"), function (x) { return !/^(checkbox|radio|hidden)$/.test(x.type); }); }, ins = own(), empty = function () { var x = b.isConnected ? b : f.re ? frameOf(f.re) : null; return !x || !boxText(x); }, isD = ins.some(function (x) { return /\d{4}[-\/.]\d{1,2}/.test(x.value || ""); });
+    if (b.tagName === "SELECT") { var bo = [].findIndex.call(b.options, function (o) { return !o.value || PHTXT.test(o.text) || /^all$/i.test(o.text); }); if (bo < 0) return false; b.selectedIndex = bo; b.dispatchEvent(new Event("input", { bubbles: true })); b.dispatchEvent(new Event("change", { bubbles: true })); return !!(await until(empty, 250, 25)); }
+    var had = [].slice.call(b.querySelectorAll("*")); hoverAll(b); await sleep(n > 1 ? 140 : 45); var ic = clearIcon(b, had); if (ic) { clickEv(ic); if (await until(empty, 380, 25)) return true; }
+    ins = own(); if (isD || (ins.length && !ins[0].readOnly && !/select/i.test(cls(b)))) { ins.forEach(function (x) { setInput(x, ""); enter(x); try { x.blur(); } catch (e) { } }); if (await until(empty, 320, 25)) return true; }
+    if (!isD) {   // no ✕: the chosen entry is tapped once more
+      clickEv(selTarget(b.matches(SELR) ? b : b.querySelector(SELR) || b)); await sleep(150); var dd = dropOpen(b) || drops()[0], cur = boxText(b); if (dd && dd.tagName !== "SELECT") { var o = optEls(dd).filter(function (x) { return /selected|checked|active/.test(cls(x)) || x.getAttribute("aria-selected") === "true" || sameT(txt(x), cur); })[0] || leaf(new RegExp("^" + cur.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"), 60).filter(function (x) { return dd.contains(x); })[0]; if (o) clickEv(o); } if (await until(empty, 260, 25)) { esc0(); return true; } esc0();
+    }
+    ins.forEach(function (x) { try { x.focus(); } catch (e) { } ["Backspace", "Delete"].forEach(function (k) { try { x.dispatchEvent(new KeyboardEvent("keydown", { key: k, code: k, keyCode: k === "Delete" ? 46 : 8, bubbles: true })); } catch (e) { } }); }); return !!(await until(empty, 160, 25));
+  }
+  var KEPT = {};   // a filter that can't be emptied in this vWork page is not tried again and again
+  async function clearAll(rep, say) {   // empties every filter, like the person does before a search
+    if (rep === "v") { for (var n = 1; n < 11; n++) { var c = clearPeriod(n); if (c === "ok") break; if (c !== "wait") return ["Validation Period"]; await sleep(n < 3 ? 160 : 260); } }
+    say && say("Emptying the filters…"); var tries = {}, L;
+    for (var rd = 0; rd < 4; rd++) { L = filled(rep).filter(function (f) { return (tries[f.lab] || 0) < 3 && !KEPT[rep + f.lab]; }); if (!L.length) break; for (var i = 0; i < L.length; i++) { tries[L[i].lab] = (tries[L[i].lab] || 0) + 1; await clearOne(L[i], tries[L[i].lab]); } await sleep(60); }
+    esc0(); L = filled(rep).map(function (f) { return f.lab; }); L.forEach(function (l) { KEPT[rep + l] = 1; }); return L;
+  }
+  // types the IMEIs, waits for vWork's own question and its answer
+  function totalTxt() { var L = [].filter.call(qa("[class*=pagination],[class*=pager],[class*=total],[class*=pgn],span,div,p"), function (e) { if (e.childElementCount > 3) return false; var t = String(e.textContent || ""); return t.length < 60 && /\d/.test(t) && /(entries|items|records|rows|total|共|条)/i.test(t) && vis(e); }), m = null; L.some(function (e) { var t = txt(e); m = /(\d[\d,]*)\s*(entries|items|records|rows|条)/i.exec(t) || /(?:total|共)\s*:?\s*(\d[\d,]*)/i.exec(t); return !!m; }); return m ? +m[1].replace(/,/g, "") : -1; }   // “12 entries in total” under the table
+  async function screenAsk(rep, part, say) {
+    var b = await until(function () { return repBox(rep); }, 12000); if (!b) throw "No search box in the " + IR[rep].lab; var v = part.join(","), t0 = Date.now(), Q = null, seen0 = (W.__biEimToast || []).length, all0 = netAll(), blind = all0.length > 0 && !all0.some(function (r) { return r.done && r.t; }) ? 1 : 0, sg = function () { var t = tableEl(); return t ? txt(t).slice(0, 900) : ""; }, sig0 = blind ? sg() : "", steady = 0, lookAt = 0;
+    all0.forEach(function (r) { r.old = 1; }); var mine = function () { return netAll().filter(function (r) { return !r.old && askedFor(r, part); }); }, react = function () { return mine()[0] || (blind && (busy2() || sg() !== sig0) ? 1 : null); };   // only what is asked from now on
+    clickEv(b); setInput(b, v); if (dig(b.value).length < part.length * 15) { await sleep(120); b = repBox(rep) || b; setInput(b, v); } var got = Math.floor(dig(b.value).length / 15); if (got < part.length && got > 0) return { lim: got };
+    if (rep !== "v") { enter(b); Q = await until(react, 700, 40); if (!Q) { var wr = b.parentElement, bt = null; for (var k = 0; k < 4 && wr && !bt; k++, wr = wr.parentElement) bt = [].filter.call(wr.querySelectorAll("button,[class*=search],[class*=enter],[class*=arrow],svg,i"), function (x) { return vis(x) && !x.contains(b) && !/clear|close|filter|funnel/i.test(String(x.className && x.className.baseVal != null ? x.className.baseVal : x.className)) && x.getBoundingClientRect().left >= b.getBoundingClientRect().left + 30 && x.getBoundingClientRect().left - b.getBoundingClientRect().right < 60; })[0]; if (bt) clickEv(bt.closest("button") || bt); Q = await until(react, 500, 40); } }
+    if (!Q) { var qb = qBtn(b); if (qb) clickEv(qb); Q = await until(react, blind ? 1200 : 3500, 40); }
+    say && say("vWork is searching…"); var res = await until(function () {
+      eimToast(); var T = (W.__biEimToast || []).slice(seen0).map(function (x) { return limitOf(x.s); }).filter(function (x) { return x > 0 && x < part.length; })[0]; if (T) return { lim: T }; var now = Date.now();
+      var L = mine(), dn = L.filter(function (r) { return r.done; }), hit = dn.filter(function (r) { r.R = r.R || (r.t ? rowsIn(r.j = r.j || pj(r.t)) : null); return r.R; }).pop(); if (hit) return { q: hit };
+      if (dn.length && dn.length === L.length && now - dn[dn.length - 1].done > 420) {
+        var e = dn.filter(function (r) { return r.t; }).pop(); if (!e && dn.some(function (r) { return r.st >= 200 && r.st < 300; })) { blind = 1; L = []; }   // answered, but not in a form that can be read: the table counts
+        else { var lm = e ? limitOf(msgOf(e.j = e.j || pj(e.t))) : 0, c = e ? codeOf(e.j) : null, ok = c ? okCode(c[0]) : null; if (lm && lm < part.length) return { lim: lm }; if (!e || (ok && String(ok[1]) !== String(c[1]))) return { bad: e ? msgOf(e.j) || "error " + c[1] : "no answer (" + ((dn[dn.length - 1] || {}).st || 0) + ")" }; return { q: e, none: 1 }; }
+      }
+      if ((blind || (!L.length && now - t0 > 7000)) && !busy2()) {   // the table on the screen: all rows there, and quiet for a moment
+        var D = seeTable(part); if (D) { if (!steady) steady = now; if (now - steady < 260) return null; var tt = totalTxt(); return tt > D.raw && part.length > 1 ? { lim: Math.max(1, Math.min(part.length - 1, Math.floor(part.length * D.raw / tt))) } : { D: D }; } steady = 0;
+        if (now - lookAt > 400) { lookAt = now; var t1 = tableEl(), n1 = t1 ? flatRead(t1).rows.length : -1; if ((now - t0 > 2200 && n1 <= 0 && totalTxt() === 0) || (now - t0 > 4500 && n1 === 0) || now - t0 > 15000) return { none: 1, blind: 1 }; }
+      } return null;
+    }, 75000, 60);
+    if (!res) throw IR[rep].lab + ": vWork didn't answer"; return res;
+  }
+  function okCode(k) { var L = netAll().filter(function (r) { return r.done && r.t && r.t.length < 1500000; }); for (var i = L.length - 1; i >= 0; i--) { var j = L[i].j = L[i].j || pj(L[i].t), c = codeOf(j); if (c && c[0] === k && rowsIn(j)) return c; } return null; }   // the code vWork sends with a good answer
+  function seeTable(part) { var t = tableEl(); if (!t) return null; var D = flatRead(t), ii = D.heads.findIndex(function (h) { return /^imei\s*1?$/i.test(h); }); if (ii < 0) return null; D.ix = []; D.raw = D.rows.length; D.rows = D.rows.filter(function (r, i) { var ok = part.some(function (p) { return maskEq(r[ii], p); }); if (ok) D.ix.push(i); return ok; }); D.t = t; return D.rows.length ? D : null; }
+  // a wide table draws only the columns in view: it is moved to the right step by step (once, when the headings are learned) until every column was seen
+  async function wideRead(D) {
+    var t = D && D.t; if (!t) return D; var sc = [t].concat([].slice.call(t.querySelectorAll("div"))).filter(function (e) { return e.scrollWidth > e.clientWidth + 24 && e.clientWidth > 200 && /auto|scroll|hidden/.test(getComputedStyle(e).overflowX); }).sort(function (a, b) { return (b.querySelector("tbody tr") ? 1 : 0) - (a.querySelector("tbody tr") ? 1 : 0) || b.scrollWidth - a.scrollWidth; })[0]; if (!sc) return D;
+    var W0 = sc.scrollWidth, drawn = [].reduce.call(t.querySelectorAll("thead tr:first-child th"), function (n, h) { return n + h.getBoundingClientRect().width; }, 0); if (drawn >= W0 - 40) return D;
+    var key = function (g, h) { return nc(g) + "|" + nc(h); }, have = {}, left0 = sc.scrollLeft; D.heads.forEach(function (h, i) { have[key((D.groups || [])[i], h)] = 1; }); D.groups = D.groups || D.heads.map(function () { return ""; });
+    for (var x = 0, n = 0; n < 40; n++) {
+      x += Math.max(160, sc.clientWidth * 0.7); sc.scrollLeft = x; try { sc.dispatchEvent(new Event("scroll", { bubbles: true })); } catch (e) { } await sleep(75); var E2 = flatRead(t); if (E2.rows.length === D.raw) E2.heads.forEach(function (h, i) { var g = E2.groups[i] || "", k = key(g, h); if (!h || have[k]) return; have[k] = 1; D.heads.push(h); D.groups.push(g); D.rows.forEach(function (r, ri) { while (r.length < D.heads.length - 1) r.push(""); r.push((E2.rows[D.ix[ri]] || [])[i] || ""); }); }); if (x >= W0 - sc.clientWidth + 8) break;
+    }
+    sc.scrollLeft = left0; try { sc.dispatchEvent(new Event("scroll", { bubbles: true })); } catch (e) { } return D;
+  }
+  function maskEq(m, im) { m = String(m == null ? "" : m).replace(/\s/g, ""); if (m === im) return true; if (m.length !== im.length || m.indexOf("*") < 0) return false; for (var i = 0; i < m.length; i++) if (m.charAt(i) !== "*" && m.charAt(i) !== im.charAt(i)) return false; return true; }
+  function mkTpl(rep, q, part, R, L) {
+    var U = new URL(q.u), hn = Object.keys(q.h || {}), hc = {}; hn.forEach(function (n) { var v = String(q.h[n]); if (/^content-type$/i.test(n) || (!SECRETH.test(n) && v.length <= 40 && !/^[A-Za-z0-9+\/=_-]{28,}$/.test(v))) hc[n.toLowerCase()] = v; });
+    return { v: 2, o: U.origin, p: U.pathname + U.search, m: q.m, hn: hn, hc: hc, b: q.b || "", from: part.slice(), cols: L.cols, sure: L.sure, im: R.im, im2: R.im2, lp: R.p, sc: codeOf(q.j), page: W === W.top ? location.href : "", at: Date.now() };
+  }
+  function pack(tp, A, L) {   // the rows of vWork's answer, written like vWork shows them, for the IMEIs of the list
+    var FI = finder(L), U = { n: 0 }, rows = [], done = {}, hit = {}, amb = {}, unk = {}, odd = 0;
+    A.forEach(function (o) {
+      if (!o || typeof o !== "object") return; var m1 = FI(at(o, String(tp.im).split("."))), m = m1.length ? m1 : tp.im2 ? FI(at(o, String(tp.im2).split("."))) : []; if (!m.length) { odd++; return; }
+      U.n = 0; var v = tp.cols.map(function (c) { return shown(o, c, U); }), k0 = v.join("|"); m.forEach(function (x) { if (done[x + "|" + k0]) return; done[x + "|" + k0] = 1; hit[x] = 1; if (m.length > 1) amb[x] = 1; if (U.n) unk[x] = 1; rows.push({ im: x, v: v }); });
+    });
+    return { heads: tp.cols.map(function (c) { return c[0]; }), rows: rows, hit: hit, amb: Object.keys(amb), unkIm: Object.keys(unk), odd: odd };
+  }
+  function mergeTp(nw, old) {   // what an earlier run learned (codes, date forms, columns that were empty this time) stays known
+    if (!nw || !old || !old.cols) return nw; nw.cols.forEach(function (c) { var o = old.cols.filter(function (x) { return nc(x[0]) === nc(c[0]); })[0]; if (!o) return; if (!c[1]) c[1] = o[1]; if (c[1] !== o[1]) return; if (!c[2] && o[2]) c[2] = o[2]; if (o[3]) c[3] = Object.assign({}, o[3], c[3] || {}); }); if (old.max && !nw.max) nw.max = old.max; if (old.ps && !nw.ps) nw.ps = old.ps; return nw;
+  }
+  async function pool(L, n, fn) { var i = 0, w = async function () { while (i < L.length) { var k = i++; await fn(L[k], k); } }, P = []; for (var q = 0; q < Math.min(n, L.length); q++) P.push(w()); await Promise.all(P); }
+  // rows that came back under another number (a second IMEI was typed), and 86746*****18595 that fits two IMEIs of the list: those are asked alone
+  async function settle(tp, P, L, cx) {
+    var miss = P.odd ? L.filter(function (x) { return !P.hit[x]; }).slice(0, 40) : [], alone = P.amb.slice(0, 400); if (!miss.length && !alone.length) return P;
+    if (alone.length) P.rows = P.rows.filter(function (r) { return alone.indexOf(r.im) < 0; }); var im = String(tp.im).split(".");
+    await pool(alone.concat(miss), 4, async function (x) { var B = await askDirect(tp, [x], cx), ims = {}; B.forEach(function (o) { ims[String(at(o, im))] = 1; }); var one = Object.keys(ims).length === 1, own = pack(tp, B, [x]); if (own.rows.length) { P.rows = P.rows.concat(own.rows); P.hit[x] = 1; } else if (one && B.length) { B.forEach(function (o) { var U = { n: 0 }; P.rows.push({ im: x, v: tp.cols.map(function (c) { return shown(o, c, U); }), alt: Object.keys(ims)[0] }); }); P.hit[x] = 1; } });
+    P.amb = []; return P;
+  }
+  function vowTp(tp) { var bad = false; leafs(/^\s*[\[{]/.test(tp.b || "") ? pj(tp.b) : {}).forEach(function (x) { if (SECRETH.test(String(x[0][x[0].length - 1])) && x[1].length >= 16) bad = true; }); (tp.b + "&" + (tp.p.split("?")[1] || "")).split("&").forEach(function (p) { var i = p.indexOf("="); if (i > 0 && i < 40 && SECRETH.test(p.slice(0, i)) && p.length - i > 16) bad = true; }); return bad ? null : tp; }   // a question that carries a login token is never kept
+  // one report, all IMEIs of the task → { heads, rows: [{ im, v: [...] }], tpl, left, how, proof }
+  async function repWork(T, say) {
+    imsHooks(); var rep = T.rep, L = T.imeis, tp = T.tpl && T.tpl.v === 2 && T.tpl.cols ? T.tpl : null, keep = null, left = [], lab = IR[rep].lab;
+    if (tp && !T.slow && tp.o === location.origin) {
+      var ctl = T.ctl && IM15.test(T.ctl) && L.indexOf(T.ctl) < 0 ? [T.ctl] : [], A = null, P;
+      try { A = await askSure(tp, L.concat(ctl), T.cx); P = pack(tp, A, L); var hc = IM15.test(T.ctl || ""), cf = hc && pack(tp, A, [T.ctl]).rows.length > 0; P.proof = cf || (P.rows.length > 0 && !T.strict && (rep !== "i" || !hc)); if (P.proof) { await settle(tp, P, L, T.cx); P.A = A; P.how = "direct"; P.left = []; if (T.direct || !P.unkIm.length) return P; keep = P; } else T.why = "empty"; } catch (e) { if (e === "stop") throw e; T.why = String(e && e.message || e).slice(0, 80); }
+    }
+    if (T.direct) throw T.why === "empty" ? "empty" : "direct: " + (T.why || "no");   // only the direct way was wanted here
+    if (!onRep(rep)) throw "notopen";
+    var SL = keep ? keep.unkIm.slice(0, 20) : L, size = Math.min(T.size || 100, SL.length), i = 0, got = [], tn = null, scr = null, guard = 0, oops = 0, res, D;
+    left = await clearAll(rep, say);
+    while (i < SL.length) {
+      if (++guard > 500) throw lab + ": vWork keeps refusing the list"; var part = SL.slice(i, i + size); say && say(lab + " · IMEI " + (i + 1) + (part.length > 1 ? "–" + (i + part.length) : "") + " of " + SL.length);
+      res = await screenAsk(rep, part, say); if (res.lim) { if (size <= 1) throw lab + ": vWork refuses the IMEI list"; size = Math.max(1, Math.min(res.lim, size - 1)); continue; }
+      if (res.bad) { if (++oops > 2) throw lab + ": vWork says “" + res.bad.slice(0, 110) + "”"; await sleep(600 * oops); continue; } oops = 0;
+      if (res.D) {   // no answer could be caught: the table on the screen is read as it stands
+        D = await wideRead(res.D); var ii = D.heads.findIndex(function (h) { return /^imei\s*1?$/i.test(h); }), i2 = D.heads.findIndex(function (h) { return /^imei\s*2$/i.test(h); }); scr = scr || { cols: D.heads.map(function (h, n) { return [h, String(n), "", 0]; }).filter(function (c) { return c[0]; }), im: String(ii), im2: i2 >= 0 ? String(i2) : "" };
+        got = got.concat(D.rows.map(function (r) { var o = {}; r.forEach(function (x, n) { o[n] = x; }); return o; })); i += part.length; continue;
+      }
+      if (!res.q || !res.q.R) { i += part.length; continue; }   // nothing of this part is in the report
+      var q = res.q, R = q.R, tot = totalIn(q.j), short = tot > R.arr.length;
+      if (!tn) {   // the table on the screen teaches the headings once
+        D = await until(function () { return seeTable(part); }, 2600, 60); if (!D) { var t2 = tableEl(); D = t2 ? flatRead(t2) : { heads: [], groups: [], rows: [] }; D.t = t2; D.rows = []; } if (D.rows.length) D = await wideRead(D);
+        var LC = learnCols(D.t, D, R, T.old || tp); if (LC.cols.filter(function (c) { return c[1]; }).length < 3) LC.cols = Object.keys(R.arr[0]).filter(function (k) { return prim(R.arr[0][k]); }).map(function (k) { return [k, k, "", 0]; });
+        tn = mergeTp(mkTpl(rep, q, part, R, LC), T.old || tp);
+        var stale = left.length && (rep === "v" || /\d{4}[-\/]\d{2}[-\/]\d{2}/.test(dec(q.b || "") + dec(q.u))), cut = 0;
+        if (stale) { var nd = noDates({ url: q.u, method: q.m, body: q.b, headers: q.h }); if (nd && (nd.body !== q.b || nd.url !== q.u)) { var U2 = new URL(nd.url, location.href); tn.b = nd.body || ""; tn.p = U2.pathname + U2.search; cut = 1; } }
+        if (!cut && !short) got = got.concat(R.arr); var need = SL.slice(cut || short ? i : i + part.length); if (!need.length) break;
+        try { if (T.slow) throw "slow"; var B = await askSure(tn, need, Object.assign({}, T.cx, { say: function (n) { say && say(lab + " · " + Math.min(SL.length, i + n) + " of " + SL.length + " IMEIs"); } })); got = got.concat(B); if (cut) left = left.filter(function (x) { return !/date|period/i.test(x); }); break; }
+        catch (e) { if (e === "stop") throw e; tn.no = String(e && e.message || e && e.bad || e).slice(0, 60); if (cut) { tn.b = q.b || ""; tn.p = q.u.slice(tn.o.length); } if (short && size > 1) { size = Math.max(1, Math.min(size - 1, Math.floor(R.arr.length * part.length / tot))); continue; } if (cut || short) got = got.concat(R.arr); }
+      } else { if (short && size > 1) { size = Math.max(1, Math.min(size - 1, Math.floor(R.arr.length * part.length / tot))); continue; } got = got.concat(R.arr); }
+      i += part.length;
+    }
+    var use = tn || scr, F = use ? pack(use, keep ? keep.A : got, L) : { heads: [], rows: [], hit: {}, amb: [], unkIm: [], odd: 0 }; if (tn && !tn.no && !keep) try { await settle(tn, F, L, T.cx); } catch (e) { if (e === "stop") throw e; }
+    F.left = left; F.how = "screen"; F.proof = true; F.tpl = tn && !tn.no ? vowTp(tn) : null; return F;
+  }
+  // the report can sit in a window of another vivo site: this part then runs inside that window (called again and again with the same task)
+  function imwRun(T) {
+    var S = W.__biImw; if (!S || S.id !== T.id) { W.__biImsOn = 1; imsHooks(); if (!onRep(T.rep)) return out({ s: "none" }); S = W.__biImw = { id: T.id, s: "run", msg: "Starting…" }; repWork(T, function (m) { S.msg = m; }).then(function (r) { delete r.A; S.s = "done"; S.r = r; }, function (e) { S.s = "err"; S.msg = String(e && e.message || e); }); }
+    return out(S.s === "done" ? { s: "done", r: S.r } : { s: S.s, msg: S.msg });
+  }
+  // shared by the vWork engine (tools/robots/ims.js) and the tool page (tools/pages/inc/ims-*.js): which state a text means, which state company belongs to it
+  var STL = [["MHA", "Maharashtra (Aurangabad)", /aurangabad|sambhaji/], ["MHN", "Maharashtra (Nagpur)", /nagpur/], ["MHM", "Maharashtra (Mumbai)", /mumbai/], ["MHP", "Maharashtra (Pune)", /pune/], ["RJ", "Rajasthan", /rajasthan|^rj$/], ["TS", "Telangana", /tel[ae]ngana|^t[sg]$/], ["KA", "Karnataka", /karnataka|^ka$/], ["MP", "Madhya Pradesh", /madhyapradesh|^mp$/], ["HR", "Haryana", /haryana|^hr$/], ["DL", "Delhi", /delhi|^dl$|^ncr$/], ["WB", "West Bengal", /westbengal|^wb$|kolkata/], ["GJ", "Gujarat", /guj[ae]?rat|^gj$/], ["PB", "Punjab", /punjab|^pb$/], ["OD", "Odisha", /odisha|orissa|^o[dr]$/], ["AP", "Andhra Pradesh", /andhra|^ap$/], ["TN", "Tamil Nadu", /tamilnadu|^tn$/], ["JH", "Jharkhand", /jharkhand|^jh$/], ["HP", "Himachal Pradesh", /himachal|^hp$/], ["JK", "Jammu & Kashmir", /jammu|kashmir|^jk$/], ["KL", "Kerala", /kerala|^kl$/], ["NE", "North East", /northeast|^ne$|assam|guwahati/], ["UP", "Uttar Pradesh", /uttarpradesh|^up[ew]?$/], ["CG", "Chhattisgarh", /chh?att?isgarh|^cg$/], ["BR", "Bihar", /bihar|^br$|patna/], ["UK", "Uttarakhand", /uttarakhand|uttaranchal|^uk$/], ["GA", "Goa", /^goa$/]];
+  function ncs(s) { return String(s == null ? "" : s).toLowerCase().replace(/[^a-z0-9]/g, ""); }
+  function stKey(s) {   // "(MH)Aurangabad - Junwei Electronic" → MHA · "HR-Vigour Mobile India" → HR · "" when no state is named
+    s = String(s == null ? "" : s).trim(); if (!s) return ""; var a = ncs(s.split(/\s*[-–—_/]\s*/)[0]), b = ncs(s), i;
+    for (i = 0; i < STL.length; i++) if (STL[i][2].test(a)) return STL[i][0]; for (i = 0; i < STL.length; i++) if (STL[i][2].source.indexOf("^") !== 0 && new RegExp(STL[i][2].source.split("|").filter(function (x) { return x.indexOf("^") < 0; }).join("|") || "(?!)").test(b)) return STL[i][0]; return "";
+  }
+  function stName(k) { for (var i = 0; i < STL.length; i++) if (STL[i][0] === k) return STL[i][1]; return ""; }
+  function coSame(a, b) { a = String(a || ""); b = String(b || ""); var x = ncs(a.replace(/(…|\.\.\.)$/, "")), y = ncs(b.replace(/(…|\.\.\.)$/, "")); if (!x || !y) return false; if (x === y) return true; return (Math.min(x.length, y.length) >= 8) && (x.indexOf(y) === 0 || y.indexOf(x) === 0); }
+  function coFirm(c) { return ncs(String(c || "").replace(/^[^-–]{1,24}\s*[-–]\s*/, "").replace(/(…|\.\.\.)$/, "")); }
+  // platform text + shipping customer name of the factory report → the company of the drop-down
+  function coOf(pf, cust, cos, al) {
+    var k = ncs(pf), i, L; if (al) for (i in al) if (ncs(i) === k && k) { L = cos.filter(function (c) { return coSame(c, al[i]); })[0]; return L || al[i]; }
+    var st = stKey(pf); if (st) { L = cos.filter(function (c) { return stKey(c) === st; }); if (L.length) return L[0]; }
+    if (k.length > 3) { L = cos.filter(function (c) { return ncs(c).indexOf(k) === 0; }); if (L.length === 1) return L[0]; }
+    var cu = ncs(cust); if (cu.length > 5) { L = cos.filter(function (c) { var f = coFirm(c), g = ncs(c); return (f.length > 5 && (cu.indexOf(f) === 0 || f.indexOf(cu) === 0)) || g.indexOf(cu) === 0 || cu.indexOf(g) === 0; }); if (L.length === 1 && (!st || !stKey(L[0]) || stKey(L[0]) === st)) return L[0]; }
+    return "";
+  }
+  // ---------- the state company at the top right of vWork
+  var COW = /electron|\bpvt|\bltd|limited|private|communic|trading|technolog|distribut|\bsales\b|devices|enterprise|\bmobile\b|dream|\(mh\)/i;
+  function isCo(t) { return COW.test(t) || (!!stKey(t) && /[-–]/.test(t)); }
+  function coLabel(cos) {
+    var best = null, w = W.innerWidth || 1200;
+    [].forEach.call(D0.querySelectorAll("span,div,a,p,button,em,b"), function (e) {
+      if (e.childElementCount > 6) return; var r = e.getBoundingClientRect(); if (r.top > 100 || r.bottom < 6 || r.left < w * 0.4 || r.width < 36 || r.height < 9 || r.height > 76) return; var t = String(e.textContent || "").replace(/\s+/g, " ").trim(); if (t.length < 4 || t.length > 100 || !isCo(t) || e.closest("ul,li,[role=listbox],[class*=popup],[class*=popper],[class*=popover],[class*=dropdown-menu]") || !vis(e)) return;
+      var kn = (cos || []).some(function (c) { return coSame(c, t); }), sc = (kn ? 1000 : 0) - t.length - (e.children.length ? 1 : 0); if (!best || sc > best.sc) best = { el: e, name: t, sc: sc, r: r };
+    });
+    if (!best) [].forEach.call(D0.querySelectorAll("input"), function (i) { var r = i.getBoundingClientRect(), t = String(i.value || "").trim(); if (r.top < 100 && r.left > w * 0.4 && t && isCo(t) && vis(i)) best = { el: i, name: t, sc: 0, r: r }; });
+    return best;
+  }
+  function coPop(lab) {   // the open list under the company name: its search box and its entries
+    if (!lab) return null; var L = lab.r, near = function (r) { return r.top >= L.bottom - 14 && r.top <= L.bottom + 70 && r.left < L.right + 60 && r.right > L.left - 60 && r.height > 24; }, flo = function (e) { var p = getComputedStyle(e).position; return p === "absolute" || p === "fixed"; }, box = null, inp = null;
+    [].forEach.call(D0.querySelectorAll("input"), function (i) { if (box || !vis(i) || i === lab.el || i.type === "checkbox") return; for (var e = i, k = 0; e && k < 9 && e !== D0.body; e = e.parentElement, k++) { var r = e.getBoundingClientRect(); if (r.width > 760) break; if (flo(e) && near(r)) { box = e; inp = i; break; } } });
+    if (!box) box = [].filter.call(D0.querySelectorAll("[class*=dropdown],[class*=popper],[class*=popover],[class*=popup],[class*=overlay],[role=listbox],[role=menu],ul"), function (e) { return !e.contains(lab.el) && vis(e) && near(e.getBoundingClientRect()) && (flo(e) || (e.parentElement && flo(e.parentElement))) && isCo(String(e.textContent || "").slice(0, 6000)); })[0] || null;
+    if (!box) return null; var A = [].filter.call(box.querySelectorAll("li,[role=option],[role=menuitem],[class*=item],[class*=option]"), function (e) { var t = txt(e); return t.length > 2 && t.length < 110 && !e.querySelector("input"); }); if (A.length < 2) A = [].filter.call(box.querySelectorAll("*"), function (e) { var t = txt(e); return !e.children.length && t.length > 2 && t.length < 110; });
+    A = A.filter(function (e) { return !A.some(function (o) { return o !== e && e.contains(o); }); }); return { box: box, inp: inp, items: A.map(function (e) { return { el: e, name: String(e.getAttribute("title") || txt(e)).trim() }; }).filter(function (x) { return x.name && !/no\s*data|暂无/i.test(x.name); }) };
+  }
+  function coNet(names) {   // the company list as vWork got it (names with their ids)
+    var best = null; netAll().forEach(function (r) { if (!r.t || r.t.length > 1500000 || !/pvt|ltd|limited|private|electron|aurangabad|nagpur|mobile/i.test(r.t)) return; var j = r.j = r.j || pj(r.t); if (!j) return; (function walk(o, d) { if (!o || typeof o !== "object" || d > 6) return; if (Array.isArray(o)) { if (o.length >= 3 && o[0] && typeof o[0] === "object") { Object.keys(o[0]).forEach(function (k) { var seen = {}, n = 0; o.forEach(function (x) { if (x && typeof x[k] === "string" && !seen[x[k]] && names.some(function (c) { return coSame(c, x[k]); })) { seen[x[k]] = 1; n++; } }); if (n >= 3 && (!best || n > best.n)) best = { arr: o, kn: k, n: n }; }); } o.slice(0, 80).forEach(function (x) { walk(x, d + 1); }); return; } Object.keys(o).forEach(function (k) { walk(o[k], d + 1); }); })(j, 0); }); return best;
+  }
+  function coCL(E) { if (E.CL) return E.CL; var n = netAll().length; if (E.clN === n) return null; E.clN = n; return E.CL = coNet(E.cos) || null; }
+  function coList(E) { var L = E.cos.slice(), add = function (n) { n = String(n || "").trim(); if (n.length < 3) return; var i = L.findIndex(function (x) { return coSame(x, n); }); if (i < 0) L.push(n); else if (n.length > L[i].length || /(…|\.\.\.)$/.test(L[i])) L[i] = n; }, CL = coCL(E), N = CL ? CL.arr.map(function (x) { return x && typeof x[CL.kn] === "string" ? x[CL.kn].trim() : ""; }).filter(function (x, i, a) { return x && a.indexOf(x) === i; }) : []; if (N.length >= 10) { L = N; E.full = 1; } else N.forEach(add); (E.seen || []).forEach(add); E.cos = L; return L; }   // vWork's own list counts; names known from before only until it is there
+  function realCo(E, name) { if ((E.ren || {})[name]) return E.ren[name]; var L = coList(E), a = L.filter(function (c) { return coSame(c, name); })[0]; if (a) return a; var k = stKey(name), S1 = k ? L.filter(function (c) { return stKey(c) === k; }) : []; return S1.length === 1 ? S1[0] : name; }
+  function coObj(E, name) { var CL = coCL(E); return CL && name ? CL.arr.filter(function (x) { return x && coSame(x[CL.kn], name); })[0] || null : null; }
+  async function coScreen(E, name, last) {   // chooses the company like a person does
+    var cur = await until(function () { return coLabel(E.cos); }, 12000); if (!cur) throw "The company list at the top right of vWork was not found"; if (!E.co0) E.co0 = cur.name; if (coSame(cur.name, name)) return { since: E.swAt || 0, via: "here" };
+    E.say("Choosing " + name + "…"); var pop = null, from = cur.name; for (var n = 0; n < 4 && !pop; n++) { cur = coLabel(E.cos) || cur; var tg = n === 0 || n === 3 ? cur.el : n === 1 ? cur.el.closest("[class*=dropdown],[class*=select],[class*=trigger],[role=button],button") || cur.el.parentElement : cur.el.parentElement; hover(tg); clickEv(tg); pop = await until(function () { return coPop(coLabel(E.cos) || cur); }, 900, 40); }
+    if (!pop) throw "The company list of vWork didn't open"; var here = function () { return coPop(coLabel(E.cos) || cur); }, note = function (p) { if (p) E.seen = (E.seen || []).concat(p.items.map(function (x) { return x.name; }).filter(isCo)).slice(-400); };
+    pop = await until(function () { var p = here(); return p && p.items.length ? p : null; }, 5000, 50) || pop; note(pop);
+    var short = name.replace(/(…|\.\.\.)$/, ""), pick = function (loose) { var p = here(); if (!p) return null; var a = p.items.filter(function (x) { return coSame(x.name, name); })[0]; if (a || loose !== 1) return a || null; var k = stKey(name), S1 = k ? p.items.filter(function (x) { return stKey(x.name) === k; }) : []; return S1.length === 1 ? S1[0] : null; }, it = pick();
+    if (!it && pop.inp) { setInput(pop.inp, short.split(/\s*[-–]\s*/)[0].slice(0, 24)); it = await until(pick, 1600, 50); if (!it) { setInput(pop.inp, short.slice(0, 12)); it = await until(pick, 1200, 50); } if (!it) { setInput(pop.inp, ""); await sleep(200); } }
+    if (!it) { var sb = scrollBox(pop.box); for (var q = 0; sb && !it && q < 40; q++) { sb.scrollTop += Math.max(60, sb.clientHeight * 0.8); await sleep(50); note(here()); it = pick(); } } coList(E); if (!it) it = pick(1);
+    if (!it) { esc0(); throw { noco: name }; } if (!coSame(it.name, name)) { (E.ren = E.ren || {})[name] = it.name; name = it.name; }
+    var t0 = Date.now(), old = repBox("i") || repBox("f"); imsSave(E); clickEv(it.el); var ok = await until(function () { var c = coLabel(E.cos); return c && coSame(c.name, name); }, 15000, 40); if (!ok) throw "vWork didn't change to " + name;
+    E.swAt = t0; E.apiCo = ""; E.oldBox = old; if (last) return { since: t0, via: "screen" }; await until(function () { var L = netAll().filter(function (r) { return r.at >= t0; }), f = L.filter(function (r) { return r.done; })[0]; return f && L.some(function (r) { return r.at >= f.done && Object.keys(r.h || {}).length; }); }, old ? 1800 : 600, 40);
+    try { if (!E.sw) E.sw = learnSw(E, from, name, t0); } catch (e) { E.log("sw: " + e); } return { since: t0, via: "screen" };
+  }
+  // what vWork does when the company changes: a call, another header, another field in the question — learned once, then done directly for every company
+  function leafs(o) { var L = []; (function w(x, p) { if (x == null) return; if (typeof x !== "object") { L.push([p, String(x)]); return; } Object.keys(x).forEach(function (k) { w(x[k], p.concat(Array.isArray(x) ? +k : k)); }); })(o, []); return L; }
+  function valsOf(r) { var L = []; var j = /^\s*[\[{]/.test(r.b || "") ? pj(r.b) : null; if (j) L = leafs(j).map(function (x) { return x[1]; }); else (r.b || "").split("&").forEach(function (p) { var i = p.indexOf("="); if (i > 0) L.push(dec(p.slice(i + 1))); }); var q = r.u.indexOf("?"); if (q > 0) r.u.slice(q + 1).split("&").forEach(function (p) { var i = p.indexOf("="); if (i > 0) L.push(dec(p.slice(i + 1))); }); L.push.apply(L, r.u.split("?")[0].split("/").slice(3).map(dec)); return L; }
+  function hdrSpan(o, a, b) { var h = {}, vol = {}; netAll().forEach(function (r) { if (r.at < a || r.at > b || r.u.indexOf(o) !== 0) return; Object.keys(r.h || {}).forEach(function (k) { var l = k.toLowerCase(), v = String(r.h[k]); if (h[l] != null && h[l] !== v) vol[l] = 1; h[l] = v; }); }); return { h: h, vol: vol }; }
+  function learnSw(E, A, B, t0) {   // → { u: "" } = no call seen: the company only travels with the questions
+    var a = coObj(E, A), b = coObj(E, B); if (!a || !b) return null; var CL = E.CL, ids = Object.keys(b).filter(function (k) { return k !== CL.kn && prim(b[k]) && b[k] != null && String(b[k]).length > 1 && String(a[k]) !== String(b[k]) && CL.arr.filter(function (x) { return x && String(x[k]) === String(b[k]); }).length === 1; });
+    if (!ids.length) return null; var o = location.origin, L = netAll().filter(function (r) { return r.at >= t0 - 30 && r.at < t0 + 9000 && r.u.indexOf(o) === 0; }), rq = L.filter(function (r) { var V = valsOf(r); return ids.some(function (k) { return V.indexOf(String(b[k])) >= 0; }); })[0] || null;
+    if (rq && (askedRep(rq) || Object.keys(rq.h || {}).some(function (k) { return ids.some(function (i) { return String(rq.h[k]) === String(b[i]); }); }))) rq = null;   // a question of the report itself, already with the new company
+    if (!rq) return { u: "", hch: [], ids: ids, at: Date.now() }; if (!rq.done || !rq.t) return null;
+    var h0 = hdrSpan(o, t0 - 90000, t0 - 1), h1 = hdrSpan(o, rq.done, t0 + 60000), hch = [], odd = 0; rq.j = rq.j || pj(rq.t);
+    Object.keys(h1.h).forEach(function (n) { var v = h1.h[n]; if (h0.h[n] == null || h0.h[n] === v || h0.vol[n] || h1.vol[n] || ids.some(function (x) { return String(b[x]) === v; })) return; var P = leafs(rq.j).filter(function (x) { return x[1] === v; })[0]; if (P) hch.push([n, P[0]]); else odd++; });
+    if (odd) return null; return { u: rq.u, m: rq.m, b: rq.b, hn: Object.keys(rq.h || {}), hc: { "content-type": (rq.h || {})["Content-Type"] || (rq.h || {})["content-type"] || "application/json" }, ids: ids, B: ids.reduce(function (x, k) { x[k] = b[k]; return x; }, {}), hch: hch, sc: codeOf(rq.j), at: Date.now() };
+  }
+  function askedRep(r) { return !!reqWith({ url: r.u, body: r.b }, 1, 20); }   // a question with a page number = a list, not a change of company
+  function swapV(v, M) { if (Array.isArray(v)) return v.map(function (x) { return swapV(x, M); }); if (v && typeof v === "object") { Object.keys(v).forEach(function (k) { v[k] = swapV(v[k], M); }); return v; } return v != null && M[String(v)] !== undefined ? (typeof v === "number" ? +M[String(v)] : M[String(v)]) : v; }
+  // where the report's question carries the company (header, body, address) → the values for another company, taken from vWork's own company list
+  function coFields(E, tp, name) {
+    var same = coSame(tp.con, name), a = coObj(E, tp.con), b = coObj(E, name), F = { h: {}, b: [], q: [], n: 0, bad: 0 }, idv = function (v) { return v && v.length > 1 && !/^(true|false|null|undefined|all|web|pc|\d{15})$/i.test(v); };
+    var nk = function (k) { return String(k || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }, one = function (o, k) { return !!(o && E.CL && E.CL.arr) && E.CL.arr.filter(function (x) { return x && String(x[k]) === String(o[k]); }).length === 1; };   // a value only one company has
+    var m = function (v, nm) { if (same) return v; if (!a || !b) return undefined; var K = Object.keys(a).filter(function (x) { return prim(a[x]) && a[x] != null && String(a[x]) === v && b[x] != null && String(b[x]) !== v; }), sc = function (k) { return (nk(k) === nk(nm) ? 4 : 0) + (one(b, k) ? 2 : 0); }; if (K.length > 1) K.sort(function (x, y) { return sc(y) - sc(x); }); return K.length ? b[K[0]] : null; };   // undefined = can't be known, null = nothing to do with the company
+    var own = function (v) { return same && !!a && v.length > 1 && Object.keys(a).some(function (x) { return prim(a[x]) && a[x] != null && String(a[x]) === v && one(a, x); }); };   // the company the question was learned in: its own code already stands there
+    var isId = function (v) { return !!a && !same && v.length > 3 && Object.keys(a).some(function (x) { return prim(a[x]) && String(a[x]) === v && b && String(b[x]) !== v; }); };
+    (tp.hn || []).forEach(function (n) { var l = n.toLowerCase(), v = (tp.hc || {})[l]; if (l === "content-type") return; if (v == null) { if (COKEY.test(l)) F.bad = 1; return; } var ow = own(v); if (!COKEY.test(l) && !isId(v) && !ow) return; var r = m(v, l); if (r === undefined) F.bad = 1; else { F.h[n] = String(r === null ? v : r); if (r !== null && (!same || ow)) F.n++; } });
+    var j = /^\s*[\[{]/.test(tp.b || "") ? pj(tp.b) : null; if (j) leafs(j).forEach(function (x) { if (!idv(x[1]) || !(x[0].some(function (k) { return COKEY.test(String(k)); }) || isId(x[1]))) return; if (same) return; var r = m(x[1], x[0].filter(function (k) { return typeof k === "string"; }).pop()); if (r === undefined) F.bad = 1; else if (r !== null) { F.b.push([x[0], r]); F.n++; } }); if (j && same) leafs(j).forEach(function (x) { if (idv(x[1]) && own(x[1])) F.n++; });
+    ((j ? "" : (tp.b || "").replace(/^\u0001/, "")) + "&" + (tp.p.split("?")[1] || "")).split("&").forEach(function (p) { var i = p.indexOf("="), k = i > 0 ? dec(p.slice(0, i)) : "", v = i > 0 ? dec(p.slice(i + 1)) : ""; if (k && same && idv(v) && own(v)) F.n++; if (!k || !idv(v) || same || !(COKEY.test(k) || isId(v))) return; var r = m(v, k); if (r === undefined) F.bad = 1; else if (r !== null) { F.q.push([k, r]); F.n++; } });
+    return F;
+  }
+  function ctlOf(E, name) { return (E.own || {})[name] || ((E.job.ctl || {}).i || {})[name] || ""; }   // an IMEI that was found in this company before: when it comes back, the question really went to this company
+  async function coDirect(E, name) {   // the change of company without the screen
+    var sw = E.sw, c = coObj(E, name), M = {}, cx = { h: {}, b: [], q: [], since: 0, via: "direct" }, rt = null; if (!c) return null;
+    if (sw && sw.u) {
+      sw.ids.forEach(function (k) { if (c[k] != null) M[String(sw.B[k])] = c[k]; }); var u = sw.u, b = sw.b || "", fd = b.charAt(0) === "\u0001", qi = u.indexOf("?"), H = liveHdrs({ o: new URL(sw.u).origin, hn: sw.hn, hc: sw.hc }); if (H.miss.length || new URL(sw.u).origin !== location.origin) return null; if (fd) b = b.slice(1);
+      var qs = function (s) { return s.split("&").map(function (p) { var i = p.indexOf("="), v = dec(p.slice(i + 1)); return i > 0 && M[v] !== undefined ? p.slice(0, i + 1) + encodeURIComponent(M[v]) : p; }).join("&"); };
+      u = u.split("?")[0].split("/").map(function (x, n) { return n > 2 && M[dec(x)] !== undefined ? encodeURIComponent(M[dec(x)]) : x; }).join("/") + (qi >= 0 ? "?" + qs(u.slice(qi + 1)) : ""); if (/^\s*[\[{]/.test(b)) b = JSON.stringify(swapV(pj(b), M)); else if (/=/.test(b)) b = qs(b);
+      var a = await xhr1(sw.m, u, H.h, (fd ? "\u0001" : "") + b); if (a.st !== 200) throw "company change: http " + a.st; var cd = codeOf(a.j); if (sw.sc && cd && String(cd[1]) !== String(sw.sc[1])) throw "company change: " + msgOf(a.j).slice(0, 80); rt = a.j; E.apiCo = name;
+      sw.hch.forEach(function (x) { var v = at(rt, x[1]); if (v != null) cx.h[x[0]] = String(v); }); E.apiH = clone(cx.h);
+    }
+    if (E.tpl.i) { var F = coFields(E, E.tpl.i, name); if (F.bad || !(F.n || (sw && sw.u))) return null; Object.keys(F.h).forEach(function (k) { cx.h[k] = F.h[k]; }); cx.b = F.b; cx.q = F.q; } return cx;
+  }
+  // ---------- opening a report
+  function clr(e) { return !e.closest("table,.arco-table,.el-table,.ant-table,.vxe-table"); }
+  function tileOf(R) {   // the app on the workbench; of two with nearly the same name the one of the right section
+    var L = leaf(R.app, 40).filter(clr).filter(function (e) { return e.getBoundingClientRect().top > 60; }); if (L.length < 2 || !R.sec) return L[0] || null;
+    var hs = leaf(R.sec, 20).filter(clr).map(function (h) { return h.getBoundingClientRect(); }).sort(function (a, b) { return b.left - a.left; })[0], sc = function (e) { var r = e.getBoundingClientRect(), s = /[a-z]\s[A-Z]/.test(txt(e)) ? 0 : 40; return s + (hs && r.top > hs.top - 4 ? r.top - hs.top : 2000); }; return L.sort(function (a, b) { return sc(a) - sc(b); })[0];
+  }
+  async function openRep(E, rep) {
+    var R = IR[rep], t0 = Date.now(), N = {}, thr = function (k, ms) { if (N[k] && Date.now() - N[k] < ms) return false; N[k] = Date.now(); return true; }, old = E.oldBox; E.oldBox = null;
+    if (old) await until(function () { return !old.isConnected || Date.now() - E.swAt > 2600; }, 2700, 40);   // after a change of company vWork builds the page new
+    for (;;) {
+      if (E.stop) throw "stop"; if (E.login) t0 = Date.now(); if (Date.now() - t0 > 60000) throw "Couldn't open " + R.lab + " in vWork (does this login have it?)"; imsHooks();
+      if (onRep(rep)) return "here"; var ff = foreignFrame();
+      if (ff && N.mn && Date.now() - N.mn > 1500) { if (await framePing(ff, rep)) return "frame"; }
+      var mn = leaf(R.menu, 60).filter(clr)[0]; if (mn) { if (thr("mn", 3500)) { E.say("Opening " + R.lab + "…"); clickEv(mn.closest("a,li,[role=menuitem],[class*=menu-item],[class*=item]") || mn); } await sleep(80); continue; }
+      if (R.grp) { var g = leaf(R.grp, 40).filter(clr)[0]; if (g) { if (thr("g", 3000)) clickEv(g.closest("[class*=submenu-title],[class*=sub-menu-title],[role=menuitem],li,a") || g); await sleep(80); continue; } }
+      var tl = tileOf(R); if (tl) { if (!busy2() && thr("tl", 4500)) { E.say("Opening " + R.lab + "…"); clickEv(tl); } await sleep(80); continue; }
+      var wb = leaf(/^workbench$/i, 20)[0], hm = leaf(/^homepage$/i, 20)[0];
+      if (!wb && hm) { if (thr("hm", 3500)) clickEv(hm); await sleep(80); continue; }
+      if (wb || hm) { if (Date.now() - t0 > 1500 && R.sec) { var ct = leaf(R.sec, 20).filter(clr)[0]; if (ct && thr("ct", 5000)) clickEv(ct); }
+        if (Date.now() - t0 > 4000) { var sr = [].filter.call(qa("input"), function (i) { return vis(i) && /search for an app/i.test(i.placeholder || ""); })[0]; if (sr && thr("sr", 9000)) setInput(sr, rep === "f" ? "Factory" : rep === "i" ? "Inventory Management" : "EMI Mgmt"); }
+        if (Date.now() - t0 > 8000 && hm && thr("hm", 9000)) clickEv(hm); }
+      await sleep(100);
+    }
+  }
+  function frameTick(fr, job) { W.__biEvdSub = null; try { fr.contentWindow.postMessage({ biEvdCmd: "tick", job: job }, "*"); } catch (x) { } return until(function () { return W.__biEvdSub; }, 1500, 40); }
+  async function framePing(fr, rep) { var a = await frameTick(fr, { id: "ping", mode: "evd", op: "imp", rep: rep }); return a && a.on; }
+  async function frameWork(E, T) { var fr = foreignFrame(), t0 = Date.now(), miss = 0; T = Object.assign({ mode: "evd", op: "imw" }, T); for (;;) { if (E.stop) throw "stop"; fr = foreignFrame() || fr; var a = await frameTick(fr, T); if (!a || a.s === "none") { if (++miss > 25) throw "The report window of vWork didn't answer"; await sleep(200); continue; } if (a.s === "done") return a.r; if (a.s === "err") throw a.msg; if (a.msg) E.say(a.msg); if (Date.now() - t0 > 12 * 60000) throw "The report window of vWork took too long"; await sleep(120); } }
+  function can(E, k) { var t = E.tpl[k]; return !!(t && t.v === 2 && t.cols && !E.job.slow && (E.bad[k] || 0) < 2 && t.o === location.origin); }
+  function atTop(E) { return coLabel(E.cos) || onRep("f") || onRep("i") || onRep("v") || leaf(/^workbench$/i, 20)[0]; }
+  // one report for a list of IMEIs: directly when the question is known, else on the screen.  o = { direct, screen, cx, ctl }
+  async function ask(E, rep, list, o) {
+    o = o || {}; var tp = E.tpl[rep], R = null, S; if (rep !== "i" && tp && !o.cx) { var F0 = coFields(E, tp, (coLabel(E.cos) || {}).name || tp.con); if (F0.bad) F0 = coFields(E, tp, tp.con); o = Object.assign({}, o, { cx: { h: F0.h, b: F0.b, q: F0.q } }); }   // these two reports show every state, whichever company is chosen
+    for (var n = 0; n < 2 && !R && !o.screen && can(E, rep); n++) {
+      try { R = await repWork({ rep: rep, imeis: list, tpl: tp, direct: 1, cx: o.cx, ctl: o.ctl, strict: o.strict }, E.say); } catch (e) { if (e === "stop") throw e; var m = String(e && e.message || e); E.why = m; E.log(rep + " " + m.slice(0, 90)); if (m === "empty") break; if (/login|headers|http 40/.test(m) && !n) { await until(function () { return atTop(E); }, 45000, 60); continue; } E.bad[rep] = (E.bad[rep] || 0) + 1; break; }
+    }
+    if (R && R.rows.length && E.tpl[rep]) E.tpl[rep].ok = 1; if (o.direct || (R && !R.unkIm.length)) return R;
+    var wh = await openRep(E, rep), T = { id: E.id + rep + (E.n = (E.n || 0) + 1), rep: rep, imeis: R ? R.unkIm.slice(0, 20) : list, tpl: wh === "frame" ? tp || null : null, old: tp || null, slow: E.job.slow ? 1 : 0, size: E.job.size };
+    S = wh === "frame" ? await frameWork(E, T) : await repWork(T, E.say); if (S.tpl) { S.tpl.con = (coLabel(E.cos) || {}).name || ""; E.tpl[rep] = S.tpl; E.bad[rep] = 0; } if (S.left && S.left.length) E.left[rep] = S.left; else delete E.left[rep];
+    return R ? again(E.tpl[rep], R, list) : S;
+  }
+  function again(tp, R, list) { var P = pack(tp, R.A, list); P.proof = true; P.how = R.how; return P; }   // the same answer once more, now with the new codes known
+  // ---------- the run
+  function imsLoad() { try { return JSON.parse(sessionStorage.getItem("__biims") || "null"); } catch (e) { return null; } }
+  function imsSave(E) { try { var o = {}; ["id", "F", "I", "V", "HF", "HI", "HV", "co", "cand", "co0", "cos", "tpl", "sw", "left", "logs", "born", "t1", "tried", "ms", "restarts", "nomap", "vdone", "alt", "own", "swOk", "swBad", "soft", "drop", "ren", "rk"].forEach(function (k) { o[k] = E[k]; }); sessionStorage.setItem("__biims", JSON.stringify(o)); } catch (e) { try { sessionStorage.removeItem("__biims"); } catch (x) { } } }
+  function ixH(H, re) { return (H || []).findIndex(function (h) { return re.test(String(h).trim()); }); }
+  function put(E, box, H, R) {   // rows → their heading order of this run (a report read twice can come with its columns in another order)
+    if (!R || !R.heads.length) return; if (!E[H].length) E[H] = R.heads.slice(); var ix = R.heads.map(function (h) { var i = E[H].indexOf(h); if (i < 0) { E[H].push(h); i = E[H].length - 1; } return i; }), W0 = E[H].length;
+    R.rows.forEach(function (r) { var v = []; for (var i = 0; i < W0; i++) v[i] = ""; r.v.forEach(function (x, n) { v[ix[n]] = x; }); var L = E[box][r.im] = E[box][r.im] || [], k = v.join("|"); if (!L.some(function (y) { return y.join("|") === k; })) L.push(v); if (r.alt) E.alt[r.im] = r.alt; });
+  }
+  function newest(H, L) { var d = ixH(H, /^shipping\s*date/i), t = ixH(H, /^shipping\s*time/i), k = function (r) { return (String(d >= 0 ? r[d] : "").replace(/[^\d]/g, "") + "00000000").slice(0, 8) + String(t >= 0 ? r[t] : "").replace(/[^\d]/g, "").slice(-6); }; return L.slice().sort(function (a, b) { return k(b) > k(a) ? 1 : k(b) < k(a) ? -1 : 0; }); }
+  async function imsMain(E) {
+    var J = E.job, L = E.imeis, w = J.want || { f: 1, i: 1 }, tk = Date.now(), lap = function (k) { E.ms[k] = (E.ms[k] || 0) + Date.now() - tk; tk = Date.now(); }, pV = null, ctl = J.ctl || {}, picks = [].concat(J.co || []).filter(Boolean), rdy = function (k) { return can(E, k) && !liveHdrs(E.tpl[k]).miss.length; };
+    imsHooks(); E.step(6, "Opening vWork…"); await until(function () { return ((w.f || w.i) && !picks.length && rdy("f")) || (w.v && rdy("v")) || atTop(E); }, 60000, 40); lap("open");
+    if (w.v && !E.vdone && can(E, "v")) pV = ask(E, "v", L, { direct: 1, ctl: ctl.v }).catch(function () { return null; });   // asked at the same time as the others
+    if (w.f || w.i) {
+      L.forEach(function (x) { if (E.co[x]) return; if (picks.length) { E.co[x] = picks[0]; E.cand[x] = picks.slice(); return; } if (J.know && J.know[x] && !E.tried["k" + x]) { E.co[x] = J.know[x]; E.tried["k" + x] = 1; } });
+      var facts = async function (Q) {   // factory report → state company of every IMEI
+        if (!Q.length) return; E.step(12, "Factory report: finding the state of " + Q.length + " IMEI" + (Q.length > 1 ? "s" : "") + "…"); var R = await ask(E, "f", Q, { ctl: ctl.f }), am = R.amb || [];
+        if (am.length) { R.rows = R.rows.filter(function (r) { return am.indexOf(r.im) < 0; }); for (var i = 0; i < am.length && i < 60; i++) { var R1 = await ask(E, "f", [am[i]]); put(E, "F", "HF", R1); } } put(E, "F", "HF", R); Q.forEach(function (x) { E.tried["f" + x] = 1; }); mapCo(E, Q); imsSave(E); lap("factory");
+      };
+      if (!picks.length) await facts(L.filter(function (x) { return !E.co[x] && !E.F[x] && !E.tried["f" + x]; }));
+      else if (w.f) await facts(L.filter(function (x) { return !E.F[x] && !E.tried["f" + x]; }));
+      if (w.v && pV && L.some(function (x) { return !E.co[x]; })) { var V1 = await pV; if (V1 && !V1.unkIm.length) { put(E, "V", "HV", V1); E.vdone = 1; coFromV(E); } }
+      if (w.i) {
+        var stock = async function (base, span) {
+          var G = {}, cur = E.apiCo || (coLabel(E.cos) || {}).name || ""; L.forEach(function (x) { if (E.I[x]) return; var C = (E.cand[x] || []).length ? E.cand[x] : E.co[x] ? [E.co[x]] : []; C.forEach(function (c) { c = realCo(E, c); if (!E.tried[c + x] && (G[c] = G[c] || []).indexOf(x) < 0) G[c].push(x); }); });
+          var N = Object.keys(G).sort(function (a, b) { return (coSame(b, cur) ? 1e6 : 0) - (coSame(a, cur) ? 1e6 : 0) || G[b].length - G[a].length; }), dn = 0, one = async function (nm, par) { var ls = G[nm] = G[nm].filter(function (x) { return !E.I[x] || rankOf(E, x, nm) < (E.rk[x] == null ? 0 : E.rk[x]); }); if (!ls.length) { dn++; return; } await inCo(E, nm, ls, par, N.length - dn - 1); ls.forEach(function (x) { E.tried[nm + x] = 1; }); dn++; E.step(base + Math.round(span * dn / N.length), N.length > 1 ? dn + " of " + N.length + " state companies ready" : "Inventory read"); imsSave(E); };
+          if (N.length > 1 && can(E, "i") && E.swOk && E.sw && !E.sw.u) { await pool(N, 4, async function (nm) { try { await one(nm, 1); } catch (e) { if (e === "stop") throw e; } }); N = N.filter(function (nm) { return G[nm].some(function (x) { return !E.tried[nm + x]; }); }); }   // the company travels with the question: several at once
+          for (var i = 0; i < N.length; i++) { E.step(base + Math.round(span * i / N.length), N[i] + (N.length > 1 ? " · " + (i + 1) + " of " + N.length + " state companies" : "") + " · " + G[N[i]].length + " IMEI" + (G[N[i]].length > 1 ? "s" : "")); try { await one(N[i]); } catch (e) { if (e && e.noco) { G[N[i]].forEach(function (x) { E.nomap[x] = N[i]; E.tried[N[i] + x] = 1; delete E.co[x]; }); E.log(N[i] + " is not in vWork's list"); dn++; } else throw e; } }
+          lap("inventory");
+        };
+        await stock(w.f && !picks.length ? 40 : 15, 40);
+        if (!picks.length) {   // the state remembered from an earlier search is no longer right → factory report after all
+          var ag = L.filter(function (x) { return !E.I[x] && !E.F[x] && !E.tried["f" + x]; }); if (ag.length) { var was = {}; ag.forEach(function (x) { was[x] = E.co[x]; delete E.co[x]; }); await facts(ag); ag.forEach(function (x) { if (!E.co[x] && was[x]) E.co[x] = was[x]; }); await stock(80, 4); } }
+        var nm2 = L.filter(function (x) { return !E.I[x] && !E.co[x] && E.F[x]; }); if (nm2.length) { mapCo(E, nm2); if (nm2.some(function (x) { return E.co[x]; })) await stock(84, 2); }   // the company list of vWork is known by now: names that couldn't be placed before
+        if (!J.nocheck) {   // whole companies without a single hit were only asked the quick way: the ones still missing are looked up on vWork's page itself (three companies at most, unless the quick way turns out wrong)
+          var SF = {}, nS = 0; L.forEach(function (x) { if (!E.I[x] && E.soft[x]) (SF[E.soft[x]] = SF[E.soft[x]] || []).push(x); }); var SN = Object.keys(SF).sort(function (a, b) { return SF[b].length - SF[a].length; });
+          for (var si = 0; si < SN.length && (nS < 3 || E.fast0); si++) { E.step(86, "Checking the missing ones in " + SN[si] + "…"); try { var RS = await onScr(E, SN[si], SF[SN[si]], null); nS++; if (RS.rows.length) { E.fast0 = 1; E.swOk = 0; E.swBad = 3; putI(E, realCo(E, SN[si]), RS, SF[SN[si]]); } SF[SN[si]].forEach(function (x) { delete E.soft[x]; }); } catch (e) { if (e === "stop") throw e; E.log("check " + SN[si] + ": " + String(e && (e.noco || e.message) || e).slice(0, 60)); } } imsSave(E); lap("check");
+        }
+        if (J.all) {   // the ones still missing: every state company, one after the other (several at once when the company travels with the question)
+          var CS = coList(E), left = function () { return L.filter(function (x) { return !E.I[x]; }); }, dnA = 0, look = async function (nm, par) {
+            var todo = left().filter(function (x) { return !E.tried[nm + x]; }); if (!todo.length) return; dnA++; E.step(60 + Math.round(28 * Math.min(1, dnA / CS.length)), "Looking in " + nm + " (" + Math.min(dnA, CS.length) + " of " + CS.length + ")"); var was = {}; todo.forEach(function (x) { was[x] = E.co[x]; });
+            await inCo(E, nm, todo, par, CS.length - dnA); todo.forEach(function (x) { E.tried[nm + x] = 1; if (!E.I[x] && was[x]) E.co[x] = was[x]; }); imsSave(E); };
+          E.once = 1; for (var ci = 0; ci < CS.length && left().length; ci++) {
+            if (!E.allPar && can(E, "i") && E.swOk && E.sw && !E.sw.u && E.tpl.i.ok) { E.allPar = 1; await pool(CS.slice(ci), 4, async function (nm) { try { await look(nm, 1); } catch (e) { if (e === "stop") throw e; } }); }
+            try { await look(CS[ci]); } catch (e) { if (e === "stop") throw e; E.log(CS[ci] + ": " + (e && e.noco ? "not in the list" : e)); }
+          } E.once = 0; lap("all");
+        }
+      }
+    }
+    if (w.v && !E.vdone) { E.step(88, "EMI validation detail of " + L.length + " IMEI" + (L.length > 1 ? "s" : "") + "…"); var RV = pV ? await pV : null; if (!RV || RV.unkIm.length) RV = await ask(E, "v", L, { ctl: ctl.v }); put(E, "V", "HV", RV); E.vdone = 1; coFromV(E); lap("validation"); if (w.i && !picks.length && L.some(function (x) { return !E.I[x] && E.co[x] && !(E.cand[x] || []).length && !E.tried[realCo(E, E.co[x]) + x]; })) await stock(93, 2); }
+    await coBack(E); lap("back");
+  }
+  function mapCo(E, Q) {
+    var J = E.job, H = E.HF, ip = ixH(H, /^platform\s*\/?\s*(state)?$/i), ic = ixH(H, /^shipping\s*customer\s*name$/i), cs = coList(E);
+    Q.forEach(function (x) { var r = E.F[x]; if (!r) return; r = E.F[x] = newest(H, r); var C = []; r.forEach(function (v) { var c = coOf(ip >= 0 ? v[ip] : "", ic >= 0 ? v[ic] : "", cs, J.al); if (c && !C.some(function (y) { return coSame(y, c); })) C.push(c); }); if (C.length) { if (!J.co || !J.co.length) { E.cand[x] = C; E.co[x] = C[0]; } delete E.nomap[x]; } else if (!J.co || !J.co.length) E.nomap[x] = (ip >= 0 ? r[0][ip] : "") || (ic >= 0 ? r[0][ic] : "") || "?"; });
+  }
+  function coFromV(E) { var i = ixH(E.HV, /^company$/i), cs = coList(E); if (i < 0) return; E.imeis.forEach(function (x) { if (E.co[x] || !E.V[x]) return; var c = coOf(E.V[x][0][i], "", cs, E.job.al); if (c) { E.co[x] = c; delete E.nomap[x]; } }); }
+  async function inCo(E, name, list, par, more) {   // inventory of one state company
+    name = realCo(E, name); var cur = E.apiCo || (coLabel(E.cos) || {}).name || "", cx = null, R = null, S, F; if (!E.co0) { var c0 = await until(function () { return coLabel(E.cos); }, 12000); if (c0) { E.co0 = c0.name; if (!E.apiCo) cur = c0.name; imsSave(E); } }
+    if (can(E, "i")) {
+      var tp = E.tpl.i, ctl = ctlOf(E, name), here = !par && coSame(cur, name); F = coFields(E, tp, name);
+      var quick = async function (c, strict) {   // the question straight to vWork's service; nothing found → asked once more, then kept as “to be checked”
+        var r = await ask(E, "i", list, { direct: 1, cx: c, ctl: ctl, strict: strict }); if (r || E.why !== "empty" || ctl || strict || !tp.ok) return r; if (E.once) return { heads: [], rows: [], unkIm: [], soft: 1 }; await sleep(350); r = await ask(E, "i", list, { direct: 1, cx: c }); if (r || E.why !== "empty") return r;
+        list.forEach(function (x) { if (!E.soft[x] || rankOf(E, x, name) < 1) E.soft[x] = name; }); return { heads: [], rows: [], unkIm: [], soft: 1 };
+      };
+      if (!here && (E.swOk || ctl) && (E.swBad || 0) < 3 && (F.n || (E.sw && E.sw.u))) {   // straight to the other company; trusted when the way was proven or the known IMEI of this company comes back
+        try { cx = await coDirect(E, name); } catch (e) { if (e === "stop") throw e; E.log(String(e && e.message || e).slice(0, 90)); }
+        if (cx) R = await quick(cx, !E.swOk); if (R) E.swOk = 1; else if (!par && !(E.swOk && ctl)) E.swBad = (E.swBad || 0) + 1;
+      }
+      if (!R && par) throw "later";
+      if (!R) {   // the company chosen on the screen, the question still asked directly
+        var sc = { since: 0 }; if (!here) { await coSync(E); sc = await coScreen(E, name); name = realCo(E, name); } var live = function () { return !F.bad || !liveHdrs(tp, sc.since).miss.some(function (n) { return COKEY.test(n); }); };
+        if (F.bad) await until(live, 1500, 40); if (live()) { cx = { h: Object.assign({}, here && E.apiCo ? E.apiH : {}, F.h), b: F.b, q: F.q, since: sc.via === "here" ? 0 : sc.since, via: "screen" }; if (cx.since && !netAll().some(function (r) { return r.at > cx.since && r.done && r.u.indexOf(tp.o + "/") === 0 && Object.keys(r.h || {}).length; }) && !(E.sw && E.sw.hch.length)) cx.since = 0; R = await quick(cx, 0); }
+      }
+    }
+    if (par && (!R || R.unkIm.length)) throw "later"; if (!R || R.unkIm.length) { R = await onScr(E, name, list, R); name = realCo(E, name); }
+    putI(E, name, R, list);
+    if (more > 0 && !E.swOk && can(E, "i") && !((E.swTry || 0) > 2)) await prove(E, name);
+  }
+  function rankOf(E, x, name) { var i = (E.cand[x] || []).findIndex(function (c) { return coSame(c, name) || coSame(realCo(E, c), name); }); return i < 0 ? 50 : i; }
+  function putI(E, name, R, list) {   // found in two companies: the one it was shipped to last counts; with several companies chosen by hand, the one that has it in stock
+    if (!R || !R.rows.length) return; var by = {}, many = [].concat(E.job.co || []).filter(Boolean).length > 1, ib = R.heads.findIndex(function (h) { return /^business\s*status$/i.test(h); }); R.rows.forEach(function (r) { (by[r.im] = by[r.im] || []).push(r); });
+    list.forEach(function (x) { var rs = by[x]; if (!rs) return; var k = rankOf(E, x, name) + (many && ib >= 0 && !/in\s*stock/i.test(rs[0].v[ib]) ? 100 : 0); if (E.I[x] && k >= (E.rk[x] == null ? 0 : E.rk[x])) return; delete E.I[x]; delete E.alt[x]; put(E, "I", "HI", { heads: R.heads, rows: rs }); E.rk[x] = k; E.co[x] = name; delete E.soft[x]; if (!E.alt[x]) (E.own = E.own || {})[name] = x; });
+  }
+  async function onScr(E, name, list, R) {   // the inventory page itself, company chosen in the list at the top right; the known IMEI of this company goes along
+    await coSync(E); await coScreen(E, name); var c = ctlOf(E, name), L2 = R ? R.unkIm.slice(0, 20) : c && list.indexOf(c) < 0 ? list.concat(c) : list, S = await ask(E, "i", L2, { screen: 1 });
+    if (!R && c && list.indexOf(c) < 0) { if (!S.rows.some(function (r) { return r.im === c; })) { E.drop[name] = 1; if (E.job.ctl && E.job.ctl.i) delete E.job.ctl.i[name]; if (E.own) delete E.own[name]; } S.rows = S.rows.filter(function (r) { return r.im !== c; }); }
+    return R ? again(E.tpl.i, R, list) : S;
+  }
+  async function prove(E, now) {   // can the company be changed without the screen? tried once with a company whose IMEI is known already
+    var A = Object.keys(E.own || {}).filter(function (n) { return !coSame(n, now); }).sort(function (x, y) { return (coSame(x, E.tpl.i.con) ? 1 : 0) - (coSame(y, E.tpl.i.con) ? 1 : 0); })[0]; if (!A) return;
+    try { var cx = await coDirect(E, A); if (!cx) return; E.swTry = (E.swTry || 0) + 1; var R = await ask(E, "i", [E.own[A]], { direct: 1, cx: cx, strict: 0 }); if (R && R.rows.length && !coSame((coLabel(E.cos) || {}).name, A)) { E.swOk = 1; } else E.swBad = (E.swBad || 0) + 1; } catch (e) { if (e === "stop") throw e; E.log("prove: " + String(e && e.message || e).slice(0, 80)); }
+  }
+  async function coSync(E) { if (!E.apiCo) return; var lab = (coLabel(E.cos) || {}).name; if (lab && !coSame(lab, E.apiCo)) { try { await coDirect(E, lab); } catch (e) { } } E.apiCo = ""; }   // screen and server show the same company again
+  async function coBack(E) {   // the company chosen before is chosen again
+    if (!E.co0) return; try {
+      var lab = (coLabel(E.cos) || {}).name || "", now = E.apiCo || lab; if (coSame(now, E.co0) && (!lab || coSame(lab, E.co0))) return;
+      if (E.sw && E.sw.u && E.swOk && !E.sw.hch.length && (E.job.app || coSame(lab, E.co0))) { E.step(96, "Putting " + E.co0 + " back…"); await coDirect(E, E.co0); E.apiCo = ""; return; }   // in the app this window closes right after: the quick way is enough
+      await coSync(E); if (lab && !coSame(lab, E.co0)) { E.step(96, "Putting " + E.co0 + " back…"); await coScreen(E, E.co0, 1); await sleep(250); }
+    } catch (e) { E.log("back: " + (e && e.message || e)); }
+  }
+  function imsRun(job) {
+    try {
+      if (job.op === "imp") return out({ s: "run", on: onRep(job.rep) ? 1 : 0 }); if (job.op === "imw") return imwRun(job);
+      var D1 = W.__biImsDone; if (D1 && D1.id === job.id) return out(D1); W.__biImsOn = 1; imsHooks();
+      var E = W.__biImsE; if (!E || E.id !== job.id) {
+        var S = imsLoad(); E = { id: job.id, job: job, imeis: (job.imeis || []).map(dig).filter(function (x, i, a) { return IM15.test(x) && a.indexOf(x) === i; }).slice(0, 3000), F: {}, I: {}, V: {}, HF: [], HI: [], HV: [], co: {}, cand: {}, alt: {}, co0: "", cos: (job.cos || []).slice(), tpl: Object.assign({}, job.tpl || {}), sw: (job.tpl || {}).sw || null, left: {}, logs: [], born: Date.now(), tried: {}, ms: {}, nomap: {}, bad: {}, soft: {}, drop: {}, rk: {}, restarts: 0 }; delete E.tpl.sw;
+        if (S && S.id === job.id) { Object.keys(S).forEach(function (k) { if (S[k] != null) E[k] = S[k]; }); E.restarts++; } if (E.sw && E.sw.proved) E.swOk = 1;
+        E.log = function (m) { E.logs = E.logs.concat(String(m)).slice(-16); }; E.say = function (m) { E.last = { s: "run", pct: E.pct || 5, msg: m }; }; E.step = function (p, m) { E.pct = p; E.say(m); }; W.__biImsE = E; E.step(4, "Opening vWork…"); imsSave(E);
+      }
+      if (job.stop) E.stop = 1; if (!E.imeis.length) return out(imsFin(E, "err", "No 15-digit IMEIs were given"));
+      var lg = loginPage(job); if (lg) { if (E.stop) return out(imsFin(E, "stopped", "Stopped")); E.login = 1; return out(lg); } E.login = 0;
+      if (!E.on) { E.on = 1; if (!E.t1) { E.t1 = Date.now(); imsSave(E); } if (E.restarts > 25) return out(imsFin(E, "err", "vWork reloads again and again")); imsMain(E).then(function () { imsFin(E, "done", ""); }, function (e) { if (e === "stop") return imsFin(E, "stopped", "Stopped"); var m = e && e.noco ? "“" + e.noco + "” is not in vWork's company list" : String(e && e.message || e || "Something went wrong").slice(0, 200); E.stop = 0; coBack(E).then(function () { imsFin(E, "err", m); }, function () { imsFin(E, "err", m); }); }); }
+      return out(W.__biImsDone && W.__biImsDone.id === E.id ? W.__biImsDone : E.last);
+    } catch (e) { return out({ s: "run", pct: 4, msg: "…" + String(e && e.message || e).slice(0, 90) }); }
+  }
+  function imsFin(E, s, msg) {
+    if (E.fin) return E.fin; var w = E.job.want || { f: 1, i: 1 }, nI = Object.keys(E.I).length, nV = Object.keys(E.V).length, nF = Object.keys(E.F).length, tp = {}, ctl = { i: {} }; ["f", "i", "v"].forEach(function (k) { if (E.tpl[k]) { tp[k] = clone(E.tpl[k]); delete tp[k].no; } }); if (E.sw && (E.swBad || 0) < 3) { tp.sw = clone(E.sw); tp.sw.proved = E.swOk ? 1 : 0; }
+    ctl.f = Object.keys(E.F).filter(function (x) { return !E.alt[x]; })[0] || ""; ctl.v = Object.keys(E.V).filter(function (x) { return !E.alt[x]; })[0] || ""; Object.keys(E.I).forEach(function (x) { if (!E.alt[x] && E.co[x] && !ctl.i[E.co[x]]) ctl.i[E.co[x]] = x; }); ctl.drop = Object.keys(E.drop).filter(function (n) { return !ctl.i[n]; });
+    if (s === "done") msg = "✓ " + (w.i ? nI + " of " + E.imeis.length + " IMEIs found in the inventory" : w.v ? nV + " of " + E.imeis.length + " IMEIs found in EMI validation detail" : nF + " of " + E.imeis.length + " IMEIs found in the factory report") + " · " + ((Date.now() - (E.t1 || E.born)) / 1000).toFixed(1) + " s";
+    E.fin = { s: s, mode: "evd", op: "ims", id: E.id, msg: msg, n: E.imeis.length, res: { HF: E.HF, HI: E.HI, HV: E.HV, F: E.F, I: E.I, V: E.V, co: E.co, nomap: E.nomap || {}, alt: E.alt, soft: E.soft, left: E.left, cos: coList(E) }, tpl: tp, ctl: ctl, ms: Object.assign({ all: Date.now() - (E.t1 || E.born) }, E.ms), log: E.logs };
+    W.__biImsDone = E.fin; try { sessionStorage.removeItem("__biims"); } catch (e) { } return E.fin;
+  }
+  /*@@IMSEND*/
   if (W.__biEimTm) { clearInterval(W.__biEimTm); W.__biEimTm = 0; }
   function eimRun(job) {
     try {
@@ -787,6 +1386,7 @@
     return eimFin(E, "done", u.filter(function (x) { return x.ok; }).length + " unblocked · " + u.filter(function (x) { return !x.ok && !x.skip; }).length + " failed" + (u.some(function (x) { return x.skip; }) ? " · " + u.filter(function (x) { return x.skip; }).length + " left (activated / not found)" : ""));
   }
   W.__biEvdRun = function (job) {
+    if (job && /^im[swp]$/.test(job.op || "")) return imsRun(job);   // 🔎 IMEI search engine (tools/robots/ims.js)
     if (job && job.op) return eimRun(job);
     try {
       CAP = bigOn(job) ? 60000000 : 4500000; ROWMAX = bigOn(job) ? Math.min(1000000, Math.max(50000, +job.max || 1000000)) : 1e9; FULLMAX = bigOn(job) ? 50000 : 1e9;

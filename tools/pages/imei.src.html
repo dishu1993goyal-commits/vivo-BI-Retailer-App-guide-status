@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>IMEI search engine</title>
+<script src="/bihelper.js?v=14"></script>
+<style>
+/*@@CSS@@*/
+/*@@INC:ims.css@@*/
+</style>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><button class="hset" id="hset" aria-label="Settings">⚙️</button><span class="hic">🔎</span></div>
+<h1>IMEI search engine</h1><p>Paste IMEIs in any form. The tool finds state, model, dealer, stock and activation in vWork, and tests all of them in the old or new API in one go.</p></div>
+<div class="wrap"><div class="seg" id="seg"></div><div id="view"><div class="loading"><div class="spin"></div>Loading…</div></div></div>
+<div id="bar"></div>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+/*@@INC:imslib.js@@*/
+/*@@INC:xw.js@@*/
+/*@@INC:ims-main.js@@*/
+/*@@INC:ims-mx.js@@*/
+/*@@INC:ims-cmp.js@@*/
+  boot();
+})();
+</script>
+</body>
+</html>

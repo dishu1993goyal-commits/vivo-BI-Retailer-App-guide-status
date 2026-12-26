@@ -45,6 +45,9 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
   "use strict";
   /*@@CORE@@*/
   var VIEW = $("view"), TAB = (location.hash || "#test").slice(1).split("?")[0], C = null, ROWS = null, Q = "", SEL = {}, F = { op: "", company: "", vals: {}, pw: "saved" }, LAST = null;
+  // opened from the 🔎 IMEI search engine: #test~ims=<imei>~ep=<api>~co=<partner login>~env=prod → that IMEI is filled in, ready to send
+  var IMSQ = null; try { var hq = location.hash.slice(1).split("~"); if (hq.length > 1 && /^ims=\d{15}$/.test(hq[1])) { IMSQ = {}; hq.slice(1).forEach(function (x) { var i = x.indexOf("="); IMSQ[x.slice(0, i)] = decodeURIComponent(x.slice(i + 1)); }); TAB = "test"; history.replaceState(null, "", "#test"); } } catch (e) { }
+  function openIms(imei) { var h = imei ? "#imeis=" + imei : ""; try { if (window.BIApp && window.BIApp.openTool) return window.BIApp.openTool("portalbot-imei.html", "IMEI search engine", h); } catch (e) { } try { if (parent !== window) return parent.postMessage({ biOpen: { file: "portalbot-imei.html", title: "IMEI search engine", hash: h || "#find" } }, location.origin); } catch (e) { } location.href = "portalbot-imei.html" + h; }
   var GRP = [["block", "Validate & block IMEI", "Blocks the IMEI on success"], ["check", "Check only — no block", "Safe to test"], ["unblock", "Unblock IMEI", "Unblocks the IMEI on success"], ["other", "Other", ""]];
   var GN = { block: "Blocks IMEI", unblock: "Unblocks IMEI", check: "No block", other: "Test" };
   var today = function () { return new Date(Date.now() + 19800000).toISOString().slice(0, 10); };
@@ -69,6 +72,7 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
       if (!r.ok) { VIEW.innerHTML = '<div class="card empty"><div class="big">🔒</div>' + esc(r.error) + "</div>"; return; }
       C = r; if (!F.op) F.op = "GetIMEIInfo_NEW";
       if (!C.logins.length && TAB === "test") TAB = "logins";
+      if (IMSQ && C.logins.length) { var q0 = IMSQ; IMSQ = null; TAB = "test"; F.op = C.ops[q0.ep] ? q0.ep : "GetIMEIInfoWithNoBlock_NEW"; if (q0.co && C.logins.some(function (l) { return l.company === q0.co; })) F.company = q0.co; return loadRows().then(function () { var x = ROWS.filter(function (y) { return y.imei === q0.ims; })[0]; if (x) useRow(x); if (q0.co && C.logins.some(function (l) { return l.company === q0.co; })) F.company = q0.co; draw(); toast(x ? "Filled in from the IMEI search engine" : "This IMEI isn't in the list yet"); }); }
       draw();
     });
   }
@@ -194,7 +198,7 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
     if (!ROWS) { $("tp").innerHTML = '<div class="loading"><div class="spin"></div>Loading the IMEI list…</div>'; return loadRows().then(tImei); }
     var V = shown(), S = sel();
     $("tp").innerHTML = '<div class="card"><b>📱 Test IMEIs · ' + ROWS.length.toLocaleString("en-IN") + "</b>" + (ROWS.upd ? ' <span class="muted" style="font-size:12px">updated ' + when(ROWS.upd) + "</span>" : "") + '<div class="muted" style="font-size:12px;margin-top:3px">IMEI, IMEI2, model, state code and dealer code — picked in 🧪 Send a request to fill the request parameters.</div>' +
-      '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn pri sm" id="imp">⬆ Import IMEI Excel</button><button class="btn ghost sm" id="xall">⬇ Export all</button></div><input type="file" id="fi" accept=".xlsx,.xls,.csv" style="display:none"></div>' +
+      '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn pri sm" id="imp">⬆ Import IMEI Excel</button><button class="btn ghost sm" id="xall">⬇ Export all</button><button class="btn ghost sm" id="bims">🔎 Find IMEIs in vWork</button></div><input type="file" id="fi" accept=".xlsx,.xls,.csv" style="display:none"></div>' +
       (ROWS.length ? '<div class="card" style="margin-top:10px"><input class="tx" id="q" placeholder="🔎 Search IMEI, model, state, dealer…" value="' + esc(Q) + '">' +
         '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center"><label class="tg" style="font-size:12.5px"><input type="checkbox" id="all"' + (V.length && V.length <= 5000 && V.every(function (x) { return SEL[x.id]; }) ? " checked" : "") + '><i></i><span>Select all ' + (Q ? "found (" : "(") + V.length.toLocaleString("en-IN") + ')</span></label><span class="sp"></span><span class="pill m">' + S.length.toLocaleString("en-IN") + ' selected</span></div>' +
         '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn pri sm" id="use"' + (S.length === 1 ? "" : " disabled") + '>▶ Use in request</button><button class="btn sec sm" id="bt"' + (S.length ? "" : " disabled") + '>🧪 Test selected</button><button class="btn ghost sm" id="cp"' + (S.length ? "" : " disabled") + '>📋 Copy</button><button class="btn ghost sm" id="xs"' + (S.length ? "" : " disabled") + '>⬇ Export selected</button><button class="btn ghost sm" id="del"' + (S.length ? "" : " disabled") + '>🗑</button></div>' +
@@ -204,7 +208,7 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
         : '<div class="card empty" style="margin-top:10px"><div class="big">📱</div>No IMEIs yet — tap ⬆ Import IMEI Excel (columns IMEI, IMEI2, Model Name, State Code, Dealer Code).</div>') + '<div id="bres"></div>';
     $("imp").onclick = function () { $("fi").value = ""; $("fi").click(); };
     $("fi").onchange = function () { var f = this.files[0]; if (!f) return; readBook(f).then(importImeis, function () { toast("Couldn't read that file"); }); };
-    $("xall").onclick = function () { exportRows(ROWS, "Old_API_test_IMEIs"); };
+    $("xall").onclick = function () { exportRows(ROWS, "Old_API_test_IMEIs"); }; $("bims").onclick = function () { openIms(sel().map(function (x) { return x.imei; }).slice(0, 300).join(",")); };   // state, model, dealer and stock from vWork
     if (!ROWS.length) return;
     var tm; $("q").oninput = function () { var v = this.value; clearTimeout(tm); tm = setTimeout(function () { Q = v; tImei(); var q = $("q"); q.focus(); q.setSelectionRange(v.length, v.length); }, 250); };
     $("all").onchange = function () { var on = this.checked; if (on && V.length > 5000) { toast("Search first — at most 5,000 at a time"); this.checked = false; return; } V.forEach(function (x) { if (on) SEL[x.id] = 1; else delete SEL[x.id]; }); tImei(); };
