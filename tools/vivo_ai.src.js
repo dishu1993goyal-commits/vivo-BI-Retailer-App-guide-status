@@ -22,6 +22,41 @@
   if (RELAY) W.addEventListener("message", function (e) { var d = e.data; if (e.source !== W || !d) return; if (d.biaiXr && XCB[d.biaiXr]) { var f = XCB[d.biaiXr]; delete XCB[d.biaiXr]; f(d.r); } if (d.biaiRelayCfg) { var c = d.biaiRelayCfg; RELAY.off = !!c.off; if (c.tok !== RELAY.tok) { RELAY.tok = c.tok || ""; CFG.tok = RELAY.tok; HIST = []; if (R) q(".ms").innerHTML = ""; ping(); } } });
   var DEF_API = "https://vivo-business-innovation-dashboard-22.netlify.app/api/auth";
   var MAXPAGES = 300, MAXROWS = 100000;
+  var DEEPMAX = 1000000, KEEP = 25000;   // 🤖 deep reads (Regression Robot): up to 10 lakh rows are checked in the browser, 25,000 are kept as the sample
+  function h32(s) { var h = 0x811c9dc5; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0; } return h; }
+  function h52(s) { var a = 0x811c9dc5, b = 0x9747b28c; for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619) >>> 0; b = Math.imul(b ^ c, 2246822519) >>> 0; b = (b << 13 | b >>> 19) >>> 0; } return a * 1048576 + (b & 1048575); }   // 52-bit: no false matches in 10 lakh values
+  var ERRV = /^(#n\/a|#value!?|#ref!?|#div\/0!?|#name\?|null|undefined|nan|infinity|-infinity|error|exception|\[object object\]|n\/a error)$/i;
+  function patOf(x) {
+    if (!x) return "";
+    if (/^\d{4}-\d{2}-\d{2}([ t]\d{2}:\d{2}(:\d{2})?)?$/i.test(x)) return x.length > 10 ? "yyyy-mm-dd hh:mm" : "yyyy-mm-dd";
+    if (/^\d{1,2}[-/.]\d{1,2}[-/.]\d{4}( \d{1,2}:\d{2}(:\d{2})?)?$/.test(x)) return x.length > 10 ? "dd-mm-yyyy hh:mm" : "dd-mm-yyyy";
+    if (/^\d{1,2}[- ][a-z]{3}[- ]\d{2,4}/i.test(x)) return "dd-Mon-yy";
+    if (/^\d{15}$/.test(x)) return "15 digits"; if (/^\d{10}$/.test(x)) return "10 digits";
+    if (/^-?\d+$/.test(x)) return "whole number"; if (/^-?\d+\.\d+$/.test(x)) return "decimal (" + x.split(".")[1].length + ")";
+    if (/^-?[\d,]+(\.\d+)?$/.test(x)) return "number with commas"; if (/^-?\d+(\.\d+)?%$/.test(x)) return "percent";
+    return "text";
+  }
+  // the same column profile the server's Regression Robot makes (rgx-core.mjs), built row by row so 10 lakh rows never sit in memory
+  function profiler(head) {
+    var n = 0, C = head.map(function (h) { return { h: h, fill: 0, err: 0, sum: 0, nums: 0, pat: {}, key: /(^|\s|_)(imei|serial|sn|order|no|id|code|number|invoice|txn|transaction)(\s|$|_|\.)/i.test(h), set: null, dup: 0 }; });
+    var nk = 0; C.forEach(function (c) { if (c.key && ++nk > 4) c.key = false; });   // memory: at most 4 key columns are checked for repeats
+    return {
+      add: function (r) {
+        n++;
+        for (var i = 0; i < C.length; i++) {
+          var c = C[i], x = r[i] == null ? "" : String(r[i]).trim(); if (!x) continue;
+          c.fill++; if (ERRV.test(x)) c.err++;
+          var k = Number(x.replace(/[,₹\s%]/g, "")); if (isFinite(k)) { c.sum += k; c.nums++; }
+          var p = patOf(x); c.pat[p] = (c.pat[p] || 0) + 1;
+          if (c.key) { if (!c.set) c.set = new Set(); if (c.set.size < 1200000) { var hh = h52(x); if (c.set.has(hh)) c.dup++; else c.set.add(hh); } }
+        }
+      },
+      out: function () {
+        return { n: n, cols: C.map(function (c) { var top = Object.keys(c.pat).map(function (k) { return [k, c.pat[k]]; }).sort(function (a, b) { return b[1] - a[1]; })[0];
+          return { h: c.h, fill: n ? c.fill / n : 0, err: c.err, sum: Math.round(c.sum * 100) / 100, num: !!(n && c.nums > c.fill * 0.8 && c.fill > n * 0.5 && !/(^|\s|_)(id|no|code|mobile|imei|phone|pin|year|month)(\s|$|_)/i.test(c.h)), pat: top && c.fill ? top[0] : "", patShare: top && c.fill ? Math.round(top[1] / c.fill * 1000) / 1000 : 0, uniq: !!(c.key && c.fill > 20 && c.dup === 0), dup: c.dup }; }) };
+      }
+    };
+  }
 
   // ================================================================ 📡 exact data: copies of the report data vWork itself loads (see net_hook.src.js)
   var NETHOOK = /*@@NETHOOK@@*/"";
@@ -91,43 +126,60 @@
     return new Promise(function (res, rej) {   // XMLHttpRequest, like vWork itself
       var x = new XMLHttpRequest(); x.open(rec.method, q.url, true); x.withCredentials = true; x.__bi = { mine: 1 };
       Object.keys(h).forEach(function (k) { try { x.setRequestHeader(k, h[k]); } catch (e) { } });
-      x.timeout = 45000; x.onerror = function () { rej(new Error("network")); }; x.ontimeout = function () { rej(new Error("timeout")); };
+      x.timeout = q.big ? 120000 : 45000; x.onerror = function () { rej(new Error("network")); }; x.ontimeout = function () { rej(new Error("timeout")); };
       x.onload = function () { if (x.status !== 200) return rej(new Error("HTTP " + x.status)); var j; try { j = JSON.parse(x.responseText); } catch (e) { return rej(new Error("not JSON")); } var L = getP(j, rec.path); if (!Array.isArray(L)) return rej(new Error("no rows in answer" + (j && (j.msg || j.message) ? ": " + String(j.msg || j.message).slice(0, 80) : ""))); res(L); };
       x.send(rec.method === "GET" || rec.method === "HEAD" ? null : (q.body || ""));
     });
   }
-  // 📡 every row, straight from vWork's own data: the same query, page by page (what the › button does), 4 at a time
-  function netAll(say, wantAll) {
+  // 📡 every row, straight from vWork's own data: the same query, page by page (what the › button does).
+  // Fast: asks for the biggest pages vWork accepts (5,000 → 2,000 → 1,000), 6 at a time (fewer when vWork struggles), and asks again for
+  // any page that failed (twice), so no rows go missing. deep = 🤖 Regression Robot: up to 10 lakh rows, checked as they arrive.
+  function netAll(say, wantAll, deep) {
     var rec = bestCap(); if (!rec) { NETWHY = "no vWork data seen yet"; return Promise.resolve(null); }
-    var lab = labelsFor(rec), total = Math.max(rec.total || 0, domTotal() || 0), rows = [], seen = {}, name = "";
+    var lab = labelsFor(rec), total = Math.max(rec.total || 0, domTotal() || 0), rows = [], seen = new Set(), name = "", LIM = deep ? DEEPMAX : MAXROWS, keep = deep ? KEEP : MAXROWS, got = 0, prof = deep ? profiler(lab.head) : null, t0 = Date.now();
     try { var m = readMeta(D); name = (m.crumbs || "").split(/\s*[›>\/]\s*/).pop() || D.title; } catch (e) { name = D.title; }
-    var add = function (L) { var n = 0; L.forEach(function (o) { var k = JSON.stringify(o); if (seen[k]) return; seen[k] = 1; rows.push(lab.keys.map(function (c) { var v = o[c]; return v == null ? "" : String(v); })); n++; }); return n; };
-    var out = function (how, cut) { return { name: name, head: lab.head, rows: rows.slice(0, MAXROWS), all: true, how: how, total: total, cut: !!cut || rows.length > MAXROWS, exact: 1 }; };
+    var add = function (L) { var n = 0; for (var q = 0; q < L.length; q++) { var o = L[q], s = JSON.stringify(o), k = h52(s); if (seen.has(k)) continue; seen.add(k); var row = lab.keys.map(function (c) { var v = o[c]; return v == null ? "" : String(v); }); got++; n++; if (prof) prof.add(row); if (rows.length < keep) rows.push(row); } return n; };
+    var out = function (how, cut) { return { name: name, head: lab.head, rows: rows.slice(0, keep), all: true, how: how, total: total, cut: !!cut || got > keep, exact: 1, read: got, profile: prof ? prof.out() : null, secs: Math.round((Date.now() - t0) / 1000) }; };
     add(rec.rows);
-    if (!wantAll || (total && rows.length >= total)) { NETWHY = "📡 vWork data"; return Promise.resolve(out("api")); }
+    if (!wantAll || (total && got >= total)) { NETWHY = "📡 vWork data"; return Promise.resolve(out("api")); }
     var P = planOf(rec); if (!P) { NETWHY = "page field not found in vWork's request"; return Promise.resolve(out("api-page1")); }
-    var first = rows.slice(), want = Math.min(total || MAXROWS, MAXROWS);
-    // 1) ask for big pages; vWork may cap the page size — then go with what it gives
-    return ask1(rec, reqFor(rec, P, P.k.pg ? (P.k.pg.v === 0 ? 0 : 1) : 1, Math.min(1000, want))).then(function (L0) {
-      rows = []; seen = {}; add(L0);
-      var size = Math.max(1, L0.length), base = P.k.pg ? (P.k.pg.v === 0 ? 0 : 1) : 1;
+    var first = { rows: rows.slice(), got: got }, want = Math.min(total || LIM, LIM), base = P.k.pg ? (P.k.pg.v === 0 ? 0 : 1) : 1;
+    // 1) the biggest page vWork accepts
+    var SIZES = [5000, 2000, 1000].filter(function (z) { return z <= Math.max(1000, want); });
+    var probe = function (si, again) {   // each size is tried twice (a slow moment shouldn't make the whole read smaller)
+      if (si >= SIZES.length) return Promise.reject(new Error("no page size accepted"));
+      var q = reqFor(rec, P, base, SIZES[si]); q.big = SIZES[si] > 1000;
+      return ask1(rec, q).then(function (L0) { return { L0: L0, asked: SIZES[si] }; }, function (e) { return !again ? probe(si, true) : si + 1 < SIZES.length ? probe(si + 1) : Promise.reject(e); });
+    };
+    return probe(0).then(function (pr) {
+      var L0 = pr.L0; rows = []; seen = new Set(); got = 0; prof = deep ? profiler(lab.head) : null; add(L0);
+      var size = Math.max(1, L0.length);
       if (!P.k.pg && !P.k.of) { NETWHY = "📡 vWork data (one request)"; return out("api"); }
-      var pages = Math.ceil(want / size), next = base + 1, lastPage = base + pages - 1, inFlight = 0, done = false, fails = 0;
-      if (rows.length >= want || L0.length === 0) { NETWHY = "📡 vWork data"; return out("api"); }
+      var pages = Math.ceil(want / size), next = base + 1, lastPage = base + pages - 1, inFlight = 0, done = false, fails = 0, par = 6, retry = [], tries = {}, endAt = Infinity;
+      if (got >= want || L0.length === 0) { NETWHY = "📡 vWork data"; return out("api"); }
       return new Promise(function (res) {
-        var fin = function (cut) { if (done) return; done = true; NETWHY = "📡 vWork data · " + rows.length + (total ? " of " + total : "") + " rows" + (fails ? " · " + fails + " pages failed" : ""); res(out("api", cut)); };
+        var fin = function (cut) { if (done) return; done = true; NETWHY = "📡 vWork data · " + got.toLocaleString("en-IN") + (total ? " of " + total.toLocaleString("en-IN") : "") + " rows in " + Math.round((Date.now() - t0) / 1000) + " s · " + size + " a page" + (fails ? " · " + fails + " pages failed" : ""); res(out("api", cut)); };
         var pump = function () {
           if (done) return;
-          if (rows.length >= want || (next > lastPage && !inFlight)) return fin(rows.length >= MAXROWS);
-          while (inFlight < 4 && next <= lastPage) (function (pgn) {
+          if (got >= want || (next > Math.min(lastPage, endAt) && !retry.length && !inFlight)) return fin(got >= LIM);
+          while (inFlight < par && (retry.length || next <= Math.min(lastPage, endAt))) (function (pgn) {
             inFlight++;
-            ask1(rec, reqFor(rec, P, pgn, size)).then(function (L) { inFlight--; add(L); say("📡 Reading vWork data… " + rows.length + (total ? " of " + total : "") + " rows"); pump(); },
-              function () { inFlight--; fails++; if (fails > 8) return fin(true); pump(); });
-          })(next++);
+            var q = reqFor(rec, P, pgn, size); q.big = size > 1000;
+            ask1(rec, q).then(function (L) {
+              inFlight--; add(L); if (par < 6) par++; if (L.length < size) endAt = Math.min(endAt, pgn);   // a short page is the last one
+              var el = (Date.now() - t0) / 1000, rate = got / Math.max(1, el), left = Math.max(0, want - got);
+              say("📡 Reading vWork data… " + got.toLocaleString("en-IN") + (total ? " of " + Math.min(total, LIM).toLocaleString("en-IN") : "") + " rows" + (left && rate > 0 ? " · about " + Math.max(1, Math.round(left / rate / 60)) + " min left" : ""));
+              pump();
+            }, function () {
+              inFlight--; par = Math.max(2, par - 2); tries[pgn] = (tries[pgn] || 0) + 1;
+              if (tries[pgn] <= 2) retry.push(pgn); else { fails++; if (fails > 8) return fin(true); }
+              setTimeout(pump, 800 * tries[pgn]);
+            });
+          })(retry.length ? retry.shift() : next++);
         };
         pump();
       });
-    }, function (e) { NETWHY = "vWork didn't accept the repeat request (" + (e && e.message || e) + ")"; rows = first; return null; });
+    }, function (e) { NETWHY = "vWork didn't accept the repeat request (" + (e && e.message || e) + ")"; rows = first.rows; got = first.got; return null; });
   }
   // when vWork won't answer a repeated request (signed requests): turn the pages with its own › button and keep each page's data
   function netByPager(say) {
@@ -331,9 +383,9 @@
     }
   }
   // the biggest table may be in this page, a same-site window or a window from another vivo site: try them all, keep the biggest
-  function readAll(say) {
-    var good = function (t) { return t && t.rows.length && (!t.total || t.rows.length >= Math.min(t.total, MAXROWS)); };
-    return ensureCap(say).then(function () { return netAll(say, true); }).then(function (t) {
+  function readAll(say, deep) {
+    var good = function (t) { var n = t ? (t.read || t.rows.length) : 0; return t && t.rows.length && (!t.total || n >= Math.min(t.total, deep ? DEEPMAX : MAXROWS)); };
+    return ensureCap(say).then(function () { return netAll(say, true, deep); }).then(function (t) {
       if (good(t)) return t;
       return netByPager(say).then(function (t2) { if (good(t2) || t2 && (!t || t2.rows.length > t.rows.length)) t = t2; if (good(t)) return t;
         return readAllDom(say).then(function (d2) { if (d2 && (!t || d2.rows.length > t.rows.length)) { NETWHY = (NETWHY ? NETWHY + " → " : "") + "read from the screen"; return d2; } return t; }); });
@@ -1615,13 +1667,45 @@
   }
   function copyT(t, b) { var was = b.textContent, ok = function () { b.textContent = "✅ Copied"; setTimeout(function () { b.textContent = was; }, 1600); }, old = function () { var a = D.createElement("textarea"); a.value = t; a.style.cssText = "position:fixed;opacity:0"; D.body.appendChild(a); a.select(); try { D.execCommand("copy"); ok(); } catch (e) { } a.remove(); }; try { navigator.clipboard.writeText(t).then(ok, old); } catch (e) { old(); } }
 
+  // 🗂 vWork menu → BI (for 🤖 Regression Robot "Add reports"): the report links of vWork's left menu, sent once when they change
+  function scanMenu() {
+    try {
+      if (!CFG.tok || !shell()) return;
+      var out = [], seen = {};
+      sameDocs(D, 0).forEach(function (d) {
+        [].forEach.call(d.querySelectorAll(".el-menu a[href], .ant-menu a[href], nav a[href], aside a[href], [class*=menu] a[href], [class*=sidebar] a[href]"), function (a) {
+          if (a.closest("#__biai_host")) return;
+          var href = a.getAttribute("href") || ""; if (!href || href === "#" || /^(javascript:|mailto:|tel:)/i.test(href)) return;
+          var url; try { url = new URL(href, d.location.href).href; } catch (e) { return; }
+          if (!/^https:\/\/([a-z0-9-]+\.)*vivo\.(xyz|com|in|com\.cn)\//i.test(url) || seen[url]) return;
+          var name = tx(a).slice(0, 80); if (name.length < 2) return; seen[url] = 1;
+          var g = "", p = a.parentElement; for (var i = 0; i < 8 && p && !g; i++) { var tt = [].filter.call(p.children, function (c) { return /submenu__title|submenu-title|menu-title|group-title/.test(String(c.className)); })[0]; if (tt && !tt.contains(a)) g = tx(tt).slice(0, 60); p = p.parentElement; }
+          out.push({ name: name, url: url, group: g });
+        });
+        // Element UI menus often have no links: the page path sits on the item (index="/retailer/list")
+        var hashNav = /^#\//.test(d.location.hash || "");
+        [].forEach.call(d.querySelectorAll(".el-menu-item[index], li[role=menuitem][index]"), function (li) {
+          if (li.closest("#__biai_host")) return;
+          var ix = li.getAttribute("index") || ""; if (!/^\/[\w\-\/]+/.test(ix)) return;
+          var url = d.location.origin + (hashNav ? d.location.pathname + "#" : "") + ix; if (seen[url]) return;
+          var name = tx(li).slice(0, 80); if (name.length < 2) return; seen[url] = 1;
+          var g = "", sm = li.parentElement && li.parentElement.closest(".el-submenu"), tt = sm && sm.querySelector(".el-submenu__title"); if (tt) g = tx(tt).slice(0, 60);
+          out.push({ name: name, url: url, group: g });
+        });
+      });
+      if (out.length < 2) return;
+      var sig = String(h32(JSON.stringify(out))), k = "__biai_menu_sig";
+      try { if (localStorage.getItem(k) === sig) return; } catch (e) { }
+      call({ action: "vai-p-menu", items: out.slice(0, 400), site: location.hostname }).then(function (r) { if (r && r.ok) try { localStorage.setItem(k, sig); } catch (e) { } });
+    } catch (e) { }
+  }
   // ================================================================ start
   function shell() { return !!D.querySelector(".el-menu, .ant-menu, .el-table, .vxe-table, .ant-table, table, [class*=sidebar], [class*=navbar]"); }   // inside vWork (not its login page)
   function onLogin() { return !shell() && [].some.call(D.querySelectorAll("input[type=password]"), vis); }
   if (XS) {
     if (EXT && !/(^|\.)vivo\.(xyz|com|in|com\.cn)$/i.test(location.hostname) && !W.__biaiAbiSite) return;   // other sites only after "Add AI panel to this site" (helper icon)
     var getCfg = function (cb) { if (EXT) chrome.storage.local.get(["biaiTok", "biaiApi", "biaiOff"], cb); else cb({ biaiTok: RELAY.tok, biaiApi: RELAY.api, biaiOff: RELAY.off }); };
-    var startExt = function () { getCfg(function (v) { if (v.biaiOff) return; CFG.tok = v.biaiTok || ""; CFG.api = v.biaiApi || DEF_API; if (!onLogin()) build(); ping(); }); };
+    var startExt = function () { getCfg(function (v) { if (v.biaiOff) return; CFG.tok = v.biaiTok || ""; CFG.api = v.biaiApi || DEF_API; if (!onLogin()) build(); ping(); setTimeout(scanMenu, 9000); }); };
     if (D.readyState === "loading") D.addEventListener("DOMContentLoaded", startExt); else startExt();
     // 📥 Autopilot capture on a computer: the helper opened this tab for a saved report
     try { xmsg({ t: "autoMine" }, function (r) {
@@ -1642,10 +1726,10 @@
   function sameUrl(a, b) { return String(a).replace(/[?&](t|_t|timestamp)=\d+/g, "").replace(/\/$/, "") === String(b).replace(/[?&](t|_t|timestamp)=\d+/g, "").replace(/\/$/, ""); }
   function capOne(item, done) {
     AREAD = true;
-    readAll(function () { }).then(function (t) {
+    readAll(function () { }, !!item.deep).then(function (t) {
       if (!t || !t.rows.length) { AREAD = false; return done(false); }
-      var m = readMeta(D);
-      call({ action: "vai-p-snap", rid: item.rid, table: { name: item.name, head: t.head, rows: t.rows }, total: t.total, crumbs: m.crumbs, filters: readFilters(D) }).then(function (r) { AREAD = false; done(!!(r && r.ok), t.rows.length); });
+      var m = readMeta(D), keep = item.deep ? KEEP : MAXROWS;
+      call({ action: "vai-p-snap", rid: item.rid, table: { name: item.name, head: t.head, rows: t.rows.slice(0, keep) }, total: t.total, read: t.read || t.rows.length, secs: t.secs || 0, profile: t.profile || null, crumbs: m.crumbs, filters: readFilters(D) }).then(function (r) { AREAD = false; done(!!(r && r.ok), t.rows.length); });
     }, function () { AREAD = false; done(false); });
   }
   function autoTick(job) {
@@ -1686,6 +1770,7 @@
       }
       if (job && job.auto && job.auto.length) return autoTick(job);
       build();
+      if (!W.__biMenuScan && shell()) { W.__biMenuScan = 1; setTimeout(scanMenu, 9000); }
       if (job && job.ff) {   // 📝 AI Form Filler in the BI browser
         if (!W.__biFfHi && D.querySelector("input,select,textarea")) { W.__biFfHi = 1; try { if (!open) toggle(true); msg("a", "📝 <b>AI Form Filler</b> — tap <b>📝</b> (next to 🤖) and I'll fill every field I know from your 🪪 My info, then tell you what to put in the rest and where to find it. I never submit — you check and submit.", true); } catch (e) { } }
         return JSON.stringify({ s: BUSY ? "wait" : "you", msg: "📝 AI Form Filler is on — tap ✨ → 📝 to fill this form. Nothing is submitted for you." });

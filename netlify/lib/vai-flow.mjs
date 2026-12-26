@@ -37,10 +37,16 @@ export async function saveRep(store, u, b) {
   const L = await reps(store, u), url = s(b.url, 600);
   if (!/^https:\/\/[a-z0-9.-]+\.vivo\.(xyz|com|in|com\.cn)\//i.test(url)) return J(400, { ok: false, error: "Only vWork / vivo report pages can be saved." });
   let r = L.find((x) => x.url === url);
-  if (!r) { if (L.length >= 25) return J(400, { ok: false, error: "25 saved reports is the limit — remove one first." }); r = { rid: nid("r"), at: Date.now(), auto: true }; L.push(r); }
+  if (!r) { if (L.length >= 80) return J(400, { ok: false, error: "80 saved reports is the limit — remove one first." }); r = { rid: nid("r"), at: Date.now(), auto: true }; L.push(r); }
   r.name = s(b.name, 80) || r.name || "Report"; r.url = url; r.crumbs = s(b.crumbs, 200);
   await store.set("vai:rep:" + u, L);
   return J(200, { ok: true, rep: r, reps: L });
+}
+// 🤖 Regression Robot deep read: the helper profiles every row in the browser (up to 10 lakh) and sends the profile with a 25,000-row sample
+function cleanProfile(P, head) {
+  if (!P || typeof P !== "object" || !Array.isArray(P.cols) || !(+P.n >= 0)) return {};
+  const cols = P.cols.slice(0, 60).map((c, i) => ({ h: s(c && c.h, 80) || head[i] || "", fill: Math.max(0, Math.min(1, +c.fill || 0)), err: Math.max(0, Math.round(+c.err || 0)), sum: Number.isFinite(+c.sum) ? +c.sum : 0, num: !!c.num, pat: s(c.pat, 30), patShare: Math.max(0, Math.min(1, +c.patShare || 0)), uniq: !!c.uniq, dup: Math.max(0, Math.round(+c.dup || 0)) }));
+  return { profile: { n: Math.round(+P.n), cols } };
 }
 export async function saveSnap(store, u, b, t, ctx) {
   const L = await reps(store, u), r = L.find((x) => x.rid === b.rid);
@@ -48,7 +54,7 @@ export async function saveSnap(store, u, b, t, ctx) {
   const T = cleanTables([b.table])[0];
   if (!T) return J(400, { ok: false, error: "No table was read on that report." });
   const day = istDay(t), ik = `vai:snapi:${u}:${r.rid}`, idx = (await store.get(ik)) || [];
-  await store.set(`vai:snap:${u}:${r.rid}:${day}`, { at: t, name: r.name, head: T.head, rows: T.rows.slice(0, 25000), total: s(b.total, 80), crumbs: s(b.crumbs, 200), filters: s(b.filters, 600) });
+  await store.set(`vai:snap:${u}:${r.rid}:${day}`, Object.assign({ at: t, name: r.name, head: T.head, rows: T.rows.slice(0, 25000), total: s(b.total, 80), crumbs: s(b.crumbs, 200), filters: s(b.filters, 600) }, cleanProfile(b.profile, T.head), +b.read > 0 ? { read: Math.round(+b.read), secs: Math.max(0, Math.round(+b.secs || 0)) } : {}));
   const n = [day].concat(idx.filter((d) => d !== day)), gone = n.splice(45);
   await store.set(ik, n);
   for (const d of gone) { try { await store.delete(`vai:snap:${u}:${r.rid}:${d}`); } catch (e) { } }
@@ -252,12 +258,22 @@ export async function vaiFlowOwner(b, ctx) {
 export async function vaiFlowPublic(b, ctx, who) {
   const { store, t } = ctx, u = who.app + ":" + who.key;
   if (b.action === "vai-p-rep-save") return saveRep(store, u, b);
-  if (b.action === "vai-p-reps") return J(200, { ok: true, reps: (await reps(store, u)).filter((r) => r.auto !== false) });
+  if (b.action === "vai-p-reps") {   // reports in a 🤖 Regression Robot suite are read in full (deep), so every day's snapshot compares like with like
+    const inSuite = new Set(); ((await store.get("rgx:suite:" + u)) || []).forEach((su) => (su.rids || []).forEach((r) => inSuite.add(r)));
+    return J(200, { ok: true, reps: (await reps(store, u)).filter((r) => r.auto !== false).map((r) => (inSuite.has(r.rid) ? Object.assign({}, r, { deep: 1 }) : r)) });
+  }
   if (b.action === "vai-p-snap") return saveSnap(store, u, b, t, ctx);
+  if (b.action === "vai-p-menu") {   // 🗂 the report links of vWork's left menu (helper 2.9.8+), for 🤖 Regression Robot → Add reports
+    const ok = (x) => /^https:\/\/([a-z0-9-]+\.)*vivo\.(xyz|com|in|com\.cn)\//i.test(x);
+    const N = (Array.isArray(b.items) ? b.items : []).slice(0, 400).map((x) => ({ name: s(x && x.name, 80), url: s(x && x.url, 600), group: s(x && x.group, 60) })).filter((x) => x.name && ok(x.url));
+    const M = (await store.get("vai:menu:" + u)) || { items: [] }, by = {}; M.items.concat(N).forEach((x) => { by[x.url] = Object.assign(by[x.url] || {}, x, { at: t }); });
+    M.items = Object.values(by).sort((p, q) => (q.at || 0) - (p.at || 0)).slice(0, 600); M.at = t; await store.set("vai:menu:" + u, M);
+    return J(200, { ok: true, n: M.items.length });
+  }
   if (b.action === "vai-p-pull") { const { pullTake } = await import("./data-agent.mjs"); return J(200, { ok: true, reps: await pullTake(store, u, t) }); }   // 🔄 the helper asks every minute: anything the BI Agent wants read?
   if (b.action === "vai-p-cap-done") {
-    await store.set("vai:cap:" + u, { day: istDay(t), at: t, n: +b.n || 0, fail: (Array.isArray(b.fail) ? b.fail : []).slice(0, 25).map((x) => s(x, 80)) });
-    try { const { pullCapDone } = await import("./data-agent.mjs"); await pullCapDone(ctx, u, Array.isArray(b.fail) ? b.fail.slice(0, 25) : []); } catch (e) { }
+    await store.set("vai:cap:" + u, { day: istDay(t), at: t, n: +b.n || 0, fail: (Array.isArray(b.fail) ? b.fail : []).slice(0, 40).map((x) => s(x, 80)) });
+    try { const { pullCapDone } = await import("./data-agent.mjs"); await pullCapDone(ctx, u, Array.isArray(b.fail) ? b.fail.slice(0, 40) : []); } catch (e) { }
     const F = (await flows(store, u)).filter((f) => f.on && f.when.kind === "capture" && f.lastDay !== istDay(t));
     for (const f of F) await startJob(store, u, f.id, "capture", ctx);
     return J(200, { ok: true, started: F.length });

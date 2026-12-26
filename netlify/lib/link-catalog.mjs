@@ -8126,6 +8126,7 @@ export const LINK_CATALOG = {
 "name": "vWork Regression Robot",
 "ho": false,
 "acts": [
+"rgx-add",
 "rgx-ai",
 "rgx-del",
 "rgx-get",

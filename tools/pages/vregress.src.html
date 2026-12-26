@@ -35,14 +35,14 @@ input[type=number].sm{width:70px}
   function tabs() { $("tabs").innerHTML = [["run", "▶ Run a check"], ["suites", "🧪 Test suites"], ["hist", "🗂 Results"]].map(function (t) { return '<button data-t="' + t[0] + '" class="' + (TAB === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join(""); [].forEach.call($("tabs").children, function (b) { b.onclick = function () { TAB = b.dataset.t; CUR = null; draw(); }; }); }
   function load() { return api({ action: "rgx-get" }).then(function (r) { if (!r.ok) { V.innerHTML = '<div class="err">' + esc(r.error || "Couldn't load") + "</div>"; return; } D = r; draw(); }); }
   function draw() { clearTimeout(POLL); tabs(); if (CUR) return dRun(); ({ run: dStart, suites: dSuites, hist: dHist })[TAB](); }
-  function noReps() { return '<div class="card"><h3>No saved vWork reports yet</h3><div class="muted" style="font-size:13px;line-height:1.6">The robot checks reports you saved for Autopilot. Once per report: open it in vWork (Chrome with the vivo BI helper, or the BI Admin app), press Query, tap ✨ → ⭐ Save for Autopilot. Then make a test suite of your key reports here — EMI validation, transfer orders, inventory, material requests…</div><div class="row" style="margin-top:10px"><a class="btn pri grow" href="portalbot-ai.html#auto" style="text-align:center;text-decoration:none">Open vWork AI</a></div></div>'; }
+  function noReps() { return '<div class="card"><h3>No saved vWork reports yet</h3><div class="muted" style="font-size:13px;line-height:1.6">Open vWork once with the vivo BI helper 2.9.8 in Chrome (or in the BI Admin app): the helper reads your vWork menu, and every report in it shows here to pick. You can also open a report, press Query, tap ✨ → ⭐ Save for Autopilot. Then make a test suite of your key reports here — EMI validation, transfer orders, inventory, material requests…</div><div class="row" style="margin-top:10px"><a class="btn pri grow" href="portalbot-ai.html#auto" style="text-align:center;text-decoration:none">Open vWork AI</a></div></div>'; }
   function dStart() {
-    if (!D.reps.length) { V.innerHTML = noReps(); return; }
-    if (!D.suites.length) { V.innerHTML = '<div class="card"><h3>First, make a test suite</h3><div class="muted" style="font-size:13px">A suite is the set of key vWork reports you want checked after every release (up to 15).</div><div class="row" style="margin-top:10px"><button class="btn pri grow" id="mk">🧪 Make a test suite</button></div></div>'; $("mk").onclick = function () { TAB = "suites"; editSuite(null); }; return; }
+    if (!D.reps.length && !(D.cands || []).length) { V.innerHTML = noReps(); return; }
+    if (!D.suites.length) { V.innerHTML = '<div class="card"><h3>First, make a test suite</h3><div class="muted" style="font-size:13px">A suite is the set of vWork reports you want checked after every release (up to 40) — pick from your saved reports or from your vWork menu.</div><div class="row" style="margin-top:10px"><button class="btn pri grow" id="mk">🧪 Make a test suite</button></div></div>'; $("mk").onclick = function () { TAB = "suites"; editSuite(null); }; return; }
     V.innerHTML = '<div class="card"><h3>▶ Check after a release</h3><label class="lb">Test suite</label><select class="tx" id="su">' + D.suites.map(function (s) { return '<option value="' + s.id + '">' + esc(s.name) + " · " + s.rids.length + " reports</option>"; }).join("") + '</select>' +
       '<label class="lb">Release name (optional)</label><input class="tx" id="lab" placeholder="vWork release 27 Dec / V3.4.2">' +
       '<label class="lb">Compare with</label><select class="tx" id="base"><option value="auto">The last snapshot before the fresh read (usually yesterday)</option>' + baseDays().map(function (d) { return '<option value="' + d + '">The snapshot of ' + d + " or earlier</option>"; }).join("") + "</select>" +
-      '<label class="cbx"><input type="checkbox" id="fr" checked><span>Read every report fresh now (Chrome with the vivo BI helper 2.9.7+ does it by itself within a minute; on the phone the BI Admin app reads them when opened). Untick to compare the latest snapshots you already have.</span></label>' +
+      '<label class="cbx"><input type="checkbox" id="fr" checked><span>Read every report fresh now — every row, up to 10 lakh, checked as it arrives (Chrome with the vivo BI helper 2.9.8 does it by itself within a minute; on the phone the BI Admin app reads them when opened). Untick to compare the latest snapshots you already have.</span></label>' +
       '<div class="row" style="margin-top:12px"><button class="btn pri grow" id="go">🤖 Start the check</button></div></div>' +
       '<div class="card"><h3>What the robot checks on each report</h3><div class="muted" style="font-size:13px;line-height:1.6">• The report still <b>opens and returns rows</b><br>• Columns <b>removed, renamed or added</b><br>• <b>Row count</b> and the <b>totals</b> of number columns within your allowed change<br>• A column that <b>became blank</b> or much emptier<br>• <b>Error values</b> — #N/A, null, undefined, NaN<br>• <b>Format changes</b> — date style, 15-digit IMEIs, decimals<br>• A key column (IMEI, order no.) that is <b>no longer unique</b><br>• <b>Filters</b> that changed<br>Every report gets Pass, Check or Broken, and the AI writes the bug report for China IT.</div></div>';
     $("go").onclick = function () {
@@ -57,24 +57,44 @@ input[type=number].sm{width:70px}
   }
   function baseDays() { var S = {}; D.reps.forEach(function (r) { (r.days || []).forEach(function (d) { S[d] = 1; }); }); return Object.keys(S).sort().reverse().slice(0, 20); }
   function dSuites() {
-    if (!D.reps.length) { V.innerHTML = noReps(); return; }
+    if (!D.reps.length && !(D.cands || []).length) { V.innerHTML = noReps(); return; }
     V.innerHTML = '<div class="card"><h3>🧪 Test suites</h3>' + (D.suites.length ? D.suites.map(function (s) { return '<div class="run" data-e="' + s.id + '"><b>' + esc(s.name) + '</b><span class="muted">' + s.rids.length + " reports · rows ±" + s.tolRows + "% · totals ±" + s.tolTot + "%</span>›</div>"; }).join("") : '<div class="muted">None yet.</div>') + '<div class="row" style="margin-top:10px"><button class="btn pri grow" id="nw">＋ New suite</button></div></div>';
     $("nw").onclick = function () { editSuite(null); };
     [].forEach.call(V.querySelectorAll("[data-e]"), function (x) { x.onclick = function () { editSuite(D.suites.find(function (s) { return s.id === x.dataset.e; })); }; });
   }
   function editSuite(su) {
-    var on = {}; (su ? su.rids : []).forEach(function (r) { on[r] = 1; });
-    V.innerHTML = '<div class="card"><h3>' + (su ? "Edit suite" : "New test suite") + '</h3><label class="lb">Name</label><input class="tx" id="nm" value="' + esc(su ? su.name : "Key vWork reports") + '"><label class="lb">Reports to check (up to 15)</label>' +
-      D.reps.map(function (r) { return '<label class="cbx"><input type="checkbox" data-r="' + esc(r.rid) + '"' + (on[r.rid] ? " checked" : "") + "><span><b>" + esc(r.name) + '</b><br><span class="muted" style="font-size:11.5px">' + (r.days.length ? r.days.length + " snapshot day(s), latest " + r.days[0] + " · " + r.lastRows + " rows" : "no snapshot yet — the first check makes the baseline") + "</span></span></label>"; }).join("") +
+    var on = {}, add = {}, Q = ""; (su ? su.rids : []).forEach(function (r) { on[r] = 1; });
+    var C = D.cands || [], SRC = { menu: "🗂 From your vWork menu", mine: "✨ Pages you read with vWork AI", team: "👥 Pages the BI team's helpers have seen" };
+    function count() { return Object.keys(on).length + Object.keys(add).length; }
+    function list() {
+      var q = Q.toLowerCase(), f = function (x) { return !q || (x.name + " " + (x.group || "")).toLowerCase().indexOf(q) >= 0; };
+      var h = '<label class="lb">Saved reports</label>' + (D.reps.filter(f).map(function (r) { return '<label class="cbx"><input type="checkbox" data-r="' + esc(r.rid) + '"' + (on[r.rid] ? " checked" : "") + "><span><b>" + esc(r.name) + '</b><br><span class="muted" style="font-size:11.5px">' + (r.days.length ? r.days.length + " snapshot day(s), latest " + r.days[0] + " · " + r.lastRows + " rows" : "no snapshot yet — the first check makes the baseline") + "</span></span></label>"; }).join("") || '<div class="muted" style="font-size:12.5px">None match.</div>');
+      ["menu", "mine", "team"].forEach(function (s) {
+        var L = C.filter(function (x) { return x.src === s && f(x); }); if (!L.length) return;
+        var groups = {}; L.forEach(function (x) { (groups[x.group || "Other"] = groups[x.group || "Other"] || []).push(x); });
+        h += '<label class="lb" style="margin-top:14px">' + SRC[s] + " (" + L.length + ")</label>" + Object.keys(groups).sort().map(function (g) { return (Object.keys(groups).length > 1 ? '<div class="muted" style="font-size:12px;font-weight:700;margin-top:8px">' + esc(g) + "</div>" : "") + groups[g].map(function (x) { return '<label class="cbx"><input type="checkbox" data-c="' + esc(x.url) + '"' + (add[x.url] ? " checked" : "") + "><span>" + esc(x.name) + "</span></label>"; }).join(""); }).join("");
+      });
+      if (!C.length) h += '<div class="hint" style="font-size:12px;color:var(--mut);margin-top:12px;line-height:1.5">🗂 To list <b>every report of your vWork menu</b> here: update the vivo BI helper in Chrome to 2.9.8 (or open vWork in the BI Admin app) and open vWork once — the helper reads the left menu by itself. Any report you open with ✨ vWork AI shows here too.</div>';
+      $("lst").innerHTML = h; $("cnt").textContent = count() + " of 40 picked";
+      [].forEach.call(V.querySelectorAll("[data-r]"), function (c) { c.onchange = function () { if (c.checked) on[c.dataset.r] = 1; else delete on[c.dataset.r]; $("cnt").textContent = count() + " of 40 picked"; }; });
+      [].forEach.call(V.querySelectorAll("[data-c]"), function (c) { c.onchange = function () { if (c.checked) add[c.dataset.c] = C.find(function (x) { return x.url === c.dataset.c; }); else delete add[c.dataset.c]; $("cnt").textContent = count() + " of 40 picked"; }; });
+    }
+    V.innerHTML = '<div class="card"><h3>' + (su ? "Edit suite" : "New test suite") + '</h3><label class="lb">Name</label><input class="tx" id="nm" value="' + esc(su ? su.name : "Key vWork reports") + '"><label class="lb">Reports to check (up to 40) · <span id="cnt"></span></label><input class="tx" id="sq" placeholder="🔍 Search reports and modules"><div id="lst"></div>' +
       '<div class="row" style="margin-top:10px;gap:14px;flex-wrap:wrap"><label style="font-size:13px">Rows may change ± <input type="number" class="tx sm" id="tr" value="' + (su ? su.tolRows : 30) + '"> %</label><label style="font-size:13px">Totals may change ± <input type="number" class="tx sm" id="tt" value="' + (su ? su.tolTot : 30) + '"> %</label></div><div class="muted" style="font-size:11.5px;margin-top:4px">Daily business changes are normal — keep these loose for reports that move a lot (sales), tight for master data.</div>' +
       '<div class="row" style="margin-top:12px">' + (su ? '<button class="btn ghost" id="dl">🗑 Delete</button>' : '<button class="btn ghost" id="bk">← Back</button>') + '<button class="btn pri grow" id="sv">💾 Save suite</button></div></div>';
+    list();
+    var tm; $("sq").oninput = function () { clearTimeout(tm); tm = setTimeout(function () { Q = $("sq").value.trim(); list(); }, 200); };
     if ($("bk")) $("bk").onclick = draw;
     if ($("dl")) $("dl").onclick = function () { sheet("Delete this suite?", "Earlier results stay in Results.", [["🗑", "Delete", function () { api({ action: "rgx-suite-del", id: su.id }).then(function (r) { if (r.ok) { D.suites = r.suites; draw(); } }); }, "danger"]]); };
     $("sv").onclick = function () {
-      var rids = [].filter.call(V.querySelectorAll("[data-r]"), function (c) { return c.checked; }).map(function (c) { return c.dataset.r; });
-      if (!rids.length) return toast("Tick at least one report.");
-      if (rids.length > 15) return toast("Up to 15 reports in one suite.");
-      api({ action: "rgx-suite-save", suite: { id: su ? su.id : "", name: $("nm").value, rids: rids, tolRows: +$("tr").value, tolTot: +$("tt").value } }).then(function (r) { if (!r.ok) return toast(r.error); D.suites = r.suites; toast("Saved"); TAB = "run"; draw(); });
+      var rids = Object.keys(on), adds = Object.keys(add).map(function (k) { return add[k]; });
+      if (!rids.length && !adds.length) return toast("Tick at least one report.");
+      if (rids.length + adds.length > 40) return toast("Up to 40 reports in one suite.");
+      var b = $("sv"); b.disabled = true; b.textContent = "⏳ Saving…";
+      (adds.length ? api({ action: "rgx-add", items: adds }) : Promise.resolve({ ok: true, rids: [] })).then(function (a) {
+        if (!a.ok) { b.disabled = false; b.textContent = "💾 Save suite"; return toast(a.error); }
+        return api({ action: "rgx-suite-save", suite: { id: su ? su.id : "", name: $("nm").value, rids: rids.concat(a.rids), tolRows: +$("tr").value, tolTot: +$("tt").value } }).then(function (r) { b.disabled = false; b.textContent = "💾 Save suite"; if (!r.ok) return toast(r.error); toast("Saved"); TAB = "run"; load(); });
+      });
     };
   }
   function dHist() {
@@ -89,7 +109,7 @@ input[type=number].sm{width:70px}
       (R.st === "wait" ? '<div class="muted" style="font-size:12.5px;margin-top:8px">⏳ Waiting for fresh reads. Chrome with the vivo BI helper picks them up within a minute (vWork must be logged in); on the phone, open the <a href="' + (R.pull ? "portalbot-ai.html#pull=" + esc(R.pull) : "portalbot-ai.html") + '">vWork AI</a> page in the BI Admin app. This page refreshes by itself.</div>' : "") +
       '<div class="row" style="margin-top:10px"><button class="btn ghost" id="bk">← Back</button><button class="btn sec grow" id="ag">🔄 Compare again</button>' + (s.fail || s.warn ? '<button class="btn pri grow" id="ai">✨ Bug report for China IT</button>' : "") + '</div><div id="aio"></div></div>';
     var order = { fail: 0, warn: 1, wait: 2, info: 3, pass: 4 };
-    h += (R.res || []).slice().sort(function (a, b) { return order[a.st] - order[b.st]; }).map(function (r) { return '<div class="rep"><h4><span class="st ' + r.st + '">' + SL[r.st] + "</span>" + esc(r.name) + "</h4>" + (r.bDay || r.aDay ? '<div class="muted" style="font-size:11.5px">Baseline ' + esc(r.bDay || "—") + " → fresh read " + esc(r.aDay || "—") + (r.rows ? " · " + r.rows + " rows" : "") + "</div>" : "") + r.checks.map(function (c) { return '<div class="ck ' + c.sev + '"><i>' + esc(c.what) + "</i> — " + esc(c.detail) + "</div>"; }).join("") + "</div>"; }).join("");
+    h += (R.res || []).slice().sort(function (a, b) { return order[a.st] - order[b.st]; }).map(function (r) { return '<div class="rep"><h4><span class="st ' + r.st + '">' + SL[r.st] + "</span>" + esc(r.name) + "</h4>" + (r.bDay || r.aDay ? '<div class="muted" style="font-size:11.5px">Baseline ' + esc(r.bDay || "—") + " → fresh read " + esc(r.aDay || "—") + (r.rows ? " · " + Number(r.rows).toLocaleString("en-IN") + " rows" + (r.deep ? " checked" : "") + (r.secs ? " in " + (r.secs >= 120 ? Math.round(r.secs / 60) + " min" : r.secs + " s") : "") : "") + "</div>" : "") + r.checks.map(function (c) { return '<div class="ck ' + c.sev + '"><i>' + esc(c.what) + "</i> — " + esc(c.detail) + "</div>"; }).join("") + "</div>"; }).join("");
     h += '<div class="row" style="margin-top:10px"><button class="btn ok grow" id="xl">⬇ Excel</button><button class="btn ghost" id="del">🗑 Delete result</button></div>';
     V.innerHTML = h;
     $("bk").onclick = function () { CUR = null; TAB = "hist"; draw(); };

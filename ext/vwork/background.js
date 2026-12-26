@@ -95,7 +95,7 @@ chrome.alarms.onAlarm.addListener(async (a) => {
   await chrome.storage.local.set({ biaiWatchLast: Date.now() });
   try {
     const r = await (await fetch(v.biaiApi || "https://vivo-business-innovation-dashboard-22.netlify.app/api/auth", { method: "POST", headers: { "content-type": "application/json", "x-bi-app": "1" }, body: JSON.stringify({ app: "admin", tok: v.biaiTok, action: "vai-p-reps" }) })).json();
-    if (r.ok && r.reps.length) autoStart(r.reps.map((x) => ({ rid: x.rid, name: x.name, url: x.url })));
+    if (r.ok && r.reps.length) autoStart(r.reps.map((x) => ({ rid: x.rid, name: x.name, url: x.url, deep: !!x.deep })));
   } catch (e) { }
 });
 chrome.alarms.onAlarm.addListener(async (a) => {
@@ -107,7 +107,7 @@ chrome.alarms.onAlarm.addListener(async (a) => {
   await chrome.storage.local.set({ biaiLastAuto: day });
   try {
     const r = await (await fetch(v.biaiApi || "https://vivo-business-innovation-dashboard-22.netlify.app/api/auth", { method: "POST", headers: { "content-type": "application/json", "x-bi-app": "1" }, body: JSON.stringify({ app: "admin", tok: v.biaiTok, action: "vai-p-reps" }) })).json();
-    if (r.ok && r.reps.length) autoStart(r.reps.map((x) => ({ rid: x.rid, name: x.name, url: x.url })));
+    if (r.ok && r.reps.length) autoStart(r.reps.map((x) => ({ rid: x.rid, name: x.name, url: x.url, deep: !!x.deep })));
   } catch (e) { }
 });
 // 🔄 Data Agent: every minute (Chrome open, BI login connected) ask BI whether the 🤖 BI Agent wants saved vWork reports read now,
@@ -117,7 +117,7 @@ async function pullCheck() {
   if (!v.biaiTok || v.biaiOff || v[AQ] || RUN) return;
   try {
     const r = await (await fetch(v.biaiApi || "https://vivo-business-innovation-dashboard-22.netlify.app/api/auth", { method: "POST", headers: { "content-type": "application/json", "x-bi-app": "1" }, body: JSON.stringify({ app: "admin", tok: v.biaiTok, action: "vai-p-pull" }) })).json();
-    if (r.ok && Array.isArray(r.reps) && r.reps.length) autoStart(r.reps.map((x) => ({ rid: x.rid, name: x.name, url: x.url })).filter((x) => OK_VW(x.url) || /^https:\/\/([a-z0-9-]+\.)*vivo\.(com|in|com\.cn)\//.test(x.url)));
+    if (r.ok && Array.isArray(r.reps) && r.reps.length) autoStart(r.reps.map((x) => ({ rid: x.rid, name: x.name, url: x.url, deep: !!x.deep })).filter((x) => OK_VW(x.url) || /^https:\/\/([a-z0-9-]+\.)*vivo\.(com|in|com\.cn)\//.test(x.url)));
   } catch (e) { }
 }
 const pullAlarm = () => chrome.alarms.create("biaiPull", { periodInMinutes: 1 });

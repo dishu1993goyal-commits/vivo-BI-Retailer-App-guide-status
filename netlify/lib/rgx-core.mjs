@@ -56,11 +56,12 @@ export function compareSnaps(A, B, tol) {
   if (gone.length) add("fail", "Columns removed", gone.join(", "));
   if (ren.length) add("fail", "Columns renamed", ren.map((r) => r[0] + " → " + r[1]).join(", "));
   if (neu.length) add("warn", "New columns", neu.join(", "));
-  const ra = (A.rows || []).length, rb = (B.rows || []).length;
+  const deep = !!(A.profile && B.profile);   // both read in full → compare every row; otherwise compare like with like (the first 25,000 rows of each)
+  const ra = deep ? A.profile.n : (A.rows || []).length, rb = deep ? B.profile.n : (B.rows || []).length;
   if (!ra && rb) add("fail", "No rows any more", "Baseline had " + rb + " rows, the fresh read has none.");
   else if (Math.abs(pct(ra, rb)) > tR) add("warn", "Row count changed " + (ra > rb ? "+" : "") + pct(ra, rb) + "%", rb + " → " + ra + " rows (allowed ±" + tR + "%)");
   if (s(A.filters, 600) !== s(B.filters, 600) && (A.filters || B.filters)) add("info", "Filters changed", s(B.filters, 160) + " → " + s(A.filters, 160));
-  const PA = profile(A), PB = profile(B), map = {}; PB.forEach((p) => { map[p.h] = p; }); ren.forEach((r) => { const p = PB.find((x) => x.h === r[0]); if (p) map[r[1]] = p; });
+  const PA = deep ? A.profile.cols : profile(A), PB = deep ? B.profile.cols : profile(B), map = {}; PB.forEach((p) => { map[p.h] = p; }); ren.forEach((r) => { const p = PB.find((x) => x.h === r[0]); if (p) map[r[1]] = p; });
   PA.forEach((a) => {
     const b = map[a.h]; if (!b) return;
     if (b.fill > 0.5 && a.fill < 0.05 && ra) add("fail", "Column became blank", a.h + ": " + Math.round(b.fill * 100) + "% filled → " + Math.round(a.fill * 100) + "%");
@@ -95,7 +96,7 @@ async function evaluate(ctx, u, run, suite) {
     const B = bDay && (!A || bDay !== A.day) ? await snap(store, u, rid, bDay) : null;
     if (waiting) { res.push({ rid, name: rep.name, st: "wait", checks: [{ sev: "info", what: "Waiting for the fresh read", detail: "Chrome with the vivo BI helper or the BI Admin app reads it with your vWork login." }] }); continue; }
     const c = failed ? { st: "fail", checks: [{ sev: "fail", what: "Report didn't load", detail: "The helper / app couldn't read it after the release (page, login, Query button or table changed)." }] } : compareSnaps(A, B, { rows: suite ? suite.tolRows : 30, tot: suite ? suite.tolTot : 30 });
-    res.push({ rid, name: rep.name, st: c.st, checks: c.checks, aDay: A ? A.day : "", bDay: B ? B.day : "", rows: A ? (A.rows || []).length : 0 });
+    res.push({ rid, name: rep.name, st: c.st, checks: c.checks, aDay: A ? A.day : "", bDay: B ? B.day : "", rows: A ? (A.profile ? A.profile.n : (A.rows || []).length) : 0, secs: A && A.secs ? A.secs : 0, deep: !!(A && A.profile) });
   }
   const sum = { pass: 0, warn: 0, fail: 0, wait: 0, info: 0 }; res.forEach((r) => { sum[r.st] = (sum[r.st] || 0) + 1; });
   return { res, sum, st: sum.wait ? "wait" : "done" };
@@ -107,14 +108,30 @@ export async function rgxAction(b, ctx) {
   if (a === "rgx-get") {
     const reps = (await arr(store, "vai:rep:" + u)).map((r) => ({ rid: r.rid, name: r.name, crumbs: s(r.crumbs, 80), last: r.last || 0, lastRows: r.lastRows || 0 }));
     for (const r of reps) r.days = (await snapIdx(store, u, r.rid)).slice(0, 15);
-    return J(200, { ok: true, reps, suites: await suites(), runs: (await runs()).map((r) => ({ id: r.id, sid: r.sid, name: r.name, label: r.label, at: r.at, st: r.st, sum: r.sum, base: r.base, fresh: !!r.pull })) });
+    // every vWork page the BI knows that isn't saved yet: your vWork menu (helper 2.9.8 reads it), pages you read with ✨, pages the team's helpers have seen
+    const have = new Set((await arr(store, "vai:rep:" + u)).map((r) => r.url)), C = [], seenU = new Set();
+    const put = (url, name, group, src) => { url = s(url, 600); if (!url || have.has(url) || seenU.has(url) || !/^https:\/\/([a-z0-9-]+\.)*vivo\.(xyz|com|in|com\.cn)\//i.test(url)) return; seenU.add(url); C.push({ url, name: s(name, 80) || "vWork page", group: s(group, 60), src }); };
+    (((await store.get("vai:menu:" + u)) || {}).items || []).forEach((x) => put(x.url, x.name, x.group, "menu"));
+    (await arr(store, "vai:h:" + u)).slice(0, 200).forEach((h) => put(h.url, h.title, "", "mine"));
+    try { Object.values(((await store.get("rad:cat")) || {}).pages || {}).slice(0, 400).forEach((pg) => put(pg.url, pg.title, String(pg.crumbs || "").split(/\s*[›>\/]\s*/).slice(0, -1).pop() || "", "team")); } catch (e) { }
+    return J(200, { ok: true, reps, cands: C.slice(0, 600), suites: await suites(), runs: (await runs()).map((r) => ({ id: r.id, sid: r.sid, name: r.name, label: r.label, at: r.at, st: r.st, sum: r.sum, base: r.base, fresh: !!r.pull })) });
   }
   if (a === "rgx-suite-save") {
-    const S = await suites(), x = b.suite || {}, rids = (Array.isArray(x.rids) ? x.rids : []).map((r) => s(r, 40)).filter(Boolean).slice(0, 15);
+    const S = await suites(), x = b.suite || {}, rids = (Array.isArray(x.rids) ? x.rids : []).map((r) => s(r, 40)).filter(Boolean).slice(0, 40);
     if (!rids.length) return J(400, { ok: false, error: "Pick at least one saved report." });
     const o = { id: s(x.id, 30) || nid("s"), name: s(x.name, 60) || "Release check", rids, tolRows: Math.max(1, Math.min(500, +x.tolRows || 30)), tolTot: Math.max(1, Math.min(500, +x.tolTot || 30)), at: t };
     const i = S.findIndex((y) => y.id === o.id); if (i >= 0) S[i] = o; else { if (S.length >= 20) return J(400, { ok: false, error: "20 suites is the limit." }); S.push(o); }
     await store.set("rgx:suite:" + u, S); return J(200, { ok: true, suites: S });
+  }
+  if (a === "rgx-add") {   // add vWork pages to the saved reports (not read by the morning Autopilot: auto false)
+    const L = await arr(store, "vai:rep:" + u), add = (Array.isArray(b.items) ? b.items : []).slice(0, 40), out = [];
+    for (const x of add) {
+      const url = s(x && x.url, 600); if (!/^https:\/\/([a-z0-9-]+\.)*vivo\.(xyz|com|in|com\.cn)\//i.test(url)) continue;
+      let r = L.find((y) => y.url === url);
+      if (!r) { if (L.length >= 80) return J(400, { ok: false, error: "80 saved vWork reports is the limit — remove some in ✨ vWork AI → Autopilot first." }); r = { rid: nid("r"), at: t, auto: false, name: s(x.name, 80) || "vWork page", url, crumbs: s(x.group, 200), by: "robot" }; L.push(r); }
+      out.push(r.rid);
+    }
+    await store.set("vai:rep:" + u, L); return J(200, { ok: true, rids: out });
   }
   if (a === "rgx-suite-del") { const S = (await suites()).filter((x) => x.id !== b.id); await store.set("rgx:suite:" + u, S); return J(200, { ok: true, suites: S }); }
   if (a === "rgx-run") {
@@ -123,9 +140,9 @@ export async function rgxAction(b, ctx) {
     if (!R.length) return J(400, { ok: false, error: "The reports of this suite are no longer saved." });
     const base = /^\d{4}-\d{2}-\d{2}$/.test(String(b.base || "")) ? b.base : "auto";
     const run = { id: nid("r"), sid: su.id, name: su.name, label: s(b.label, 80), at: t, base, rids: R.map((r) => r.rid), pull: "", st: "wait", res: [], sum: null };
-    if (b.fresh !== false) {   // fresh read through the 🔄 Data Agent queue (helper 2.9.7+ asks every minute; the BI Admin app reads on open)
+    if (b.fresh !== false) {   // fresh read through the 🔄 Data Agent queue (helper 2.9.8+ asks every minute; the BI Admin app reads on open)
       try { const { may } = await import("./agents-core.mjs"); const ok = await may(store, "data", "pull", R.length); if (!ok.ok) return J(200, { ok: false, error: ok.why }); } catch (e) { }
-      const P = await arr(store, "dag:pull:" + u), job = { id: nid("p"), reps: R.map((r) => ({ rid: r.rid, name: r.name, url: r.url })), q: "", at: t, st: "wait", got: {}, fail: [], taken: 0, by: "regression" };
+      const P = await arr(store, "dag:pull:" + u), job = { id: nid("p"), reps: R.map((r) => ({ rid: r.rid, name: r.name, url: r.url, deep: 1 })), q: "", at: t, st: "wait", got: {}, fail: [], taken: 0, by: "regression" };
       P.unshift(job); await store.set("dag:pull:" + u, P.slice(0, 30)); run.pull = job.id;
     } else { const e = await evaluate(ctx, u, run, su); Object.assign(run, e); }
     const RN = await runs(); RN.unshift(run); await store.set("rgx:runs:" + u, RN.slice(0, 25));
