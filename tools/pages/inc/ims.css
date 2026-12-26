@@ -10,7 +10,7 @@
 .sub2 button{flex:1;border:0;background:none;border-radius:9px;padding:10px 6px;font:700 13.5px inherit;color:var(--ink2);cursor:pointer}
 .sub2 button.on{background:#fff;color:var(--brand);box-shadow:0 2px 8px rgba(20,24,51,.1)}
 .sub2 small{font-weight:600;color:var(--mut);margin-left:4px}
-textarea.tx.im{min-height:128px;font:500 15px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;word-break:break-all}
+textarea.tx.im{min-height:128px;font:500 15px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;word-break:normal;overflow-wrap:anywhere}
 .arr{border:1px solid #DADDF3;background:#F8F9FF;border-radius:12px;padding:10px 12px;margin-top:10px}
 .arr .li{max-height:118px;overflow:auto;font:500 13.5px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;word-break:break-word;margin-top:6px}
 .arr .li u{text-decoration:none;color:var(--bad);border-bottom:2px dotted var(--bad)}

@@ -1,7 +1,7 @@
 /* IMEI helpers shared by the Retailer portal and IMEI unblock tools.
    BISCAN.extract(text)  → valid 15-digit IMEIs (Luhn-checked, de-duplicated) found in any pasted text
    BISCAN.valid(imei)    → true / false
-   BISCAN.open(onImei, {multi}) → camera scanner (box barcode / QR). Uses the phone's built-in barcode reader when
+   BISCAN.open(onImei, {multi, sn}) → camera scanner (box barcode / QR). sn(text) → serial numbers of accessories in a code that holds no IMEI. Uses the phone's built-in barcode reader when
    available, otherwise loads ZXing. Calls onImei(imei) for each IMEI read. */
 (function () {
   "use strict";
@@ -27,16 +27,19 @@
     var ov = document.createElement("div");
     ov.style.cssText = "position:fixed;inset:0;z-index:99999;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center";
     ov.innerHTML = '<video playsinline muted style="width:100%;max-height:78vh;object-fit:cover"></video><div style="position:absolute;left:8%;right:8%;top:38%;height:22%;border:3px solid #7CFFB2;border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,.35)"></div>' +
-      '<div id="bsc-m" style="position:absolute;top:14px;left:0;right:0;text-align:center;color:#fff;font:600 14px system-ui">Point at the IMEI barcode on the box or phone</div><div id="bsc-l" style="position:absolute;bottom:80px;left:0;right:0;text-align:center;color:#7CFFB2;font:700 14px system-ui"></div>' +
+      '<div id="bsc-m" style="position:absolute;top:14px;left:0;right:0;text-align:center;color:#fff;font:600 14px system-ui">Point at the ' + (opts.sn ? "barcode of the IMEI or serial number" : "IMEI barcode on the box or phone") + '</div><div id="bsc-l" style="position:absolute;bottom:80px;left:0;right:0;text-align:center;color:#7CFFB2;font:700 14px system-ui"></div>' +
       '<button style="position:absolute;bottom:22px;border:0;border-radius:99px;padding:12px 26px;font:700 15px system-ui;background:#fff;color:#111">' + (opts.multi ? "Done" : "Close") + "</button>";
     document.body.appendChild(ov);
     var video = ov.querySelector("video"), stream = null, stop = false, reader = null, got = {}, n = 0;
     var close = function () { stop = true; try { reader && reader.reset(); } catch (e) { } if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); ov.remove(); };
     ov.querySelector("button").onclick = close;
+    var cand = {}, lastIm = 0;
     var hit = function (txt) {
-      var L = extract(txt); if (!L.length) return;
+      var L = extract(txt), now = Date.now(); if (L.length) lastIm = now;
+      else if (opts.sn) opts.sn(String(txt || "")).forEach(function (x) { var c = cand[x] || (cand[x] = { n: 0, t: now }); c.n++; if (c.n > 1 && now - c.t > 350 && now - lastIm > 1500) L.push(x); });   // read twice, and no IMEI beside it: the box of a phone carries a serial number too
+      if (!L.length) return;
       L.forEach(function (i) { if (got[i]) return; got[i] = 1; n++; try { navigator.vibrate && navigator.vibrate(60); } catch (e) { } onImei(i); });
-      ov.querySelector("#bsc-l").textContent = "✓ " + n + " IMEI" + (n === 1 ? "" : "s") + " read" + (opts.multi ? " — scan the next one" : "");
+      ov.querySelector("#bsc-l").textContent = "✓ " + n + (opts.sn ? "" : " IMEI" + (n === 1 ? "" : "s")) + " read" + (opts.multi ? " — scan the next one" : "");
       if (!opts.multi) setTimeout(close, 350);
     };
     navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } } }).then(function (s) {

@@ -88,7 +88,7 @@ export async function emiApiAction(b, ctx) {
         const base = x.base || {};
         const old = cfg.envs[e] || {};
         cfg.envs[e] = { url, invoker: str(x.invoker, 120), company: str(x.company, 120), fmt: FMTS.includes(x.fmt) ? x.fmt : (old.fmt || "compact|ok"),
-          base: { imei: str(base.imei, 20), model: str(base.model, 80), dealer: str(base.dealer, 60), scheme: str(base.scheme, 80), amount: str(base.amount, 20), oldBrand: str(base.oldBrand, 60), oldModel: str(base.oldModel, 80), plan: str(base.plan, 80) } };
+          base: { imei: str(base.imei, 30), model: str(base.model, 80), dealer: str(base.dealer, 60), scheme: str(base.scheme, 80), amount: str(base.amount, 20), oldBrand: str(base.oldBrand, 60), oldModel: str(base.oldModel, 80), plan: str(base.plan, 80) } };
         const k = (b.keys || {})[e] || {};
         keys[e] = keys[e] || {};
         if (typeof k.secret === "string" && cleanKey(k.secret)) keys[e].secret = cleanKey(k.secret).slice(0, 300);
@@ -128,7 +128,7 @@ export async function emiApiAction(b, ctx) {
   }
   if (/^eapi-imei-/.test(b.action)) {
     const e = ENVS.includes(b.env) ? b.env : "uat", key = "eapiimei:" + e, D = (await store.get(key)) || { rows: [] };
-    const IF = { imei: 20, imei2: 20, model: 80, state: 20, dealer: 60, scheme: 80, amount: 20, oldBrand: 60, oldModel: 80, plan: 80, partner: 80, label: 120, note: 300 };
+    const IF = { imei: 30, imei2: 30, model: 80, state: 20, dealer: 60, scheme: 80, amount: 20, oldBrand: 60, oldModel: 80, plan: 80, partner: 80, label: 120, note: 300 };
     const clean = (x) => { const o = {}; Object.keys(IF).forEach((k) => { o[k] = str(x && x[k], IF[k]); }); o.imei = o.imei.replace(/[\s'"]/g, ""); o.imei2 = o.imei2.replace(/[\s'"]/g, ""); return o; };
     // partner logins: company name → password, per environment. Write-only: passwords are never sent back to a screen.
     const pwKey = "eapipw:" + e, PW = (await store.get(pwKey)) || {};
@@ -149,7 +149,7 @@ export async function emiApiAction(b, ctx) {
     }
     if (b.action === "eapi-imei-del") { const ids = new Set((b.ids || []).map(String)); D.rows = D.rows.filter((x) => !ids.has(x.id)); await store.set(key, D); return json(200, { ok: true, rows: D.rows }); }
     if (b.action === "eapi-imei-mark") {   // remember the last test result next to the IMEI
-      const r = D.rows.find((x) => x.imei === str(b.imei, 20)); if (!r) return json(200, { ok: true });
+      const r = D.rows.find((x) => x.imei === str(b.imei, 30)); if (!r) return json(200, { ok: true });
       r.last = { ep: str(b.ep, 40), ok: !!b.ok, msg: str(b.msg, 160), at: t }; await store.set(key, D); return json(200, { ok: true });
     }
     return json(400, { ok: false, error: "Unknown action" });
@@ -219,7 +219,7 @@ export async function emiApiAction(b, ctx) {
       code: res && (res.code != null && /^\d+$/.test(String(res.code)) ? +res.code : res.code), errorCode: res && (res.errorCode || (res.result && res.result.errorCode)) || "", message: res && (res.message || res.msg) || "", success: res ? !!res.success : null,
       processStatus: d.processStatus === undefined ? null : d.processStatus === true || d.processStatus === "true", errorMessage: d.errorMessage || "", traceId: res && (res.traceId || (res.result && res.result.traceId)) || "" };
     if (!ctx.nolog) await store.set("eapilog:" + log.id, log);   // agents that ask often keep their own record
-    if (!ctx.noims && !ctx.nolog && /^\d{15}$/.test(imeiV) && sig === "ok") try { const I = await import("./ims-core.mjs"), R = I.newRes(log); await I.noteTest(store, imeiV, { sys: "new", env: e, ep, ok: R.ok, st: R.st, code: R.code, msg: R.msg, co: b.cred || coName, by, at: t, ms }); await I.noteLast(store, [[imeiV, t]]); } catch (x) { }   // 🔎 the same result stands in the IMEI search engine
+    if (!ctx.noims && !ctx.nolog && imeiV && sig === "ok") try { const I = await import("./ims-core.mjs"), R = I.newRes(log); if (I.numOk(imeiV)) await I.noteTest(store, imeiV, { sys: "new", env: e, ep, ok: R.ok, st: R.st, code: R.code, msg: R.msg, co: b.cred || coName, by, at: t, ms }); if (I.numOk(imeiV)) await I.noteLast(store, [[imeiV, t]]); } catch (x) { }   // 🔎 the same result stands in the IMEI search engine
     if (log.processStatus === true && ep === "processInstallment") await UW.winBlocked(store, "new", e, imeiV, b.cred || coName, ep, t);
     if (log.processStatus === true && ep === "releaseInstallment") await UW.winReleased(store, "new", e, imeiV);
     return json(200, { ok: true, call: log, headers: rh, rawFull: raw, sent: { url, headers: { "Content-Type": "application/json", gwSignature: headers.gwSignature ? log.sigShown : "(not sent)" } } });

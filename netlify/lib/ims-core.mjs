@@ -6,11 +6,13 @@
 //   imsknow        { c: [company], m: { imei: index } }  where an IMEI was found last time (saves the factory report next time)
 //   imss:<id>      one search: { id, s: "<json>" } or { id, z: "<gzip, base64>" } · imse:<id> corrections made by hand
 //   imsx           [{ id, name, at, by, n, inv, val, cos: [[company, count]], sel, tf: transfer orders, tp: their period }]  newest first
+//   (an accessory stands with its serial number wherever an IMEI stands)
 //   imst:<imei>    { r: [{ sys, env, ep, ok, st, code, msg, co, by, at, ms, src }] }  last tests of an IMEI, whichever screen sent them
 //   imstl          { L: [[imei, at]] }  what changed last (for open screens)
 const J = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const str = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, n);
-const im15 = (v) => /^\d{15}$/.test(String(v || "")), idOk = (v) => /^[a-z0-9]{6,24}$/i.test(String(v || "")) ? String(v) : "";
+export const numOk = (v) => { const s = String(v || ""); return /^\d{15}$/.test(s) || (/^[A-Z0-9]{6,30}$/.test(s) && /\d/.test(s)); };   // an IMEI, or the serial number of an accessory (watch, charger, extender …)
+const im15 = numOk, idOk = (v) => /^[a-z0-9]{6,24}$/i.test(String(v || "")) ? String(v) : "";
 const pmap = async (L, n, f) => { const out = []; let i = 0; await Promise.all(Array.from({ length: Math.min(n, L.length) }, async () => { while (i < L.length) { const k = i++; out[k] = await f(L[k], k); } })); return out; };
 const strMap = (o, n, kl, vl) => { const r = {}; Object.keys(o && typeof o === "object" && !Array.isArray(o) ? o : {}).slice(0, n).forEach((k) => { const a = str(k, kl), v = str(o[k], vl); if (a && v) r[a] = v; }); return r; };
 const SECRET = /token|auth|cookie|passw|secret|session|ticket/i;
@@ -32,7 +34,7 @@ export async function noteLast(store, L) { try { const X = (await store.get("ims
 
 // rows for the testers' own IMEI lists: only filled values are written, what is there stays
 const upsert = (D, rows, t, pre) => { const by = new Map(D.rows.map((x) => [x.imei, x])); let a = 0, u = 0, full = 0; rows.forEach((x, i) => { const o = by.get(x.imei); if (o) { Object.keys(x).forEach((k) => { if (x[k] != null && x[k] !== "") o[k] = x[k]; }); u++; } else if (by.size >= 20000) full++; else { by.set(x.imei, Object.assign({ id: t.toString(36) + pre + i.toString(36) }, x)); a++; } }); D.rows = [...by.values()]; return { a, u, full }; };   // a full list keeps what it has
-const rowOf = (x) => ({ imei: str(x && x.imei, 20).replace(/\D/g, ""), model: str(x && x.model, 80), dealer: str(x && x.dealer, 60), state: str(x && x.state, 60), code: str(x && x.code, 20) });
+const rowOf = (x) => ({ imei: str(x && x.imei, 40).toUpperCase().replace(/[^A-Z0-9]/g, ""), model: str(x && x.model, 80), dealer: str(x && x.dealer, 60), state: str(x && x.state, 60), code: str(x && x.code, 20) });
 async function pushRows(store, t, by, rows, to, env, last) {
   const out = {};
   if (to.includes("new")) { const k = "eapiimei:" + env, D = (await store.get(k)) || { rows: [] }; out.new = upsert(D, rows.map((r) => ({ imei: r.imei, model: r.model, state: r.code || r.state, dealer: r.dealer, label: "IMEI search" + (r.state ? " · " + r.state : ""), last: last && last[r.imei] })), t, "s"); D.upd = t; D.by = by; await store.set(k, D); }
@@ -61,7 +63,7 @@ export async function imsAction(b, ctx) {
   if (a === "ims-save") {   // one finished search (large ones arrive packed) + what the robot learned
     const id = idOk(b.id); if (!id) return J(400, { ok: false, error: "Bad search id" }); const body = typeof b.z === "string" && b.z ? { id, z: b.z.slice(0, 5500000) } : { id, s: String(b.s || "").slice(0, 5500000) }, m = b.meta || {};
     const jobs = [store.set("imss:" + id, body)];
-    jobs.push((async () => { const X = await idx(), old = X.find((x) => x.id === id), row = { id, name: str(m.name, 80), at: old ? old.at : t, upd: t, by, n: Math.max(0, +m.n || 0), inv: Math.max(0, +m.inv || 0), val: m.val == null ? null : Math.max(0, +m.val || 0), cos: (Array.isArray(m.cos) ? m.cos : []).slice(0, 40).map((c) => [str(c && c[0], 90), +(c && c[1]) || 0]), sel: str(m.sel, 200) }; if (+m.tf > 0) { row.tf = Math.min(99999, Math.round(+m.tf)); row.tp = str(m.tp, 60); } const L = [row].concat(X.filter((x) => x.id !== id)); for (const g of L.slice(60)) { await store.delete("imss:" + g.id); await store.delete("imse:" + g.id); } await store.set("imsx", L.slice(0, 60)); })());
+    jobs.push((async () => { const X = await idx(), old = X.find((x) => x.id === id), row = { id, name: str(m.name, 80), at: old ? old.at : t, upd: t, by, n: Math.max(0, +m.n || 0), sn: Math.max(0, +m.sn || 0), inv: Math.max(0, +m.inv || 0), val: m.val == null ? null : Math.max(0, +m.val || 0), cos: (Array.isArray(m.cos) ? m.cos : []).slice(0, 40).map((c) => [str(c && c[0], 90), +(c && c[1]) || 0]), sel: str(m.sel, 200) }; if (+m.tf > 0) { row.tf = Math.min(99999, Math.round(+m.tf)); row.tp = str(m.tp, 60); } const L = [row].concat(X.filter((x) => x.id !== id)); for (const g of L.slice(60)) { await store.delete("imss:" + g.id); await store.delete("imse:" + g.id); } await store.set("imsx", L.slice(0, 60)); })());
     jobs.push(learn(b));
     if (b.know && typeof b.know === "object") jobs.push((async () => { const K = (await store.get("imsknow")) || { c: [], m: {} }; Object.keys(b.know).slice(0, 80).forEach((c) => { const co = str(c, 120); if (!co) return; let i = K.c.indexOf(co); if (i < 0) { K.c.push(co); i = K.c.length - 1; } (Array.isArray(b.know[c]) ? b.know[c] : []).slice(0, 3000).forEach((x) => { if (im15(x)) { delete K.m[x]; K.m[x] = i; } }); }); const ks = Object.keys(K.m); if (ks.length > 60000) ks.slice(0, ks.length - 60000).forEach((x) => delete K.m[x]); await store.set("imsknow", K); })());
     await Promise.all(jobs); return J(200, { ok: true, id, list: (await idx()).slice(0, 60) });
@@ -85,7 +87,7 @@ export async function imsAction(b, ctx) {
   if (a === "ims-edit") { const id = idOk(b.id); if (!id) return J(400, { ok: false, error: "Bad search id" }); const E = (await store.get("imse:" + id)) || {}; Object.keys(b.ed || {}).slice(0, 3000).forEach((x) => { if (!im15(x)) return; const o = E[x] || {}; ["model", "dealer", "state", "code"].forEach((k) => { if (b.ed[x][k] !== undefined) { const v = str(b.ed[x][k], 80); if (v) o[k] = v; else delete o[k]; } }); if (Object.keys(o).length) E[x] = o; else delete E[x]; }); await store.set("imse:" + id, E); return J(200, { ok: true, ed: E }); }
   if (a === "ims-name") { const X = await idx(), x = X.find((q) => q.id === b.id); if (x) { x.name = str(b.name, 80); await store.set("imsx", X); } return J(200, { ok: true, list: X.slice(0, 60) }); }
   if (a === "ims-del") { const S = new Set((Array.isArray(b.ids) ? b.ids : [b.id]).map(idOk).filter(Boolean)), X = (await idx()).filter((x) => !S.has(x.id)); for (const i of S) { await store.delete("imss:" + i); await store.delete("imse:" + i); } await store.set("imsx", X); return J(200, { ok: true, list: X.slice(0, 60) }); }
-  if (a === "ims-push") { const rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 3000).map(rowOf).filter((r) => im15(r.imei)); if (!rows.length) return J(400, { ok: false, error: "No IMEIs chosen" }); return J(200, { ok: true, r: await pushRows(store, t, by, rows, Array.isArray(b.to) ? b.to : ["new", "old"], b.env === "uat" ? "uat" : "prod") }); }
+  if (a === "ims-push") { const rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 3000).map(rowOf).filter((r) => im15(r.imei)); if (!rows.length) return J(400, { ok: false, error: "No numbers chosen" }); return J(200, { ok: true, r: await pushRows(store, t, by, rows, Array.isArray(b.to) ? b.to : ["new", "old"], b.env === "uat" ? "uat" : "prod") }); }
   if (a === "ims-res") {   // saved test results of these IMEIs; since = only what changed (for open screens)
     let L = (Array.isArray(b.imeis) ? b.imeis : []).filter(im15).slice(0, 3000); const X = (await store.get("imstl")) || { L: [] }, now = Date.now();
     if (b.since) { const C = new Set(X.L.filter((x) => x[1] > +b.since).map((x) => x[0])); L = L.filter((x) => C.has(x)); } else if (L.length > 60) { const K = new Set((await store.list("imst:")).map((k) => k.slice(5))); L = L.filter((x) => K.has(x)); }
@@ -94,7 +96,7 @@ export async function imsAction(b, ctx) {
 
   // all chosen IMEIs through one API: the screen sends them in small batches, a batch runs side by side
   if (a === "ims-test") {
-    const old = b.sys === "old", env = b.env === "uat" ? "uat" : "prod", rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 12).map(rowOf).filter((r) => im15(r.imei)); if (!rows.length) return J(400, { ok: false, error: "No IMEIs chosen" });
+    const old = b.sys === "old", env = b.env === "uat" ? "uat" : "prod", rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 12).map(rowOf).filter((r) => im15(r.imei)); if (!rows.length) return J(400, { ok: false, error: "No numbers chosen" });
     const M = await import(old ? "./soapapi-core.mjs" : "./emiapi-core.mjs"), ep = old ? M.SAPI_OPS[b.ep] : M.EAPI_ENDPOINTS[b.ep]; if (!ep) return J(400, { ok: false, error: "Choose an API" });
     if ((old ? ep.grp !== "check" && ep.grp !== "other" : ep.changes) && b.confirm !== 1) return J(409, { ok: false, need: "confirm", error: "This API changes the IMEI. Confirm it first." });
     const vals = strMap(b.vals, 30, 40, 200), B = batchStore(store), cred = str(b.cred, 120), t0 = Date.now(), out = [], ec = old ? null : await B.S.get("eapicfg"), own = cred || (ec && ec.envs && ec.envs[env] && ec.envs[env].company) || "Benow";

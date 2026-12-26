@@ -665,7 +665,7 @@
   function eimSave(E) { try { sessionStorage.setItem("__bieim", JSON.stringify(E)); } catch (e) { } }
   /*@@IMS*/
   // ================= 🔎 IMEI search engine (tools/robots/ims.js, put into vivo_evd.js by tools/pages/build.py) =================
-  //   job = { id, mode: "evd", op: "ims", imeis: ["15 digits", …], co: "" | company | [companies], want: { f, i, v }, know: { imei: company }, cos: [company, …],
+  //   job = { id, mode: "evd", op: "ims", imeis: ["15 digits" or the serial number of an accessory, …], co: "" | company | [companies], want: { f, i, v }, know: { imei: company }, cos: [company, …],
   //           al: { platform text: company }, tpl: { f, i, v, sw }, all: 1 (look in every company), slow: 1 (screen only) }
   //   f = Report → Factory → Indian IMEI…            : Platform/State of every IMEI (the state company)
   //   i = Warehouse → Inventory Management → String Query, with that state company chosen at the top right
@@ -724,11 +724,18 @@
   function at(o, p) { return (p || []).reduce(function (x, k) { return x == null ? undefined : x[k]; }, o); }
   function setAt(o, p, v) { var x = o; for (var i = 0; i < p.length - 1; i++) { if (x[p[i]] == null || typeof x[p[i]] !== "object") return false; x = x[p[i]]; } x[p[p.length - 1]] = v; return true; }
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
-  // the list of rows in an answer: the longest list of objects that carries IMEIs (whole or as 86746*****18595)
+  // numbers of the list: IMEIs, and serial numbers of accessories (watch, charger, extender …). vWork keeps both in the same field
+  var SNX = {}, SNN = 0;
+  function snAdd(L) { (L || []).forEach(function (x) { if (isSN(x) && !SNX[x]) { SNX[x] = 1; SNN++; } }); }
+  function codeX(s) { return String(s == null ? "" : s).replace(/[^A-Za-z0-9]/g, "").toUpperCase(); }
+  function isCode(x) { return IM15.test(x || "") || isSN(x); }
+  function isNo(v) { v = String(v == null ? "" : v).trim(); if (IM15.test(v) || IMMASK.test(v)) return true; if (!SNN || v.length < 6 || v.length > 30) return false; v = v.toUpperCase(); return SNX[v] === 1 || (v.indexOf("*") > 2 && Object.keys(SNX).some(function (x) { return maskEq(v, x); })); }
+  function nW(L) { var s = L.filter(isSN).length, n = L.length; return n + " " + (!s ? "IMEI" : s === n ? "serial number" : "number") + (n === 1 ? "" : "s"); }
+  // the list of rows in an answer: the longest list of objects that carries such numbers (whole or as 86746*****18595)
   function rowsIn(j) {
     var best = null; (function walk(o, p, d) {
       if (o == null || typeof o !== "object" || d > 7) return;
-      if (Array.isArray(o)) { if (o.length && o[0] && typeof o[0] === "object" && !Array.isArray(o[0])) { var ki = Object.keys(o[0]).filter(function (k) { return o.slice(0, 5).some(function (r) { var v = String(r && r[k] == null ? "" : r[k]).trim(); return IM15.test(v) || IMMASK.test(v); }); }); if (ki.length && (!best || o.length > best.arr.length)) { best = { arr: o, p: p, ki: ki }; } } for (var i = 0; i < Math.min(o.length, 3); i++) walk(o[i], p.concat(i), d + 1); return; }
+      if (Array.isArray(o)) { if (o.length && o[0] && typeof o[0] === "object" && !Array.isArray(o[0])) { var ki = Object.keys(o[0]).filter(function (k) { return o.slice(0, 5).some(function (r) { return isNo(r && r[k]); }); }); if (ki.length && (!best || o.length > best.arr.length)) { best = { arr: o, p: p, ki: ki }; } } for (var i = 0; i < Math.min(o.length, 3); i++) walk(o[i], p.concat(i), d + 1); return; }
       Object.keys(o).forEach(function (k) { if (typeof o[k] === "string" && /^\s*[\[{]/.test(o[k]) && o[k].length > 40) { return; } walk(o[k], p.concat(k), d + 1); });
     })(j, [], 0);
     if (best) { var im = best.ki.filter(function (k) { return /imei/i.test(k) && !/2|ii$/i.test(k); })[0] || best.ki.filter(function (k) { return !/2$/.test(k); })[0] || best.ki[0]; best.im = im; best.im2 = best.ki.filter(function (k) { return k !== im; })[0] || ""; }
@@ -738,21 +745,23 @@
   function codeOf(j) { if (!j || typeof j !== "object") return null; var k = ["code", "status", "retCode", "resultCode", "errno", "errorCode", "success"].filter(function (x) { return x in j && prim(j[x]); })[0]; return k ? [k, j[k]] : null; }
   function limitOf(s) { s = String(s || ""); if (!/(max|most|exceed|up\s*to|more\s*than|limit|at\s*a\s*time|最多|超过|不能超)/i.test(s)) return 0; var m = (s.match(/\d{1,5}/g) || []).map(Number).filter(function (x) { return x > 0 && x < 20000; }); return m.length ? Math.min.apply(null, m) : 0; }
   // ---------- the same question again, for other IMEIs
+  var TOKX = /[A-Za-z0-9]{6,30}/g;
+  function isIn(x, F) { x = String(x).trim(); return IM15.test(x) || !!F[x.toUpperCase()]; }
   function imFill(v, F, to, C) {
     if (Array.isArray(v)) {
-      if (v.length && v.every(function (x) { return (typeof x === "string" || typeof x === "number") && IM15.test(String(x).trim()); }) && v.some(function (x) { return F[String(x).trim()]; })) { C.n++; return to.map(function (x) { return typeof v[0] === "number" ? +x : x; }); }
-      if (v.length && v.every(function (x) { return x && typeof x === "object" && !Array.isArray(x) && Object.keys(x).some(function (k) { return prim(x[k]) && F[String(x[k]).trim()]; }); })) { C.n++; var o0 = v[0], kk = Object.keys(o0).filter(function (k) { return prim(o0[k]) && F[String(o0[k]).trim()]; })[0]; return to.map(function (x) { var c = clone(o0); c[kk] = x; return c; }); }
+      if (v.length && v.every(function (x) { return (typeof x === "string" || typeof x === "number") && isIn(x, F); }) && v.some(function (x) { return F[String(x).trim().toUpperCase()]; })) { C.n++; return to.map(function (x) { return typeof v[0] === "number" && IM15.test(x) ? +x : x; }); }
+      if (v.length && v.every(function (x) { return x && typeof x === "object" && !Array.isArray(x) && Object.keys(x).some(function (k) { return prim(x[k]) && F[String(x[k]).trim().toUpperCase()]; }); })) { C.n++; var o0 = v[0], kk = Object.keys(o0).filter(function (k) { return prim(o0[k]) && F[String(o0[k]).trim().toUpperCase()]; })[0]; return to.map(function (x) { var c = clone(o0); c[kk] = x; return c; }); }
       return v.map(function (x) { return imFill(x, F, to, C); });
     }
     if (v && typeof v === "object") { Object.keys(v).forEach(function (k) { v[k] = imFill(v[k], F, to, C); }); return v; }
     if (typeof v === "string") {
-      var m = v.match(/\d{15}/g); if (!m || !m.some(function (x) { return F[x]; })) return v;
+      var m = v.match(TOKX); if (!m || !m.some(function (x) { return F[x.toUpperCase()]; })) return v;
       if (/^\s*[\[{]/.test(v)) { var j = pj(v); if (j) return JSON.stringify(imFill(j, F, to, C)); }
-      if (/^[\d\s,;|，；、]+$/.test(v)) { var sp = (v.match(/\d{15}([^\d]+)\d{15}/) || [])[1] || ",", tr = (v.match(/\d([^\d]+)$/) || [])[1] || ""; C.n++; return to.join(sp) + tr; }
+      if (m.every(function (x) { return isIn(x, F); }) && /^[\s,;|，；、]*$/.test(v.replace(TOKX, ""))) { var sp = (v.match(/[A-Za-z0-9]{6}([^A-Za-z0-9]+)[A-Za-z0-9]{6}/) || [])[1] || ",", tr = (v.match(/[A-Za-z0-9]([^A-Za-z0-9]+)$/) || [])[1] || ""; C.n++; return to.join(sp) + tr; }
     }
     return v;
   }
-  function pairs(s, F, to, C) { return String(s).split("&").map(function (p) { var i = p.indexOf("="); if (i < 0) return p; var v = dec(p.slice(i + 1)); if (!/\d{15}/.test(v)) return p; var n = imFill(v, F, to, C); return n === v ? p : p.slice(0, i + 1) + encodeURIComponent(n); }).join("&"); }
+  function pairs(s, F, to, C) { return String(s).split("&").map(function (p) { var i = p.indexOf("="); if (i < 0) return p; var v = dec(p.slice(i + 1)); if (!(v.match(TOKX) || []).some(function (x) { return F[x.toUpperCase()]; })) return p; var n = imFill(v, F, to, C); return n === v ? p : p.slice(0, i + 1) + encodeURIComponent(n); }).join("&"); }
   function sepOf(tp) { return tp.from && tp.from.length > 1; }
   function askWith(tp, imeis) {   // { url, method, headers, body, kind, w } for these IMEIs, or null
     var F = {}, C = { n: 0 }; tp.from.forEach(function (x) { F[x] = 1; }); var u = tp.o + tp.p, qi = u.indexOf("?"), b = tp.b || "";
@@ -792,7 +801,7 @@
   }
   // the same, and what is missing is asked a second time (a service that quietly cuts long lists is found out this way)
   async function askSure(tp, imeis, cx) {
-    var A = await askDirect(tp, imeis, cx), miss = function () { var FI = finder(imeis), h = {}; A.forEach(function (o) { FI(o[tp.im]).concat(tp.im2 ? FI(o[tp.im2]) : []).forEach(function (x) { h[x] = 1; }); }); return imeis.filter(function (x) { return !h[x]; }); }, M = miss();
+    var A = await askDirect(tp, imeis, cx), miss = function () { var FI = finder(imeis), h = {}; A.forEach(function (o) { whose(o, tp, FI, 1).forEach(function (x) { h[x] = 1; }); }); return imeis.filter(function (x) { return !h[x]; }); }, M = miss();
     var cutOff = function () { var h = {}, sz = Math.max(1, Math.min(200, tp.max || 200)); M.forEach(function (x) { h[x] = 1; }); for (var i = 0; i < imeis.length; i += sz) { var P = imeis.slice(i, i + sz); if (P.length > 20 && P.slice(-3).every(function (x) { return h[x]; })) return true; } return false; };   // when the end of a list was answered, nothing was cut off
     for (var n = 0; n < 4 && M.length && M.length < imeis.length && cutOff(); n++) { var z = tp.max || 200; if (z > 40) tp.max = Math.max(20, Math.floor(z / 2)); var B = await askDirect(tp, M, cx); if (!B.length) { tp.max = z; break; } A = A.concat(B); M = miss(); }
     return A;
@@ -800,7 +809,12 @@
   // IMEI or 86746*****18595 → the IMEIs of the list it can be
   function finder(L) {
     var S = {}, by = {}; L.forEach(function (x) { S[x] = 1; });
-    return function (m) { m = String(m == null ? "" : m).replace(/\s/g, ""); if (S[m]) return [m]; var a = m.indexOf("*"); if (a < 3) return []; var b = m.length - 1 - m.lastIndexOf("*"), k = a + "," + b + "," + m.length; if (!by[k]) { by[k] = {}; L.forEach(function (x) { if (x.length !== m.length) return; var q = x.slice(0, a) + "|" + x.slice(x.length - b); (by[k][q] = by[k][q] || []).push(x); }); } return (by[k][m.slice(0, a) + "|" + m.slice(m.length - b)] || []).filter(function (x) { return maskEq(m, x); }); };
+    return function (m) { m = String(m == null ? "" : m).replace(/\s/g, "").toUpperCase(); if (S[m]) return [m]; var a = m.indexOf("*"); if (a < 3) return []; var b = m.length - 1 - m.lastIndexOf("*"), k = a + "," + b + "," + m.length; if (!by[k]) { by[k] = {}; L.forEach(function (x) { if (x.length !== m.length) return; var q = x.slice(0, a) + "|" + x.slice(x.length - b); (by[k][q] = by[k][q] || []).push(x); }); } return (by[k][m.slice(0, a) + "|" + m.slice(m.length - b)] || []).filter(function (x) { return maskEq(m, x); }); };
+  }
+  // the numbers of the list that a row of the answer belongs to; the serial number of an accessory can stand in a field of its own
+  function whose(o, tp, FI, both) {
+    var a = FI(at(o, String(tp.im).split("."))), b = tp.im2 && (both || !a.length) ? FI(at(o, String(tp.im2).split("."))) : []; if (a.length || b.length) return both ? a.concat(b) : a.length ? a : b;
+    if (!SNN || !o || typeof o !== "object") return []; var r = []; Object.keys(o).some(function (k) { var v = o[k]; if (!prim(v) || v == null || String(v).length < 6) return false; r = FI(v).filter(isSN); return r.length > 0; }); return r;
   }
   // ---------- columns: which field of the answer stands under which heading (asked from the table itself, else compared by the values on the screen)
   function colPairs(L) { var out = [], tx = function (t) { return typeof t === "string" ? t : typeof t === "number" ? String(t) : ""; }; (function w(A, g) { (A || []).forEach(function (c) { if (!c || typeof c !== "object") return; var gt = tx(c.title) || tx(c.label); if (Array.isArray(c.children) && c.children.length) return w(c.children, gt); var k = c.dataIndex != null ? c.dataIndex : c.field != null ? c.field : c.property != null ? c.property : c.prop != null ? c.prop : c.key != null ? c.key : c.colKey, t = tx(c.title) || tx(c.label) || tx(c.headerName) || tx(c.name) || tx(c.columnName); if (Array.isArray(k)) k = k.join("."); if (typeof k === "string" && k && t) out.push([t.trim(), k, String(g || "").trim()]); }); })(L, ""); return out; }
@@ -825,7 +839,7 @@
   function sameT(a, b) { a = String(a == null ? "" : a).replace(/\s+/g, ""); b = String(b == null ? "" : b).replace(/\s+/g, ""); return a === b || (/(…|\.\.\.)$/.test(b) && b.length > 6 && a.indexOf(b.replace(/(…|\.\.\.)$/, "")) === 0); }
   function learnCols(tb, D, R, old) {   // → [[heading, field, format, { raw: shown }], …]
     var P = tb ? compCols(tb, D.heads) : null, by = {}, nth = {}, arr = R.arr, prs = []; (P || []).forEach(function (p) { var t = nc(p[0]); (by[t] = by[t] || []).push(p[1]); if (p[2]) by[nc(p[2]) + "|" + t] = [p[1]]; });
-    D.rows.forEach(function (r, i) { var o = arr[i], ii = D.heads.findIndex(function (h) { return /^imei\s*1?$/i.test(h); }); if (ii < 0) return; var sh = String(r[ii] || "").trim(); if (!o || String(o[R.im]).trim() !== sh) o = arr.filter(function (x) { return String(x[R.im]).trim() === sh || (x[R.im2] && String(x[R.im2]).trim() === sh); })[0]; if (o) prs.push([r, o]); });
+    D.rows.forEach(function (r, i) { var o = arr[i], ii = D.heads.findIndex(function (h) { return /^imei\s*1?$/i.test(h); }); if (ii < 0 && !SNN) return; var sh = ii < 0 ? "" : String(r[ii] || "").trim(); if (!sh || !o || String(o[R.im]).trim() !== sh) o = (sh && arr.filter(function (x) { return String(x[R.im]).trim() === sh || (x[R.im2] && String(x[R.im2]).trim() === sh); })[0]) || (SNN ? arr.filter(function (x) { var c = String(x[R.im] == null ? "" : x[R.im]).trim(); return isNo(c) && r.some(function (z) { return String(z).trim() === c; }); })[0] : null); if (o) prs.push([r, o]); });
     var ks = {}; arr.slice(0, 30).forEach(function (o) { Object.keys(o).forEach(function (k) { if (prim(o[k])) ks[k] = 1; else if (o[k] && !Array.isArray(o[k])) Object.keys(o[k]).forEach(function (q) { if (prim(o[k][q])) ks[k + "." + q] = 1; }); }); }); ks = Object.keys(ks);
     var val = function (o, k) { return k in o ? o[k] : at(o, String(k).split(".")); }, used = {}, out = [], fits = function (raw, sh) { if (sh === "" || sh === "-" || sh === "--") return raw == null || raw === "" ? 1 : 0; if (sameT(raw, sh)) return 2; var F = ["d/", "d-", "t", "s", "m/", "m-", "f/", "f-"]; for (var i = 0; i < F.length; i++) { var x = dshow(raw, F[i]); if (x && x === sh) return F[i]; } return 0; };
     D.heads.forEach(function (h, ci) {
@@ -935,7 +949,8 @@
   async function screenAsk(rep, part, say) {
     var b = await until(function () { return repBox(rep); }, 12000); if (!b) throw "No search box in the " + IR[rep].lab; var v = part.join(","), t0 = Date.now(), Q = null, seen0 = (W.__biEimToast || []).length, all0 = netAll(), blind = all0.length > 0 && !all0.some(function (r) { return r.done && r.t; }) ? 1 : 0, sg = function () { var t = tableEl(); return t ? txt(t).slice(0, 900) : ""; }, sig0 = blind ? sg() : "", steady = 0, lookAt = 0;
     all0.forEach(function (r) { r.old = 1; }); var mine = function () { return netAll().filter(function (r) { return !r.old && askedFor(r, part); }); }, react = function () { return mine()[0] || (blind && (busy2() || sg() !== sig0) ? 1 : null); };   // only what is asked from now on
-    clickEv(b); setInput(b, v); if (dig(b.value).length < part.length * 15) { await sleep(120); b = repBox(rep) || b; setInput(b, v); } var got = Math.floor(dig(b.value).length / 15); if (got < part.length && got > 0) return { lim: got };
+    var inB = function () { var s = String(b.value || "").toUpperCase(); return part.filter(function (x) { return s.indexOf(x) >= 0; }).length; };
+    clickEv(b); setInput(b, v); if (inB() < part.length) { await sleep(120); b = repBox(rep) || b; setInput(b, v); } var got = inB(); if (got < part.length && got > 0) return { lim: got };
     if (rep !== "v") { enter(b); Q = await until(react, 700, 40); if (!Q) { var wr = b.parentElement, bt = null; for (var k = 0; k < 4 && wr && !bt; k++, wr = wr.parentElement) bt = [].filter.call(wr.querySelectorAll("button,[class*=search],[class*=enter],[class*=arrow],svg,i"), function (x) { return vis(x) && !x.contains(b) && !/clear|close|filter|funnel/i.test(String(x.className && x.className.baseVal != null ? x.className.baseVal : x.className)) && x.getBoundingClientRect().left >= b.getBoundingClientRect().left + 30 && x.getBoundingClientRect().left - b.getBoundingClientRect().right < 60; })[0]; if (bt) clickEv(bt.closest("button") || bt); Q = await until(react, 500, 40); } }
     if (!Q) { var qb = qBtn(b); if (qb) clickEv(qb); Q = await until(react, blind ? 1200 : 3500, 40); }
     say && say("vWork is searching…"); var res = await until(function () {
@@ -953,7 +968,7 @@
     if (!res) throw IR[rep].lab + ": vWork didn't answer"; return res;
   }
   function okCode(k) { var L = netAll().filter(function (r) { return r.done && r.t && r.t.length < 1500000; }); for (var i = L.length - 1; i >= 0; i--) { var j = L[i].j = L[i].j || pj(L[i].t), c = codeOf(j); if (c && c[0] === k && rowsIn(j)) return c; } return null; }   // the code vWork sends with a good answer
-  function seeTable(part) { var t = tableEl(); if (!t) return null; var D = flatRead(t), ii = D.heads.findIndex(function (h) { return /^imei\s*1?$/i.test(h); }); if (ii < 0) return null; D.ix = []; D.raw = D.rows.length; D.rows = D.rows.filter(function (r, i) { var ok = part.some(function (p) { return maskEq(r[ii], p); }); if (ok) D.ix.push(i); return ok; }); D.t = t; return D.rows.length ? D : null; }
+  function seeTable(part) { var t = tableEl(); if (!t) return null; var D = flatRead(t), ii = D.heads.findIndex(function (h) { return /^imei\s*1?$/i.test(h); }), SP = part.filter(isSN), cs = ii < 0 ? [] : [ii]; if (SP.length) D.heads.forEach(function (h, c) { if (c !== ii && D.rows.some(function (r) { return SP.some(function (p) { return maskEq(r[c], p); }); })) cs.push(c); }); if (!cs.length) return null; D.ix = []; D.raw = D.rows.length; D.rows = D.rows.filter(function (r, i) { var ok = part.some(function (p) { return cs.some(function (c) { return maskEq(r[c], p); }); }); if (ok) D.ix.push(i); return ok; }); D.t = t; return D.rows.length ? D : null; }
   // a wide table draws only the columns in view: it is moved to the right step by step (once, when the headings are learned) until every column was seen
   async function wideRead(D) {
     var t = D && D.t; if (!t) return D; var sc = [t].concat([].slice.call(t.querySelectorAll("div"))).filter(function (e) { return e.scrollWidth > e.clientWidth + 24 && e.clientWidth > 200 && /auto|scroll|hidden/.test(getComputedStyle(e).overflowX); }).sort(function (a, b) { return (b.querySelector("tbody tr") ? 1 : 0) - (a.querySelector("tbody tr") ? 1 : 0) || b.scrollWidth - a.scrollWidth; })[0]; if (!sc) return D;
@@ -964,7 +979,7 @@
     }
     sc.scrollLeft = left0; try { sc.dispatchEvent(new Event("scroll", { bubbles: true })); } catch (e) { } return D;
   }
-  function maskEq(m, im) { m = String(m == null ? "" : m).replace(/\s/g, ""); if (m === im) return true; if (m.length !== im.length || m.indexOf("*") < 0) return false; for (var i = 0; i < m.length; i++) if (m.charAt(i) !== "*" && m.charAt(i) !== im.charAt(i)) return false; return true; }
+  function maskEq(m, im) { m = String(m == null ? "" : m).replace(/\s/g, "").toUpperCase(); if (m === im) return true; if (m.length !== im.length || m.indexOf("*") < 0) return false; for (var i = 0; i < m.length; i++) if (m.charAt(i) !== "*" && m.charAt(i) !== im.charAt(i)) return false; return true; }
   function mkTpl(rep, q, part, R, L) {
     var U = new URL(q.u), hn = Object.keys(q.h || {}), hc = {}; hn.forEach(function (n) { var v = String(q.h[n]); if (/^content-type$/i.test(n) || (!SECRETH.test(n) && v.length <= 40 && !/^[A-Za-z0-9+\/=_-]{28,}$/.test(v))) hc[n.toLowerCase()] = v; });
     return { v: 3, o: U.origin, p: U.pathname + U.search, m: q.m, hn: hn, hc: hc, b: q.b || "", from: part.slice(), cols: L.cols, sure: L.sure, im: R.im, im2: R.im2, lp: R.p, sc: codeOf(q.j), page: W === W.top ? location.href : "", at: Date.now() };
@@ -972,7 +987,7 @@
   function pack(tp, A, L) {   // the rows of vWork's answer, written like vWork shows them, for the IMEIs of the list
     var FI = finder(L), U = { n: 0 }, rows = [], done = {}, hit = {}, amb = {}, unk = {}, odd = 0;
     A.forEach(function (o) {
-      if (!o || typeof o !== "object") return; var m1 = FI(at(o, String(tp.im).split("."))), m = m1.length ? m1 : tp.im2 ? FI(at(o, String(tp.im2).split("."))) : []; if (!m.length) { odd++; return; }
+      if (!o || typeof o !== "object") return; var m = whose(o, tp, FI, 0); if (!m.length) { odd++; return; }
       U.n = 0; var v = tp.cols.map(function (c) { return shown(o, c, U); }), k0 = v.join("|"); m.forEach(function (x) { if (done[x + "|" + k0]) return; done[x + "|" + k0] = 1; hit[x] = 1; if (m.length > 1) amb[x] = 1; if (U.n) unk[x] = 1; rows.push({ im: x, v: v }); });
     });
     return { heads: tp.cols.map(function (c) { return c[0]; }), rows: rows, hit: hit, amb: Object.keys(amb), unkIm: Object.keys(unk), odd: odd };
@@ -992,10 +1007,10 @@
   function isDL(l) { return /date|period|time$/i.test(l); }   // a filter that holds a date
   // one report, all IMEIs of the task → { heads, rows: [{ im, v: [...] }], tpl, left, how, proof }
   async function repWork(T, say) {
-    imsHooks(); W.__biCut = null; var rep = T.rep, L = T.imeis, tp = T.tpl && T.tpl.v === 3 && T.tpl.cols ? T.tpl : null, keep = null, left = [], lab = IR[rep].lab;
+    imsHooks(); W.__biCut = null; snAdd(T.imeis); if (T.ctl) snAdd([T.ctl]); var rep = T.rep, L = T.imeis, tp = T.tpl && T.tpl.v === 3 && T.tpl.cols ? T.tpl : null, keep = null, left = [], lab = IR[rep].lab;
     if (tp && !T.slow && tp.o === location.origin) {
-      var ctl = T.ctl && IM15.test(T.ctl) && L.indexOf(T.ctl) < 0 ? [T.ctl] : [], A = null, P;
-      try { A = await askSure(tp, L.concat(ctl), T.cx); P = pack(tp, A, L); var hc = IM15.test(T.ctl || ""), cf = hc && pack(tp, A, [T.ctl]).rows.length > 0; P.proof = cf || (P.rows.length > 0 && !T.strict && (rep !== "i" || !hc)); if (P.proof) { await settle(tp, P, L, T.cx); P.A = A; P.how = "direct"; P.left = []; if (T.direct || !P.unkIm.length) return P; keep = P; } else T.why = "empty"; } catch (e) { if (e === "stop") throw e; T.why = String(e && e.message || e).slice(0, 80); }
+      var ctl = isCode(T.ctl) && L.indexOf(T.ctl) < 0 ? [T.ctl] : [], A = null, P;
+      try { A = await askSure(tp, L.concat(ctl), T.cx); P = pack(tp, A, L); var hc = isCode(T.ctl), cf = hc && pack(tp, A, [T.ctl]).rows.length > 0; P.proof = cf || (P.rows.length > 0 && !T.strict && (rep !== "i" || !hc)); if (P.proof) { await settle(tp, P, L, T.cx); P.A = A; P.how = "direct"; P.left = []; if (T.direct || !P.unkIm.length) return P; keep = P; } else T.why = "empty"; } catch (e) { if (e === "stop") throw e; T.why = String(e && e.message || e).slice(0, 80); }
     }
     if (T.direct) throw T.why === "empty" ? "empty" : "direct: " + (T.why || "no");   // only the direct way was wanted here
     if (!onRep(rep)) throw "notopen";
@@ -1003,7 +1018,7 @@
     left = await clearAll(rep, say); W.__biCut = null; if (left.length) { var words = {}; filled(rep).forEach(function (f) { var s = boxText(f.box); if (!/^(company|another filter)$/i.test(f.lab) && s.length > 1 && !/\d{4}[-\/.]\d{1,2}/.test(s)) words[f.lab] = s; }); W.__biCut = { im: SL, n: 0, date: left.some(isDL), words: words, hit: {} }; }
     var cutOk = function () { var C = W.__biCut; if (C && C.n) left = left.filter(function (x) { return !(isDL(x) ? C.hit.date : C.hit[x]); }); };
     while (i < SL.length) {
-      if (++guard > 500) throw lab + ": vWork keeps refusing the list"; var part = SL.slice(i, i + size); say && say(lab + " · IMEI " + (i + 1) + (part.length > 1 ? "–" + (i + part.length) : "") + " of " + SL.length);
+      if (++guard > 500) throw lab + ": vWork keeps refusing the list"; var part = SL.slice(i, i + size); say && say(lab + " · " + (part.some(isSN) ? "number " : "IMEI ") + (i + 1) + (part.length > 1 ? "–" + (i + part.length) : "") + " of " + SL.length);
       res = await screenAsk(rep, part, say); if (res.lim) { if (size <= 1) throw lab + ": vWork refuses the IMEI list"; size = Math.max(1, Math.min(res.lim, size - 1)); continue; }
       if (res.bad && W.__biCut && W.__biCut.n) { W.__biCut = null; continue; } cutOk();   // vWork doesn't take the question without the date
       if (res.bad) { if (++oops > 2) throw lab + ": vWork says “" + res.bad.slice(0, 110) + "”"; await sleep(600 * oops); continue; } oops = 0;
@@ -1020,7 +1035,7 @@
         var stale = left.length && (rep === "v" || /\d{4}[-\/]\d{2}[-\/]\d{2}/.test(dec(q.b || "") + dec(q.u))), cut = 0;
         if (stale) { var nd = noDates({ url: q.u, method: q.m, body: q.b, headers: q.h }); if (nd && (nd.body !== q.b || nd.url !== q.u)) { var U2 = new URL(nd.url, location.href); tn.b = nd.body || ""; tn.p = U2.pathname + U2.search; cut = 1; } }
         if (!cut && !short) got = got.concat(R.arr); var need = SL.slice(cut || short ? i : i + part.length); if (!need.length) break;
-        try { if (T.slow) throw "slow"; var B = await askSure(tn, need, Object.assign({}, T.cx, { say: function (n) { say && say(lab + " · " + Math.min(SL.length, i + n) + " of " + SL.length + " IMEIs"); } })); got = got.concat(B); if (cut) left = left.filter(function (x) { return !/date|period/i.test(x); }); break; }
+        try { if (T.slow) throw "slow"; var B = await askSure(tn, need, Object.assign({}, T.cx, { say: function (n) { say && say(lab + " · " + Math.min(SL.length, i + n) + " of " + nW(SL)); } })); got = got.concat(B); if (cut) left = left.filter(function (x) { return !/date|period/i.test(x); }); break; }
         catch (e) { if (e === "stop") throw e; tn.no = String(e && e.message || e && e.bad || e).slice(0, 60); if (cut) { tn.b = q.b || ""; tn.p = q.u.slice(tn.o.length); } if (short && size > 1) { size = Math.max(1, Math.min(size - 1, Math.floor(R.arr.length * part.length / tot))); continue; } if (cut || short) got = got.concat(R.arr); }
       } else { if (short && size > 1) { size = Math.max(1, Math.min(size - 1, Math.floor(R.arr.length * part.length / tot))); continue; } got = got.concat(R.arr); }
       i += part.length;
@@ -1035,6 +1050,8 @@
   }
   // shared by the vWork engine (tools/robots/ims.js) and the tool page (tools/pages/inc/ims-*.js): which state a text means, which state company belongs to it
   var STL = [["MHA", "Maharashtra (Aurangabad)", /aurangabad|sambhaji/], ["MHN", "Maharashtra (Nagpur)", /nagpur/], ["MHM", "Maharashtra (Mumbai)", /mumbai/], ["MHP", "Maharashtra (Pune)", /pune/], ["RJ", "Rajasthan", /rajasthan|^rj$/], ["TS", "Telangana", /tel[ae]ngana|^t[sg]$/], ["KA", "Karnataka", /karnataka|^ka$/], ["MP", "Madhya Pradesh", /madhyapradesh|^mp$/], ["HR", "Haryana", /haryana|^hr$/], ["DL", "Delhi", /delhi|^dl$|^ncr$/], ["WB", "West Bengal", /westbengal|^wb$|kolkata/], ["GJ", "Gujarat", /guj[ae]?rat|^gj$/], ["PB", "Punjab", /punjab|^pb$/], ["OD", "Odisha", /odisha|orissa|^o[dr]$/], ["AP", "Andhra Pradesh", /andhra|^ap$/], ["TN", "Tamil Nadu", /tamilnadu|^tn$/], ["JH", "Jharkhand", /jharkhand|^jh$/], ["HP", "Himachal Pradesh", /himachal|^hp$/], ["JK", "Jammu & Kashmir", /jammu|kashmir|^jk$/], ["KL", "Kerala", /kerala|^kl$/], ["NE", "North East", /northeast|^ne$|assam|guwahati/], ["UP", "Uttar Pradesh", /uttarpradesh|^up[ew]?$/], ["CG", "Chhattisgarh", /chh?att?isgarh|^cg$/], ["BR", "Bihar", /bihar|^br$|patna/], ["UK", "Uttarakhand", /uttarakhand|uttaranchal|^uk$/], ["GA", "Goa", /^goa$/]];
+  // vWork keeps two kinds of numbers in its IMEI field: IMEIs (15 digits), and the serial numbers of accessories (watch, charger, extender, earphones …: digits and letters)
+  function isSN(x) { x = String(x == null ? "" : x); return x.length > 5 && x.length < 31 && /^[A-Z0-9]+$/.test(x) && /\d/.test(x) && !/^\d{15}$/.test(x); }
   function ncs(s) { return String(s == null ? "" : s).toLowerCase().replace(/[^a-z0-9]/g, ""); }
   function stKey(s) {   // "(MH)Aurangabad - Junwei Electronic" → MHA · "HR-Vigour Mobile India" → HR · "" when no state is named
     s = String(s == null ? "" : s).trim(); if (!s) return ""; var a = ncs(s.split(/\s*[-–—_/]\s*/)[0]), b = ncs(s), i;
@@ -1051,6 +1068,7 @@
     var cu = ncs(cust); if (cu.length > 5) { L = cos.filter(function (c) { var f = coFirm(c), g = ncs(c); return (f.length > 5 && (cu.indexOf(f) === 0 || f.indexOf(cu) === 0)) || g.indexOf(cu) === 0 || cu.indexOf(g) === 0; }); if (L.length === 1 && (!st || !stKey(L[0]) || stKey(L[0]) === st)) return L[0]; }
     return "";
   }
+  // (an accessory stands in the IMEI column with its serial number and is treated like an IMEI)
   // 🚚 transfer orders — shared by the vWork engine (tools/robots/imt.js) and the tool page (tools/pages/inc/ims-tr.js)
   // vWork's file “Export all details” (Distribution → Agent Level 1 transfer) has one line per IMEI → orders with their IMEIs, state and models
   var TRST = ["Draft Doc.", "To be reviewed", "Reviewed", "Completed", "Rejected", "Recall"];
@@ -1072,7 +1090,7 @@
   function trAdd(B, H, c, st) {   // one line of the file
     var g = function (k) { var v = H[k] == null ? "" : c[H[k]]; return v == null ? "" : String(v).replace(/\s+/g, " ").trim(); }, no = g("no").toUpperCase(); if (!/^[A-Z]{1,4}\d{6,}/.test(no)) return false; B.rows++;
     var o = B.by[no]; if (!o) { var u = g("u"), ui = B.ui[u]; if (ui == null) { ui = B.ui[u] = B.U.length; B.U.push(u); } var rm = g("r"), rt = trRoute(rm), ad = g("ad"), wh = g("w"); o = B.by[no] = { n: no, q: +g("q") || 0, u: ui, s: g("s") || st || "", t: g("t").replace(/-/g, "/").slice(0, 16), by: g("by").slice(0, 40), w: wh.slice(0, 70), r: rm.slice(0, 160), a: stKey(u) || rt.a || stKey(wh) || trCity(wh) || stKey(ad) || trCity(ad) || trCity(rm), b: rt.b, x: [] }; if (o.a === "MH" && /^MH[A-Z]$/.test(trCity(wh) || stKey(wh))) o.a = trCity(wh) || stKey(wh); B.O.push(o); }
-    var im = g("im").replace(/\.0+$/, "").replace(/\D/g, ""); if (im.length !== 15) return true; if (B.seen[no + im]) return true; B.seen[no + im] = 1; var k = g("k"), mi = B.mi[k]; if (mi == null) { mi = B.mi[k] = B.M.length; B.M.push(k); } o.x.push([im, mi]); B.n++; return true;
+    var im = g("im").replace(/\.0+$/, "").replace(/[^A-Za-z0-9]/g, "").toUpperCase(); if (!/^\d{15}$/.test(im) && !(isSN(im) && /[A-Z]/.test(im) && im.replace(/\D/g, "").length > 4)) return true; if (B.seen[no + im]) return true; B.seen[no + im] = 1; var k = g("k"), mi = B.mi[k]; if (mi == null) { mi = B.mi[k] = B.M.length; B.M.push(k); } o.x.push([im, mi]); B.n++; return true;
   }
   function trRnd(n) { try { var a = new Uint32Array(1); (window.crypto || window.msCrypto).getRandomValues(a); return a[0] % n; } catch (e) { return Math.floor(Math.random() * n); } }
   function trDraw(L, n) { L = L.slice(); for (var i = 0; i < Math.min(n, L.length); i++) { var j = i + trRnd(L.length - i), t = L[i]; L[i] = L[j]; L[j] = t; } return L.slice(0, n); }   // n of them, drawn at random
@@ -1404,13 +1422,13 @@ W.__biXL = { streamBook: streamBook };
   var COW = /electron|\bpvt|\bltd|limited|private|communic|trading|technolog|distribut|\bsales\b|devices|enterprise|\bmobile\b|dream|\(mh\)/i;
   function isCo(t) { return COW.test(t) || (!!stKey(t) && /[-–]/.test(t)); }
   function coLabel(cos) {
-    var best = null, w = W.innerWidth || 1200;
+    var best = null, w = W.innerWidth || 1200, plain = function (t) { var n = ncs(t.replace(/(…|\.\.\.)$/, "")), k = stKey(t); return n.length > 3 && ((!!k && n === ncs(stName(k))) || (cos || []).some(function (c) { return ncs(String(c).replace(/(…|\.\.\.)$/, "")) === n; })); };   // “Bihar”, “Madhya Pradesh”: a company without a firm's name
     [].forEach.call(D0.querySelectorAll("span,div,a,p,button,em,b"), function (e) {
-      if (e.childElementCount > 6) return; var r = e.getBoundingClientRect(); if (r.top > 100 || r.bottom < 6 || r.left < w * 0.4 || r.width < 36 || r.height < 9 || r.height > 76) return; var t = String(e.textContent || "").replace(/\s+/g, " ").trim(); if (t.length < 4 || t.length > 100 || !isCo(t) || e.closest("ul,li,[role=listbox],[class*=popup],[class*=popper],[class*=popover],[class*=dropdown-menu]") || !vis(e)) return;
+      if (e.childElementCount > 6) return; var r = e.getBoundingClientRect(); if (r.top > 100 || r.bottom < 6 || r.left < w * 0.4 || r.width < 36 || r.height < 9 || r.height > 76) return; var t = String(e.textContent || "").replace(/\s+/g, " ").trim(); if (t.length < 4 || t.length > 100 || (!isCo(t) && !plain(t)) || e.closest("ul,li,[role=listbox],[class*=popup],[class*=popper],[class*=popover],[class*=dropdown-menu]") || !vis(e)) return;
       var kn = (cos || []).some(function (c) { return coSame(c, t); }), sc = (kn ? 1000 : 0) - t.length - (e.children.length ? 1 : 0); if (!best || sc > best.sc) best = { el: e, name: t, sc: sc, r: r };
     });
     if (!best) [].forEach.call(D0.querySelectorAll("span,div,a,p,button,em,b"), function (e) { var r; if (best || e.childElementCount || !/^\s*all\s*$/i.test(e.textContent || "")) return; r = e.getBoundingClientRect(); if (r.top < 90 && r.bottom > 6 && r.left > w * 0.4 && r.height < 76 && vis(e)) best = { el: e, name: "ALL", sc: 0, r: r }; });   // all companies together
-    if (!best) [].forEach.call(D0.querySelectorAll("input"), function (i) { var r = i.getBoundingClientRect(), t = String(i.value || "").trim(); if (r.top < 100 && r.left > w * 0.4 && t && isCo(t) && vis(i)) best = { el: i, name: t, sc: 0, r: r }; });
+    if (!best) [].forEach.call(D0.querySelectorAll("input"), function (i) { var r = i.getBoundingClientRect(), t = String(i.value || "").trim(); if (r.top < 100 && r.left > w * 0.4 && t && (isCo(t) || plain(t)) && vis(i)) best = { el: i, name: t, sc: 0, r: r }; });
     return best;
   }
   function coPop(lab) {   // the open list under the company name: its search box and its entries
@@ -1460,7 +1478,7 @@ W.__biXL = { streamBook: streamBook };
   // the page didn't react to any of that: the person taps the name once, the tool goes on from there
   async function coHand(E, name, here, from) {
     var see, tOld = Date.now(), spy = function (ev) { if (ev.isTrusted && ev.clientY < 140) { E.log("hand: " + chain(ev.target, 7)); D0.removeEventListener("click", spy, true); } }; D0.addEventListener("click", spy, true);
-    E.last = { s: "you", pct: E.pct || 20, msg: "Tap the company name at the top right of vWork once. The tool then chooses “" + name + "” and goes on." };
+    E.hand = 1; E.last = { s: "you", pct: E.pct || 20, msg: "Tap the company name at the top right of vWork once. The tool then chooses “" + name + "” and goes on." };
     see = await until(function () { var c = coLabel(E.cos), p; if (c && coSame(c.name, name)) return { there: 1, t: tOld }; if (c && coSame(c.name, from)) tOld = Date.now(); p = here(); return p || null; }, 5 * 60000, 110); D0.removeEventListener("click", spy, true); E.say("Choosing " + name + "…");
     if (!see) throw "The company in vWork wasn't changed"; if (!see.there) { E.how = "hand"; E.log("list: " + chain(see.box, 6)); } return see;
   }
@@ -1482,7 +1500,7 @@ W.__biXL = { streamBook: streamBook };
         ok = await until(function () { return at0() || (Date.now() - t0 > 1500 * (w + 1) && here() ? 1 : null); }, w ? 2600 : 4000, 40); if (ok === 1) ok = null;
       }
       if (!ok) ok = await until(at0, 9000, 60);
-      if (!ok && !last) { E.log("entry: " + chain(it && it.el || E.box, 6)); E.last = { s: "you", pct: E.pct || 20, msg: "Choose “" + name + "” in the company list at the top right of vWork. The tool goes on by itself." }; ok = await until(function () { var c = at0(); if (!c) t0 = Date.now(); return c; }, 5 * 60000, 110); E.say("Choosing " + name + "…"); }
+      if (!ok && !last) { E.log("entry: " + chain(it && it.el || E.box, 6)); E.hand = 1; E.last = { s: "you", pct: E.pct || 20, msg: "Choose “" + name + "” in the company list at the top right of vWork. The tool goes on by itself." }; ok = await until(function () { var c = at0(); if (!c) t0 = Date.now(); return c; }, 5 * 60000, 110); E.say("Choosing " + name + "…"); }
       if (!ok) throw "vWork didn't change to " + name;
     } else old = repBox("i") || repBox("f");
     E.swAt = t0; E.apiCo = ""; E.oldBox = old; if (last) return { since: t0, via: "screen" }; await until(function () { var L = netAll().filter(function (r) { return r.at >= t0; }), f = L.filter(function (r) { return r.done; })[0]; return f && L.some(function (r) { return r.at >= f.done && Object.keys(r.h || {}).length; }); }, old ? 1800 : 600, 40);
@@ -1584,7 +1602,7 @@ W.__biXL = { streamBook: streamBook };
     if (w.f || w.i) {
       L.forEach(function (x) { if (E.co[x]) return; if (picks.length) { E.co[x] = picks[0]; E.cand[x] = picks.slice(); return; } if (J.know && J.know[x] && !E.tried["k" + x]) { E.co[x] = J.know[x]; E.tried["k" + x] = 1; } });
       var facts = async function (Q) {   // factory report → state company of every IMEI
-        if (!Q.length) return; E.step(12, "Factory report: finding the state of " + Q.length + " IMEI" + (Q.length > 1 ? "s" : "") + "…"); var R = await ask(E, "f", Q, { ctl: ctl.f }), am = R.amb || [];
+        if (!Q.length) return; E.step(12, "Factory report: finding the state of " + nW(Q) + "…"); var R = await ask(E, "f", Q, { ctl: ctl.f }), am = R.amb || [];
         if (am.length) { R.rows = R.rows.filter(function (r) { return am.indexOf(r.im) < 0; }); for (var i = 0; i < am.length && i < 60; i++) { var R1 = await ask(E, "f", [am[i]]); put(E, "F", "HF", R1); } } put(E, "F", "HF", R); Q.forEach(function (x) { E.tried["f" + x] = 1; }); mapCo(E, Q); imsSave(E); lap("factory");
       };
       if (!picks.length) await facts(L.filter(function (x) { return !E.co[x] && !E.F[x] && !E.tried["f" + x]; }));
@@ -1595,7 +1613,7 @@ W.__biXL = { streamBook: streamBook };
           var G = {}, cur = E.apiCo || (coLabel(E.cos) || {}).name || ""; L.forEach(function (x) { if (E.I[x]) return; var C = (E.cand[x] || []).length ? E.cand[x] : E.co[x] ? [E.co[x]] : []; C.forEach(function (c) { c = realCo(E, c); if (!E.tried[c + x] && (G[c] = G[c] || []).indexOf(x) < 0) G[c].push(x); }); });
           var N = Object.keys(G).sort(function (a, b) { return (coSame(b, cur) ? 1e6 : 0) - (coSame(a, cur) ? 1e6 : 0) || G[b].length - G[a].length; }), dn = 0, one = async function (nm, par) { var ls = G[nm] = G[nm].filter(function (x) { return !E.I[x] || rankOf(E, x, nm) < (E.rk[x] == null ? 0 : E.rk[x]); }); if (!ls.length) { dn++; return; } await inCo(E, nm, ls, par, N.length - dn - 1); ls.forEach(function (x) { E.tried[nm + x] = 1; }); dn++; E.step(base + Math.round(span * dn / N.length), N.length > 1 ? dn + " of " + N.length + " state companies ready" : "Inventory read"); imsSave(E); };
           if (N.length > 1 && can(E, "i") && E.swOk && E.sw && !E.sw.u) { await pool(N, 4, async function (nm) { try { await one(nm, 1); } catch (e) { if (e === "stop") throw e; } }); N = N.filter(function (nm) { return G[nm].some(function (x) { return !E.tried[nm + x]; }); }); }   // the company travels with the question: several at once
-          for (var i = 0; i < N.length; i++) { E.step(base + Math.round(span * i / N.length), N[i] + (N.length > 1 ? " · " + (i + 1) + " of " + N.length + " state companies" : "") + " · " + G[N[i]].length + " IMEI" + (G[N[i]].length > 1 ? "s" : "")); try { await one(N[i]); } catch (e) { if (e && e.noco) { G[N[i]].forEach(function (x) { E.nomap[x] = N[i]; E.tried[N[i] + x] = 1; delete E.co[x]; }); E.log(N[i] + " is not in vWork's list"); dn++; } else throw e; } }
+          for (var i = 0; i < N.length; i++) { E.step(base + Math.round(span * i / N.length), N[i] + (N.length > 1 ? " · " + (i + 1) + " of " + N.length + " state companies" : "") + " · " + nW(G[N[i]])); try { await one(N[i]); } catch (e) { if (e && e.noco) { G[N[i]].forEach(function (x) { E.nomap[x] = N[i]; E.tried[N[i] + x] = 1; delete E.co[x]; }); E.log(N[i] + " is not in vWork's list"); dn++; } else throw e; } }
           lap("inventory");
         };
         await stock(w.f && !picks.length ? 40 : 15, 40);
@@ -1606,18 +1624,21 @@ W.__biXL = { streamBook: streamBook };
           var SF = {}, nS = 0; L.forEach(function (x) { if (!E.I[x] && E.soft[x]) (SF[E.soft[x]] = SF[E.soft[x]] || []).push(x); }); var SN = Object.keys(SF).sort(function (a, b) { return SF[b].length - SF[a].length; });
           for (var si = 0; si < SN.length && (nS < 3 || E.fast0); si++) { E.step(86, "Checking the missing ones in " + SN[si] + "…"); try { var RS = await onScr(E, SN[si], SF[SN[si]], null); nS++; if (RS.rows.length) { E.fast0 = 1; E.swOk = 0; E.swBad = 3; putI(E, realCo(E, SN[si]), RS, SF[SN[si]]); } SF[SN[si]].forEach(function (x) { delete E.soft[x]; }); } catch (e) { if (e === "stop") throw e; E.log("check " + SN[si] + ": " + String(e && (e.noco || e.message) || e).slice(0, 60)); } } imsSave(E); lap("check");
         }
-        if (J.all) {   // the ones still missing: every state company, one after the other (several at once when the company travels with the question)
-          var CS = coList(E), left = function () { return L.filter(function (x) { return !E.I[x]; }); }, dnA = 0, look = async function (nm, par) {
+        // accessories whose state the factory report doesn't know: every state company is looked through, without being told
+        var lost = {}; if (!picks.length && !J.all) L.forEach(function (x) { if (isSN(x) && !E.I[x] && !E.co[x] && !E.F[x]) lost[x] = 1; });
+        if (J.all || Object.keys(lost).length) {   // the ones still missing: every state company, one after the other (several at once when the company travels with the question)
+          var c9 = E.apiCo || (coLabel(E.cos) || {}).name || "", CS = coList(E).slice().sort(function (a, b) { return (coSame(b, c9) ? 1 : 0) - (coSame(a, c9) ? 1 : 0); }).filter(function (c) { return !/^all$/i.test(c); }), left = function () { return L.filter(function (x) { return !E.I[x] && (J.all || lost[x]); }); }, dnA = 0, look = async function (nm, par) {
             var todo = left().filter(function (x) { return !E.tried[nm + x]; }); if (!todo.length) return; dnA++; E.step(60 + Math.round(28 * Math.min(1, dnA / CS.length)), "Looking in " + nm + " (" + Math.min(dnA, CS.length) + " of " + CS.length + ")"); var was = {}; todo.forEach(function (x) { was[x] = E.co[x]; });
             await inCo(E, nm, todo, par, CS.length - dnA); todo.forEach(function (x) { E.tried[nm + x] = 1; if (!E.I[x] && was[x]) E.co[x] = was[x]; }); imsSave(E); };
           E.once = 1; for (var ci = 0; ci < CS.length && left().length; ci++) {
+            if (E.hand && !J.all) { E.log("not all companies: each one needs a tap"); break; }   // nobody is asked to tap through a whole list
             if (!E.allPar && can(E, "i") && E.swOk && E.sw && !E.sw.u && E.tpl.i.ok) { E.allPar = 1; await pool(CS.slice(ci), 4, async function (nm) { try { await look(nm, 1); } catch (e) { if (e === "stop") throw e; } }); }
             try { await look(CS[ci]); } catch (e) { if (e === "stop") throw e; E.log(CS[ci] + ": " + (e && e.noco ? "not in the list" : e)); }
           } E.once = 0; lap("all");
         }
       }
     }
-    if (w.v && !E.vdone) { E.step(88, "EMI validation detail of " + L.length + " IMEI" + (L.length > 1 ? "s" : "") + "…"); var RV = pV ? await pV : null; if (!RV || RV.unkIm.length) RV = await ask(E, "v", L, { ctl: ctl.v }); put(E, "V", "HV", RV); E.vdone = 1; coFromV(E); lap("validation"); if (w.i && !picks.length && L.some(function (x) { return !E.I[x] && E.co[x] && !(E.cand[x] || []).length && !E.tried[realCo(E, E.co[x]) + x]; })) await stock(93, 2); }
+    if (w.v && !E.vdone) { E.step(88, "EMI validation detail of " + nW(L) + "…"); var RV = pV ? await pV : null; if (!RV || RV.unkIm.length) RV = await ask(E, "v", L, { ctl: ctl.v }); put(E, "V", "HV", RV); E.vdone = 1; coFromV(E); lap("validation"); if (w.i && !picks.length && L.some(function (x) { return !E.I[x] && E.co[x] && !(E.cand[x] || []).length && !E.tried[realCo(E, E.co[x]) + x]; })) await stock(93, 2); }
     await coBack(E); lap("back");
   }
   function mapCo(E, Q) {
@@ -1650,7 +1671,7 @@ W.__biXL = { streamBook: streamBook };
   function rankOf(E, x, name) { var i = (E.cand[x] || []).findIndex(function (c) { return coSame(c, name) || coSame(realCo(E, c), name); }); return i < 0 ? 50 : i; }
   function putI(E, name, R, list) {   // found in two companies: the one it was shipped to last counts; with several companies chosen by hand, the one that has it in stock
     if (!R || !R.rows.length) return; var by = {}, many = [].concat(E.job.co || []).filter(Boolean).length > 1, ib = R.heads.findIndex(function (h) { return /^business\s*status$/i.test(h); }); R.rows.forEach(function (r) { (by[r.im] = by[r.im] || []).push(r); });
-    list.forEach(function (x) { var rs = by[x]; if (!rs) return; var k = rankOf(E, x, name) + (many && ib >= 0 && !/in\s*stock/i.test(rs[0].v[ib]) ? 100 : 0); if (E.I[x] && k >= (E.rk[x] == null ? 0 : E.rk[x])) return; delete E.I[x]; delete E.alt[x]; put(E, "I", "HI", { heads: R.heads, rows: rs }); E.rk[x] = k; E.co[x] = name; delete E.soft[x]; if (!E.alt[x]) (E.own = E.own || {})[name] = x; });
+    list.forEach(function (x) { var rs = by[x]; if (!rs) return; var k = rankOf(E, x, name) + (many && ib >= 0 && !/in\s*stock/i.test(rs[0].v[ib]) ? 100 : 0); if (E.I[x] && k >= (E.rk[x] == null ? 0 : E.rk[x])) return; delete E.I[x]; delete E.alt[x]; put(E, "I", "HI", { heads: R.heads, rows: rs }); E.rk[x] = k; E.co[x] = name; delete E.soft[x]; if (!E.alt[x]) (!(E.own || {})[name] || !isSN(x)) && ((E.own = E.own || {})[name] = x); });
   }
   async function onScr(E, name, list, R) {   // the inventory page itself, company chosen in the list at the top right; the known IMEI of this company goes along
     await coSync(E); await coScreen(E, name); var c = ctlOf(E, name), L2 = R ? R.unkIm.slice(0, 20) : c && list.indexOf(c) < 0 ? list.concat(c) : list, S = await ask(E, "i", L2, { screen: 1 });
@@ -1675,11 +1696,11 @@ W.__biXL = { streamBook: streamBook };
       if (job.op === "imp") return out({ s: "run", on: onRep(job.rep) ? 1 : 0 }); if (job.op === "imw") return imwRun(job);
       var D1 = W.__biImsDone; if (D1 && D1.id === job.id) return out(D1); W.__biImsOn = 1; imsHooks();
       var E = W.__biImsE; if (!E || E.id !== job.id) {
-        var S = imsLoad(); E = { id: job.id, job: job, imeis: (job.imeis || []).map(dig).filter(function (x, i, a) { return IM15.test(x) && a.indexOf(x) === i; }).slice(0, 3000), F: {}, I: {}, V: {}, HF: [], HI: [], HV: [], co: {}, cand: {}, alt: {}, co0: "", cos: (job.cos || []).slice(), tpl: Object.assign({}, job.tpl || {}), sw: (job.tpl || {}).sw || null, left: {}, logs: [], born: Date.now(), tried: {}, ms: {}, nomap: {}, bad: {}, soft: {}, drop: {}, rk: {}, restarts: 0 }; delete E.tpl.sw;
+        var S = imsLoad(); E = { id: job.id, job: job, imeis: (job.imeis || []).map(codeX).filter(function (x, i, a) { return isCode(x) && a.indexOf(x) === i; }).slice(0, 3000), F: {}, I: {}, V: {}, HF: [], HI: [], HV: [], co: {}, cand: {}, alt: {}, co0: "", cos: (job.cos || []).slice(), tpl: Object.assign({}, job.tpl || {}), sw: (job.tpl || {}).sw || null, left: {}, logs: [], born: Date.now(), tried: {}, ms: {}, nomap: {}, bad: {}, soft: {}, drop: {}, rk: {}, restarts: 0 }; delete E.tpl.sw;
         if (S && S.id === job.id) { Object.keys(S).forEach(function (k) { if (S[k] != null) E[k] = S[k]; }); E.restarts++; } if (E.sw && E.sw.proved) E.swOk = 1;
         E.log = function (m) { E.logs = E.logs.concat(String(m)).slice(-16); }; E.say = function (m) { E.last = { s: "run", pct: E.pct || 5, msg: m }; }; E.step = function (p, m) { E.pct = p; E.say(m); }; W.__biImsE = E; E.step(4, "Opening vWork…"); imsSave(E);
       }
-      var tr = job.op === "imt"; if (job.tapOk) E.tapOk = 1; if (job.stop) E.stop = 1; if (!tr && !E.imeis.length) return out(imsFin(E, "err", "No 15-digit IMEIs were given"));
+      var tr = job.op === "imt"; if (job.tapOk) E.tapOk = 1; if (job.stop) E.stop = 1; if (!tr && !E.imeis.length) return out(imsFin(E, "err", "No IMEIs or serial numbers were given"));
       var lg = loginPage(job); if (lg) { if (E.stop) return out(imsFin(E, "stopped", "Stopped")); E.login = 1; return out(lg); } E.login = 0; if (E.grab && !E.fin && (!E.grabbed || job.app)) { E.grabbed = 1; return out({ s: "grab", url: E.grab.url, fname: E.grab.name, msg: "Downloading the Excel file…" }); }
       if (!E.on) { E.on = 1; if (!E.t1) { E.t1 = Date.now(); imsSave(E); } if (E.restarts > 25) return out(imsFin(E, "err", "vWork reloads again and again")); (tr ? imtMain(E) : imsMain(E)).then(function () { imsFin(E, "done", ""); }, function (e) { if (e === "stop") return imsFin(E, "stopped", "Stopped"); if (e && e.file) return imsFin(E, "done", "✓ The Excel file is there", 1); var m = e && e.noco ? "“" + e.noco + "” is not in vWork's company list" : String(e && e.message || e || "Something went wrong").slice(0, 200); E.stop = 0; coBack(E).then(function () { imsFin(E, "err", m); }, function () { imsFin(E, "err", m); }); }); }
       return out(W.__biImsDone && W.__biImsDone.id === E.id ? W.__biImsDone : E.tap ? Object.assign({}, E.last, { tap: E.tap }) : E.last);
@@ -1687,10 +1708,10 @@ W.__biXL = { streamBook: streamBook };
   }
   function imsFin(E, s, msg, file) {
     if (E.fin) return E.fin; var w = E.job.want || { f: 1, i: 1 }, nI = Object.keys(E.I).length, nV = Object.keys(E.V).length, nF = Object.keys(E.F).length, tp = {}, ctl = { i: {} }; ["f", "i", "v"].forEach(function (k) { if (E.tpl[k]) { tp[k] = clone(E.tpl[k]); delete tp[k].no; } }); if (E.sw && (E.swBad || 0) < 3) { tp.sw = clone(E.sw); tp.sw.proved = E.swOk ? 1 : 0; }
-    ctl.f = Object.keys(E.F).filter(function (x) { return !E.alt[x]; })[0] || ""; ctl.v = Object.keys(E.V).filter(function (x) { return !E.alt[x]; })[0] || ""; Object.keys(E.I).forEach(function (x) { if (!E.alt[x] && E.co[x] && !ctl.i[E.co[x]]) ctl.i[E.co[x]] = x; }); ctl.drop = Object.keys(E.drop).filter(function (n) { return !ctl.i[n]; });
+    var good = function (B) { var L = Object.keys(B).filter(function (x) { return !E.alt[x]; }); return L.filter(function (x) { return !isSN(x); })[0] || L[0] || ""; }; ctl.f = good(E.F); ctl.v = good(E.V); Object.keys(E.I).forEach(function (x) { if (!E.alt[x] && E.co[x] && (!ctl.i[E.co[x]] || (isSN(ctl.i[E.co[x]]) && !isSN(x)))) ctl.i[E.co[x]] = x; }); ctl.drop = Object.keys(E.drop).filter(function (n) { return !ctl.i[n]; });
     if (E.T && s === "done") { var tO = E.T.O.length; msg = !tO ? (E.T.total > 0 ? E.T.total + " transfer orders are in the list, but vWork's Excel file has no IMEIs for them" : "No transfer orders were found for these dates" + (E.T.st.length ? " with status " + E.T.st.join(", ") : "")) : "✓ " + tO + " transfer order" + (tO > 1 ? "s" : "") + " · " + E.imeis.length + " IMEI" + (E.imeis.length > 1 ? "s" : "") + " chosen" + (w.i ? " · " + nI + " found in the inventory" : w.v ? " · " + nV + " found in EMI validation detail" : "") + " · " + ((Date.now() - (E.t1 || E.born)) / 1000).toFixed(1) + " s"; }
-    else if (s === "done" && !file) msg = "✓ " + (w.i ? nI + " of " + E.imeis.length + " IMEIs found in the inventory" : w.v ? nV + " of " + E.imeis.length + " IMEIs found in EMI validation detail" : nF + " of " + E.imeis.length + " IMEIs found in the factory report") + " · " + ((Date.now() - (E.t1 || E.born)) / 1000).toFixed(1) + " s";
-    E.fin = { s: s, mode: "evd", op: "ims", id: E.id, msg: msg, n: E.imeis.length, res: { HF: E.HF, HI: E.HI, HV: E.HV, F: E.F, I: E.I, V: E.V, co: E.co, nomap: E.nomap || {}, alt: E.alt, soft: E.soft, left: E.left, cos: coList(E), asked: E.imeis.filter(function (x) { return E.I[x] || Object.keys(E.tried).some(function (k) { return k.length > 17 && k.slice(-15) === x; }); }), stay: E.stay || "", co0: E.co0 || "" }, tpl: tp, ctl: ctl, ms: Object.assign({ all: Date.now() - (E.t1 || E.born) }, E.ms), log: E.logs };
+    else if (s === "done" && !file) msg = "✓ " + (w.i ? nI + " of " + nW(E.imeis) + " found in the inventory" : w.v ? nV + " of " + nW(E.imeis) + " found in EMI validation detail" : nF + " of " + nW(E.imeis) + " found in the factory report") + " · " + ((Date.now() - (E.t1 || E.born)) / 1000).toFixed(1) + " s";
+    E.fin = { s: s, mode: "evd", op: "ims", id: E.id, msg: msg, n: E.imeis.length, res: { HF: E.HF, HI: E.HI, HV: E.HV, F: E.F, I: E.I, V: E.V, co: E.co, nomap: E.nomap || {}, alt: E.alt, soft: E.soft, left: E.left, cos: coList(E), asked: E.imeis.filter(function (x) { return E.I[x] || Object.keys(E.tried).some(function (k) { return k.length > x.length + 2 && k.slice(-x.length) === x; }); }), stay: E.stay || "", co0: E.co0 || "" }, tpl: tp, ctl: ctl, ms: Object.assign({ all: Date.now() - (E.t1 || E.born) }, E.ms), log: E.logs };
     if (E.job.op === "imt") { E.fin.op = "imt"; if (E.T) { E.fin.T = E.T; E.fin.picks = E.imeis; if (E.serr) E.fin.serr = E.serr; } if (file) { E.fin.file = true; if (E.raw) E.fin.b64 = E.raw; } }
     W.__biImsDone = E.fin; try { sessionStorage.removeItem("__biims"); sessionStorage.removeItem("__biimt"); } catch (e) { } return E.fin;
   }

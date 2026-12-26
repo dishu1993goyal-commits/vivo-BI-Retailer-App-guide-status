@@ -74,7 +74,7 @@ export function verdict(op, R) {
   if (String(code) === "0") { const e = SAPI_ERR.find((x) => x[0] === "0" && msg && msg.toLowerCase().indexOf(x[1].toLowerCase()) >= 0); return { ok: false, kind: "fail", code: "0", t: "Failed", why: msg || "Status 0", fix: e ? e[2] : "" }; }
   return { ok: false, kind: "other", code: String(code == null ? "" : code), t: "Status " + (code == null ? "missing" : code), why: msg };
 }
-const ICOL = { imei: 20, imei2: 20, model: 80, state: 20, dealer: 60, partner: 80, note: 200 };
+const ICOL = { imei: 30, imei2: 30, model: 80, state: 20, dealer: 60, partner: 80, note: 200 };
 const cleanRow = (x) => { const o = {}; Object.keys(ICOL).forEach((k) => { o[k] = str(x && x[k], ICOL[k]); }); o.imei = o.imei.replace(/[\s'"]/g, ""); o.imei2 = o.imei2.replace(/[\s'"]/g, ""); return o; };
 const ckey = (s) => String(s == null ? "" : s).replace(/[\u0000-\u001f]/g, "").trim();
 
@@ -105,7 +105,7 @@ export async function soapApiAction(b, ctx) {
       return json(200, { ok: true, n: D.rows.length, added, updated });
     }
     if (a === "sapi-imei-del") { const ids = new Set((b.ids || []).map(String)); D.rows = b.all ? [] : D.rows.filter((x) => !ids.has(x.id)); D.upd = t; await store.set("sapiimei", D); return json(200, { ok: true, n: D.rows.length }); }
-    if (a === "sapi-imei-mark") { const r = D.rows.find((x) => x.imei === str(b.imei, 20)); if (r) { r.last = { op: str(b.op, 40), ok: !!b.ok, msg: str(b.msg, 160), at: t }; await store.set("sapiimei", D); } return json(200, { ok: true }); }
+    if (a === "sapi-imei-mark") { const r = D.rows.find((x) => x.imei === str(b.imei, 30)); if (r) { r.last = { op: str(b.op, 40), ok: !!b.ok, msg: str(b.msg, 160), at: t }; await store.set("sapiimei", D); } return json(200, { ok: true }); }
     return json(400, { ok: false, error: "Unknown action" });
   }
   if (/^sapi-win/.test(a)) { const W = await import("./ubwin-core.mjs"); return W.winAction(b, store, "old", t, by); }
@@ -121,7 +121,7 @@ export async function soapApiAction(b, ctx) {
       if (b.pw === "typed") v[pwK] = str(inV[pwK], 200);
       else { const k = Object.keys(PW).find((c) => c.toLowerCase() === company.toLowerCase()); if (!k) return json(400, { ok: false, error: "No password saved for “" + company + "”. Add it in ⚙️ Logins (or import the company / password file)." }); v[pwK] = PW[k]; }
     }
-    const imeiV = str(v.strIMEINo || v.IMEINo || v.imei || v.imeiNO, 25), UW = await import("./ubwin-core.mjs");
+    const imeiV = str(v.strIMEINo || v.IMEINo || v.imei || v.imeiNO, 30), UW = await import("./ubwin-core.mjs");
     if (o.grp === "unblock") {   // ⏳ unblock window: refused here, vivo is not called
       const no = await UW.winCheck(store, "old", "prod", imeiV, t);
       if (no) {
@@ -139,9 +139,9 @@ export async function soapApiAction(b, ctx) {
     const ms = Date.now() - t0, R = err ? { fields: {} } : readSoap(op, text), V = err ? { ok: false, kind: "net", code: "", t: "Not reached", why: err } : status >= 500 && !R.fault ? { ok: false, kind: "http", code: String(status), t: "HTTP " + status, why: text.slice(0, 300) } : verdict(op, R);
     if (V.ok && o.grp === "block" && o.res !== "act") await UW.winBlocked(store, "old", "prod", imeiV, company, op, t);
     if (V.ok && o.grp === "unblock") await UW.winReleased(store, "old", "prod", imeiV);
-    if (!ctx.noims && /^\d{15}$/.test(imeiV)) try { const I = await import("./ims-core.mjs"), R0 = I.oldRes(V); await I.noteTest(store, imeiV, { sys: "old", env: "prod", ep: op, ok: R0.ok, st: R0.st, code: R0.code, msg: R0.msg, co: company, by, at: t, ms }); await I.noteLast(store, [[imeiV, t]]); } catch (x) { }   // 🔎 the same result stands in the IMEI search engine
+    if (!ctx.noims && imeiV) try { const I = await import("./ims-core.mjs"), R0 = I.oldRes(V); if (I.numOk(imeiV)) await I.noteTest(store, imeiV, { sys: "old", env: "prod", ep: op, ok: R0.ok, st: R0.st, code: R0.code, msg: R0.msg, co: company, by, at: t, ms }); if (I.numOk(imeiV)) await I.noteLast(store, [[imeiV, t]]); } catch (x) { }   // 🔎 the same result stands in the IMEI search engine
     const L = (await store.get("sapilog")) || [];
-    L.unshift({ at: t, by, op, imei: str(v.strIMEINo || v.IMEINo || v.imei || v.imeiNO, 20), company, ok: V.ok, code: V.code, t: V.t, why: str(V.why, 300), ms, req: masked.slice(0, 6000), res: text.slice(0, 12000), status });
+    L.unshift({ at: t, by, op, imei: str(v.strIMEINo || v.IMEINo || v.imei || v.imeiNO, 30), company, ok: V.ok, code: V.code, t: V.t, why: str(V.why, 300), ms, req: masked.slice(0, 6000), res: text.slice(0, 12000), status });
     await store.set("sapilog", L.slice(0, 300));
     return json(200, { ok: true, verdict: V, fields: R.fields, status, ms, request: masked, response: text, url });
   }

@@ -1,3 +1,4 @@
+  // (an accessory stands in the IMEI column with its serial number and is treated like an IMEI)
   // 🚚 transfer orders — shared by the vWork engine (tools/robots/imt.js) and the tool page (tools/pages/inc/ims-tr.js)
   // vWork's file “Export all details” (Distribution → Agent Level 1 transfer) has one line per IMEI → orders with their IMEIs, state and models
   var TRST = ["Draft Doc.", "To be reviewed", "Reviewed", "Completed", "Rejected", "Recall"];
@@ -19,7 +20,7 @@
   function trAdd(B, H, c, st) {   // one line of the file
     var g = function (k) { var v = H[k] == null ? "" : c[H[k]]; return v == null ? "" : String(v).replace(/\s+/g, " ").trim(); }, no = g("no").toUpperCase(); if (!/^[A-Z]{1,4}\d{6,}/.test(no)) return false; B.rows++;
     var o = B.by[no]; if (!o) { var u = g("u"), ui = B.ui[u]; if (ui == null) { ui = B.ui[u] = B.U.length; B.U.push(u); } var rm = g("r"), rt = trRoute(rm), ad = g("ad"), wh = g("w"); o = B.by[no] = { n: no, q: +g("q") || 0, u: ui, s: g("s") || st || "", t: g("t").replace(/-/g, "/").slice(0, 16), by: g("by").slice(0, 40), w: wh.slice(0, 70), r: rm.slice(0, 160), a: stKey(u) || rt.a || stKey(wh) || trCity(wh) || stKey(ad) || trCity(ad) || trCity(rm), b: rt.b, x: [] }; if (o.a === "MH" && /^MH[A-Z]$/.test(trCity(wh) || stKey(wh))) o.a = trCity(wh) || stKey(wh); B.O.push(o); }
-    var im = g("im").replace(/\.0+$/, "").replace(/\D/g, ""); if (im.length !== 15) return true; if (B.seen[no + im]) return true; B.seen[no + im] = 1; var k = g("k"), mi = B.mi[k]; if (mi == null) { mi = B.mi[k] = B.M.length; B.M.push(k); } o.x.push([im, mi]); B.n++; return true;
+    var im = g("im").replace(/\.0+$/, "").replace(/[^A-Za-z0-9]/g, "").toUpperCase(); if (!/^\d{15}$/.test(im) && !(isSN(im) && /[A-Z]/.test(im) && im.replace(/\D/g, "").length > 4)) return true; if (B.seen[no + im]) return true; B.seen[no + im] = 1; var k = g("k"), mi = B.mi[k]; if (mi == null) { mi = B.mi[k] = B.M.length; B.M.push(k); } o.x.push([im, mi]); B.n++; return true;
   }
   function trRnd(n) { try { var a = new Uint32Array(1); (window.crypto || window.msCrypto).getRandomValues(a); return a[0] % n; } catch (e) { return Math.floor(Math.random() * n); } }
   function trDraw(L, n) { L = L.slice(); for (var i = 0; i < Math.min(n, L.length); i++) { var j = i + trRnd(L.length - i), t = L[i]; L[i] = L[j]; L[j] = t; } return L.slice(0, n); }   // n of them, drawn at random
