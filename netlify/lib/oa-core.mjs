@@ -9,6 +9,7 @@
 // Storage: oaep:<slug> · oacl:<id> · oakey:<sha256> {id} · oadoc:<token> {id} · oad:<slug>:<id> · oause:<id>:<day> · oarl:<id>:<minute>
 import { createHash, randomBytes } from "node:crypto";
 import { STATES } from "./cmp-core.mjs";
+import { EXTRA_SOURCES, CATALOG } from "./oa-sources.mjs";
 const J = (status, body, extra) => new Response(JSON.stringify(body), { status, headers: Object.assign({ "content-type": "application/json", "cache-control": "no-store" }, extra || {}) });
 const str = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n);
 const sha = (s) => createHash("sha256").update(s).digest("hex");
@@ -19,10 +20,12 @@ const TYPES = ["text", "number", "date", "boolean"];
 export const SOURCES = {
   stores: { name: "Store directory", tool: "Store locator", prefix: "store:", fields: [["id", "text", "Store ID"], ["name", "text", "Store name"], ["type", "text", "Outlet type"], ["address", "text", "Address"], ["city", "text", "City"], ["state", "text", "State"], ["pincode", "text", "PIN code"], ["lat", "number", "Latitude"], ["lng", "number", "Longitude"], ["phone", "text", "Store phone"], ["hours", "text", "Opening hours"]], map: (r) => [r] },
   imei_unblock: { name: "IMEI unblock requests", tool: "IMEI unblock", prefix: "iubb:", fields: [["id", "text", "Batch + IMEI"], ["imei", "text", "IMEI"], ["status", "text", "Current status"], ["state", "text", "State"], ["partner", "text", "Finance partner"], ["batch", "text", "Request batch"], ["reason", "text", "Reason"], ["at", "date", "Raised at (ms)"]], map: (b) => (b.items || []).map((it) => ({ id: b.id + "-" + it.imei, imei: it.imei, status: it.status, state: b.state, partner: b.partner, batch: b.id, reason: b.reason, at: b.at })) },
-  lost_sales: { name: "Lost sales", tool: "Lost-sale tracker", prefix: "lost:", fields: [["id", "text", "Record ID"], ["d", "text", "Day (YYYY-MM-DD)"], ["at", "date", "Logged at (ms)"], ["state", "text", "State"], ["store", "text", "Store"], ["model", "text", "Model asked for"], ["band", "text", "Price band"], ["reason", "text", "Why the sale was lost"], ["comp", "text", "Competitor bought"], ["fin", "text", "Finance issue"]], map: (r) => [r] },
-  launches: { name: "Model launches", tool: "New-launch tracker", prefix: "launch:", fields: [["id", "text", "Launch ID"], ["model", "text", "Model"], ["date", "text", "Launch date"], ["states", "text", "States (comma separated)"], ["status", "text", "Status"]], map: (r) => [Object.assign({}, r, { states: (r.states || []).join(", ") })] },
+  lost_sales: { name: "Lost sales", tool: "Lost-sale tracker", prefix: "lost:", fields: [["id", "text", "Record ID"], ["d", "text", "Day (YYYY-MM-DD)"], ["at", "date", "Logged at (ms)"], ["state", "text", "State"], ["store", "text", "Store"], ["model", "text", "Model asked for"], ["band", "text", "Price band"], ["reason", "text", "Why the sale was lost"], ["comp", "text", "Competitor bought"], ["compModel", "text", "Competitor model bought"], ["fin", "text", "Finance issue"], ["city", "text", "City"], ["n", "number", "Units lost"], ["follow", "boolean", "Follow-up planned"]], map: (r) => [r] },
+  launches: { name: "Model launches", tool: "New-launch tracker", prefix: "launch:", fields: [["id", "text", "Launch ID"], ["model", "text", "Model"], ["date", "text", "Launch date"], ["states", "text", "States (comma separated)"], ["status", "text", "Status"], ["price", "text", "Price (launch calendar)"], ["kind", "text", "New-launch tracker or Launch calendar"]], map: (r) => [Object.assign({}, r, { states: (r.states || []).join(", "), status: r.status || "", price: r.price || "", kind: r.plan || r.status ? "New-launch tracker" : "Launch calendar" })] },
   market_survey: { name: "Market survey responses", tool: "Market surveys", prefix: "msr:", fields: [["id", "text", "Response ID"], ["survey", "text", "Survey ID"], ["at", "date", "Submitted at (ms)"], ["state", "text", "State"], ["city", "text", "City"], ["store", "text", "Store"], ["lat", "number", "Latitude"], ["lng", "number", "Longitude"], ["answers", "text", "Answers (JSON: question id → answer)"]], map: (r, k) => r.done ? [{ id: r.id, survey: k.split(":")[1], at: r.at, state: r.state, city: r.city, store: r.store, lat: r.gps ? r.gps.lat : null, lng: r.gps ? r.gps.lng : null, answers: JSON.stringify(Object.fromEntries(Object.entries(r.answers || {}).filter(([, v]) => !(Array.isArray(v) && v.some((x) => /^R[A-Z0-9]+-/.test(String(x))))))) }] : [] },
 };
+Object.assign(SOURCES, EXTRA_SOURCES);   // more tools: netlify/lib/oa-sources.mjs
+const groupOf = {}; CATALOG.forEach((c) => c.sources.forEach((id) => { if (!groupOf[id]) groupOf[id] = c.group; }));
 const epFields = (ep) => ep.kind === "source" ? SOURCES[ep.source].fields.filter((f) => ep.fields.includes(f[0])).map((f) => ({ name: f[0], type: f[1], desc: f[2] })) : ep.fields;
 const pubEp = (ep) => ({ slug: ep.slug, name: ep.name, desc: ep.desc, kind: ep.kind, source: ep.source || "", fields: epFields(ep), active: ep.active !== false, at: ep.at });
 const pubCl = (c) => ({ id: c.id, name: c.name, org: c.org, contact: c.contact, keyHint: c.keyHint, active: c.active !== false, perms: c.perms || {}, states: c.states || [], rate: c.rate || 60, expires: c.expires || 0, docToken: c.docToken, at: c.at, lastAt: c.lastAt || 0 });
@@ -30,7 +33,9 @@ const day = (t) => new Date(t + 19800000).toISOString().slice(0, 10);
 
 async function rowsOf(store, pool, ep) {
   if (ep.kind === "source") {
-    const S = SOURCES[ep.source], keys = (await store.list(S.prefix)).slice(-3000), out = [];
+    const S = SOURCES[ep.source];
+    if (S.load) { try { return (await S.load(store, pool)) || []; } catch (e) { return []; } }   // tools that keep one document per month / state
+    const keys = (await store.list(S.prefix)).slice(-3000), out = [];
     const recs = await pool(keys, 30, async (k) => [k, await store.get(k)]);
     for (const [k, r] of recs) if (r) { try { for (const row of S.map(r, k)) out.push(row); } catch (e) { } }
     return out;
@@ -135,7 +140,7 @@ export async function oaAction(b, ctx) {
   const by = rec.fullName || rec.username || "", site = env.SITE_URL || "";
   const eps = async () => (await pool(await store.list("oaep:"), 20, (k) => store.get(k))).filter(Boolean).sort((a, c) => a.name.localeCompare(c.name));
   const cls = async () => (await pool(await store.list("oacl:"), 20, (k) => store.get(k))).filter(Boolean).sort((a, c) => c.at - a.at);
-  if (b.action === "oa-list") return J(200, { ok: true, base: site + "/api/v1", endpoints: (await eps()).map(pubEp), clients: (await cls()).map(pubCl), sources: Object.keys(SOURCES).map((k) => ({ id: k, name: SOURCES[k].name, tool: SOURCES[k].tool, fields: SOURCES[k].fields.map((f) => ({ name: f[0], type: f[1], desc: f[2] })) })), states: STATES, types: TYPES });
+  if (b.action === "oa-list") return J(200, { ok: true, base: site + "/api/v1", endpoints: (await eps()).map(pubEp), clients: (await cls()).map(pubCl), sources: Object.keys(SOURCES).map((k) => ({ id: k, name: SOURCES[k].name, tool: SOURCES[k].tool, group: groupOf[k] || "", fields: SOURCES[k].fields.map((f) => ({ name: f[0], type: f[1], desc: f[2] })) })), catalog: CATALOG, states: STATES, types: TYPES });
   if (b.action === "oa-ep-save") {
     const e = b.ep || {}, old = e.slug && !b.create ? await store.get("oaep:" + e.slug) : null;
     const slug = old ? old.slug : slugOf(e.slug || e.name);
