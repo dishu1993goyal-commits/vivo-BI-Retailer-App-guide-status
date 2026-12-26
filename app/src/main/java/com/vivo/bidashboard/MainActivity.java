@@ -3775,7 +3775,7 @@ public class MainActivity extends FragmentActivity {
     }
     private void showPerm(WebView from, JSONObject job) {
         if (inPerm || inUnblock) return;
-        inPerm = true; pDone = false; pStop = false; pTick = 0; pLast = ""; pPull = false;
+        inPerm = true; pDone = false; pStop = false; pTick = 0; pLast = ""; pPull = false; pTapN = 0;
         pJob = job; unblockFrom = from;
         uHost = String.valueOf(Uri.parse(job.optString("url")).getHost()).toLowerCase();
         String bmd = job.optString("mode");
@@ -3873,6 +3873,7 @@ public class MainActivity extends FragmentActivity {
             c.remove("url");
             if (pStop) c.put("stop", true);
             boolean bot = "bot".equals(pKind);
+            if (bot) c.put("tapOk", 1);   // this app can tap like a finger (webTap)
             if (uCred != null && (bot ? (uVw && uVwHostOk()) || (uIlog && uSameHost()) : uSameHost())) c.put("fill", new JSONObject().put("u", uCred.optString("u")).put("p", uCred.optString("p")));
             String bm = bot ? pJob.optString("mode") : "";
             String fn = !bot ? "__biPermRun" : extMode(bm) ? extFn(bm) : "__biBotRun";
@@ -3885,6 +3886,8 @@ public class MainActivity extends FragmentActivity {
                     String raw = new org.json.JSONTokener(v).nextValue().toString();
                     JSONObject r = new JSONObject(raw);
                     String s = r.optString("s"), msg = r.optString("msg");
+                    JSONObject tp = "run".equals(s) ? r.optJSONObject("tap") : null;
+                    if (tp != null && tp.optInt("n") > pTapN) { pTapN = tp.optInt("n"); webTap(tp.optDouble("x", -1), tp.optDouble("yw", -1), pTapN); }
                     pCoverSet(!"login".equals(s) && !"you".equals(s));   // 🔎 quiet run: show the portal only when the person must do something (login / captcha)
                     if ("login".equals(s)) {
                         uOnLogin = true;
@@ -3916,6 +3919,23 @@ public class MainActivity extends FragmentActivity {
             });
         } catch (Throwable ignored) { }
         ui.postDelayed(this::permTick, 1500);
+    }
+    private int pTapN = 0;
+    /** One tap inside the portal window, where the tool's own script asks for it because the page doesn't react to scripted presses. Both are measured in widths of the visible page, so a banner that grows meanwhile doesn't move the spot. */
+    private void webTap(double x, double yw, int n) {
+        final WebView w = vivoWeb;
+        if (w == null || !(x > 0 && x < 1 && yw > 0) || w.getWidth() < 10) return;
+        final float px = (float) (x * w.getWidth()), py = (float) (yw * w.getWidth());
+        if (py >= w.getHeight()) return;
+        final long t0 = android.os.SystemClock.uptimeMillis();
+        android.view.MotionEvent d = android.view.MotionEvent.obtain(t0, t0, android.view.MotionEvent.ACTION_DOWN, px, py, 0);
+        d.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN); w.dispatchTouchEvent(d); d.recycle();
+        ui.postDelayed(() -> {
+            if (vivoWeb != w) return;
+            android.view.MotionEvent u = android.view.MotionEvent.obtain(t0, android.os.SystemClock.uptimeMillis(), android.view.MotionEvent.ACTION_UP, px, py, 0);
+            u.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN); w.dispatchTouchEvent(u); u.recycle();
+            ui.postDelayed(() -> { if (vivoWeb == w) w.evaluateJavascript("window.__biTapped=" + n, null); }, 380);
+        }, 70);
     }
     private void permFinish(String state, String banner, String color) {
         if (pDone) return;
