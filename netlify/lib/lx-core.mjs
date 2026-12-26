@@ -4,7 +4,7 @@
 //        cs:l:<id> lesson { id, title, langs:{en:{…},hi:{…}}, states:[]|["all"], pub, by, at }   cs:d:<id>:<userKey> { score, total, lang, at, name, state }
 //   vg-  Process video → step-by-step guide   vg:g:<id> { id, title, lang, n, intro, by, owner, at, shared, token }   vg:i:<id>:<n> { img, title, text }   vg:tok:<token> → id
 //   rpl- AI role-play trainer                 rpl:c:<id> custom scenario (HO)   rpl:s:<userKey>:<id> scored session
-//   bot- Portal task recorder (storage)       bot:r:<userKey>:<id> recording   bot:x:<userKey>:<runId> run result
+//   bot- Portal task recorder (storage)       bot:r:<userKey>:<id> recording   bot:x:<userKey>:<runId> run result   bot:push:<userKey>:<id> run the BI Agent prepared
 import { randomBytes } from "node:crypto";
 import { readImages } from "./schemecalc-core.mjs";
 import { aiKeys } from "./aff-core.mjs";
@@ -386,6 +386,10 @@ const cleanStep = (s) => {
 async function bot(b, ctx) {
   const { store, t, uk } = ctx;
   if (b.action === "bot-list") { const R = (await ctx.pool(await store.list("bot:r:" + uk + ":"), 20, (k) => store.get(k))).filter(Boolean).sort((x, y) => y.upd - x.upd); return J(200, { ok: true, rows: R.map((x) => ({ id: x.id, name: x.name, url: x.url, n: x.steps.length, cols: [...new Set(x.steps.map((s) => s.col).filter(Boolean))], upd: x.upd, runs: x.runs || 0 })) }); }
+  if (b.action === "bot-push-get") {   // 🔄 a run the BI Agent prepared (rows + recording) — the person checks it and presses Run (../lib/data-agent.mjs)
+    const { pushGet } = await import("./data-agent.mjs"), x = await pushGet(store, uk, str(b.id, 40), t);
+    return x ? J(200, { ok: true, push: { id: x.id, rec: x.rec, name: x.name, head: x.head, rows: x.rows, src: x.src, at: x.at } }) : J(404, { ok: false, error: "This prepared run has expired or was removed — ask the BI Agent again." });
+  }
   if (b.action === "bot-get") { const x = await store.get("bot:r:" + uk + ":" + str(b.id, 20)); return x ? J(200, { ok: true, r: x }) : J(404, { ok: false, error: "Not found" }); }
   if (b.action === "bot-save") {
     const url = str(b.url, 400); if (!botHostOk(url)) return J(400, { ok: false, error: "Only vivo portal addresses (https://….vivo.xyz) can be used" });

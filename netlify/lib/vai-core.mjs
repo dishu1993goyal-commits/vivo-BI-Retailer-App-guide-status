@@ -403,7 +403,7 @@ export async function vaiPublic(b, ctx) {
   if (b.action === "vai-p-file") return file(ctx, who, b);
   if (b.action === "vai-p-keep") return keepTable(ctx, who, b);
   if (b.action === "vai-p-uic") { const { addScreen } = await import("./uicap-core.mjs"); const r = await addScreen(ctx.store, who.app + ":" + who.key, b.screen, { set: b.set, name: b.name }); return J(r.ok ? 200 : 400, r); }   // 🎨 screen design from the ✨ panel
-  if (/^vai-p-(rep-save|reps|snap|cap-done)$/.test(b.action)) { const { vaiFlowPublic } = await import("./vai-flow.mjs"); return vaiFlowPublic(b, ctx, who); }
+  if (/^vai-p-(rep-save|reps|snap|cap-done|pull)$/.test(b.action)) { const { vaiFlowPublic } = await import("./vai-flow.mjs"); return vaiFlowPublic(b, ctx, who); }
   return J(400, { ok: false, error: "Unknown action" });
 }
 // 💾 / 📥 save a table that was read (vWork panel, phone bubble pages, an exported Excel) into BI history

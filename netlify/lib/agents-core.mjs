@@ -65,6 +65,10 @@ export const AGENTS = {
   interp: { n: "Live Interpreter", d: "Speaks Hindi, English and Chinese between two people.", page: "interpreter.html", lim: 3000, acts: [
     ["hear", "Send what was said to the AI for translation", S, [S, O]],
     ["keep", "Keep the record of a talk", T, [T, O], "A talk is kept only when you press Save."]] },
+  data: { n: "Data Agent", d: "From the BI Agent chat: reads saved vWork reports again for fresh data, and prepares portal runs that you start.", page: "portalbot-ai.html#agent", lim: 500, acts: [
+    ["pull", "Ask your Chrome helper or the Admin app to read saved vWork reports again (changes nothing in vWork)", S, [S, O]],
+    ["answer", "Answer your question when the fresh data has arrived", S, [S, O]],
+    ["push", "Prepare a run of a recorded portal task with rows, for you to check and start", T, [T, O], "The robot starts only from your phone or computer, after your tap on Run."]] },
   // the agents the app already had: the stop button and the on / off switch work for them too
   agent: { n: "BI Agent, auto jobs", d: "Jobs the BI Agent does by itself at a set time.", page: "portalbot-ai.html#agent", old: 1, acts: [["run", "Run its scheduled jobs", S, [S, O]]] },
   watch: { n: "AI Watch", d: "Reads chosen apps in your hours and keeps the action plan.", page: "portalbot-ai.html#watch", old: 1, acts: [["run", "Work out tasks from what the phone read", S, [S, O]]] },

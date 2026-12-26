@@ -62,6 +62,13 @@ export const AGENT_TOOLS = [
   ["skill_save", "{name, steps}", "save a skill: named step-by-step instructions you can repeat later when the person says its name"],
   ["skill_del", "{name}", "delete a skill"],
   ["draft", "{kind:'email|vchat|whatsapp|sms|outlook', to, subject, text}", "show a ready message card (copy / send buttons)"],
+  // 🔄 Data Agent: pull fresh data from vWork, look at raw rows, push rows into vWork / vivo portals (../lib/data-agent.mjs)
+  ["vwork_reports", "{}", "the person's saved vWork reports (name, when last read, rows) — the reports the agent can pull"],
+  ["vwork_pull", "{reports:['saved report name', …] or ['all'], q:'question to answer when the data is in (optional)'}", "PULL fresh data: read saved vWork reports AGAIN NOW (Chrome with the vivo BI helper or the BI Admin app reads them in vWork with the person's own login; nothing in vWork changes). Takes a few minutes; with q the answer comes as a notification + 📬 Inbox"],
+  ["vwork_pull_status", "{}", "where the latest fresh reads stand (waiting / arrived / failed)"],
+  ["vwork_data", "{report, day:'YYYY-MM-DD' or 'latest', cols:[…], filter:{column:value}, limit}", "raw rows of a saved report's snapshot: columns, row count, first rows — to look at the data, check columns or feed portal_push"],
+  ["portal_tasks", "{}", "HO: recorded portal tasks (🤖 Portal task recorder) and the Excel columns each needs"],
+  ["portal_push", "{task, rows:[{column:value}], report:'saved report name', day, map:{taskColumn:'report column'}, filter:{reportColumn:value}}", "HO: PUSH data into vWork / a vivo portal — prepares a run of a recorded task with these rows (typed rows, or rows from a saved report snapshot with a column map). It does NOT run: the person checks the rows, tests one row and presses Run on their device"],
   // phone / browser
   ["open_app", "{app}", "PHONE: open an installed app by name (vChat, WhatsApp, Outlook, vWork…)"],
   ["screen", "{cmd, app}", "PHONE: operate an app's screen like a person (tap, type, scroll, read) to do cmd; app = which app to open first (optional). Takes over the screen."],
@@ -96,6 +103,10 @@ RULES
 - Times are IST. "tomorrow 10" → the date of tomorrow 10:00. Reminders: task_add with due. Something the agent should do by itself regularly: job_add.
 - When the person says a skill name or "do my <skill>", follow that SKILL's steps with tools.
 - Numbers: never guess — use ask_bi / calc / web_search. Say where facts came from (web links, report names).
+- vWork data: ask_bi / vwork_data work on saved snapshots — say the snapshot date. When the person wants today's / fresh / live numbers and the
+  latest snapshot is older, call vwork_pull (with q = their question) and tell them it arrives in a few minutes. A report that isn't saved: tell them
+  to open it once in vWork, press Query and tap ✨ → ⭐ Save for Autopilot. Agile BI and vChat have no data API: Agile BI SQL is pasted by the person (🧩 Agile BI SQL tool); vChat is read by AI Watch on the phone.
+- Putting data INTO vWork / a portal: use portal_push (it only prepares the run). Never say data was entered or saved in vWork — the person runs it.
 - Never ask for or type passwords, OTPs, PINs, card / bank / Aadhaar / PAN numbers. Sending money, deleting, approving: only when clearly asked, and the person confirms on the device.
 - reply: short, clear, in the person's language (Hindi if they write Hindi / Hinglish). Use bullet points and small tables where useful. No JSON in reply.
 - If something failed, try another way once, then explain what the person can do.
@@ -210,6 +221,18 @@ async function runTool(ctx, who, u, x, out) {
   if (n === "web_read") return webRead(s(x.url, 600), f);
   if (n === "calc") return s(x.expr, 300) + " = " + calc(x.expr);
   if (n === "make_file") { const F = makeFile(x); if (F.size > 4.5e6) return "File too big"; out.files.push(F); return "File ready: " + F.name + " (the person gets a download button)"; }
+  if (/^(vwork_|portal_)/.test(n)) {
+    const D = await import("./data-agent.mjs"), head = !!ctx.headless;
+    if (n === "vwork_reports") return D.repList(store, u);
+    if (n === "vwork_pull_status") return D.pullStatus(store, u, t);
+    if (n === "vwork_data") return D.reportData(store, u, x);
+    if (n === "portal_tasks") return D.portalTasks(store, u, who.app);
+    if (n === "vwork_pull" || n === "portal_push") {
+      const r = n === "vwork_pull" ? await D.pullQueue(ctx, who, u, x, head) : await D.portalPush(ctx, who, u, x, head);
+      if (r.open) out.client.push({ do: "open_tool", page: r.open });   // the page reads / opens it at once on this device
+      return r.text;
+    }
+  }
   if (n === "draft") { const c = { kind: ["email", "vchat", "whatsapp", "sms", "outlook"].indexOf(x.kind) >= 0 ? x.kind : "vchat", to: s(x.to, 200), subject: s(x.subject, 200), text: String(x.text || "").slice(0, 6000) }; out.cards.push(c); return "Draft card shown (" + c.kind + ")"; }
   if (n === "bi_tools") {
     const { LINK_CATALOG } = await import("./link-catalog.mjs"), w = s(x.q, 100).toLowerCase().split(/\s+/).filter((y) => y.length > 2);
@@ -233,13 +256,13 @@ async function runTool(ctx, who, u, x, out) {
     const r2 = await vaiFlowOwnerRun(sub, fl.id); return r2;
   }
   if (n === "job_add") {
-    const JB = await L(store, "vag:job:" + u); if (JB.length >= 20) return "20 scheduled jobs is the limit — delete one first.";
+    const JB = await L(store, "vag:job:" + u); if (JB.filter((j) => !j.once).length >= 20) return "20 scheduled jobs is the limit — delete one first.";
     const m = String(x.time || "09:00").match(/(\d{1,2}):(\d{2})/) || [0, 9, 0], days = (Array.isArray(x.days) && x.days.length ? x.days : [1, 2, 3, 4, 5, 6]).map(Number).filter((d) => d >= 0 && d <= 6);
     const j = { id: uid(), name: s(x.name, 80) || "Agent job", prompt: String(x.prompt || "").slice(0, 1500), hour: Math.min(23, +m[1]), min: Math.min(59, +m[2]), days, on: true, lastDay: "", at: t };
     if (!j.prompt) return "The job needs a prompt."; JB.push(j); await store.set("vag:job:" + u, JB); out.jobs = true;
     return "Scheduled: " + j.name + " at " + String(j.hour).padStart(2, "0") + ":" + String(j.min).padStart(2, "0") + " IST on " + days.map((d) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d]).join(",") + " [id " + j.id + "] (runs within the hour; result: notification + 📬 Inbox)";
   }
-  if (n === "job_list") { const JB = await L(store, "vag:job:" + u); return JB.length ? JB.map((j) => "- [" + j.id + "] " + j.name + " · " + String(j.hour).padStart(2, "0") + ":" + String(j.min).padStart(2, "0") + " · " + (j.on ? "on" : "off") + " — " + s(j.prompt, 120)).join("\n") : "No scheduled jobs."; }
+  if (n === "job_list") { const JB = (await L(store, "vag:job:" + u)).filter((j) => !j.once); return JB.length ? JB.map((j) => "- [" + j.id + "] " + j.name + " · " + String(j.hour).padStart(2, "0") + ":" + String(j.min).padStart(2, "0") + " · " + (j.on ? "on" : "off") + " — " + s(j.prompt, 120)).join("\n") : "No scheduled jobs."; }
   if (n === "job_del") { const JB = await L(store, "vag:job:" + u), id = s(x.id, 40).toLowerCase(), K = JB.filter((j) => j.id !== id && j.name.toLowerCase() !== id); await store.set("vag:job:" + u, K); out.jobs = true; return "Deleted " + (JB.length - K.length) + " job(s)"; }
   if (n === "skill_save") { const S = await L(store, "vag:skill:" + u), nm = s(x.name, 60); if (!nm) return "A skill needs a name"; const k = S.findIndex((y) => y.name.toLowerCase() === nm.toLowerCase()); const sk = { id: k >= 0 ? S[k].id : uid(), name: nm, steps: String(Array.isArray(x.steps) ? x.steps.join("\n") : x.steps || "").slice(0, 3000), at: t }; if (k >= 0) S[k] = sk; else S.push(sk); await store.set("vag:skill:" + u, S.slice(-50)); out.skills = true; return "Skill saved: " + nm; }
   if (n === "skill_del") { const S = await L(store, "vag:skill:" + u), nm = s(x.name, 60).toLowerCase(), K = S.filter((y) => y.name.toLowerCase() !== nm); await store.set("vag:skill:" + u, K); out.skills = true; return "Deleted " + (S.length - K.length) + " skill(s)"; }
@@ -278,6 +301,7 @@ export async function agentTurn(ctx, who, b, opts) {
     if (used >= DAILY) return { ok: false, error: "Today's AI limit is used up. It resets at midnight." };
     await store.set(nk, { n: used + 1 });
   }
+  if (opts.headless) ctx = Object.assign({}, ctx, { headless: true });
   const CTX = await context(ctx, who, u, b), t0 = Date.now();
   let steps = (Array.isArray(b.steps) ? b.steps : []).slice(-30).map((x) => ({ t: s(x && x.t, 30), a: x && x.a && typeof x.a === "object" ? x.a : {}, out: String(x && x.out || "").slice(0, 7000) }));
   const out = { files: [], cards: [], tasks: [], client: [], newSteps: [] };
@@ -319,9 +343,13 @@ export async function agentTurn(ctx, who, b, opts) {
 export async function agentAction(b, ctx) {
   const { store, t, app, key } = ctx, who = { app, key }, u = app + ":" + key, a = b.action;
   if (a === "vai-agent") { const r = await agentTurn(ctx, who, b); return J(r.ok ? 200 : (/limit/.test(r.error || "") ? 429 : 502), r); }
+  if (a === "vai-ag-pull") {   // 🔄 the page opened with #pull=<id> reads these saved reports now (BI Admin app or Chrome helper)
+    const { pullGet } = await import("./data-agent.mjs"), p = await pullGet(store, u, s(b.id, 40), t);
+    return p ? J(200, { ok: true, id: p.id, st: p.st, q: p.q, reps: p.reps.filter((r) => p.got[r.rid] == null) }) : J(404, { ok: false, error: "That read isn't there any more — ask the BI Agent again." });
+  }
   if (a === "vai-ag-get") {
     const [M, T, N, S, JB, CH] = await Promise.all(["mem", "task", "note", "skill", "job", "chat"].map((k) => L(store, "vag:" + k + ":" + u)));
-    return J(200, { ok: true, mem: M, tasks: T.filter((k) => !k.done || t - (k.doneAt || 0) < 3 * 864e5), notes: N.slice(0, 60).map((n) => ({ id: n.id, title: n.title, text: n.text.slice(0, 600), at: n.at })), skills: S, jobs: JB, chat: CH.slice(0, 20), tools: AGENT_TOOLS.map((x) => [x[0], x[2]]), now: t });
+    return J(200, { ok: true, mem: M, tasks: T.filter((k) => !k.done || t - (k.doneAt || 0) < 3 * 864e5), notes: N.slice(0, 60).map((n) => ({ id: n.id, title: n.title, text: n.text.slice(0, 600), at: n.at })), skills: S, jobs: JB.filter((j) => !j.once), chat: CH.slice(0, 20), tools: AGENT_TOOLS.map((x) => [x[0], x[2]]), now: t });
   }
   if (a === "vai-ag-mem") { const M = await L(store, "vag:mem:" + u); if (b.op === "add" && s(b.f, 300)) M.unshift({ id: uid(), f: s(b.f, 300), at: t }); if (b.op === "del") { const i = M.findIndex((m) => m.id === b.id); if (i >= 0) M.splice(i, 1); } if (b.op === "clear") M.length = 0; await store.set("vag:mem:" + u, M.slice(0, 200)); return J(200, { ok: true, mem: M }); }
   if (a === "vai-ag-task") {
@@ -395,7 +423,7 @@ export async function runAgentJob(store, job, deps) {
     const r = await agentTurn(ctx, who, { msg: j.prompt, phone: false }, { headless: true });
     if (!r.ok) { st = "error"; reply = r.error; } else { reply = r.reply || r.say || "(no answer)"; steps = r.steps; if (!r.done) reply = (reply ? reply + "\n\n" : "") + "_(stopped after the step limit)_"; }
   } catch (e) { st = "error"; reply = "Stopped: " + s(e && e.message, 200); }
-  j.lastMsg = s(reply.replace(/[#*_|]/g, ""), 200); await store.set("vag:job:" + u, JB);
+  j.lastMsg = s(reply.replace(/[#*_|]/g, ""), 200); await store.set("vag:job:" + u, j.once ? JB.filter((y) => y !== j) : JB);   // 🔄 one-time answer after a fresh pull: gone once done
   // → ✨ History (open / Excel / dashboard), 📬 Inbox, phone notification
   const hid = "va" + t.toString(36) + randomBytes(3).toString("hex"), hk = `vai:h:${u}`, H = (await store.get(hk)) || [];
   H.unshift({ id: hid, at: t, title: "🤖 " + j.name, mode: "agent", q: j.prompt.slice(0, 300), a: reply.slice(0, 12000), rows: 0, src: "agent" }); const gone = H.splice(80); await store.set(hk, H);

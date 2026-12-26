@@ -35,7 +35,7 @@
 (function () {
   "use strict";
   /*@@CORE@@*/
-  var VIEW = $("view"), BB = window.BIBot && window.BIBot.version ? window.BIBot : null, TAB = (function () { try { return localStorage.getItem("pb-seen") ? "list" : "home"; } catch (e) { return "home"; } })(), WZ = null, SCAN = null, REC = null, ROWS = null, HEAD = [], RUN = null, CODE = null, RISK = /delete|remove|删除|release|publish|发布|approve|reject|submit|提交|pay\b|transfer/i;
+  var VIEW = $("view"), BB = window.BIBot && window.BIBot.version ? window.BIBot : null, TAB = (function () { try { return localStorage.getItem("pb-seen") ? "list" : "home"; } catch (e) { return "home"; } })(), WZ = null, SCAN = null, REC = null, ROWS = null, HEAD = [], PUSH = null, RUN = null, CODE = null, RISK = /delete|remove|删除|release|publish|发布|approve|reject|submit|提交|pay\b|transfer/i;
   var TABS = [["home", "🏠 Start here"], ["list", "🤖 My tasks"], ["new", "✨ New task"], ["runs", "📋 Runs"]];
   var PORTALS = [["IMEI Query System", "https://in-transfer.vivo.xyz/login.htm"], ["vWork", "https://in-vwork.vivo.xyz/"], ["Other vivo portal", ""]];
   var TEMPLATES = [
@@ -176,7 +176,8 @@
   function drawRec() {
     var S = REC.steps, cols = S.map(function (s) { return s.col; }).filter(Boolean).filter(function (c, i, a) { return a.indexOf(c) === i; }), rk = S.filter(risky);
     var miss = ROWS ? cols.filter(function (c) { return HEAD.indexOf(c) < 0; }) : [];
-    VIEW.innerHTML = '<div class="card"><div class="bar2" style="margin-top:0"><button class="btn ghost sm" id="bk">← Back</button><span style="flex:1"></span><button class="btn ghost sm" id="ed">✏️ Edit steps</button><button class="btn ghost sm" id="tp">⬇ Excel template</button><button class="btn ghost sm" id="dl">🗑</button></div><h2 style="margin:10px 0 2px">' + esc(REC.name) + '</h2><div class="muted" style="font-size:12px">' + esc(REC.url) + " · " + S.length + " steps</div>" +
+    var pb = PUSH && PUSH.rec === REC.id && ROWS === PUSH.rows ? '<div class="help w" style="margin-top:0"><b>🔄 Prepared by the BI Agent</b> — ' + ROWS.length + " row" + (ROWS.length === 1 ? "" : "s") + " from " + esc(PUSH.src) + ". Nothing has been entered yet: check the rows below, test one row, then press ▶ Run all rows.</div>" : "";
+    VIEW.innerHTML = pb + '<div class="card"><div class="bar2" style="margin-top:0"><button class="btn ghost sm" id="bk">← Back</button><span style="flex:1"></span><button class="btn ghost sm" id="ed">✏️ Edit steps</button><button class="btn ghost sm" id="tp">⬇ Excel template</button><button class="btn ghost sm" id="dl">🗑</button></div><h2 style="margin:10px 0 2px">' + esc(REC.name) + '</h2><div class="muted" style="font-size:12px">' + esc(REC.url) + " · " + S.length + " steps</div>" +
       S.map(function (s, i) { return '<div class="stp' + (risky(s) ? " rk" : s.a === "pause" ? " ps" : "") + '"><div class="n">' + (i + 1) + '</div><div class="c">' + esc(what(s)) + (s.col ? ' <span class="pill">from column “' + esc(s.col) + '”</span>' : s.v ? ' <span class="pill m">' + esc(s.v) + "</span>" : "") + "</div></div>"; }).join("") + "</div>" +
       '<div class="card"><b>Run it</b>' + (cols.length ? '<div class="muted" style="font-size:12.5px">Excel with columns: ' + cols.map(function (c) { return "<b>" + esc(c) + "</b>"; }).join(", ") + ' — one row per item.</div><input type="file" id="xf" accept=".xlsx,.xls,.csv" style="margin-top:8px">' : '<div class="muted" style="font-size:12.5px">No Excel columns — it will run once. (Edit steps to take typed values from Excel.)</div><label class="lb">How many times?</label><input class="tx" id="times" type="number" min="1" max="200" value="1">') +
       (ROWS ? '<div class="help">' + ROWS.length + " rows found" + (miss.length ? ' · <b style="color:#B42318">missing columns: ' + miss.map(esc).join(", ") + "</b>" : " ✓") + "</div>" + checkHtml(cols) : "") +
@@ -262,7 +263,21 @@
       VIEW.innerHTML = '<div class="card">' + (r.rows.length ? '<table class="tb"><tr><th>When</th><th>Recording</th><th>Result</th></tr>' + r.rows.map(function (x) { var ok = x.res.filter(function (y) { return y.ok; }).length; return "<tr><td>" + dt(x.at) + "</td><td>" + esc(x.name) + "</td><td>" + (x.state === "done" ? '<span class="pill g">Done</span>' : '<span class="pill o">' + esc(x.state) + "</span>") + " " + ok + "/" + x.res.length + " rows OK</td></tr>"; }).join("") + "</table>" : '<div class="empty muted">No runs yet</div>') + "</div>";
     });
   }
-  draw(); pending();
+  // 🔄 #push=<id>: rows the BI Agent prepared for a recorded task — open them here, ready to check and run (nothing runs by itself)
+  var PH = location.hash.replace("#", "");
+  if (/^push=/.test(PH)) {
+    TAB = "list"; VIEW.innerHTML = '<div class="loading"><div class="spin"></div>Loading the prepared run…</div>'; $("tabs").innerHTML = "";
+    api({ action: "bot-push-get", id: PH.slice(5) }).then(function (p) {
+      if (!p.ok) { toast(p.error); return draw(); }
+      api({ action: "bot-get", id: p.push.rec }).then(function (g) {
+        if (!g.ok) { toast("The recorded task was deleted"); return draw(); }
+        PUSH = p.push; REC = g.r; HEAD = p.push.head; ROWS = p.push.rows;
+        CHK = check(ROWS, REC.steps.map(function (s) { return s.col; }).filter(Boolean).filter(function (c, i, a) { return a.indexOf(c) === i; }));
+        draw();
+      });
+    });
+    pending();
+  } else { draw(); pending(); }
 })();
 </script>
 </body>

@@ -8647,6 +8647,7 @@ export const LINK_CATALOG = {
 "vai-ag-job",
 "vai-ag-mem",
 "vai-ag-note",
+"vai-ag-pull",
 "vai-ag-skill",
 "vai-ag-task",
 "vai-agent",
@@ -9362,6 +9363,7 @@ export const LINK_CATALOG = {
 "bot-get",
 "bot-list",
 "bot-log",
+"bot-push-get",
 "bot-runs",
 "bot-save",
 "bot-vba"

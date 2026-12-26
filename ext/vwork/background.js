@@ -110,6 +110,21 @@ chrome.alarms.onAlarm.addListener(async (a) => {
     if (r.ok && r.reps.length) autoStart(r.reps.map((x) => ({ rid: x.rid, name: x.name, url: x.url })));
   } catch (e) { }
 });
+// 🔄 Data Agent: every minute (Chrome open, BI login connected) ask BI whether the 🤖 BI Agent wants saved vWork reports read now,
+// and read them in a background window like 🌅 Capture now. Nothing in vWork is changed.
+async function pullCheck() {
+  const v = await chrome.storage.local.get(["biaiTok", "biaiApi", "biaiOff", AQ]);
+  if (!v.biaiTok || v.biaiOff || v[AQ] || RUN) return;
+  try {
+    const r = await (await fetch(v.biaiApi || "https://vivo-business-innovation-dashboard-22.netlify.app/api/auth", { method: "POST", headers: { "content-type": "application/json", "x-bi-app": "1" }, body: JSON.stringify({ app: "admin", tok: v.biaiTok, action: "vai-p-pull" }) })).json();
+    if (r.ok && Array.isArray(r.reps) && r.reps.length) autoStart(r.reps.map((x) => ({ rid: x.rid, name: x.name, url: x.url })).filter((x) => OK_VW(x.url) || /^https:\/\/([a-z0-9-]+\.)*vivo\.(com|in|com\.cn)\//.test(x.url)));
+  } catch (e) { }
+}
+const pullAlarm = () => chrome.alarms.create("biaiPull", { periodInMinutes: 1 });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "biaiPull") pullCheck(); });
+chrome.runtime.onStartup.addListener(pullAlarm);
+chrome.runtime.onInstalled.addListener(pullAlarm);
+chrome.storage.onChanged.addListener((c) => { if (c.biaiTok && c.biaiTok.newValue) { pullAlarm(); pullCheck(); } });
 // ✨ vWork AI panel: 📎 attachments on vivo pages are downloaded here (your own login cookies), only from vivo / its file stores
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (!m || m.t !== "aifetch") return false;

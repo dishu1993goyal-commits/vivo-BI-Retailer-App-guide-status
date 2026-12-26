@@ -703,7 +703,7 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
     var cp = el.querySelector("[data-agcp]"); if (cp) cp.onclick = function () { copy(m.a); };
     var sh = el.querySelector("[data-agsh]"); if (sh) sh.onclick = function () { agDo({ do: "share", text: plain(m.a) }); };
   }
-  var AG_ICON = { remember: "🧠", forget: "🧹", task_add: "⏰", task_list: "✅", task_done: "✅", task_del: "🗑", note_save: "🗒", note_find: "🗒", web_search: "🌐", web_read: "📄", ask_bi: "📊", history_search: "🔎", watch_day: "⏱", calc: "🧮", make_file: "📁", bi_tools: "🧰", flows: "⚙️", flow_run: "▶", job_add: "🗓", job_list: "🗓", job_del: "🗓", skill_save: "⚡", skill_del: "⚡", draft: "✍️", open_app: "📱", screen: "🤖", open_url: "🔗", open_tool: "🧰", call: "📞", sms: "💬", whatsapp: "🟢", email: "📧", share: "↗", alarm: "⏰", timer: "⏲", calendar: "📅", copy: "📋" };
+  var AG_ICON = { remember: "🧠", forget: "🧹", task_add: "⏰", task_list: "✅", task_done: "✅", task_del: "🗑", note_save: "🗒", note_find: "🗒", web_search: "🌐", web_read: "📄", ask_bi: "📊", history_search: "🔎", watch_day: "⏱", calc: "🧮", make_file: "📁", bi_tools: "🧰", flows: "⚙️", flow_run: "▶", job_add: "🗓", job_list: "🗓", job_del: "🗓", skill_save: "⚡", skill_del: "⚡", draft: "✍️", open_app: "📱", screen: "🤖", open_url: "🔗", open_tool: "🧰", vwork_reports: "⭐", vwork_pull: "🔄", vwork_pull_status: "🔄", vwork_data: "📋", portal_tasks: "🤖", portal_push: "📤", call: "📞", sms: "💬", whatsapp: "🟢", email: "📧", share: "↗", alarm: "⏰", timer: "⏲", calendar: "📅", copy: "📋" };
   function agArg(a) { a = a || {}; var v = a.q || a.text || a.title || a.cmd || a.url || a.app || a.name || a.expr || a.page || a.number || a.to || a.id || ""; return String(v).slice(0, 120); }
   function agClientLabel(c) { var a = c; return ({ open_app: "Open " + a.app, screen: "Do on " + (a.app || "screen") + ": " + String(a.cmd || "").slice(0, 60), open_url: "Open link", open_tool: "Open BI tool", call: "Call " + a.number, sms: "SMS " + (a.number || ""), whatsapp: "WhatsApp " + (a.number || ""), email: "Mail " + (a.to || ""), share: "Share", alarm: "Alarm " + a.time, timer: "Timer " + a.minutes + " min", calendar: "Calendar: " + a.title, copy: "Copy" })[c.do] || c.do; }
   function agCard(c, i, k) {
@@ -1028,7 +1028,18 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
   }
   function capture() {
     var reps = (AP.reps || []).filter(function (r) { return r.auto !== false; }); if (!reps.length) return toast("Tick at least one saved report");
-    var list = reps.map(function (r) { return { rid: r.rid, name: r.name, url: r.url }; });
+    captureList(reps.map(function (r) { return { rid: r.rid, name: r.name, url: r.url }; }));
+  }
+  // 🔄 Data Agent: the BI Agent asked for a fresh read (#pull=<id>) — read just those saved reports now, on this device
+  function pullNow(id) {
+    api({ action: "vai-ag-pull", id: id }).then(function (r) {
+      if (!r.ok) return toast(r.error || "Couldn't start the read");
+      if (!r.reps.length) return toast("✅ Already read — ask the BI Agent about it");
+      if (!BB && !HOK) return toast("🔄 Queued. Chrome with the vivo BI helper 2.9.7 reads it by itself, or open this in the BI Admin app");
+      captureList(r.reps.map(function (x) { return { rid: x.rid, name: x.name, url: x.url }; }));
+    });
+  }
+  function captureList(list) {
     if (BB) return api({ action: "vai-tok" }).then(function (t) { if (!t.ok) return toast(t.error); var res = BB.run(JSON.stringify({ id: "au" + Date.now().toString(36), mode: "ai", tok: t.tok, api: location.origin + "/api/auth", auto: list }), list[0].url); toast(res === "ok" ? "📥 Reading " + list.length + " reports… log in to vWork if asked" : res === "busy" ? "Another portal window is open — close it first" : "Update the vivo BI Admin app"); });
     if (HOK) { window.postMessage({ biAi: "run", list: list }, "*"); return toast("📥 Reading " + list.length + " reports in a background window — the result comes to 📬 Inbox"); }
     toast("Use the BI Admin app or Chrome with the vivo BI helper 2.3");
@@ -1225,7 +1236,9 @@ textarea.paste{width:100%;height:120px;font:inherit;font-size:12.5px;border:1px 
     if (HS === "run" || HS === "inbox") TAB = "auto";
     if (HS === "sites" || HS === "apps") TAB = "sites";
     if (HS === "form") TAB = "form";
+    if (/^pull=/.test(HS)) { TAB = "agent"; setTimeout(function () { pullNow(HS.slice(5)); }, 600); }
     if (/^watch/.test(HS)) { TAB = "watch"; var wp = decodeURIComponent(HS.replace(/^watch=?/, "")).split(":"); if (/^\d{4}-\d{2}-\d{2}$/.test(wp[0] || "")) WDAY = wp[0]; WFOCUS = wp[1] || ""; }
+    window.addEventListener("hashchange", function () { var h = location.hash.replace("#", ""); if (/^pull=/.test(h)) pullNow(h.slice(5)); });   // the agent chat on this page asked for a read
     load().then(function () { draw(); if (HS === "run") apLoad().then(function () { dAuto(); capture(); }); if (HS === "inbox") { AP = null; dAuto("inbox"); } }, draw);
   }
 })();

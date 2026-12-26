@@ -42,7 +42,7 @@ export async function saveRep(store, u, b) {
   await store.set("vai:rep:" + u, L);
   return J(200, { ok: true, rep: r, reps: L });
 }
-export async function saveSnap(store, u, b, t) {
+export async function saveSnap(store, u, b, t, ctx) {
   const L = await reps(store, u), r = L.find((x) => x.rid === b.rid);
   if (!r) return J(404, { ok: false, error: "That report isn't saved any more." });
   const T = cleanTables([b.table])[0];
@@ -53,6 +53,7 @@ export async function saveSnap(store, u, b, t) {
   await store.set(ik, n);
   for (const d of gone) { try { await store.delete(`vai:snap:${u}:${r.rid}:${d}`); } catch (e) { } }
   r.last = t; r.lastRows = T.rows.length; await store.set("vai:rep:" + u, L);
+  if (ctx) { try { const { pullSnap } = await import("./data-agent.mjs"); await pullSnap(ctx, u, r.rid, T.rows.length); } catch (e) { } }   // 🔄 a fresh read the BI Agent asked for
   return J(200, { ok: true, day, rows: T.rows.length });
 }
 async function snapOf(store, u, rid, day) { return store.get(`vai:snap:${u}:${rid}:${day}`); }
@@ -252,9 +253,11 @@ export async function vaiFlowPublic(b, ctx, who) {
   const { store, t } = ctx, u = who.app + ":" + who.key;
   if (b.action === "vai-p-rep-save") return saveRep(store, u, b);
   if (b.action === "vai-p-reps") return J(200, { ok: true, reps: (await reps(store, u)).filter((r) => r.auto !== false) });
-  if (b.action === "vai-p-snap") return saveSnap(store, u, b, t);
+  if (b.action === "vai-p-snap") return saveSnap(store, u, b, t, ctx);
+  if (b.action === "vai-p-pull") { const { pullTake } = await import("./data-agent.mjs"); return J(200, { ok: true, reps: await pullTake(store, u, t) }); }   // 🔄 the helper asks every minute: anything the BI Agent wants read?
   if (b.action === "vai-p-cap-done") {
     await store.set("vai:cap:" + u, { day: istDay(t), at: t, n: +b.n || 0, fail: (Array.isArray(b.fail) ? b.fail : []).slice(0, 25).map((x) => s(x, 80)) });
+    try { const { pullCapDone } = await import("./data-agent.mjs"); await pullCapDone(ctx, u, Array.isArray(b.fail) ? b.fail.slice(0, 25) : []); } catch (e) { }
     const F = (await flows(store, u)).filter((f) => f.on && f.when.kind === "capture" && f.lastDay !== istDay(t));
     for (const f of F) await startJob(store, u, f.id, "capture", ctx);
     return J(200, { ok: true, started: F.length });
