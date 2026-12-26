@@ -3934,7 +3934,11 @@ public class MainActivity extends FragmentActivity {
             if (vivoWeb != w) return;
             android.view.MotionEvent u = android.view.MotionEvent.obtain(t0, android.os.SystemClock.uptimeMillis(), android.view.MotionEvent.ACTION_UP, px, py, 0);
             u.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN); w.dispatchTouchEvent(u); u.recycle();
-            ui.postDelayed(() -> { if (vivoWeb == w) w.evaluateJavascript("window.__biTapped=" + n, null); }, 380);
+            ui.postDelayed(() -> {
+                if (vivoWeb != w) return;
+                try { ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(w.getWindowToken(), 0); } catch (Throwable ignored) { }   // a tap into a box of vWork must not bring up the keyboard
+                w.evaluateJavascript("window.__biTapped=" + n, null);
+            }, 380);
         }, 70);
     }
     private void permFinish(String state, String banner, String color) {
