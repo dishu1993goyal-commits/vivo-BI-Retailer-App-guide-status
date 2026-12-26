@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Corporate Offer Abuse Shield</title>
+<style>
+/*@@CSS@@*/
+label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:10px 0 4px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cbx{display:flex;gap:8px;align-items:flex-start;font-size:13.5px;margin-top:8px;cursor:pointer}
+.cbx input[type=number]{width:60px;border:1px solid #DDE0EF;border-radius:8px;padding:3px 6px;font:inherit}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px}
+.tl{background:var(--card);border-radius:14px;padding:12px;box-shadow:0 1px 8px rgba(20,24,51,.06)}.tl b{display:block;font-size:22px}.tl span{font-size:12px;color:var(--mut)}
+.tb{width:100%;border-collapse:collapse;font-size:12.5px;background:var(--card)}
+.tb th{background:#F3F4FA;text-align:left;padding:7px 8px;font-size:11px;color:var(--mut);position:sticky;top:0}
+.tb td{padding:6px 8px;border-top:1px solid #EEF0F6;vertical-align:top}.tb td.n,.tb th.n{text-align:right;font-variant-numeric:tabular-nums}
+.tbw{overflow:auto;max-height:420px;margin-top:8px;border-radius:12px;border:1px solid #EEF0F6}
+.bar3{display:flex;align-items:center;gap:8px;font-size:12.5px;margin-top:6px}.bar3 .tr{flex:1;height:9px;background:#EEF0F6;border-radius:99px;overflow:hidden}.bar3 .tr i{display:block;height:100%;background:#E05757}
+.tier{display:inline-block;border-radius:6px;font-weight:800;color:#fff;padding:1px 6px;font-size:11px}.tier.H{background:#E05757}.tier.M{background:#E69A00}.tier.L{background:#4D9BF9}
+textarea.tx{min-height:70px}
+.ans{font-size:13.5px;line-height:1.55;white-space:pre-wrap}
+.seg2{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.seg2 button{border:1px solid #DDE0EF;background:var(--card);border-radius:99px;padding:5px 12px;font:inherit;font-size:12.5px;cursor:pointer}.seg2 button.on{background:#2F6FD6;color:#fff;border-color:#2F6FD6}
+.guide-a{color:#fff;text-decoration:none;font-size:12px;border:1px solid rgba(255,255,255,.5);border-radius:99px;padding:3px 10px}
+</style>
+</head>
+<body>
+<div class="hero">
+  <div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><a class="guide-a" href="guide.html#b2bshield">📘 How to</a></div>
+  <h1>🛡️ Corporate Offer Abuse Shield</h1><p>Finds misuse of the B2B corporate offer — look-alike and free email domains, one email on many phones, store bursts — before the discount is paid</p>
+</div>
+<div class="wrap" id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var VIEW = $("view"), FILE = null, MAP = ls("bs-map") || {}, RES = null, TABV = "claims", MX = {};
+  var OPT = Object.assign({ free: true, temp: true, notOk: true, look: true, reuse: true, reuseN: 2, mob: true, pat: true, burst: true, burstN: 5, conc: true, approved: "" }, ls("bs-opt") || {});
+  var FIELDS = [["email", "Corporate email *", /e.?mail|mail.?id/], ["imei", "IMEI", /imei|serial/], ["mobile", "Employee mobile", /mobile|phone|contact|msisdn/], ["company", "Company name", /company|employer|organi[sz]ation|corporate/], ["dealerCode", "Retailer code", /dealer.?code|retailer.?(id|code)|outlet.?code|store.?code|\brid\b/], ["dealer", "Retailer name", /(dealer|retailer|outlet|store|party|firm).*name|^dealer$|^retailer$|^store$/], ["state", "State", /state|company code|region/], ["date", "Claim date", /date|time|created|validated/], ["amount", "Discount amount", /discount|amount|offer value|benefit|cash.?back|value/], ["model", "Model", /model|product|sku/]];
+  var FREE = "gmail.com googlemail.com yahoo.com yahoo.co.in ymail.com rocketmail.com outlook.com hotmail.com live.com msn.com rediffmail.com rediff.com icloud.com me.com aol.com protonmail.com proton.me zoho.com zohomail.in gmx.com gmx.net mail.com yandex.com yandex.ru inbox.com tutanota.com fastmail.com hushmail.com lycos.com sify.com indiatimes.com".split(" ");
+  var TEMP = "mailinator.com tempmail.com temp-mail.org 10minutemail.com guerrillamail.com guerrillamail.info sharklasers.com yopmail.com trashmail.com getnada.com nada.email dispostable.com maildrop.cc fakeinbox.com throwawaymail.com emailondeck.com mohmal.com burnermail.io mailnesia.com tempail.com tempr.email moakt.com mintemail.com spamgourmet.com emailfake.com tmail.ws 1secmail.com mailpoof.com".split(" ");
+  var WHY = { free: ["Free email (not a company)", 40], temp: ["Throw-away email domain", 70], notOk: ["Domain not on the approved list", 35], look: ["Look-alike of a real company domain", 60], reuse: ["One email on many phones", 35], mob: ["One mobile behind many emails", 40], pat: ["Test / random-looking email", 20], burst: ["Store burst on one day", 25], conc: ["One store owns a company's claims", 20], mx: ["Domain can't receive email (no MX)", 45] };
+  var XL = null;
+  function xl() { return XL || (XL = new Promise(function (res, rej) { var s = document.createElement("script"); s.src = "/vendor/xlsx.full.min.js"; s.onload = res; s.onerror = function () { XL = null; rej(new Error("Couldn't load the Excel reader — check the internet connection.")); }; document.head.appendChild(s); })); }
+  function day(v) {
+    if (v == null || v === "") return "";
+    if (typeof v === "number" && v > 20000 && v < 80000) return new Date(Math.round((v - 25569) * 864e5)).toISOString().slice(0, 10);
+    var s = String(v).trim(), m;
+    if ((m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(s))) return m[1] + "-" + m[2].padStart(2, "0") + "-" + m[3].padStart(2, "0");
+    if ((m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/.exec(s))) { var y = m[3].length === 2 ? "20" + m[3] : m[3]; return y + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0"); }
+    var MO = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+    if ((m = /^(\d{1,2})[-\s/]([a-z]{3})[a-z]*[-\s/,]+(\d{2,4})/i.exec(s)) && MO[m[2].toLowerCase()]) { var y2 = m[3].length === 2 ? "20" + m[3] : m[3]; return y2 + "-" + String(MO[m[2].toLowerCase()]).padStart(2, "0") + "-" + m[1].padStart(2, "0"); }
+    if (/^\d{5}(\.\d+)?$/.test(s)) return day(+s);
+    return "";
+  }
+  function money(v) { if (typeof v === "number") return v; var n = parseFloat(String(v == null ? "" : v).replace(/[₹,\s]|rs\.?|inr/gi, "")); return isNaN(n) ? 0 : n; }
+  var rs = function (n) { return "₹" + Math.round(n || 0).toLocaleString("en-IN"); };
+  function lev(a, b) { if (a === b) return 0; if (Math.abs(a.length - b.length) > 2) return 9; var p = [], i, j; for (j = 0; j <= b.length; j++) p[j] = j; for (i = 1; i <= a.length; i++) { var q = [i]; for (j = 1; j <= b.length; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = q; } return p[b.length]; }
+  var root = function (d) { var p = d.split("."); if (p.length > 2 && /^(co|com|net|org|gov|ac|edu)$/.test(p[p.length - 2])) return p.slice(-3).join("."); return p.slice(-2).join("."); };
+  var brand = function (d) { return root(d).split(".")[0]; };
+  var unconfuse = function (s) { return s.replace(/0/g, "o").replace(/1/g, "l").replace(/rn/g, "m").replace(/vv/g, "w").replace(/[-_]/g, ""); };
+  function start() {
+    if (!AUTH || !AUTH.token) { VIEW.innerHTML = '<div class="err">Please log in first.</div>'; return; }
+    api({ action: "tl-use", tool: "b2bshield" }); step1();
+  }
+  function step1() {
+    VIEW.innerHTML = '<div class="card"><h3>📤 Upload the corporate offer claims</h3><div class="muted" style="font-size:13px">Excel or CSV with one row per claim — corporate email, IMEI, employee mobile, retailer, state, date, discount (the vChat B2B offer / OTP log). It is read on this phone and not uploaded.</div><div class="row" style="margin-top:10px"><button class="btn pri grow" id="up">Choose file</button><button class="btn ghost" id="sm">⬇ Sample</button></div></div>' +
+      '<div class="card"><h3>What it catches</h3><div class="muted" style="font-size:13px;line-height:1.6">• <b>Look-alike domains</b> — airtel-india.com, inf0sys.com, tcs-ltd.in next to the real company<br>• <b>Free and throw-away emails</b> — gmail, yahoo, mailinator…<br>• <b>Domains not on your approved list</b><br>• <b>One email on many phones</b> and <b>one mobile behind many emails</b> (also name+1@ tricks)<br>• <b>Test / random-looking emails</b> — test1@, abc123@, 98765@<br>• <b>Store bursts</b> — many corporate claims at one store on one day<br>• <b>One store owns a company</b> — most of a company’s claims come from one store<br>• Optional internet check: <b>domains that can’t receive email</b> (no MX record), so no real OTP could reach them<br>Every claim gets a risk score and a High / Medium / Low tier.</div></div>';
+    $("up").onclick = pick; $("sm").onclick = sample;
+  }
+  function sample() {
+    var R = [["Corporate Email", "IMEI", "Employee Mobile", "Company", "Retailer Code", "Retailer Name", "State", "Claim Date", "Discount"],
+      ["rahul.k@airtel.com", "356938035643809", "9876500011", "Airtel", "BRE010294", "Shree Mobiles", "Bihar", "2026-12-02", 3000], ["neha.s@airtel-india.com", "356938035643817", "9876500012", "Airtel", "BRE010294", "Shree Mobiles", "Bihar", "2026-12-02", 3000], ["neha.s+1@airtel-india.com", "356938035643825", "9876500012", "Airtel", "BRE010294", "Shree Mobiles", "Bihar", "2026-12-02", 3000],
+      ["amit@inf0sys.com", "356938035643833", "9876500013", "Infosys", "GJA020111", "Om Mobile", "Gujarat", "2026-12-03", 2500], ["priya.m@infosys.com", "356938035643841", "9876500014", "Infosys", "GJA020111", "Om Mobile", "Gujarat", "2026-12-04", 2500], ["test1@tcs.com", "356938035643858", "9876500015", "TCS", "MHP030001", "Pune Mobiles", "Maharashtra", "2026-12-05", 2000],
+      ["vikas@gmail.com", "356938035643866", "9876500016", "Wipro", "MHP030001", "Pune Mobiles", "Maharashtra", "2026-12-05", 2000], ["rahul.k@airtel.com", "356938035643874", "9876500011", "Airtel", "BRE010294", "Shree Mobiles", "Bihar", "2026-12-06", 3000], ["rahul.k@airtel.com", "356938035643882", "9876500011", "Airtel", "BRE010300", "Raj Telecom", "Bihar", "2026-12-07", 3000]];
+    download(xlsx([{ name: "B2B claims", rows: R }]), "Corporate_offer_claims_sample.xlsx");
+  }
+  function pick() {
+    var inp = document.createElement("input"); inp.type = "file"; inp.accept = ".xlsx,.xls,.csv";
+    inp.onchange = function () {
+      var f = inp.files[0]; if (!f) return;
+      VIEW.insertAdjacentHTML("afterbegin", '<div class="loading" id="ld"><div class="spin"></div>Reading ' + esc(f.name) + "…</div>");
+      xl().then(function () { return f.arrayBuffer(); }).then(function (buf) {
+        var wb = window.XLSX.read(buf, { type: "array" }), best = null;
+        wb.SheetNames.forEach(function (n) { var rows = window.XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: "", raw: true }); var hi = rows.findIndex(function (r, i) { return i < 30 && r.filter(function (v) { return String(v).trim(); }).length >= 2 && r.some(function (v) { return /e.?mail/i.test(String(v)) && String(v).length < 40; }); }); if (hi < 0) hi = rows.findIndex(function (r, i) { return i < 50 && r.some(function (v) { return /@[\w-]+\./.test(String(v)); }); }) - 1; if (hi >= 0 && (!best || rows.length > best.rows.length)) best = { sheet: n, rows: rows, hi: hi }; });
+        if (!best) throw new Error("No email column was found in any sheet.");
+        var head = best.rows[best.hi].map(function (h, i) { return String(h).trim() || "Column " + (i + 1); }), body = best.rows.slice(best.hi + 1).filter(function (r) { return r.some(function (v) { return String(v).trim(); }); });
+        FILE = { name: f.name, sheet: best.sheet, head: head, body: body.slice(0, 200000) };
+        var used = {};
+        FIELDS.forEach(function (fd) { var sv = MAP[fd[0]], i = sv ? head.indexOf(sv) : -1; if (i < 0) i = head.findIndex(function (h, k) { return !used[k] && fd[2].test(h.toLowerCase()); }); if (fd[0] === "email" && i < 0) i = head.findIndex(function (h, k) { return body.slice(0, 20).some(function (r) { return /@[\w-]+\./.test(String(r[k])); }); }); MAP["_" + fd[0]] = i; if (i >= 0) used[i] = 1; });
+        step2();
+      }).catch(function (e) { if ($("ld")) $("ld").remove(); toast(e.message || "Couldn't read the file."); });
+    };
+    inp.click();
+  }
+  function step2() {
+    var c = function (k, t) { return '<label class="cbx"><input type="checkbox" data-o="' + k + '"' + (OPT[k] ? " checked" : "") + "><span>" + t + "</span></label>"; };
+    VIEW.innerHTML = '<div class="card"><h3>📄 ' + esc(FILE.name) + '</h3><div class="muted" style="font-size:12.5px">Sheet “' + esc(FILE.sheet) + "” · " + FILE.body.length.toLocaleString("en-IN") + ' claims</div><div class="g2">' + FIELDS.map(function (fd) { return '<div><label class="lb">' + fd[1] + '</label><select class="tx" data-m="' + fd[0] + '"><option value="-1">— not in the sheet —</option>' + FILE.head.map(function (x, i) { return '<option value="' + i + '"' + (MAP["_" + fd[0]] === i ? " selected" : "") + ">" + esc(x) + "</option>"; }).join("") + "</select></div>"; }).join("") + "</div></div>" +
+      '<div class="card"><h3>✅ Approved company domains <span class="muted" style="font-size:12px;font-weight:400">(optional)</span></h3><div class="muted" style="font-size:12.5px">Paste the domains whitelisted for the corporate offer, one per line or comma-separated (airtel.com, infosys.com…). Sub-domains of an approved domain count as approved. Without a list, look-alikes are found against the domains most used in the file.</div><textarea class="tx" id="apr" placeholder="airtel.com&#10;infosys.com&#10;tcs.com">' + esc(OPT.approved) + "</textarea></div>" +
+      '<div class="card"><h3>⚙️ Rules</h3>' + c("free", "Free email domains (gmail, yahoo, outlook…)") + c("temp", "Throw-away email domains (mailinator, yopmail…)") + c("notOk", "Domain not on the approved list (when a list is given)") + c("look", "Look-alike of a real company domain") +
+      '<label class="cbx"><input type="checkbox" data-o="reuse"' + (OPT.reuse ? " checked" : "") + '><span>One email used on more than <input type="number" data-n="reuseN" value="' + OPT.reuseN + '"> phone(s)</span></label>' + c("mob", "One mobile number behind more than one email") + c("pat", "Test / random-looking email names") +
+      '<label class="cbx"><input type="checkbox" data-o="burst"' + (OPT.burst ? " checked" : "") + '><span>Store burst: <input type="number" data-n="burstN" value="' + OPT.burstN + '"> or more corporate claims at one store on one day</span></label>' + c("conc", "One store has most of a company’s claims (5+ claims)") +
+      '<div class="row" style="margin-top:12px"><button class="btn ghost" id="bk">← Other file</button><button class="btn pri grow" id="go">🛡️ Check claims</button></div></div><div id="out"></div>';
+    [].forEach.call(VIEW.querySelectorAll("[data-m]"), function (s) { s.onchange = function () { var i = +s.value; MAP["_" + s.dataset.m] = i; MAP[s.dataset.m] = i >= 0 ? FILE.head[i] : null; ls("bs-map", MAP); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-o]"), function (x) { x.onchange = function () { OPT[x.dataset.o] = x.checked; ls("bs-opt", OPT); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-n]"), function (x) { x.onclick = function (e) { e.stopPropagation(); }; x.oninput = function () { OPT[x.dataset.n] = Math.max(1, +x.value || 1); ls("bs-opt", OPT); }; });
+    $("apr").oninput = function () { OPT.approved = $("apr").value; ls("bs-opt", OPT); };
+    $("bk").onclick = function () { FILE = null; step1(); }; $("go").onclick = run;
+    FIELDS.forEach(function (fd) { if (MAP["_" + fd[0]] >= 0) MAP[fd[0]] = FILE.head[MAP["_" + fd[0]]]; }); ls("bs-map", MAP);
+  }
+  function run() {
+    if (MAP._email < 0) return toast("Choose the email column.");
+    var g = function (r, k) { var i = MAP["_" + k]; return i >= 0 ? r[i] : ""; };
+    var C = FILE.body.map(function (r, n) {
+      var em = String(g(r, "email")).trim().toLowerCase(), at = em.lastIndexOf("@"), local = at > 0 ? em.slice(0, at) : em, dom = at > 0 ? em.slice(at + 1).replace(/[>\s].*$/, "") : "";
+      return { n: n, email: em, local: local, base: local.replace(/\+.*$/, "") + "@" + dom, dom: dom, imei: String(g(r, "imei")).replace(/\.0+$/, "").replace(/\D/g, ""), mob: String(g(r, "mobile")).replace(/\D/g, "").slice(-10), company: String(g(r, "company")).trim(), code: String(g(r, "dealerCode")).trim(), dealer: String(g(r, "dealer")).trim(), state: String(g(r, "state")).trim(), date: day(g(r, "date")), amt: money(g(r, "amount")), model: String(g(r, "model")).trim(), why: [], score: 0 };
+    }).filter(function (c) { return c.email; });
+    var APR = OPT.approved.toLowerCase().split(/[\s,;]+/).map(function (d) { return d.replace(/^@|^https?:\/\/|^www\.|\/.*$/g, ""); }).filter(function (d) { return /\./.test(d); });
+    var isApr = function (d) { return APR.some(function (a) { return d === a || d.slice(-(a.length + 1)) === "." + a; }); };
+    var domN = {}, baseImei = {}, mobMail = {}, burst = {}, domStore = {};
+    C.forEach(function (c) { domN[c.dom] = (domN[c.dom] || 0) + 1; (baseImei[c.base] = baseImei[c.base] || {})[c.imei || ("row" + c.n)] = 1; if (c.mob) (mobMail[c.mob] = mobMail[c.mob] || {})[c.base] = 1; var st = c.code || c.dealer; if (st && c.date) burst[st + "|" + c.date] = (burst[st + "|" + c.date] || 0) + 1; if (st) { var ds = domStore[root(c.dom)] = domStore[root(c.dom)] || { n: 0, s: {} }; ds.n++; ds.s[st] = (ds.s[st] || 0) + 1; } });
+    var corp = Object.keys(domN).filter(function (d) { return FREE.indexOf(root(d)) < 0 && TEMP.indexOf(root(d)) < 0; });
+    var refs = APR.length ? APR : corp.filter(function (d) { return domN[d] >= 3; });
+    var lookOf = {};
+    corp.forEach(function (d) {
+      if (APR.length ? isApr(d) : domN[d] >= 3) return;
+      var b = unconfuse(brand(d));
+      var hit = refs.find(function (r) { var rb = unconfuse(brand(r)); if (root(r) === root(d)) return false; return (rb.length >= 3 && lev(b, rb) <= (rb.length > 6 ? 2 : 1)) || (rb.length >= 4 && b !== rb && b.indexOf(rb) >= 0); });
+      if (hit) lookOf[d] = hit;
+    });
+    var seq = {}; C.forEach(function (c) { var m = /^([a-z]+)(\d+)$/.exec(c.local); if (m) { var k = m[1] + "@" + c.dom; seq[k] = (seq[k] || 0) + 1; } });
+    var add = function (c, k, d) { if (c.why.some(function (w) { return w[0] === k; })) return; c.why.push([k, d]); c.score += WHY[k][1]; };
+    C.forEach(function (c) {
+      var r = root(c.dom), st = c.code || c.dealer;
+      if (!c.dom || !/\./.test(c.dom)) { add(c, "pat", "not a valid email"); }
+      if (OPT.free && FREE.indexOf(r) >= 0) add(c, "free", c.dom);
+      if (OPT.temp && TEMP.indexOf(r) >= 0) add(c, "temp", c.dom);
+      if (OPT.notOk && APR.length && FREE.indexOf(r) < 0 && TEMP.indexOf(r) < 0 && !isApr(c.dom)) add(c, "notOk", c.dom);
+      if (OPT.look && lookOf[c.dom]) add(c, "look", c.dom + " looks like " + lookOf[c.dom]);
+      var ni = Object.keys(baseImei[c.base] || {}).length; if (OPT.reuse && ni > OPT.reuseN) add(c, "reuse", c.base + " on " + ni + " phones");
+      if (OPT.reuse && c.local.indexOf("+") > 0) add(c, "reuse", "plus-address of " + c.base);
+      var nm = c.mob ? Object.keys(mobMail[c.mob]).length : 0; if (OPT.mob && nm > 1) add(c, "mob", "mobile …" + c.mob.slice(-4) + " used with " + nm + " emails");
+      if (OPT.pat && (/^(test|testing|demo|dummy|abc|xyz|qwerty|asdf|sample|user|temp|fake|admin|na|none|null)\d*$/.test(c.local) || /^\d+$/.test(c.local) || (/^[a-z]+\d+$/.test(c.local) && seq[c.local.replace(/\d+$/, "") + "@" + c.dom] >= 3) || (c.local.length >= 10 && !/[aeiou]/.test(c.local.replace(/\d/g, ""))))) add(c, "pat", c.local + "@");
+      if (OPT.burst && st && c.date && burst[st + "|" + c.date] >= OPT.burstN) add(c, "burst", burst[st + "|" + c.date] + " claims at " + (c.dealer || c.code) + " on " + c.date);
+      var ds = domStore[r]; if (OPT.conc && st && ds && ds.n >= 5 && FREE.indexOf(r) < 0 && ds.s[st] / ds.n > 0.6) add(c, "conc", Math.round(ds.s[st] / ds.n * 100) + "% of " + r + " claims at " + (c.dealer || c.code));
+      if (MX[r] === false) add(c, "mx", r);
+      c.score = Math.min(100, c.score); c.tier = c.score >= 60 ? "H" : c.score >= 30 ? "M" : c.score > 0 ? "L" : "";
+    });
+    var flagged = C.filter(function (c) { return c.score > 0; }).sort(function (a, b) { return b.score - a.score; }), reasons = {}, doms = {}, stores = {};
+    flagged.forEach(function (c) { c.why.forEach(function (w) { var x = reasons[w[0]] = reasons[w[0]] || { n: 0, amt: 0 }; x.n++; x.amt += c.amt; }); });
+    C.forEach(function (c) {
+      var r = root(c.dom), d = doms[r] = doms[r] || { dom: r, n: 0, H: 0, flag: 0, amt: 0, stores: {}, look: lookOf[c.dom] || "", kind: FREE.indexOf(r) >= 0 ? "free" : TEMP.indexOf(r) >= 0 ? "throw-away" : APR.length ? (isApr(c.dom) ? "approved" : "not approved") : "" }; d.n++; if (c.score) { d.flag++; d.amt += c.amt; } if (c.tier === "H") d.H++; d.stores[c.code || c.dealer || "—"] = 1; if (lookOf[c.dom]) d.look = lookOf[c.dom];
+      var k = c.code || c.dealer || "(no store)", s = stores[k] = stores[k] || { code: c.code, dealer: c.dealer, state: c.state, n: 0, flag: 0, H: 0, amt: 0 }; s.n++; if (c.score) { s.flag++; s.amt += c.amt; } if (c.tier === "H") s.H++;
+    });
+    RES = { C: C, flagged: flagged, reasons: reasons, doms: Object.keys(doms).map(function (k) { var d = doms[k]; d.ns = Object.keys(d.stores).length; return d; }).sort(function (a, b) { return b.flag - a.flag || b.n - a.n; }), stores: Object.keys(stores).map(function (k) { return stores[k]; }).filter(function (s) { return s.flag; }).sort(function (a, b) { return b.H - a.H || b.flag - a.flag; }), APR: APR, amt: flagged.reduce(function (a, c) { return a + c.amt; }, 0), hasAmt: MAP._amount >= 0 };
+    draw();
+  }
+  function draw() {
+    var R = RES, H = R.flagged.filter(function (c) { return c.tier === "H"; }), mx = Math.max.apply(null, [1].concat(Object.keys(R.reasons).map(function (k) { return R.reasons[k].n; })));
+    var h = '<div class="tiles"><div class="tl"><b>' + R.C.length.toLocaleString("en-IN") + '</b><span>claims checked</span></div><div class="tl"><b style="color:#E05757">' + H.length + "</b><span>high risk · " + R.flagged.length + ' flagged in all</span></div><div class="tl"><b>' + (R.hasAmt ? rs(R.amt) : R.doms.filter(function (d) { return d.look; }).length) + "</b><span>" + (R.hasAmt ? "discount on flagged claims" : "look-alike domains") + '</span></div><div class="tl"><b>' + R.stores.filter(function (s) { return s.H; }).length + "</b><span>stores with high-risk claims</span></div></div>";
+    h += '<div class="card"><h3>Why claims were flagged</h3>' + (Object.keys(R.reasons).length ? Object.keys(R.reasons).sort(function (a, b) { return R.reasons[b].n - R.reasons[a].n; }).map(function (k) { return '<div class="bar3"><span style="width:190px">' + esc(WHY[k][0]) + '</span><span class="tr"><i style="width:' + Math.max(2, Math.round(R.reasons[k].n / mx * 100)) + '%"></i></span><b>' + R.reasons[k].n + "</b></div>"; }).join("") : '<div class="muted">Nothing suspicious with these rules. 👍</div>') + '<div class="row" style="margin-top:10px"><button class="btn sec grow" id="mx">🌐 Check domains on the internet (MX)</button></div><div class="muted" style="font-size:11.5px;margin-top:4px">Asks Google’s public DNS whether each company domain can receive email. Only domain names are sent — no emails, names or IMEIs.</div></div>';
+    h += '<div class="seg2" id="tb">' + [["claims", "Claims"], ["doms", "Domains"], ["stores", "Stores"]].map(function (t) { return '<button data-t="' + t[0] + '" class="' + (TABV === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + '</div><div id="tv"></div>';
+    h += '<div class="card"><div class="row"><button class="btn ok grow" id="xl">⬇ Excel</button><button class="btn pri grow" id="ai">✨ AI note</button></div><div id="aio"></div><div class="muted" style="font-size:12px;margin-top:6px">The AI gets totals, domain names and store names only — no emails, mobiles or IMEIs.</div></div>';
+    $("out").innerHTML = h;
+    [].forEach.call($("tb").children, function (b) { b.onclick = function () { TABV = b.dataset.t; [].forEach.call($("tb").children, function (x) { x.className = x === b ? "on" : ""; }); tabView(); }; });
+    tabView();
+    $("mx").onclick = mxCheck; $("xl").onclick = exportXl; $("ai").onclick = aiNote;
+    $("out").scrollIntoView({ behavior: "smooth" });
+  }
+  function tabView() {
+    var R = RES, h = "";
+    if (TABV === "claims") h = '<div class="card"><div class="tbw"><table class="tb"><tr><th>Risk</th><th>Email</th><th>Store</th><th>Why</th></tr>' + R.flagged.slice(0, 300).map(function (c) { return '<tr><td><span class="tier ' + c.tier + '">' + c.score + "</span></td><td>" + esc(c.email) + (c.imei ? '<br><span class="muted" style="font-size:11px">' + esc(c.imei) + (c.date ? " · " + c.date : "") + "</span>" : "") + "</td><td>" + esc(c.dealer || c.code) + (c.state ? '<br><span class="muted" style="font-size:11px">' + esc(c.state) + "</span>" : "") + "</td><td>" + c.why.map(function (w) { return "<b>" + esc(WHY[w[0]][0]) + "</b> — " + esc(w[1]); }).join("<br>") + "</td></tr>"; }).join("") + "</table></div>" + (R.flagged.length > 300 ? '<div class="muted" style="font-size:12px;margin-top:6px">Top 300 of ' + R.flagged.length + " — the Excel has all.</div>" : "") + "</div>";
+    if (TABV === "doms") h = '<div class="card"><div class="tbw"><table class="tb"><tr><th>Domain</th><th class="n">Claims</th><th class="n">Stores</th><th class="n">Flagged</th><th>Note</th></tr>' + R.doms.slice(0, 200).map(function (d) { return "<tr><td><b>" + esc(d.dom) + '</b></td><td class="n">' + d.n + '</td><td class="n">' + d.ns + '</td><td class="n">' + d.flag + "</td><td>" + [d.kind, d.look ? "looks like " + d.look : "", MX[d.dom] === false ? "no MX" : MX[d.dom] === true ? "MX ok" : ""].filter(Boolean).map(esc).join(" · ") + "</td></tr>"; }).join("") + "</table></div></div>";
+    if (TABV === "stores") h = '<div class="card"><div class="tbw"><table class="tb"><tr><th>Store</th><th>State</th><th class="n">Claims</th><th class="n">Flagged</th><th class="n">High</th>' + (R.hasAmt ? '<th class="n">Discount</th>' : "") + "</tr>" + R.stores.slice(0, 200).map(function (s) { return "<tr><td><b>" + esc(s.dealer || s.code) + "</b>" + (s.code && s.dealer ? '<br><span class="muted" style="font-size:11px">' + esc(s.code) + "</span>" : "") + "</td><td>" + esc(s.state) + '</td><td class="n">' + s.n + '</td><td class="n">' + s.flag + '</td><td class="n">' + s.H + "</td>" + (R.hasAmt ? '<td class="n">' + rs(s.amt) + "</td>" : "") + "</tr>"; }).join("") + "</table></div></div>";
+    $("tv").innerHTML = h;
+  }
+  function mxCheck() {
+    var D = RES.doms.filter(function (d) { return d.kind !== "free" && d.kind !== "throw-away" && MX[d.dom] == null; }).slice(0, 300), i = 0, done = 0, b = $("mx");
+    if (!D.length) return toast("All company domains are checked.");
+    b.disabled = true;
+    var next = function () {
+      if (i >= D.length) return;
+      var d = D[i++].dom;
+      fetch("https://dns.google/resolve?name=" + encodeURIComponent(d) + "&type=MX").then(function (r) { return r.json(); }).then(function (j) { MX[d] = j.Status === 0 && (j.Answer || []).some(function (a) { return a.type === 15; }); }).catch(function () { }).then(function () { done++; b.textContent = "🌐 Checked " + done + " / " + D.length; if (done === D.length) { var bad = D.filter(function (x) { return MX[x.dom] === false; }).length; toast(bad ? bad + " domain(s) can't receive email" : "Every domain can receive email"); run(); } else next(); });
+    };
+    for (var k = 0; k < 6; k++) next();
+  }
+  function exportXl() {
+    var R = RES, hd = ["Risk score", "Tier", "Email", "Domain", "IMEI", "Mobile (last 4)", "Company", "Retailer code", "Retailer", "State", "Date", "Discount", "Reasons", "Details"];
+    var fr = function (c) { return [c.score, { H: "High", M: "Medium", L: "Low" }[c.tier] || "", c.email, c.dom, c.imei, c.mob ? "…" + c.mob.slice(-4) : "", c.company, c.code, c.dealer, c.state, c.date, c.amt || "", c.why.map(function (w) { return WHY[w[0]][0]; }).join(", "), c.why.map(function (w) { return w[1]; }).join("; ")]; };
+    download(xlsx([{ name: "Flagged claims", rows: [hd].concat(R.flagged.map(fr)) }, { name: "Domains", rows: [["Domain", "Claims", "Stores", "Flagged", "High risk", "Type", "Looks like", "Can receive email"]].concat(R.doms.map(function (d) { return [d.dom, d.n, d.ns, d.flag, d.H, d.kind, d.look, MX[d.dom] == null ? "" : MX[d.dom] ? "Yes" : "No"]; })) }, { name: "Stores", rows: [["Retailer code", "Retailer", "State", "Claims", "Flagged", "High risk", "Discount on flagged"]].concat(R.stores.map(function (s) { return [s.code, s.dealer, s.state, s.n, s.flag, s.H, Math.round(s.amt)]; })) }, { name: "All claims", rows: [hd].concat(R.C.slice(0, 100000).map(fr)) }]), "Corporate_offer_check_" + new Date().toISOString().slice(0, 10) + ".xlsx");
+    api({ action: "tl-use", tool: "b2bshield" });
+  }
+  function aiNote() {
+    var R = RES, box = $("aio"); box.innerHTML = '<div class="loading"><div class="spin"></div>The AI is reading the totals…</div>';
+    var ctx = { claims: R.C.length, flagged: R.flagged.length, high: R.flagged.filter(function (c) { return c.tier === "H"; }).length, discountOnFlagged: R.hasAmt ? Math.round(R.amt) : null, approvedListGiven: R.APR.length > 0,
+      byReason: Object.keys(R.reasons).map(function (k) { return { reason: WHY[k][0], claims: R.reasons[k].n }; }),
+      suspiciousDomains: R.doms.filter(function (d) { return d.flag; }).slice(0, 15).map(function (d) { return { domain: d.dom, claims: d.n, stores: d.ns, flagged: d.flag, type: d.kind, looksLike: d.look }; }),
+      topStores: R.stores.slice(0, 10).map(function (s) { return { store: s.dealer || s.code, state: s.state, claims: s.n, flagged: s.flag, high: s.H }; }) };
+    api({ action: "ai-ask", question: "You are the vivo India Business Innovation team's analyst. vivo runs a B2B corporate offer in the vChat retailer app: employees of approved companies get a discount after an OTP is sent to their corporate email. From these check results, write a short note for vivo management: 1) the headline (how many claims look like misuse and how much discount), 2) the main abuse patterns and what they suggest, 3) which stores, states and domains to act on first, 4) concrete fixes for the app and process (domain whitelist, MX check, one email per N phones, mobile binding, store caps, audit). Short bullet points, Indian number format, no invented numbers.", context: JSON.stringify(ctx).slice(0, 12000), history: [] })
+      .then(function (r) { box.innerHTML = r.ok ? '<div class="ans" style="margin-top:10px">' + esc(r.text) + '</div><div class="row" style="margin-top:8px"><button class="btn sec grow" id="cp">📋 Copy note</button></div>' : '<div class="err" style="margin-top:8px">' + esc(r.error || "AI busy — try again") + "</div>"; if ($("cp")) $("cp").onclick = function () { navigator.clipboard.writeText(r.text).then(function () { toast("Copied"); }); }; }, function () { box.innerHTML = '<div class="err" style="margin-top:8px">No connection — try again.</div>'; });
+  }
+  window.__pageBack = function () { if (RES) { RES = null; step2(); return true; } if (FILE) { FILE = null; step1(); return true; } return false; };
+  start();
+})();
+</script>
+</body>
+</html>

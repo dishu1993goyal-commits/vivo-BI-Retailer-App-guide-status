@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Double-Claim Hunter</title>
+<style>
+/*@@CSS@@*/
+label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:10px 0 4px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cbx{display:flex;gap:8px;align-items:flex-start;font-size:13.5px;margin-top:8px;cursor:pointer}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px}
+.tl{background:var(--card);border-radius:14px;padding:12px;box-shadow:0 1px 8px rgba(20,24,51,.06)}.tl b{display:block;font-size:22px}.tl span{font-size:12px;color:var(--mut)}
+.tb{width:100%;border-collapse:collapse;font-size:12.5px;background:var(--card)}
+.tb th{background:#F3F4FA;text-align:left;padding:7px 8px;font-size:11px;color:var(--mut);position:sticky;top:0}
+.tb td{padding:6px 8px;border-top:1px solid #EEF0F6;vertical-align:top}.tb td.n,.tb th.n{text-align:right;font-variant-numeric:tabular-nums}
+.tbw{overflow:auto;max-height:420px;margin-top:8px;border-radius:12px;border:1px solid #EEF0F6}
+.bar3{display:flex;align-items:center;gap:8px;font-size:12.5px;margin-top:6px}.bar3 .tr{flex:1;height:9px;background:#EEF0F6;border-radius:99px;overflow:hidden}.bar3 .tr i{display:block;height:100%;background:#E05757}
+.src{border:1px solid #EEF0F6;border-radius:12px;padding:10px;margin-top:8px}
+.src .hd{display:flex;gap:8px;align-items:center}.src .hd b{flex:1;font-size:13.5px;word-break:break-all}
+.pill{display:inline-block;border-radius:99px;padding:1px 8px;font-size:11px;font-weight:700}
+.pill.pay{background:#EAF2FF;color:#2F6FD6}.pill.back{background:#FFF0E6;color:#C25E00}
+.pay1{font-size:12px;line-height:1.5}.pay1 s{color:var(--mut)}
+.rs{color:#E05757;font-weight:700}
+.ans{font-size:13.5px;line-height:1.55;white-space:pre-wrap}
+.guide-a{color:#fff;text-decoration:none;font-size:12px;border:1px solid rgba(255,255,255,.5);border-radius:99px;padding:3px 10px}
+.x{border:0;background:none;color:var(--mut);font-size:16px;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="hero">
+  <div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><a class="guide-a" href="guide.html#dclaim">📘 How to</a></div>
+  <h1>🧾 Double-Claim Hunter</h1><p>Finds IMEIs paid more than once — across schemes, stores, states and finance rollbacks — and the money you can recover</p>
+</div>
+<div class="wrap" id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var VIEW = $("view"), SRC = [], RES = null, MAPS = ls("dc-maps") || {}, OPT = Object.assign({ same: true, store: true, state: true, stack: true, back: true, backAll: true, bad: true, codeState: true }, ls("dc-opt") || {}), ALLOW = ls("dc-allow") || {};
+  var PAYF = [["imei", "IMEI *", /imei|serial/], ["amount", "Amount paid *", /amount|payout|incentive|cash.?back|support|value|amt|\brs\b|₹|inr|claim/], ["scheme", "Scheme / programme", /scheme|program|offer|activity|campaign|claim.?type|payout.?type/], ["dealerCode", "Dealer / retailer code", /dealer.?code|retailer.?(id|code|no)|outlet.?code|store.?code|\brid\b|party.?code/], ["dealer", "Dealer / retailer name", /(dealer|retailer|outlet|store|party|firm).*name|^dealer$|^retailer$|^store$/], ["state", "State / state company", /state|company|region|zone/], ["date", "Payout or sale date", /pay.*date|date|month|period|invoice/]];
+  var BACKF = [["imei", "IMEI *", /imei|serial/], ["date", "Rollback / return date", /date|rollback|return|cancel|unblock/], ["reason", "Reason / type", /reason|type|remark|status/]];
+  var STATE_CODES = { BR: "Bihar", GJ: "Gujarat", AP: "Telangana (AP & TS)", TS: "Telangana (AP & TS)", NE: "North East", MHA: "Maharashtra · Aurangabad", MHN: "Maharashtra · Nagpur", MHM: "Maharashtra · Mumbai", MHP: "Maharashtra · Pune" };
+  var XL = null;
+  function xl() { return XL || (XL = new Promise(function (res, rej) { var s = document.createElement("script"); s.src = "/vendor/xlsx.full.min.js"; s.onload = res; s.onerror = function () { XL = null; rej(new Error("Couldn't load the Excel reader — check the internet connection.")); }; document.head.appendChild(s); })); }
+  function day(v) {   // → "YYYY-MM-DD" or ""
+    if (v == null || v === "") return "";
+    if (v instanceof Date && !isNaN(v)) return new Date(v.getTime() - v.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    if (typeof v === "number" && v > 20000 && v < 80000) return new Date(Math.round((v - 25569) * 864e5)).toISOString().slice(0, 10);
+    var s = String(v).trim(), m;
+    if ((m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(s))) return m[1] + "-" + m[2].padStart(2, "0") + "-" + m[3].padStart(2, "0");
+    if ((m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/.exec(s))) { var y = m[3].length === 2 ? "20" + m[3] : m[3]; return y + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0"); }
+    var MO = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+    if ((m = /^(\d{1,2})[-\s/]([a-z]{3})[a-z]*[-\s/,]+(\d{2,4})/i.exec(s)) && MO[m[2].toLowerCase()]) { var y2 = m[3].length === 2 ? "20" + m[3] : m[3]; return y2 + "-" + String(MO[m[2].toLowerCase()]).padStart(2, "0") + "-" + m[1].padStart(2, "0"); }
+    if ((m = /^([a-z]{3})[a-z]*[-\s/,]+(\d{2,4})$/i.exec(s)) && MO[m[1].toLowerCase()]) { var y3 = m[2].length === 2 ? "20" + m[2] : m[2]; return y3 + "-" + String(MO[m[1].toLowerCase()]).padStart(2, "0") + "-01"; }
+    if (/^\d{5}(\.\d+)?$/.test(s)) return day(+s);
+    return "";
+  }
+  function money(v) { if (typeof v === "number") return v; var n = parseFloat(String(v == null ? "" : v).replace(/[₹,\s]|rs\.?|inr/gi, "")); return isNaN(n) ? 0 : n; }
+  var rs = function (n) { return "₹" + Math.round(n || 0).toLocaleString("en-IN"); };
+  function luhn(s) { var sum = 0; for (var i = 0; i < s.length; i++) { var d = +s[s.length - 1 - i]; if (i % 2) { d *= 2; if (d > 9) d -= 9; } sum += d; } return sum % 10 === 0; }
+  function stateOf(st, code) {
+    st = String(st || "").trim(); if (st) return st;
+    if (!OPT.codeState) return "";
+    var c = String(code || "").trim().toUpperCase(); if (!/^[A-Z]{2}/.test(c)) return "";
+    if (c.slice(0, 2) === "MH") return STATE_CODES[c.slice(0, 3)] || "Maharashtra (" + c.slice(0, 3) + ")";
+    return STATE_CODES[c.slice(0, 2)] || c.slice(0, 2);
+  }
+  function start() {
+    if (!AUTH || !AUTH.token) { VIEW.innerHTML = '<div class="err">Please log in first.</div>'; return; }
+    api({ action: "tl-use", tool: "dclaim" });
+    step1();
+  }
+  // ---------- 1 · files ----------
+  function step1() {
+    var pays = SRC.filter(function (s) { return s.kind === "pay"; }), backs = SRC.filter(function (s) { return s.kind === "back"; });
+    var h = '<div class="card"><h3>📤 Payout files</h3><div class="muted" style="font-size:13px">Add every payout list you want to check together — sell-out schemes, affordability / bank cashback, B2B corporate offer, upgrade partners, sales-team incentives — from one state or all 24. Each sheet with an IMEI column becomes one list. Files are read on this phone and are not uploaded.</div>' +
+      pays.map(srcCard).join("") +
+      '<div class="row" style="margin-top:10px"><button class="btn pri grow" id="addp">＋ Add payout files</button><button class="btn ghost" id="sm">⬇ Sample</button></div></div>' +
+      '<div class="card"><h3>↩️ Rollbacks and returns <span class="muted" style="font-size:12px;font-weight:400">(optional)</span></h3><div class="muted" style="font-size:13px">IMEIs whose sale was reversed: finance rollbacks / IMEI unblock, sales returns, cancelled EMIs. A payout on any of these IMEIs can be recovered.</div>' +
+      backs.map(srcCard).join("") +
+      '<div class="row" style="margin-top:10px"><button class="btn sec grow" id="addb">＋ Add rollback / return file</button></div></div>';
+    if (pays.length) h += rulesCard() + '<div class="row" style="margin-top:4px"><button class="btn pri grow" id="go">🔎 Hunt double claims</button></div>';
+    else h += '<div class="card"><h3>What it finds</h3><div class="muted" style="font-size:13px;line-height:1.6">• <b>Paid twice in the same scheme</b> — the same IMEI on two lines or two months<br>• <b>Paid to two stores</b> — one IMEI claimed by different dealers<br>• <b>Paid in two states</b> — one IMEI in two state companies’ payouts<br>• <b>Stacked schemes</b> — one IMEI in two schemes that can’t be combined (you choose which pairs are allowed)<br>• <b>Paid after a rollback</b> — the sale was reversed, the payout wasn’t<br>• <b>Invalid IMEI paid</b> — not 15 digits or wrong check digit<br>For each case you get the amount at risk, a state-wise and dealer-wise summary, and one Excel sheet per state to send for recovery.</div></div>';
+    VIEW.innerHTML = h + '<div id="out"></div>';
+    $("addp").onclick = function () { pick("pay"); }; $("addb").onclick = function () { pick("back"); };
+    $("sm").onclick = sample;
+    if ($("go")) $("go").onclick = run;
+    wireSrc(); wireRules();
+  }
+  function fieldsOf(s) { return s.kind === "pay" ? PAYF : BACKF; }
+  function srcCard(s) {
+    var F = fieldsOf(s), miss = F.filter(function (f) { return /\*/.test(f[1]) && s.map[f[0]] < 0; });
+    return '<div class="src" data-s="' + s.id + '"><div class="hd"><span class="pill ' + s.kind + '">' + (s.kind === "pay" ? "Payout" : "Rollback") + "</span><b>" + esc(s.file) + (s.sheet ? " · " + esc(s.sheet) : "") + '</b><span class="muted" style="font-size:12px">' + s.body.length.toLocaleString("en-IN") + ' rows</span><button class="x" data-del="' + s.id + '" title="Remove">✕</button></div>' +
+      (s.kind === "pay" ? '<label class="lb">Name of this list (used when the sheet has no scheme column)</label><input class="tx" data-lab="' + s.id + '" value="' + esc(s.label) + '">' : "") +
+      (miss.length ? '<div class="err" style="margin-top:6px">Choose the ' + miss.map(function (f) { return f[1].replace(" *", ""); }).join(" and ") + " column.</div>" : "") +
+      '<details' + (miss.length ? " open" : "") + '><summary class="muted" style="font-size:12.5px;margin-top:6px;cursor:pointer">Columns</summary><div class="g2">' + F.map(function (f) { return '<div><label class="lb">' + f[1] + '</label><select class="tx" data-m="' + s.id + ":" + f[0] + '"><option value="-1">— not in the sheet —</option>' + s.head.map(function (x, i) { return '<option value="' + i + '"' + (s.map[f[0]] === i ? " selected" : "") + ">" + esc(x || "Column " + (i + 1)) + "</option>"; }).join("") + "</select></div>"; }).join("") + "</div></details></div>";
+  }
+  function wireSrc() {
+    [].forEach.call(VIEW.querySelectorAll("[data-del]"), function (b) { b.onclick = function () { SRC = SRC.filter(function (s) { return s.id !== b.dataset.del; }); step1(); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-lab]"), function (i) { i.oninput = function () { var s = SRC.find(function (x) { return x.id === i.dataset.lab; }); if (s) s.label = i.value.trim(); }; });
+    [].forEach.call(VIEW.querySelectorAll("[data-m]"), function (sel) { sel.onchange = function () { var p = sel.dataset.m.split(":"), s = SRC.find(function (x) { return x.id === p[0]; }); if (!s) return; s.map[p[1]] = +sel.value; var k = s.kind + ":" + p[1]; MAPS[k] = +sel.value >= 0 ? s.head[+sel.value] : null; ls("dc-maps", MAPS); step1(); }; });
+  }
+  function rulesCard() {
+    var c = function (k, t) { return '<label class="cbx"><input type="checkbox" data-o="' + k + '"' + (OPT[k] ? " checked" : "") + "><span>" + t + "</span></label>"; };
+    return '<div class="card"><h3>⚙️ Rules</h3>' + c("same", "Same IMEI paid twice in the same scheme") + c("store", "Same IMEI paid to two different stores") + c("state", "Same IMEI paid in two different states") + c("stack", "Same IMEI in two schemes that can’t be combined <span class=\"muted\">(you mark allowed pairs after the check)</span>") + c("back", "Payout on an IMEI that was rolled back or returned") + c("backAll", "…count it even when the payout was made before the rollback date") + c("bad", "Invalid IMEI paid (not 15 digits or wrong check digit)") + c("codeState", "No state column? Read the state from the first letters of the dealer code (BR = Bihar, MHP = Pune…)") + "</div>";
+  }
+  function wireRules() { [].forEach.call(VIEW.querySelectorAll("[data-o]"), function (c) { c.onchange = function () { OPT[c.dataset.o] = c.checked; ls("dc-opt", OPT); }; }); }
+  function pick(kind) {
+    var inp = document.createElement("input"); inp.type = "file"; inp.accept = ".xlsx,.xls,.csv"; inp.multiple = true;
+    inp.onchange = function () {
+      var files = [].slice.call(inp.files || []); if (!files.length) return;
+      VIEW.insertAdjacentHTML("afterbegin", '<div class="loading" id="ld"><div class="spin"></div>Reading ' + files.length + " file(s)…</div>");
+      xl().then(function () { return Promise.all(files.map(function (f) { return f.arrayBuffer().then(function (buf) { return readBook(f.name, buf, kind); }); })); })
+        .then(function (lists) { var n = 0; lists.forEach(function (l) { n += l.length; SRC = SRC.concat(l); }); if (!n) toast("No sheet with an IMEI column was found."); step1(); })
+        .catch(function (e) { if ($("ld")) $("ld").remove(); toast(e.message || "Couldn't read the file."); });
+    };
+    inp.click();
+  }
+  function readBook(name, buf, kind) {
+    var wb = window.XLSX.read(buf, { type: "array", cellDates: false }), out = [];
+    wb.SheetNames.forEach(function (sn) {
+      var rows = window.XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: "", raw: true });
+      var hi = rows.findIndex(function (r, i) { return i < 30 && r.filter(function (v) { return String(v).trim(); }).length >= 2 && r.some(function (v) { v = String(v).trim(); return /imei/i.test(v) && v.length < 30; }); });
+      if (hi < 0) return;
+      var head = rows[hi].map(function (x) { return String(x).trim(); }), body = rows.slice(hi + 1).filter(function (r) { return r.some(function (v) { return String(v).trim(); }); });
+      var k = /rollback|roll back|return|unblock|cancel|reversal|refund/i.test(sn + " " + name) && kind === "pay" ? "back" : kind;
+      out.push(makeSrc(name, wb.SheetNames.length > 1 ? sn : "", head, body.slice(0, 300000), k));
+    });
+    return out;
+  }
+  function makeSrc(file, sheet, head, body, kind) {
+    var s = { id: uid(), file: file, sheet: sheet, head: head, body: body, kind: kind, map: {}, label: (sheet || file).replace(/\.\w+$/, "").slice(0, 60) };
+    var F = fieldsOf(s), used = {};
+    F.forEach(function (f) {
+      var saved = MAPS[kind + ":" + f[0]], i = saved ? head.indexOf(saved) : -1;
+      var EX = { amount: /date|month|period|code|\bno\b|\bid\b|name|type|status|mode/, scheme: /date|code|amount/, state: /code/, date: /amount|value/ }[f[0]];
+      var ok = function (hh, k) { hh = hh.toLowerCase(); return !used[k] && f[2].test(hh) && !(EX && EX.test(hh)); };
+      if (i < 0 && f[0] === "amount") i = head.findIndex(function (hh, k) { return ok(hh, k) && /amount|amt/.test(hh.toLowerCase()); });
+      if (i < 0) i = head.findIndex(ok);
+      if (f[0] === "dealer" && i >= 0 && i === s.map.dealerCode) i = -1;
+      s.map[f[0]] = i; if (i >= 0) used[i] = 1;
+    });
+    return s;
+  }
+  function sample() {
+    var pay1 = [["IMEI", "Scheme", "Dealer Code", "Dealer Name", "State", "Payout Date", "Payout Amount"], ["356938035643809", "Sell-out scheme Oct", "BRE010294", "Shree Mobiles", "Bihar", "2026-11-05", 500], ["356938035643809", "Sell-out scheme Oct", "BRE010294", "Shree Mobiles", "Bihar", "2026-12-05", 500], ["356938035643817", "Sell-out scheme Oct", "BRE010300", "Raj Telecom", "Bihar", "2026-11-05", 750], ["356938035643825", "Sell-out scheme Oct", "BRE010300", "Raj Telecom", "Bihar", "2026-11-05", 400], ["356938035643833", "Sell-out scheme Oct", "BRE010311", "New Galaxy", "Bihar", "2026-11-05", 600]];
+    var pay2 = [["IMEI", "Program", "Retailer Code", "Retailer Name", "Cashback (Rs)", "Date"], ["356938035643817", "Bank cashback", "BRE010300", "Raj Telecom", 1000, "2026-10-28"], ["356938035643817", "B2B corporate offer", "GJA020111", "Om Mobile", 1500, "2026-10-30"], ["35693803564384", "Bank cashback", "BRE010311", "New Galaxy", 800, "2026-10-29"]];
+    var back = [["IMEI", "Rollback Date", "Reason"], ["356938035643825", "2026-10-20", "Finance rollback (IMEI unblock)"]];
+    download(xlsx([{ name: "Sell-out scheme", rows: pay1 }, { name: "Affordability", rows: pay2 }, { name: "Rollbacks", rows: back }]), "Double_claim_sample.xlsx");
+  }
+  // ---------- 2 · hunt ----------
+  function run() {
+    var bad = SRC.find(function (s) { return fieldsOf(s).some(function (f) { return /\*/.test(f[1]) && s.map[f[0]] < 0; }); });
+    if (bad) return toast("Choose the IMEI and amount columns in " + bad.file + ".");
+    var clean = function (v) { return String(v == null ? "" : v).replace(/\.0+$/, "").replace(/\D/g, ""); };
+    var P = [], seq = 0;
+    SRC.filter(function (s) { return s.kind === "pay"; }).forEach(function (s) {
+      var g = function (r, k) { var i = s.map[k]; return i >= 0 ? r[i] : ""; };
+      s.body.forEach(function (r) {
+        var imei = clean(g(r, "imei")); if (!imei) return;
+        var code = String(g(r, "dealerCode")).trim();
+        P.push({ i: seq++, imei: imei, amt: money(g(r, "amount")), scheme: String(g(r, "scheme")).trim() || s.label || s.file, code: code, dealer: String(g(r, "dealer")).trim(), state: stateOf(g(r, "state"), code), date: day(g(r, "date")), list: s.label || s.file, why: [], risk: false });
+      });
+    });
+    var B = {};
+    SRC.filter(function (s) { return s.kind === "back"; }).forEach(function (s) {
+      s.body.forEach(function (r) { var imei = clean(r[s.map.imei]); if (!imei) return; var d = s.map.date >= 0 ? day(r[s.map.date]) : "", why = s.map.reason >= 0 ? String(r[s.map.reason]).trim() : ""; if (!B[imei] || (d && (!B[imei].date || d < B[imei].date))) B[imei] = { date: d, why: why || "Rollback / return" }; });
+    });
+    var by = {}; P.forEach(function (p) { (by[p.imei] = by[p.imei] || []).push(p); });
+    var pairs = {}, cases = [];
+    Object.keys(by).forEach(function (imei) {
+      var L = by[imei].sort(function (a, b) { return (a.date || "9999") < (b.date || "9999") ? -1 : (a.date || "9999") > (b.date || "9999") ? 1 : a.i - b.i; });
+      var kept = [];
+      L.forEach(function (p) {
+        var stor = (p.code || p.dealer).toUpperCase();
+        kept.forEach(function (k) {
+          var kst = (k.code || k.dealer).toUpperCase();
+          if (k.scheme === p.scheme) { if (OPT.same) p.why.push(["Paid twice, same scheme", "also paid " + (k.date ? "on " + k.date : "earlier") + " in " + k.scheme]); }
+          else {
+            var key = [k.scheme, p.scheme].sort().join(" ⟷ ");
+            pairs[key] = pairs[key] || { a: [k.scheme, p.scheme].sort()[0], b: [k.scheme, p.scheme].sort()[1], n: 0, amt: 0 }; pairs[key].n++; pairs[key].amt += p.amt;
+            if (OPT.stack && !ALLOW[key]) p.why.push(["Stacked schemes", "also paid in " + k.scheme]);
+          }
+          if (OPT.store && stor && kst && stor !== kst) p.why.push(["Paid to two stores", "also paid to " + (k.dealer || k.code)]);
+          if (OPT.state && p.state && k.state && p.state.toLowerCase() !== k.state.toLowerCase()) p.why.push(["Paid in two states", "also paid in " + k.state]);
+        });
+        if (OPT.back && B[imei] && (OPT.backAll || !B[imei].date || !p.date || p.date >= B[imei].date)) p.why.push(["Paid after rollback", B[imei].why + (B[imei].date ? " on " + B[imei].date : "")]);
+        if (OPT.bad && (imei.length !== 15 || !luhn(imei))) p.why.push(["Invalid IMEI paid", imei.length !== 15 ? imei.length + " digits" : "check digit wrong"]);
+        var seen = {}; p.why = p.why.filter(function (w) { var k2 = w[0] + w[1]; if (seen[k2]) return false; seen[k2] = 1; return true; });
+        if (p.why.length) p.risk = true; else kept.push(p);
+        if (!p.risk && !kept.length) kept.push(p);
+      });
+      var flagged = L.filter(function (p) { return p.risk; });
+      if (flagged.length) cases.push({ imei: imei, pays: L, flagged: flagged, amt: flagged.reduce(function (a, p) { return a + p.amt; }, 0), back: B[imei] || null });
+    });
+    cases.sort(function (a, b) { return b.amt - a.amt; });
+    var flaggedP = P.filter(function (p) { return p.risk; }), reasons = {}, st = {}, dl = {};
+    flaggedP.forEach(function (p) { p.why.forEach(function (w) { var r = reasons[w[0]] = reasons[w[0]] || { n: 0, amt: 0 }; r.n++; r.amt += p.amt; }); });
+    P.forEach(function (p) {
+      var s = st[p.state || "(no state)"] = st[p.state || "(no state)"] || { state: p.state || "(no state)", pays: 0, paid: 0, cases: 0, amt: 0 }; s.pays++; s.paid += p.amt; if (p.risk) { s.cases++; s.amt += p.amt; }
+      var k = p.code || p.dealer || "(no dealer)", d = dl[k] = dl[k] || { code: p.code, dealer: p.dealer, state: p.state, pays: 0, cases: 0, amt: 0 }; d.pays++; if (p.risk) { d.cases++; d.amt += p.amt; }
+    });
+    RES = { P: P, cases: cases, flagged: flaggedP, reasons: reasons, states: Object.keys(st).map(function (k) { return st[k]; }).sort(function (a, b) { return b.amt - a.amt; }), dealers: Object.keys(dl).map(function (k) { return dl[k]; }).filter(function (d) { return d.cases; }).sort(function (a, b) { return b.amt - a.amt; }), pairs: Object.keys(pairs).map(function (k) { return Object.assign({ key: k }, pairs[k]); }).sort(function (a, b) { return b.n - a.n; }), backN: Object.keys(B).length, paid: P.reduce(function (a, p) { return a + p.amt; }, 0), atRisk: flaggedP.reduce(function (a, p) { return a + p.amt; }, 0) };
+    window.__DC = RES;
+    draw();
+  }
+  function draw() {
+    var R = RES, mx = Math.max.apply(null, [1].concat(Object.keys(R.reasons).map(function (k) { return R.reasons[k].amt; })));
+    var h = '<div class="tiles"><div class="tl"><b>' + R.P.length.toLocaleString("en-IN") + "</b><span>payout lines checked · " + rs(R.paid) + '</span></div><div class="tl"><b class="rs">' + rs(R.atRisk) + "</b><span>at risk (" + (R.paid ? Math.round(R.atRisk / R.paid * 1000) / 10 : 0) + '% of paid)</span></div><div class="tl"><b>' + R.cases.length.toLocaleString("en-IN") + '</b><span>IMEIs with a double claim</span></div><div class="tl"><b>' + R.states.filter(function (s) { return s.cases; }).length + "</b><span>states · " + R.dealers.length + " dealers involved</span></div></div>";
+    h += '<div class="card"><h3>Why payouts were flagged</h3>' + (Object.keys(R.reasons).length ? Object.keys(R.reasons).sort(function (a, b) { return R.reasons[b].amt - R.reasons[a].amt; }).map(function (k) { var r = R.reasons[k]; return '<div class="bar3"><span style="width:160px">' + esc(k) + '</span><span class="tr"><i style="width:' + Math.max(2, Math.round(r.amt / mx * 100)) + '%"></i></span><b>' + rs(r.amt) + '</b><span class="muted">' + r.n + "</span></div>"; }).join("") + '<div class="muted" style="font-size:11.5px;margin-top:6px">One payout can have more than one reason; the total at risk counts it once. The earliest payout on each IMEI is treated as the genuine one.</div>' : '<div class="muted">No double claims found with these rules. 👍</div>') + "</div>";
+    if (R.pairs.length) h += '<div class="card"><h3>Schemes paid on the same IMEI</h3><div class="muted" style="font-size:12.5px">Tick the pairs your scheme letters allow together (for example a sell-out scheme plus bank cashback). Ticked pairs are not counted as double claims.</div><div class="tbw"><table class="tb"><tr><th>Allowed</th><th>Scheme pair</th><th class="n">IMEIs</th><th class="n">Second payout</th></tr>' + R.pairs.slice(0, 60).map(function (p) { return '<tr><td><input type="checkbox" data-al="' + esc(p.key) + '"' + (ALLOW[p.key] ? " checked" : "") + "></td><td>" + esc(p.a) + " <b>+</b> " + esc(p.b) + '</td><td class="n">' + p.n + '</td><td class="n">' + rs(p.amt) + "</td></tr>"; }).join("") + "</table></div></div>";
+    h += '<div class="card"><h3>State-wise</h3><div class="tbw"><table class="tb"><tr><th>State</th><th class="n">Lines</th><th class="n">Flagged</th><th class="n">At risk</th></tr>' + R.states.map(function (s) { return "<tr><td><b>" + esc(s.state) + '</b></td><td class="n">' + s.pays + '</td><td class="n">' + s.cases + '</td><td class="n' + (s.amt ? " rs" : "") + '">' + rs(s.amt) + "</td></tr>"; }).join("") + "</table></div></div>";
+    if (R.dealers.length) h += '<div class="card"><h3>Dealers — most money at risk first</h3><div class="tbw"><table class="tb"><tr><th>Dealer</th><th>State</th><th class="n">Flagged</th><th class="n">At risk</th></tr>' + R.dealers.slice(0, 150).map(function (d) { return "<tr><td><b>" + esc(d.dealer || d.code) + "</b>" + (d.code && d.dealer ? '<br><span class="muted" style="font-size:11px">' + esc(d.code) + "</span>" : "") + "</td><td>" + esc(d.state) + '</td><td class="n">' + d.cases + '</td><td class="n rs">' + rs(d.amt) + "</td></tr>"; }).join("") + "</table></div></div>";
+    if (R.cases.length) h += '<div class="card"><h3>Cases — biggest first</h3><div class="tbw"><table class="tb"><tr><th>IMEI</th><th>Payouts (struck = genuine)</th><th class="n">At risk</th></tr>' + R.cases.slice(0, 300).map(function (c) { return "<tr><td>" + esc(c.imei) + (c.back ? '<br><span class="pill back">rolled back</span>' : "") + '</td><td class="pay1">' + c.pays.map(function (p) { var t = esc(p.scheme) + " · " + esc(p.dealer || p.code || "—") + (p.state ? " · " + esc(p.state) : "") + (p.date ? " · " + p.date : "") + " · " + rs(p.amt); return p.risk ? "<b>" + t + "</b><br><span class=\"muted\">" + p.why.map(function (w) { return esc(w[0]) + " — " + esc(w[1]); }).join("; ") + "</span>" : "<s>" + t + "</s>"; }).join("<br>") + '</td><td class="n rs">' + rs(c.amt) + "</td></tr>"; }).join("") + "</table></div>" + (R.cases.length > 300 ? '<div class="muted" style="font-size:12px;margin-top:6px">Showing the top 300 of ' + R.cases.length + " — the Excel has all.</div>" : "") + "</div>";
+    h += '<div class="card"><div class="row"><button class="btn ok grow" id="xl">⬇ Excel (one sheet per state)</button><button class="btn pri grow" id="ai">✨ AI note for management</button></div><div id="aio"></div><div class="muted" style="font-size:12px;margin-top:6px">The AI gets only totals by reason, state and dealer — no IMEIs.</div></div>';
+    $("out").innerHTML = h;
+    [].forEach.call($("out").querySelectorAll("[data-al]"), function (c) { c.onchange = function () { if (c.checked) ALLOW[c.dataset.al] = 1; else delete ALLOW[c.dataset.al]; ls("dc-allow", ALLOW); run(); }; });
+    $("xl").onclick = exportXl; $("ai").onclick = aiNote;
+    $("out").scrollIntoView({ behavior: "smooth" });
+  }
+  function exportXl() {
+    var R = RES, hd = ["IMEI", "Scheme", "List", "Dealer code", "Dealer", "State", "Date", "Amount", "Genuine / at risk", "Reasons", "Details"];
+    var fr = function (p) { return [p.imei, p.scheme, p.list, p.code, p.dealer, p.state, p.date, p.amt, p.risk ? "At risk" : "Genuine", p.why.map(function (w) { return w[0]; }).join(", "), p.why.map(function (w) { return w[1]; }).join("; ")]; };
+    var caseRows = []; R.cases.forEach(function (c) { c.pays.forEach(function (p) { caseRows.push(fr(p)); }); });
+    var sheets = [{ name: "Summary", rows: [["Double-Claim Hunter", new Date().toLocaleString("en-IN")], [], ["Payout lines checked", R.P.length], ["Total paid", Math.round(R.paid)], ["At risk", Math.round(R.atRisk)], ["IMEIs with a double claim", R.cases.length], ["Rollback / return IMEIs given", R.backN], [], ["Reason", "Payouts", "Amount"]].concat(Object.keys(R.reasons).map(function (k) { return [k, R.reasons[k].n, Math.round(R.reasons[k].amt)]; })) },
+      { name: "All cases", rows: [hd].concat(caseRows) },
+      { name: "State summary", rows: [["State", "Payout lines", "Total paid", "Flagged", "At risk"]].concat(R.states.map(function (s) { return [s.state, s.pays, Math.round(s.paid), s.cases, Math.round(s.amt)]; })) },
+      { name: "Dealer summary", rows: [["Dealer code", "Dealer", "State", "Payout lines", "Flagged", "At risk"]].concat(R.dealers.map(function (d) { return [d.code, d.dealer, d.state, d.pays, d.cases, Math.round(d.amt)]; })) },
+      { name: "Scheme pairs", rows: [["Scheme A", "Scheme B", "IMEIs", "Second payout", "Allowed together"]].concat(R.pairs.map(function (p) { return [p.a, p.b, p.n, Math.round(p.amt), ALLOW[p.key] ? "Yes" : "No"]; })) }];
+    var used = {}; R.states.filter(function (s) { return s.cases; }).slice(0, 40).forEach(function (s) {
+      var nm = s.state.replace(/[\\/?*\[\]:]/g, " ").slice(0, 28) || "No state", base = nm, i = 2; while (used[nm]) nm = base.slice(0, 25) + " " + i++; used[nm] = 1;
+      var rows = []; R.cases.forEach(function (c) { if (c.pays.some(function (p) { return p.risk && p.state === s.state; })) c.pays.forEach(function (p) { rows.push(fr(p)); }); });
+      sheets.push({ name: nm, rows: [hd].concat(rows) });
+    });
+    download(xlsx(sheets), "Double_claims_" + new Date().toISOString().slice(0, 10) + ".xlsx");
+    api({ action: "tl-use", tool: "dclaim" });
+  }
+  function aiNote() {
+    var R = RES, box = $("aio"); box.innerHTML = '<div class="loading"><div class="spin"></div>The AI is reading the totals…</div>';
+    var ctx = { linesChecked: R.P.length, totalPaid: Math.round(R.paid), atRisk: Math.round(R.atRisk), imeisWithDoubleClaims: R.cases.length,
+      byReason: Object.keys(R.reasons).map(function (k) { return { reason: k, payouts: R.reasons[k].n, amount: Math.round(R.reasons[k].amt) }; }),
+      byState: R.states.filter(function (s) { return s.cases; }).slice(0, 24).map(function (s) { return { state: s.state, flagged: s.cases, atRisk: Math.round(s.amt), paid: Math.round(s.paid) }; }),
+      topDealers: R.dealers.slice(0, 10).map(function (d) { return { dealer: d.dealer || d.code, state: d.state, flagged: d.cases, atRisk: Math.round(d.amt) }; }),
+      schemePairsNotAllowed: R.pairs.filter(function (p) { return !ALLOW[p.key]; }).slice(0, 10).map(function (p) { return { pair: p.key, imeis: p.n, amount: Math.round(p.amt) }; }) };
+    api({ action: "ai-ask", question: "You are the vivo India Business Innovation team's analyst. From these double-claim results (IMEIs paid more than once across schemes, stores, states and finance rollbacks), write a short note for vivo management: 1) the headline (amount at risk, % of paid), 2) the 3 biggest patterns and what they suggest (system gap, scheme design gap or likely misuse), 3) which states and dealers to act on first, 4) recovery and prevention steps (payout system checks, scheme letter wording, vWork controls). Plain English, short bullet points, use ₹ and Indian number format, no invented numbers.", context: JSON.stringify(ctx).slice(0, 12000), history: [] })
+      .then(function (r) { box.innerHTML = r.ok ? '<div class="ans" style="margin-top:10px">' + esc(r.text) + '</div><div class="row" style="margin-top:8px"><button class="btn sec grow" id="cp">📋 Copy note</button></div>' : '<div class="err" style="margin-top:8px">' + esc(r.error || "AI busy — try again") + "</div>"; if ($("cp")) $("cp").onclick = function () { navigator.clipboard.writeText(r.text).then(function () { toast("Copied"); }); }; },
+        function () { box.innerHTML = '<div class="err" style="margin-top:8px">No connection — try again.</div>'; });
+  }
+  window.__pageBack = function () { if (RES) { RES = null; step1(); return true; } if (SRC.length) { SRC = []; step1(); return true; } return false; };
+  start();
+})();
+</script>
+</body>
+</html>

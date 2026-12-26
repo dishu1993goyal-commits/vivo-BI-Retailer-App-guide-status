@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Life Admin Radar</title>
+<style>
+/*@@CSS@@*/
+label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:10px 0 4px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.tl{background:var(--card);border-radius:14px;padding:10px;box-shadow:0 1px 8px rgba(20,24,51,.06);text-align:center}.tl b{display:block;font-size:22px}.tl span{font-size:11.5px;color:var(--mut)}
+.it{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid #EEF0F6}
+.it .ic{font-size:24px;width:32px;text-align:center}.it .bd{flex:1;font-size:13px}.it .bd b{font-size:14px}
+.ch{display:inline-block;border-radius:99px;padding:2px 9px;font-size:11.5px;font-weight:800;white-space:nowrap}.ch.od{background:#FDECEC;color:#C0392B}.ch.wk{background:#FFF3DC;color:#B7791F}.ch.mo{background:#EAF2FF;color:#2F6FD6}.ch.ok{background:#E8F7EF;color:#1E9E61}
+.seg2{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.seg2 button{border:1px solid #DDE0EF;background:var(--card);border-radius:99px;padding:5px 12px;font:inherit;font-size:12.5px;cursor:pointer}.seg2 button.on{background:#2F6FD6;color:#fff;border-color:#2F6FD6}
+.mini{border:0;background:none;font-size:15px;cursor:pointer;padding:2px 4px}
+.guide-a{color:#fff;text-decoration:none;font-size:12px;border:1px solid rgba(255,255,255,.5);border-radius:99px;padding:3px 10px}
+</style>
+</head>
+<body>
+<div class="hero">
+  <div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><a class="guide-a" href="guide.html#lifeadmin">📘 How to</a></div>
+  <h1>📅 Life Admin Radar</h1><p>Snap a bill, policy, warranty card or vehicle paper — the AI pulls out the due and renewal dates, and you get reminders in your calendar before anything lapses</p>
+</div>
+<div class="wrap" id="view"></div>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var V = $("view"), IT = ls("la-items") || [], F = "all", PEND = null;
+  var IC = { bill: "💡", insurance: "🛡️", warranty: "🧾", vehicle: "🚗", id: "🪪", subscription: "📺", fee: "🎒", loan: "🏦", other: "📌" };
+  var TN = { bill: "Bill", insurance: "Insurance", warranty: "Warranty", vehicle: "Vehicle", id: "ID / document", subscription: "Subscription", fee: "Fees", loan: "Loan / EMI", other: "Other" };
+  var today = function () { return new Date(Date.now() + 19800000).toISOString().slice(0, 10); };
+  var dd = function (d) { return Math.round((Date.parse(d) - Date.parse(today())) / 864e5); };
+  var rs = function (n) { return "₹" + Math.round(n || 0).toLocaleString("en-IN"); };
+  function next(x) { var L = [x.due, x.renew].filter(function (d) { return /^\d{4}-\d{2}-\d{2}$/.test(d || ""); }).sort(); return L[0] || ""; }
+  function chip(d) { if (!d) return '<span class="ch ok">no date</span>'; var n = dd(d); return n < 0 ? '<span class="ch od">' + -n + " day" + (n === -1 ? "" : "s") + " overdue</span>" : n === 0 ? '<span class="ch od">today</span>' : n <= 7 ? '<span class="ch wk">in ' + n + " day" + (n === 1 ? "" : "s") + "</span>" : n <= 30 ? '<span class="ch mo">in ' + n + " days</span>" : '<span class="ch ok">' + dLab(d) + "</span>"; }
+  function dLab(d) { var x = new Date(d + "T00:00:00Z"); return x.getUTCDate() + " " + x.toLocaleString("en", { month: "short", timeZone: "UTC" }) + " " + String(x.getUTCFullYear()).slice(2); }
+  function keep() { ls("la-items", IT); }
+  function shrink(file) { return new Promise(function (res) { var fr = new FileReader(); fr.onload = function () { var im = new Image(); im.onload = function () { var k = Math.min(1, 1400 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.8)); }; im.onerror = function () { res(null); }; im.src = fr.result; }; fr.readAsDataURL(file); }); }
+  function draw() {
+    if (PEND) return review();
+    var L = IT.slice().sort(function (a, b) { return (next(a) || "9999") < (next(b) || "9999") ? -1 : 1; }), od = L.filter(function (x) { var n = next(x); return n && dd(n) < 0; }).length, wk = L.filter(function (x) { var n = next(x); return n && dd(n) >= 0 && dd(n) <= 30; }).length;
+    var shown = L.filter(function (x) { return F === "all" || (F === "soon" ? next(x) && dd(next(x)) <= 30 : x.type === F); });
+    V.innerHTML = '<div class="tiles"><div class="tl"><b style="color:#C0392B">' + od + '</b><span>overdue</span></div><div class="tl"><b style="color:#B7791F">' + wk + '</b><span>in the next 30 days</span></div><div class="tl"><b>' + IT.length + "</b><span>tracked</span></div></div>" +
+      '<div class="card"><h3>➕ Add</h3><div class="row"><button class="btn pri grow" id="ph">📷 Photo of a document</button><button class="btn sec grow" id="tx">📋 Paste text / SMS</button><button class="btn ghost" id="mn">✏️ Type it</button></div><div class="muted" style="font-size:11.5px;margin-top:6px">Kept only on this phone. The AI reads the photo to find dates and keeps just the last 4 characters of any policy, account or ID number.</div></div>' +
+      '<div class="seg2" id="fl">' + [["all", "All"], ["soon", "Due soon"]].concat(Object.keys(TN).filter(function (k) { return IT.some(function (x) { return x.type === k; }); }).map(function (k) { return [k, IC[k] + " " + TN[k]]; })).map(function (f) { return '<button data-f="' + f[0] + '" class="' + (F === f[0] ? "on" : "") + '">' + f[1] + "</button>"; }).join("") + "</div>" +
+      '<div class="card">' + (shown.length ? shown.map(function (x) { var n = next(x); return '<div class="it"><span class="ic">' + (IC[x.type] || "📌") + '</span><div class="bd"><b>' + esc(x.title) + "</b>" + (x.ref_last4 ? ' <span class="muted">…' + esc(x.ref_last4) + "</span>" : "") + '<div class="muted" style="font-size:12px">' + [x.provider, x.amount ? rs(x.amount) : "", x.due ? "due " + dLab(x.due) : "", x.renew ? "renew / ends " + dLab(x.renew) : "", x.repeat && x.repeat !== "once" ? x.repeat : ""].filter(Boolean).map(esc).join(" · ") + "</div>" + (x.note ? '<div style="font-size:12.5px;margin-top:2px">' + esc(x.note) + "</div>" : "") + '<div style="margin-top:4px">' + chip(n) + ' <button class="mini" data-dn="' + x.id + '" title="Done / paid">✅</button><button class="mini" data-ed="' + x.id + '" title="Edit">✏️</button><button class="mini" data-dl="' + x.id + '" title="Delete">🗑</button></div></div></div>'; }).join("") : '<div class="muted">' + (IT.length ? "Nothing here." : "Nothing tracked yet — add your electricity bill, car insurance, phone warranty, PUC, school fees…") + "</div>") + "</div>" +
+      (IT.length ? '<div class="card"><div class="row"><button class="btn ok grow" id="ics">📆 Add reminders to my calendar</button><button class="btn ghost" id="xl">⬇ Excel</button></div><div class="muted" style="font-size:11.5px;margin-top:6px">Downloads a calendar file with each date and alerts 7 days and 1 day before. Open it with Google Calendar or your phone calendar.</div></div>' : "");
+    $("ph").onclick = photo; $("tx").onclick = paste; $("mn").onclick = function () { edit(null); };
+    [].forEach.call($("fl").children, function (b) { b.onclick = function () { F = b.dataset.f; draw(); }; });
+    [].forEach.call(V.querySelectorAll("[data-dl]"), function (b) { b.onclick = function () { IT = IT.filter(function (x) { return x.id !== b.dataset.dl; }); keep(); draw(); }; });
+    [].forEach.call(V.querySelectorAll("[data-ed]"), function (b) { b.onclick = function () { edit(IT.find(function (x) { return x.id === b.dataset.ed; })); }; });
+    [].forEach.call(V.querySelectorAll("[data-dn]"), function (b) { b.onclick = function () { done(IT.find(function (x) { return x.id === b.dataset.dn; })); }; });
+    if ($("ics")) $("ics").onclick = ics; if ($("xl")) $("xl").onclick = function () { download(xlsx([{ name: "Life admin", rows: [["Type", "Title", "Provider", "Ref (last 4)", "Amount", "Due", "Renew / ends", "Repeats", "Note"]].concat(IT.map(function (x) { return [TN[x.type] || x.type, x.title, x.provider, x.ref_last4, x.amount || "", x.due, x.renew, x.repeat, x.note]; })) }]), "Life_admin_" + today() + ".xlsx"); };
+  }
+  function roll(d, rep) { if (!d) return d; var x = new Date(d + "T00:00:00Z"); if (rep === "monthly") x.setUTCMonth(x.getUTCMonth() + 1); else if (rep === "quarterly") x.setUTCMonth(x.getUTCMonth() + 3); else if (rep === "yearly") x.setUTCFullYear(x.getUTCFullYear() + 1); else return d; return x.toISOString().slice(0, 10); }
+  function done(x) {
+    if (!x) return;
+    if (x.repeat && x.repeat !== "once") { var t0 = today(); do { x.due = roll(x.due, x.repeat); x.renew = x.due ? x.renew : roll(x.renew, x.repeat); } while ((x.due || x.renew) && (x.due || x.renew) <= t0); toast("Moved to the next " + x.repeat.replace("ly", "") + ": " + dLab(next(x))); }
+    else { IT = IT.filter(function (y) { return y.id !== x.id; }); toast("Done ✓"); }
+    keep(); draw();
+  }
+  function photo() {
+    var inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; inp.multiple = true;
+    inp.onchange = function () { var fs = [].slice.call(inp.files || []).slice(0, 4); if (!fs.length) return; V.insertAdjacentHTML("afterbegin", '<div class="loading" id="ld"><div class="spin"></div>Reading the document…</div>'); Promise.all(fs.map(shrink)).then(function (L) { return api({ action: "pv-life-read", images: L.filter(Boolean) }); }).then(got, fail); };
+    inp.click();
+  }
+  function paste() { sheet("Paste the text", "An SMS, an email or a bill’s text — the AI finds the dates.", [["✨", "Read it", function () { var t = document.getElementById("lap").value.trim(); if (!t) return; V.insertAdjacentHTML("afterbegin", '<div class="loading" id="ld"><div class="spin"></div>Reading…</div>'); api({ action: "pv-life-read", text: t }).then(got, fail); }, "pri"]], '<textarea id="lap" class="tx" style="min-height:120px;margin-top:8px" placeholder="Your policy 1234…5678 is due for renewal on 12-01-2027…"></textarea>'); }
+  function fail() { if ($("ld")) $("ld").remove(); toast("No connection — try again"); }
+  function got(r) { if ($("ld")) $("ld").remove(); if (!r.ok) return toast(r.error || "Try again"); var L = (r.data.items || []); if (!L.length) return toast("No dates found — try a clearer photo or type it in."); PEND = L.map(function (x) { return Object.assign({ id: uid(), on: true }, x); }); draw(); }
+  function review() {
+    V.innerHTML = '<div class="card"><h3>Found ' + PEND.length + " item" + (PEND.length === 1 ? "" : "s") + '</h3><div class="muted" style="font-size:12.5px">Check the dates against the document before saving.</div>' + PEND.map(function (x, i) { return '<div class="it"><input type="checkbox" data-k="' + i + '"' + (x.on ? " checked" : "") + '><span class="ic">' + (IC[x.type] || "📌") + '</span><div class="bd"><b>' + esc(x.title) + '</b><div class="muted" style="font-size:12px">' + [x.provider, x.ref_last4 ? "…" + x.ref_last4 : "", x.amount ? rs(x.amount) : "", x.due ? "due " + x.due : "", x.renew ? "renew / ends " + x.renew : "", x.repeat].filter(Boolean).map(esc).join(" · ") + '</div><div style="font-size:12.5px">' + esc(x.note || "") + "</div></div></div>"; }).join("") + '<div class="row" style="margin-top:10px"><button class="btn ghost" id="cx">Cancel</button><button class="btn pri grow" id="sv">💾 Save ticked</button></div></div>';
+    [].forEach.call(V.querySelectorAll("[data-k]"), function (c) { c.onchange = function () { PEND[+c.dataset.k].on = c.checked; }; });
+    $("cx").onclick = function () { PEND = null; draw(); };
+    $("sv").onclick = function () { PEND.filter(function (x) { return x.on; }).forEach(function (x) { delete x.on; IT.push(clean(x)); }); PEND = null; keep(); toast("Saved"); draw(); };
+  }
+  function clean(x) { var d = function (v) { return /^\d{4}-\d{2}-\d{2}$/.test(v || "") ? v : ""; }; return { id: x.id || uid(), type: IC[x.type] ? x.type : "other", title: String(x.title || "Untitled").slice(0, 80), provider: String(x.provider || "").slice(0, 60), ref_last4: String(x.ref_last4 || "").replace(/[^A-Za-z0-9]/g, "").slice(-4), amount: +x.amount || 0, due: d(x.due), renew: d(x.renew), repeat: ["monthly", "quarterly", "yearly", "once"].indexOf(x.repeat) >= 0 ? x.repeat : "once", note: String(x.note || "").slice(0, 160) }; }
+  function edit(x) {
+    var o = x || { type: "bill", repeat: "monthly" };
+    sheet(x ? "Edit" : "Add an item", "", [["💾", "Save", function () { var g = function (id) { return document.getElementById(id).value; }; var n = clean({ id: o.id, type: g("e_t"), title: g("e_n"), provider: g("e_p"), ref_last4: g("e_r"), amount: g("e_a"), due: g("e_d"), renew: g("e_w"), repeat: g("e_rp"), note: g("e_no") }); if (!n.due && !n.renew) { toast("Give a due date or a renewal date."); return false; } IT = IT.filter(function (y) { return y.id !== n.id; }); IT.push(n); keep(); draw(); }, "pri"]],
+      '<div class="g2" style="margin-top:8px"><div><label class="lb">Type</label><select class="tx" id="e_t">' + Object.keys(TN).map(function (k) { return '<option value="' + k + '"' + (o.type === k ? " selected" : "") + ">" + IC[k] + " " + TN[k] + "</option>"; }).join("") + '</select></div><div><label class="lb">Repeats</label><select class="tx" id="e_rp">' + ["monthly", "quarterly", "yearly", "once"].map(function (k) { return "<option" + (o.repeat === k ? " selected" : "") + ">" + k + "</option>"; }).join("") + '</select></div></div><label class="lb">Name</label><input class="tx" id="e_n" value="' + esc(o.title || "") + '" placeholder="Car insurance"><div class="g2"><div><label class="lb">Provider</label><input class="tx" id="e_p" value="' + esc(o.provider || "") + '"></div><div><label class="lb">Ref no. (last 4 only)</label><input class="tx" id="e_r" maxlength="4" value="' + esc(o.ref_last4 || "") + '"></div><div><label class="lb">Due date</label><input class="tx" type="date" id="e_d" value="' + esc(o.due || "") + '"></div><div><label class="lb">Renewal / ends</label><input class="tx" type="date" id="e_w" value="' + esc(o.renew || "") + '"></div><div><label class="lb">Amount (₹)</label><input class="tx" type="number" id="e_a" value="' + (o.amount || "") + '"></div></div><label class="lb">Note</label><input class="tx" id="e_no" value="' + esc(o.note || "") + '">');
+  }
+  function ics() {
+    var z = function (d) { return d.replace(/-/g, ""); }, now = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z", e = function (s) { return String(s || "").replace(/([,;\\])/g, "\\$1").replace(/\n/g, "\\n"); };
+    var L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//vivo BI//Life Admin Radar//EN", "CALSCALE:GREGORIAN"];
+    IT.forEach(function (x) { [["due", "Due: "], ["renew", "Renew / ends: "]].forEach(function (k) { var d = x[k[0]]; if (!d) return; var end = new Date(Date.parse(d) + 864e5).toISOString().slice(0, 10), rr = x.repeat === "monthly" ? "FREQ=MONTHLY" : x.repeat === "quarterly" ? "FREQ=MONTHLY;INTERVAL=3" : x.repeat === "yearly" ? "FREQ=YEARLY" : "";
+      L.push("BEGIN:VEVENT", "UID:" + x.id + "-" + k[0] + "@vivo-bi", "DTSTAMP:" + now, "DTSTART;VALUE=DATE:" + z(d), "DTEND;VALUE=DATE:" + z(end), "SUMMARY:" + e(k[1] + x.title + (x.amount ? " (" + rs(x.amount) + ")" : "")), "DESCRIPTION:" + e([x.provider, x.ref_last4 ? "Ref …" + x.ref_last4 : "", x.note].filter(Boolean).join(" · ")));
+      if (rr && k[0] === "due") L.push("RRULE:" + rr);
+      L.push("BEGIN:VALARM", "TRIGGER:-P7D", "ACTION:DISPLAY", "DESCRIPTION:" + e(x.title + " in 7 days"), "END:VALARM", "BEGIN:VALARM", "TRIGGER:-P1D", "ACTION:DISPLAY", "DESCRIPTION:" + e(x.title + " tomorrow"), "END:VALARM", "END:VEVENT"); }); });
+    L.push("END:VCALENDAR");
+    download(new Blob([L.join("\r\n")], { type: "text/calendar" }), "life-admin-reminders.ics");
+  }
+  if (!AUTH || !AUTH.token) { V.innerHTML = '<div class="err">Please log in first.</div>'; return; }
+  if (!ADMIN) { V.innerHTML = '<div class="err">This personal tool is only in the Admin app.</div>'; return; }
+  api({ action: "tl-use", tool: "lifeadmin" });
+  window.__pageBack = function () { if (PEND) { PEND = null; draw(); return true; } return false; };
+  draw();
+})();
+</script>
+</body>
+</html>

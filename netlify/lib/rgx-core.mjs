@@ -1,0 +1,150 @@
+// 🤖 vWork Regression Robot — after a China IT release, re-read a "test suite" of the person's saved vWork reports (through the
+// 🔄 Data Agent pull queue: the vivo BI helper in Chrome or the BI Admin app reads them with the person's own vWork login) and compare
+// each fresh read with the last good snapshot from before the release: report didn't load, columns removed / renamed / added, rows
+// gone, totals jumped, a column that became blank, error values (#N/A, null, undefined…), changed formats (dates, IMEI length,
+// decimals), a key column that is no longer unique, filters changed. Each report gets Pass / Warn / Fail; the AI writes the bug
+// report for China IT (English + 中文). Nothing in vWork is changed.  (📡 Release Radar only spots column / filter changes of pages.)
+//
+// Storage (u = <app>:<key>):
+//   rgx:suite:<u>   [{ id, name, rids:[rid], tolRows, tolTot, at }]
+//   rgx:runs:<u>    [{ id, sid, name, label, at, base, pull, st:"wait"|"done", res:[…], sum }]  newest first (25)
+import { randomBytes } from "node:crypto";
+
+const J = (s, o) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+const s = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n || 200);
+const IST = 19800000;
+const istDay = (t) => new Date(t + IST).toISOString().slice(0, 10);
+const nid = (p) => p + Date.now().toString(36) + randomBytes(3).toString("hex");
+const arr = async (store, k) => { const v = await store.get(k); return Array.isArray(v) ? v : []; };
+const nv = (x) => { if (x == null || x === "") return null; const n = Number(String(x).replace(/[,₹\s%]/g, "")); return isFinite(n) ? n : null; };
+const ERR = /^(#n\/a|#value!?|#ref!?|#div\/0!?|#name\?|null|undefined|nan|infinity|-infinity|error|exception|\[object object\]|n\/a error)$/i;
+
+export function pattern(v) {
+  const x = String(v == null ? "" : v).trim();
+  if (!x) return "";
+  if (/^\d{4}-\d{2}-\d{2}([ t]\d{2}:\d{2}(:\d{2})?)?$/i.test(x)) return x.length > 10 ? "yyyy-mm-dd hh:mm" : "yyyy-mm-dd";
+  if (/^\d{1,2}[-/.]\d{1,2}[-/.]\d{4}( \d{1,2}:\d{2}(:\d{2})?)?$/.test(x)) return x.length > 10 ? "dd-mm-yyyy hh:mm" : "dd-mm-yyyy";
+  if (/^\d{1,2}[- ][a-z]{3}[- ]\d{2,4}/i.test(x)) return "dd-Mon-yy";
+  if (/^\d{15}$/.test(x)) return "15 digits";
+  if (/^\d{10}$/.test(x)) return "10 digits";
+  if (/^-?\d+$/.test(x)) return "whole number";
+  if (/^-?\d+\.\d+$/.test(x)) return "decimal (" + x.split(".")[1].length + ")";
+  if (/^-?[\d,]+(\.\d+)?$/.test(x)) return "number with commas";
+  if (/^-?\d+(\.\d+)?%$/.test(x)) return "percent";
+  return "text";
+}
+function profile(T) {
+  const H = T.head || [], R = (T.rows || []).slice(0, 25000), n = R.length;
+  return H.map((h, i) => {
+    let fill = 0, err = 0, sum = 0, nums = 0; const pat = {}, seen = new Set(); let dup = 0;
+    R.forEach((r) => { const v = r[i]; const x = String(v == null ? "" : v).trim(); if (x) { fill++; const p = pattern(x); pat[p] = (pat[p] || 0) + 1; if (seen.has(x)) dup++; else seen.add(x); } if (ERR.test(x)) err++; const k = nv(v); if (k != null && x) { sum += k; nums++; } });
+    const top = Object.entries(pat).sort((a, b) => b[1] - a[1])[0];
+    return { h, fill: n ? fill / n : 0, err, sum, num: n && nums > fill * 0.8 && fill > n * 0.5 && !/(^|\s|_)(id|no|code|mobile|imei|phone|pin|year|month)(\s|$|_)/i.test(h), pat: top && fill ? top[0] : "", patShare: top && fill ? top[1] / fill : 0, uniq: fill > 20 && dup === 0, dup };
+  });
+}
+const pct = (a, b) => (b ? Math.round((a - b) / Math.abs(b) * 1000) / 10 : a ? 100 : 0);
+const fmt = (x) => (Math.round(x * 100) / 100).toLocaleString("en-IN");
+
+// compare a fresh read (A) with the baseline (B) → { st, checks:[{ sev:"fail"|"warn"|"info", what, detail }] }
+export function compareSnaps(A, B, tol) {
+  const tR = tol && tol.rows != null ? tol.rows : 30, tT = tol && tol.tot != null ? tol.tot : 30, C = [];
+  const add = (sev, what, detail) => C.push({ sev, what, detail });
+  if (!A) { add("fail", "Report didn't load", "No fresh read arrived — vWork may have failed to open the page or the Query button / table changed."); return { st: "fail", checks: C }; }
+  if (!B) { add("info", "No baseline yet", "This read becomes the baseline for the next release check."); return { st: "info", checks: C }; }
+  const ha = A.head || [], hb = B.head || [], gone = hb.filter((h) => !ha.includes(h)), neu = ha.filter((h) => !hb.includes(h)), ren = [];
+  gone.slice().forEach((h) => { const i = hb.indexOf(h), cand = ha[i]; if (cand && neu.includes(cand)) { ren.push([h, cand]); gone.splice(gone.indexOf(h), 1); neu.splice(neu.indexOf(cand), 1); } });
+  if (gone.length) add("fail", "Columns removed", gone.join(", "));
+  if (ren.length) add("fail", "Columns renamed", ren.map((r) => r[0] + " → " + r[1]).join(", "));
+  if (neu.length) add("warn", "New columns", neu.join(", "));
+  const ra = (A.rows || []).length, rb = (B.rows || []).length;
+  if (!ra && rb) add("fail", "No rows any more", "Baseline had " + rb + " rows, the fresh read has none.");
+  else if (Math.abs(pct(ra, rb)) > tR) add("warn", "Row count changed " + (ra > rb ? "+" : "") + pct(ra, rb) + "%", rb + " → " + ra + " rows (allowed ±" + tR + "%)");
+  if (s(A.filters, 600) !== s(B.filters, 600) && (A.filters || B.filters)) add("info", "Filters changed", s(B.filters, 160) + " → " + s(A.filters, 160));
+  const PA = profile(A), PB = profile(B), map = {}; PB.forEach((p) => { map[p.h] = p; }); ren.forEach((r) => { const p = PB.find((x) => x.h === r[0]); if (p) map[r[1]] = p; });
+  PA.forEach((a) => {
+    const b = map[a.h]; if (!b) return;
+    if (b.fill > 0.5 && a.fill < 0.05 && ra) add("fail", "Column became blank", a.h + ": " + Math.round(b.fill * 100) + "% filled → " + Math.round(a.fill * 100) + "%");
+    else if (b.fill - a.fill > 0.3 && ra) add("warn", "Column much emptier", a.h + ": " + Math.round(b.fill * 100) + "% → " + Math.round(a.fill * 100) + "% filled");
+    if (a.err > Math.max(2, b.err * 2) && a.err > (ra || 1) * 0.01) add("fail", "Error values", a.h + ": " + a.err + " cells like #N/A / null / undefined (baseline " + b.err + ")");
+    if (b.pat && a.pat && b.pat !== a.pat && b.patShare > 0.8 && a.patShare > 0.5) add(/digits/.test(b.pat) || /yyyy|dd-/.test(b.pat) ? "fail" : "warn", "Format changed", a.h + ": " + b.pat + " → " + a.pat);
+    if (b.uniq && a.dup > 0) add("fail", "Duplicates in a unique column", a.h + ": " + a.dup + " repeated values (baseline had none)");
+    if (b.num && a.num) { const d = pct(a.sum, b.sum); if (Math.abs(d) > tT) add("warn", "Total of " + a.h + " changed " + (d > 0 ? "+" : "") + d + "%", fmt(b.sum) + " → " + fmt(a.sum) + " (allowed ±" + tT + "%)"); }
+  });
+  const st = C.some((c) => c.sev === "fail") ? "fail" : C.some((c) => c.sev === "warn") ? "warn" : "pass";
+  if (st === "pass") add("info", "Same as before", ra + " rows · " + ha.length + " columns · formats, totals and keys match the baseline");
+  return { st, checks: C.slice(0, 40) };
+}
+
+async function snapIdx(store, u, rid) { return (await store.get(`vai:snapi:${u}:${rid}`)) || []; }
+async function snap(store, u, rid, d) { const x = d ? await store.get(`vai:snap:${u}:${rid}:${d}`) : null; return x ? Object.assign({ day: d }, x) : null; }
+
+async function evaluate(ctx, u, run, suite) {
+  const { store } = ctx, P = await arr(store, "dag:pull:" + u), pull = run.pull ? P.find((x) => x.id === run.pull) : null, runDay = istDay(run.at), res = [];
+  const reps = await arr(store, "vai:rep:" + u);
+  for (const rid of run.rids) {
+    const rep = reps.find((r) => r.rid === rid) || { rid, name: "(removed report)" }, idx = await snapIdx(store, u, rid);
+    let A = null, waiting = false, failed = false;
+    if (run.pull) {
+      if (pull && pull.got && pull.got[rid] != null) A = await snap(store, u, rid, idx[0]);
+      else if (pull && (pull.fail || []).includes(rep.name)) failed = true;
+      else if (!pull || pull.st === "old") failed = true;
+      else waiting = true;
+      if (A && A.at < run.at) A = null;
+    } else A = await snap(store, u, rid, idx[0]);
+    const bDay = run.base && run.base !== "auto" ? idx.find((d) => d <= run.base) : idx.find((d) => d < (A ? A.day : runDay)) || (run.pull ? null : idx[1]);
+    const B = bDay && (!A || bDay !== A.day) ? await snap(store, u, rid, bDay) : null;
+    if (waiting) { res.push({ rid, name: rep.name, st: "wait", checks: [{ sev: "info", what: "Waiting for the fresh read", detail: "Chrome with the vivo BI helper or the BI Admin app reads it with your vWork login." }] }); continue; }
+    const c = failed ? { st: "fail", checks: [{ sev: "fail", what: "Report didn't load", detail: "The helper / app couldn't read it after the release (page, login, Query button or table changed)." }] } : compareSnaps(A, B, { rows: suite ? suite.tolRows : 30, tot: suite ? suite.tolTot : 30 });
+    res.push({ rid, name: rep.name, st: c.st, checks: c.checks, aDay: A ? A.day : "", bDay: B ? B.day : "", rows: A ? (A.rows || []).length : 0 });
+  }
+  const sum = { pass: 0, warn: 0, fail: 0, wait: 0, info: 0 }; res.forEach((r) => { sum[r.st] = (sum[r.st] || 0) + 1; });
+  return { res, sum, st: sum.wait ? "wait" : "done" };
+}
+
+export async function rgxAction(b, ctx) {
+  const { store, t, app, key } = ctx, u = app + ":" + key, a = b.action;
+  const suites = async () => arr(store, "rgx:suite:" + u), runs = async () => arr(store, "rgx:runs:" + u);
+  if (a === "rgx-get") {
+    const reps = (await arr(store, "vai:rep:" + u)).map((r) => ({ rid: r.rid, name: r.name, crumbs: s(r.crumbs, 80), last: r.last || 0, lastRows: r.lastRows || 0 }));
+    for (const r of reps) r.days = (await snapIdx(store, u, r.rid)).slice(0, 15);
+    return J(200, { ok: true, reps, suites: await suites(), runs: (await runs()).map((r) => ({ id: r.id, sid: r.sid, name: r.name, label: r.label, at: r.at, st: r.st, sum: r.sum, base: r.base, fresh: !!r.pull })) });
+  }
+  if (a === "rgx-suite-save") {
+    const S = await suites(), x = b.suite || {}, rids = (Array.isArray(x.rids) ? x.rids : []).map((r) => s(r, 40)).filter(Boolean).slice(0, 15);
+    if (!rids.length) return J(400, { ok: false, error: "Pick at least one saved report." });
+    const o = { id: s(x.id, 30) || nid("s"), name: s(x.name, 60) || "Release check", rids, tolRows: Math.max(1, Math.min(500, +x.tolRows || 30)), tolTot: Math.max(1, Math.min(500, +x.tolTot || 30)), at: t };
+    const i = S.findIndex((y) => y.id === o.id); if (i >= 0) S[i] = o; else { if (S.length >= 20) return J(400, { ok: false, error: "20 suites is the limit." }); S.push(o); }
+    await store.set("rgx:suite:" + u, S); return J(200, { ok: true, suites: S });
+  }
+  if (a === "rgx-suite-del") { const S = (await suites()).filter((x) => x.id !== b.id); await store.set("rgx:suite:" + u, S); return J(200, { ok: true, suites: S }); }
+  if (a === "rgx-run") {
+    const S = await suites(), su = S.find((x) => x.id === b.id); if (!su) return J(404, { ok: false, error: "Suite not found." });
+    const reps = await arr(store, "vai:rep:" + u), R = su.rids.map((rid) => reps.find((r) => r.rid === rid)).filter(Boolean);
+    if (!R.length) return J(400, { ok: false, error: "The reports of this suite are no longer saved." });
+    const base = /^\d{4}-\d{2}-\d{2}$/.test(String(b.base || "")) ? b.base : "auto";
+    const run = { id: nid("r"), sid: su.id, name: su.name, label: s(b.label, 80), at: t, base, rids: R.map((r) => r.rid), pull: "", st: "wait", res: [], sum: null };
+    if (b.fresh !== false) {   // fresh read through the 🔄 Data Agent queue (helper 2.9.7+ asks every minute; the BI Admin app reads on open)
+      try { const { may } = await import("./agents-core.mjs"); const ok = await may(store, "data", "pull", R.length); if (!ok.ok) return J(200, { ok: false, error: ok.why }); } catch (e) { }
+      const P = await arr(store, "dag:pull:" + u), job = { id: nid("p"), reps: R.map((r) => ({ rid: r.rid, name: r.name, url: r.url })), q: "", at: t, st: "wait", got: {}, fail: [], taken: 0, by: "regression" };
+      P.unshift(job); await store.set("dag:pull:" + u, P.slice(0, 30)); run.pull = job.id;
+    } else { const e = await evaluate(ctx, u, run, su); Object.assign(run, e); }
+    const RN = await runs(); RN.unshift(run); await store.set("rgx:runs:" + u, RN.slice(0, 25));
+    return J(200, { ok: true, run: { id: run.id, st: run.st }, open: run.pull ? "portalbot-ai.html#pull=" + run.pull : "" });
+  }
+  if (a === "rgx-result") {
+    const RN = await runs(), run = RN.find((x) => x.id === b.id); if (!run) return J(404, { ok: false, error: "Run not found." });
+    if (run.st === "wait" || b.again) { const su = (await suites()).find((x) => x.id === run.sid); const e = await evaluate(ctx, u, run, su); Object.assign(run, e); await store.set("rgx:runs:" + u, RN); }
+    return J(200, { ok: true, run });
+  }
+  if (a === "rgx-del") { const RN = (await runs()).filter((x) => x.id !== b.id); await store.set("rgx:runs:" + u, RN); return J(200, { ok: true }); }
+  if (a === "rgx-ai") {
+    const { askAI, env, aiFetch } = ctx; if (!askAI) return J(500, { ok: false, error: "AI not available" });
+    const run = (await runs()).find((x) => x.id === b.id); if (!run || !run.res.length) return J(404, { ok: false, error: "Run not found." });
+    const brief = run.res.filter((r) => r.st === "fail" || r.st === "warn").map((r) => "REPORT: " + r.name + " [" + r.st.toUpperCase() + "] baseline " + (r.bDay || "-") + " vs " + (r.aDay || "-") + "\n" + r.checks.filter((c) => c.sev !== "info").map((c) => "- " + c.sev + ": " + c.what + " — " + c.detail).join("\n")).join("\n\n");
+    if (!brief) return J(200, { ok: true, text: "Every report passed — nothing to report to China IT." });
+    const sys = "You write bug reports for vivo China IT (the vWork DMS team) on behalf of the vivo India Business Innovation team. vWork reports were checked after an IT release against the last good snapshot. Write: a title line; release / date; for each failing report: what is broken, expected vs actual, business impact for state teams (one line), priority P1/P2/P3. Then the same report in Simplified Chinese (中文). Be exact, short, no greetings, use only the facts given.";
+    const r = await askAI(env, "Write the bug report for China IT. Release label: " + (run.label || "(not given)") + ", checked " + istDay(run.at) + ".", brief.slice(0, 12000), [], aiFetch, { system: sys, label: "REGRESSION RESULTS", ctxMax: 13000, maxTokens: 2200, task: "think", budgetMs: 25000 });
+    return J(200, r && r.ok ? { ok: true, text: r.text } : { ok: false, error: r && r.notConfigured ? "AI is not set up yet" : "AI busy — try again" });
+  }
+  return J(400, { ok: false, error: "Unknown action" });
+}

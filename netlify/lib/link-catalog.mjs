@@ -5865,6 +5865,118 @@ export const LINK_CATALOG = {
 ]
 ]
 },
+"homecopilot.html": {
+"id": "homecopilot",
+"icon": "🏠",
+"name": "Home Build Copilot",
+"ho": true,
+"acts": [
+"pv-home-plan",
+"pv-home-quote",
+"tl-use"
+],
+"tabs": [],
+"feats": [
+[
+"ph",
+"📷 Add photos"
+],
+[
+"phx",
+"Clear"
+],
+[
+"go",
+"✨ Make my plan"
+],
+[
+"cpb",
+"📋 Copy brief"
+],
+[
+"bk",
+"← Back"
+],
+[
+"xl",
+"⬇ Excel"
+],
+[
+"qq",
+"🧾 Check a quote for this"
+]
+]
+},
+"lifeadmin.html": {
+"id": "lifeadmin",
+"icon": "📅",
+"name": "Life Admin Radar",
+"ho": true,
+"acts": [
+"pv-life-read",
+"tl-use"
+],
+"tabs": [],
+"feats": [
+[
+"ph",
+"📷 Photo of a document"
+],
+[
+"tx",
+"📋 Paste text / SMS"
+],
+[
+"mn",
+"✏️ Type it"
+],
+[
+"ics",
+"📆 Add reminders to my calendar"
+],
+[
+"xl",
+"⬇ Excel"
+],
+[
+"cx",
+"Cancel"
+],
+[
+"sv",
+"💾 Save ticked"
+]
+]
+},
+"storystudio.html": {
+"id": "storystudio",
+"icon": "📖",
+"name": "Story Studio (bedtime stories)",
+"ho": true,
+"acts": [
+"pv-story",
+"tl-use"
+],
+"tabs": [],
+"feats": [
+[
+"go",
+"✨ Write the story"
+],
+[
+"cp",
+"📋 Copy"
+],
+[
+"pr",
+"🖨 Print"
+],
+[
+"hm",
+"＋ New"
+]
+]
+},
 "apilab.html": {
 "id": "apilab",
 "icon": "🧪",
@@ -7962,6 +8074,69 @@ export const LINK_CATALOG = {
 ]
 ]
 },
+"vregress.html": {
+"id": "vregress",
+"icon": "🤖",
+"name": "vWork Regression Robot",
+"ho": false,
+"acts": [
+"rgx-ai",
+"rgx-del",
+"rgx-get",
+"rgx-result",
+"rgx-run",
+"rgx-suite-del",
+"rgx-suite-save",
+"tl-use"
+],
+"tabs": [],
+"feats": [
+[
+"mk",
+"🧪 Make a test suite"
+],
+[
+"go",
+"🤖 Start the check"
+],
+[
+"nw",
+"＋ New suite"
+],
+[
+"dl",
+"🗑 Delete"
+],
+[
+"bk",
+"← Back"
+],
+[
+"sv",
+"💾 Save suite"
+],
+[
+"ag",
+"🔄 Compare again"
+],
+[
+"ai",
+"✨ Bug report for China IT"
+],
+[
+"xl",
+"⬇ Excel"
+],
+[
+"del",
+"🗑 Delete result"
+],
+[
+"cp",
+"📋 Copy for mail / vChat"
+]
+]
+},
 "automation.html": {
 "id": "automation",
 "icon": "⚙️",
@@ -9728,6 +9903,92 @@ export const LINK_CATALOG = {
 [
 "mh",
 "🧼 Send to Market hygiene"
+]
+]
+},
+"dclaim.html": {
+"id": "dclaim",
+"icon": "🧾",
+"name": "Double-Claim Hunter",
+"ho": false,
+"acts": [
+"ai-ask",
+"tl-use"
+],
+"tabs": [],
+"feats": [
+[
+"addp",
+"＋ Add payout files"
+],
+[
+"sm",
+"⬇ Sample"
+],
+[
+"addb",
+"＋ Add rollback / return file"
+],
+[
+"go",
+"🔎 Hunt double claims"
+],
+[
+"xl",
+"⬇ Excel (one sheet per state)"
+],
+[
+"ai",
+"✨ AI note for management"
+],
+[
+"cp",
+"📋 Copy note"
+]
+]
+},
+"b2bshield.html": {
+"id": "b2bshield",
+"icon": "🛡️",
+"name": "Corporate Offer Abuse Shield",
+"ho": false,
+"acts": [
+"ai-ask",
+"tl-use"
+],
+"tabs": [],
+"feats": [
+[
+"up",
+"Choose file"
+],
+[
+"sm",
+"⬇ Sample"
+],
+[
+"bk",
+"← Other file"
+],
+[
+"go",
+"🛡️ Check claims"
+],
+[
+"mx",
+"🌐 Check domains on the internet (MX)"
+],
+[
+"xl",
+"⬇ Excel"
+],
+[
+"ai",
+"✨ AI note"
+],
+[
+"cp",
+"📋 Copy note"
 ]
 ]
 },

@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Home Build Copilot</title>
+<style>
+/*@@CSS@@*/
+label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:10px 0 4px}
+.seg2{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.seg2 button{border:1px solid #DDE0EF;background:var(--card);border-radius:99px;padding:6px 13px;font:inherit;font-size:13px;cursor:pointer}.seg2 button.on{background:#2F6FD6;color:#fff;border-color:#2F6FD6}
+.tb{width:100%;border-collapse:collapse;font-size:12.5px;background:var(--card)}
+.tb th{background:#F3F4FA;text-align:left;padding:7px 8px;font-size:11px;color:var(--mut)}
+.tb td{padding:6px 8px;border-top:1px solid #EEF0F6;vertical-align:top}.tb td.n,.tb th.n{text-align:right;font-variant-numeric:tabular-nums}
+.tbw{overflow:auto;max-height:420px;margin-top:8px;border-radius:12px;border:1px solid #EEF0F6}
+.opt{border:1px solid #EEF0F6;border-radius:14px;padding:10px;margin-top:10px;display:grid;grid-template-columns:120px 1fr;gap:10px}
+.opt h4{margin:0 0 4px;font-size:14.5px}.sw{display:flex;gap:4px;margin-top:6px}.sw i{width:22px;height:22px;border-radius:6px;border:1px solid rgba(0,0,0,.08)}
+.thumbs{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.thumbs img{width:64px;height:64px;object-fit:cover;border-radius:8px}
+.pill{display:inline-block;border-radius:99px;padding:1px 8px;font-size:11px;font-weight:700;background:#EAF2FF;color:#2F6FD6;margin-right:4px}
+.vd{font-size:18px;font-weight:800}.vd.fair{color:#1E9E61}.vd.high{color:#C27C00}.vd.bad{color:#E05757}
+.brief{white-space:pre-wrap;font-size:13px;background:#F6F7FB;border-radius:10px;padding:10px;margin-top:6px}
+.guide-a{color:#fff;text-decoration:none;font-size:12px;border:1px solid rgba(255,255,255,.5);border-radius:99px;padding:3px 10px}
+</style>
+</head>
+<body>
+<div class="hero">
+  <div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><a class="guide-a" href="guide.html#homecopilot">📘 How to</a></div>
+  <h1>🏠 Home Build Copilot</h1><p>A photo and the size of a space become design options, a material list with costs, a cut list for the carpenter — and a line-by-line check of the quote you get</p>
+</div>
+<div class="wrap"><div class="seg2" id="tabs"></div><div id="view"></div></div>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var V = $("view"), TAB = "plan", PLANS = ls("hc-plans") || [], CUR = null, PH = [], QPH = [];
+  var SPACES = ["Bedroom almirah / wardrobe", "Modular kitchen", "TV unit / wall panel", "Sliding door", "Bathroom / toilet", "Study / work desk", "Kids room", "Room makeover", "Other"];
+  var rs = function (n) { return "₹" + Math.round(n || 0).toLocaleString("en-IN"); };
+  function tabs() { $("tabs").innerHTML = [["plan", "✏️ Plan a space"], ["quote", "🧾 Check a quote"], ["saved", "📁 My plans (" + PLANS.length + ")"]].map(function (t) { return '<button data-t="' + t[0] + '" class="' + (TAB === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join(""); [].forEach.call($("tabs").children, function (b) { b.onclick = function () { TAB = b.dataset.t; CUR = null; draw(); }; }); }
+  function draw() { tabs(); if (CUR) return showPlan(CUR); ({ plan: dPlan, quote: dQuote, saved: dSaved })[TAB](); }
+  function shrink(file) { return new Promise(function (res) { var fr = new FileReader(); fr.onload = function () { var im = new Image(); im.onload = function () { var k = Math.min(1, 1024 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.78)); }; im.onerror = function () { res(null); }; im.src = fr.result; }; fr.readAsDataURL(file); }); }
+  function pickPhotos(list, max, cb) { var inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; inp.multiple = true; inp.onchange = function () { Promise.all([].slice.call(inp.files || []).slice(0, max - list.length).map(shrink)).then(function (L) { L.filter(Boolean).forEach(function (u) { list.push(u); }); cb(); }); }; inp.click(); }
+  function dPlan() {
+    var f = ls("hc-form") || {};
+    V.innerHTML = '<div class="card"><h3>✏️ Tell me about the space</h3><label class="lb">What are you building?</label><select class="tx" id="room">' + SPACES.map(function (x) { return "<option" + (f.room === x ? " selected" : "") + ">" + x + "</option>"; }).join("") + '</select>' +
+      '<label class="lb">Size</label><input class="tx" id="size" placeholder="6 ft wide × 7 ft high × 2 ft deep" value="' + esc(f.size || "") + '">' +
+      '<label class="lb">Look and colours you like</label><input class="tx" id="style" placeholder="warm wood + sage green, black handles, matte" value="' + esc(f.style || "") + '">' +
+      '<label class="lb">Budget</label><input class="tx" id="budget" placeholder="₹60,000–80,000" value="' + esc(f.budget || "") + '">' +
+      '<label class="lb">Anything else</label><textarea class="tx" id="notes" placeholder="loft on top, mirror on one shutter, damp wall on the left…">' + esc(f.notes || "") + "</textarea>" +
+      '<label class="lb">Photos of the space (up to 3, optional)</label><div class="thumbs" id="th">' + PH.map(function (u) { return '<img src="' + u + '">'; }).join("") + '</div><div class="row" style="margin-top:6px"><button class="btn sec grow" id="ph">📷 Add photos</button>' + (PH.length ? '<button class="btn ghost" id="phx">Clear</button>' : "") + "</div>" +
+      '<div class="row" style="margin-top:12px"><button class="btn pri grow" id="go">✨ Make my plan</button></div><div class="muted" style="font-size:11.5px;margin-top:6px">Your plans stay on this phone. Photos go to the AI only to design the space.</div></div>';
+    $("ph").onclick = function () { save(); pickPhotos(PH, 3, dPlan); }; if ($("phx")) $("phx").onclick = function () { save(); PH = []; dPlan(); };
+    function save() { ls("hc-form", { room: $("room").value, size: $("size").value, style: $("style").value, budget: $("budget").value, notes: $("notes").value }); }
+    $("go").onclick = function () {
+      save(); var b = $("go"); b.disabled = true; b.textContent = "⏳ Designing (about 20 seconds)…";
+      var F = ls("hc-form");
+      api({ action: "pv-home-plan", room: F.room, size: F.size, style: F.style, budget: F.budget, notes: F.notes, images: PH }).then(function (r) {
+        b.disabled = false; b.textContent = "✨ Make my plan";
+        if (!r.ok) return toast(r.error || "Try again");
+        var p = { id: uid(), at: Date.now(), form: F, data: r.data, thumb: PH[0] || "" };
+        PLANS.unshift(p); PLANS = PLANS.slice(0, 20); keep(); CUR = p; draw();
+      }, function () { b.disabled = false; b.textContent = "✨ Make my plan"; toast("No connection — try again"); });
+    };
+  }
+  function keep() { try { ls("hc-plans", PLANS); } catch (e) { PLANS.forEach(function (p) { p.thumb = ""; }); ls("hc-plans", PLANS); } }
+  function dims(sz) { var n = String(sz || "").match(/\d+(\.\d+)?/g) || []; var w = +n[0] || 6, h = +n[1] || 7; if (/in(ch)?/i.test(sz) && w > 20) { w /= 12; h /= 12; } if (/cm/i.test(sz)) { w /= 30.48; h /= 30.48; } if (/mm/i.test(sz)) { w /= 304.8; h /= 304.8; } return { w: Math.max(2, Math.min(20, w)), h: Math.max(2, Math.min(12, h)) }; }
+  function elev(o, sz, room) {   // simple front view drawn from the size and the option's colours
+    var d = dims(sz), W = 110, H = Math.round(Math.min(150, W * d.h / d.w)), P = (o.palette && o.palette.length ? o.palette : ["#C8A27A", "#8FA88B", "#2B2B2B"]), n = Math.max(2, Math.min(6, Math.round(d.w / 1.5))), sw = W / n, out = '<svg width="' + W + '" height="' + (H + 14) + '" viewBox="0 0 ' + W + " " + (H + 14) + '"><rect x="0" y="0" width="' + W + '" height="' + H + '" fill="' + P[0] + '" stroke="#555" stroke-width="1"/>';
+    if (/kitchen/i.test(room)) { out += '<rect x="0" y="' + H * 0.55 + '" width="' + W + '" height="3" fill="#777"/>'; for (var i = 0; i < n; i++) { out += '<rect x="' + (i * sw + 2) + '" y="' + (H * 0.6) + '" width="' + (sw - 4) + '" height="' + (H * 0.38) + '" fill="' + P[i % 2 ? 1 : 0] + '" stroke="#555" stroke-width=".6"/><rect x="' + (i * sw + 2) + '" y="2" width="' + (sw - 4) + '" height="' + (H * 0.3) + '" fill="' + P[i % 2 ? 0 : 1] + '" stroke="#555" stroke-width=".6"/>'; } }
+    else { var loft = d.h >= 7 ? H * 0.16 : 0; if (loft) out += '<rect x="0" y="' + loft + '" width="' + W + '" height="1.5" fill="#555"/>'; for (var j = 0; j < n; j++) { var c = n > 2 && (j === Math.floor(n / 2) || (n % 2 === 0 && j === n / 2 - 1)) ? (P[1] || P[0]) : P[0]; out += '<rect x="' + (j * sw + 1.5) + '" y="' + (loft + 2) + '" width="' + (sw - 3) + '" height="' + (H - loft - 4) + '" fill="' + c + '" stroke="#555" stroke-width=".6"/><rect x="' + (j % 2 ? j * sw + 4 : (j + 1) * sw - 7) + '" y="' + (loft + (H - loft) / 2 - 8) + '" width="2.5" height="16" rx="1" fill="' + (P[2] || "#222") + '"/>'; if (loft) out += '<rect x="' + (j * sw + 1.5) + '" y="1.5" width="' + (sw - 3) + '" height="' + (loft - 3) + '" fill="' + c + '" stroke="#555" stroke-width=".6"/>'; } }
+    return out + '<text x="' + W / 2 + '" y="' + (H + 11) + '" font-size="9" text-anchor="middle" fill="#888">' + d.w + " × " + d.h + " ft</text></svg>";
+  }
+  function showPlan(p) {
+    var D = p.data || {}, M = D.materials || [], lo = M.reduce(function (a, m) { return a + (+m.qty || 0) * (+m.rate_low || 0); }, 0), hi = M.reduce(function (a, m) { return a + (+m.qty || 0) * (+m.rate_high || 0); }, 0);
+    var h = '<div class="card"><div class="row" style="align-items:center"><b style="flex:1;font-size:15px">' + esc(p.form.room) + '</b><span class="muted" style="font-size:12px">' + esc(p.form.size || "") + "</span></div><div style=\"font-size:13.5px;margin-top:6px\">" + esc(D.summary || "") + "</div>" +
+      (D.options || []).map(function (o, i) { return '<div class="opt"><div>' + elev(o, p.form.size, p.form.room) + '</div><div><h4>' + (i === 0 ? '<span class="pill">Top pick</span>' : "") + esc(o.name) + '</h4><div style="font-size:13px">' + esc(o.look) + '</div><div class="sw">' + (o.palette || []).map(function (c) { return '<i style="background:' + esc(c) + '"></i>'; }).join("") + '</div><div class="muted" style="font-size:12px;margin-top:6px">' + esc(o.laminate || "") + (o.hardware ? " · " + esc(o.hardware) : "") + "</div><div style=\"font-size:13px;margin-top:4px\"><b>" + rs(o.cost_low) + " – " + rs(o.cost_high) + '</b> <span class="muted">' + esc(o.why || "") + "</span></div></div></div>"; }).join("") + "</div>";
+    if (M.length) h += '<div class="card"><h3>🧱 Material list (top pick)</h3><div class="tbw"><table class="tb"><tr><th>Item</th><th class="n">Qty</th><th class="n">Cost</th></tr>' + M.map(function (m) { return "<tr><td><b>" + esc(m.item) + '</b><br><span class="muted" style="font-size:11px">' + esc(m.spec || "") + '</span></td><td class="n">' + esc(m.qty) + " " + esc(m.unit || "") + '</td><td class="n">' + rs((+m.qty || 0) * (+m.rate_low || 0)) + "–" + rs((+m.qty || 0) * (+m.rate_high || 0)).slice(1) + "</td></tr>"; }).join("") + '<tr><td><b>Total</b></td><td></td><td class="n"><b>' + rs(lo) + "–" + rs(hi).slice(1) + "</b></td></tr></table></div><div class=\"muted\" style=\"font-size:11.5px;margin-top:4px\">Estimated 2026 rates — check with 2-3 local shops.</div></div>";
+    if ((D.cutlist || []).length) h += '<div class="card"><h3>📐 Cut list for the carpenter</h3><div class="tbw"><table class="tb"><tr><th>Part</th><th class="n">W × H (in)</th><th class="n">Qty</th><th>Material</th></tr>' + D.cutlist.map(function (c) { return "<tr><td>" + esc(c.part) + '</td><td class="n">' + esc(c.w_in) + " × " + esc(c.h_in) + '</td><td class="n">' + esc(c.qty) + "</td><td>" + esc(c.material || "") + "</td></tr>"; }).join("") + "</table></div></div>";
+    if ((D.checks || []).length) h += '<div class="card"><h3>✅ Check before ordering</h3><div style="font-size:13px;line-height:1.6">' + D.checks.map(function (c) { return "• " + esc(c); }).join("<br>") + "</div></div>";
+    if (D.carpenter_brief) h += '<div class="card"><h3>🧑‍🔧 Brief for the carpenter</h3><div class="brief">' + esc(D.carpenter_brief) + '</div><div class="row" style="margin-top:8px"><button class="btn sec grow" id="cpb">📋 Copy brief</button></div></div>';
+    h += '<div class="row" style="margin-top:8px"><button class="btn ghost" id="bk">← Back</button><button class="btn ok grow" id="xl">⬇ Excel</button><button class="btn pri grow" id="qq">🧾 Check a quote for this</button></div>';
+    V.innerHTML = h;
+    $("bk").onclick = function () { CUR = null; TAB = "saved"; draw(); };
+    if ($("cpb")) $("cpb").onclick = function () { navigator.clipboard.writeText(D.carpenter_brief).then(function () { toast("Copied"); }); };
+    $("qq").onclick = function () { CUR = null; TAB = "quote"; ls("hc-qplan", p.id); draw(); };
+    $("xl").onclick = function () { download(xlsx([{ name: "Options", rows: [["Option", "Look", "Laminate", "Hardware", "Cost from", "Cost to"]].concat((D.options || []).map(function (o) { return [o.name, o.look, o.laminate, o.hardware, o.cost_low, o.cost_high]; })) }, { name: "Materials", rows: [["Item", "Spec", "Qty", "Unit", "Rate from", "Rate to", "Cost from", "Cost to"]].concat(M.map(function (m) { return [m.item, m.spec, m.qty, m.unit, m.rate_low, m.rate_high, (+m.qty || 0) * (+m.rate_low || 0), (+m.qty || 0) * (+m.rate_high || 0)]; })) }, { name: "Cut list", rows: [["Part", "Width (in)", "Height (in)", "Qty", "Material"]].concat((D.cutlist || []).map(function (c) { return [c.part, c.w_in, c.h_in, c.qty, c.material]; })) }]), "Home_plan_" + p.form.room.split(" ")[0] + ".xlsx"); };
+  }
+  function dQuote() {
+    var pid = ls("hc-qplan"), sel = '<option value="">— none —</option>' + PLANS.map(function (p) { return '<option value="' + p.id + '"' + (p.id === pid ? " selected" : "") + ">" + esc(p.form.room) + " · " + esc(p.form.size || "") + "</option>"; }).join("");
+    V.innerHTML = '<div class="card"><h3>🧾 Check a carpenter’s quote</h3><label class="lb">For which plan?</label><select class="tx" id="pl">' + sel + '</select><label class="lb">Paste the quote, or add a photo of it</label><textarea class="tx" id="qt" placeholder="Wardrobe 6x7 with loft, 18mm ply, mica outside — ₹78,000…"></textarea><div class="thumbs">' + QPH.map(function (u) { return '<img src="' + u + '">'; }).join("") + '</div><div class="row" style="margin-top:6px"><button class="btn sec grow" id="ph">📷 Photo of the quote</button>' + (QPH.length ? '<button class="btn ghost" id="phx">Clear</button>' : "") + '</div><div class="row" style="margin-top:12px"><button class="btn pri grow" id="go">🔍 Check it</button></div></div><div id="out"></div>';
+    $("ph").onclick = function () { var q = $("qt").value; pickPhotos(QPH, 2, function () { dQuote(); $("qt").value = q; }); };
+    if ($("phx")) $("phx").onclick = function () { QPH = []; dQuote(); };
+    $("go").onclick = function () {
+      var p = PLANS.find(function (x) { return x.id === $("pl").value; }), q = $("qt").value.trim();
+      if (!q && !QPH.length) return toast("Paste the quote or add a photo.");
+      var plan = p ? p.form.room + ", " + p.form.size + ". " + ((p.data.options || [])[0] ? "Chosen look: " + p.data.options[0].name + " — " + p.data.options[0].laminate : "") : "";
+      var b = $("go"); b.disabled = true; b.textContent = "⏳ Checking…";
+      api({ action: "pv-home-quote", plan: plan, quote: q, images: QPH }).then(function (r) {
+        b.disabled = false; b.textContent = "🔍 Check it";
+        if (!r.ok) return toast(r.error || "Try again");
+        var D = r.data, cl = /fair/.test(D.verdict) ? "fair" : /too/.test(D.verdict) ? "bad" : "high";
+        $("out").innerHTML = '<div class="card"><div class="vd ' + cl + '">' + esc(String(D.verdict || "").replace(/^./, function (c) { return c.toUpperCase(); })) + "</div>" + (D.total_quoted ? '<div style="font-size:13px;margin-top:4px">Quoted ' + rs(D.total_quoted) + (D.fair_low ? " · fair range " + rs(D.fair_low) + "–" + rs(D.fair_high).slice(1) : "") + "</div>" : "") +
+          '<div class="tbw"><table class="tb"><tr><th>Line</th><th class="n">Quoted</th><th class="n">Fair</th><th>Note</th></tr>' + (D.lines || []).map(function (l) { return "<tr><td>" + esc(l.item) + '</td><td class="n">' + (l.quoted ? rs(l.quoted) : "—") + '</td><td class="n">' + (l.fair_low ? rs(l.fair_low) + "–" + rs(l.fair_high).slice(1) : "—") + "</td><td>" + esc(l.note || "") + "</td></tr>"; }).join("") + "</table></div>" +
+          ((D.missing || []).length ? '<h4 style="margin:10px 0 4px">Missing from the quote</h4><div style="font-size:13px;line-height:1.6">' + D.missing.map(function (x) { return "• " + esc(x); }).join("<br>") + "</div>" : "") +
+          ((D.ask || []).length ? '<h4 style="margin:10px 0 4px">Ask the carpenter</h4><div class="brief">' + D.ask.map(function (x, i) { return (i + 1) + ". " + esc(x); }).join("\n") + "</div>" : "") + "</div>";
+      }, function () { b.disabled = false; b.textContent = "🔍 Check it"; toast("No connection — try again"); });
+    };
+  }
+  function dSaved() {
+    V.innerHTML = '<div class="card"><h3>📁 My plans</h3>' + (PLANS.length ? PLANS.map(function (p) { return '<div class="row" style="align-items:center;padding:8px 0;border-top:1px solid #EEF0F6;cursor:pointer" data-o="' + p.id + '">' + (p.thumb ? '<img src="' + p.thumb + '" style="width:44px;height:44px;object-fit:cover;border-radius:8px">' : '<span style="font-size:28px">🏠</span>') + '<b style="flex:1;font-size:13.5px">' + esc(p.form.room) + '<br><span class="muted" style="font-size:11.5px;font-weight:400">' + esc(p.form.size || "") + " · " + dOnly(p.at) + '</span></b><button class="btn ghost" data-x="' + p.id + '">🗑</button></div>'; }).join("") : '<div class="muted">No plans yet.</div>') + "</div>";
+    [].forEach.call(V.querySelectorAll("[data-o]"), function (x) { x.onclick = function (e) { if (e.target.dataset.x) return; CUR = PLANS.find(function (p) { return p.id === x.dataset.o; }); draw(); }; });
+    [].forEach.call(V.querySelectorAll("[data-x]"), function (x) { x.onclick = function () { PLANS = PLANS.filter(function (p) { return p.id !== x.dataset.x; }); keep(); draw(); }; });
+  }
+  window.__pageBack = function () { if (CUR) { CUR = null; draw(); return true; } return false; };
+  if (!AUTH || !AUTH.token) { V.innerHTML = '<div class="err">Please log in first.</div>'; return; }
+  if (!ADMIN) { V.innerHTML = '<div class="err">This personal tool is only in the Admin app.</div>'; return; }
+  api({ action: "tl-use", tool: "homecopilot" });
+  draw();
+})();
+</script>
+</body>
+</html>

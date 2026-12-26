@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>vWork Regression Robot</title>
+<style>
+/*@@CSS@@*/
+label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:10px 0 4px}
+.cbx{display:flex;gap:8px;align-items:flex-start;font-size:13.5px;margin-top:8px;cursor:pointer}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.tl{background:var(--card);border-radius:14px;padding:10px;box-shadow:0 1px 8px rgba(20,24,51,.06);text-align:center}.tl b{display:block;font-size:22px}.tl span{font-size:11.5px;color:var(--mut)}
+.seg2{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.seg2 button{border:1px solid #DDE0EF;background:var(--card);border-radius:99px;padding:6px 13px;font:inherit;font-size:13px;cursor:pointer}.seg2 button.on{background:#2F6FD6;color:#fff;border-color:#2F6FD6}
+.st{display:inline-block;border-radius:6px;font-weight:800;color:#fff;padding:1px 7px;font-size:11px;text-transform:uppercase}.st.pass{background:#1E9E61}.st.warn{background:#E69A00}.st.fail{background:#E05757}.st.wait,.st.info{background:#8A90A8}
+.rep{border:1px solid #EEF0F6;border-radius:12px;padding:10px;margin-top:8px}.rep h4{margin:0 0 4px;font-size:14px;display:flex;gap:8px;align-items:center}
+.ck{font-size:12.5px;margin-top:4px;line-height:1.45}.ck i{font-style:normal;font-weight:700}.ck.fail i{color:#E05757}.ck.warn i{color:#C27C00}.ck.info i{color:#6B7190}
+.run{display:flex;gap:8px;align-items:center;padding:9px 0;border-top:1px solid #EEF0F6;cursor:pointer;font-size:13px}.run b{flex:1}
+.ans{font-size:13px;line-height:1.55;white-space:pre-wrap;background:#F6F7FB;border-radius:10px;padding:10px;margin-top:8px}
+input[type=number].sm{width:70px}
+.guide-a{color:#fff;text-decoration:none;font-size:12px;border:1px solid rgba(255,255,255,.5);border-radius:99px;padding:3px 10px}
+</style>
+</head>
+<body>
+<div class="hero">
+  <div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><a class="guide-a" href="guide.html#vregress">📘 How to</a></div>
+  <h1>🤖 vWork Regression Robot</h1><p>After every China IT release: re-reads your key vWork reports, compares them with the last good day and shows what broke — with a ready bug report in English and 中文</p>
+</div>
+<div class="wrap"><div class="seg2" id="tabs"></div><div id="view"><div class="loading"><div class="spin"></div>Loading…</div></div></div>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var V = $("view"), TAB = "run", D = null, CUR = null, POLL = 0;
+  var SL = { pass: "Pass", warn: "Check", fail: "Broken", wait: "Waiting", info: "Baseline" };
+  function tabs() { $("tabs").innerHTML = [["run", "▶ Run a check"], ["suites", "🧪 Test suites"], ["hist", "🗂 Results"]].map(function (t) { return '<button data-t="' + t[0] + '" class="' + (TAB === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join(""); [].forEach.call($("tabs").children, function (b) { b.onclick = function () { TAB = b.dataset.t; CUR = null; draw(); }; }); }
+  function load() { return api({ action: "rgx-get" }).then(function (r) { if (!r.ok) { V.innerHTML = '<div class="err">' + esc(r.error || "Couldn't load") + "</div>"; return; } D = r; draw(); }); }
+  function draw() { clearTimeout(POLL); tabs(); if (CUR) return dRun(); ({ run: dStart, suites: dSuites, hist: dHist })[TAB](); }
+  function noReps() { return '<div class="card"><h3>No saved vWork reports yet</h3><div class="muted" style="font-size:13px;line-height:1.6">The robot checks reports you saved for Autopilot. Once per report: open it in vWork (Chrome with the vivo BI helper, or the BI Admin app), press Query, tap ✨ → ⭐ Save for Autopilot. Then make a test suite of your key reports here — EMI validation, transfer orders, inventory, material requests…</div><div class="row" style="margin-top:10px"><a class="btn pri grow" href="portalbot-ai.html#auto" style="text-align:center;text-decoration:none">Open vWork AI</a></div></div>'; }
+  function dStart() {
+    if (!D.reps.length) { V.innerHTML = noReps(); return; }
+    if (!D.suites.length) { V.innerHTML = '<div class="card"><h3>First, make a test suite</h3><div class="muted" style="font-size:13px">A suite is the set of key vWork reports you want checked after every release (up to 15).</div><div class="row" style="margin-top:10px"><button class="btn pri grow" id="mk">🧪 Make a test suite</button></div></div>'; $("mk").onclick = function () { TAB = "suites"; editSuite(null); }; return; }
+    V.innerHTML = '<div class="card"><h3>▶ Check after a release</h3><label class="lb">Test suite</label><select class="tx" id="su">' + D.suites.map(function (s) { return '<option value="' + s.id + '">' + esc(s.name) + " · " + s.rids.length + " reports</option>"; }).join("") + '</select>' +
+      '<label class="lb">Release name (optional)</label><input class="tx" id="lab" placeholder="vWork release 27 Dec / V3.4.2">' +
+      '<label class="lb">Compare with</label><select class="tx" id="base"><option value="auto">The last snapshot before the fresh read (usually yesterday)</option>' + baseDays().map(function (d) { return '<option value="' + d + '">The snapshot of ' + d + " or earlier</option>"; }).join("") + "</select>" +
+      '<label class="cbx"><input type="checkbox" id="fr" checked><span>Read every report fresh now (Chrome with the vivo BI helper 2.9.7+ does it by itself within a minute; on the phone the BI Admin app reads them when opened). Untick to compare the latest snapshots you already have.</span></label>' +
+      '<div class="row" style="margin-top:12px"><button class="btn pri grow" id="go">🤖 Start the check</button></div></div>' +
+      '<div class="card"><h3>What the robot checks on each report</h3><div class="muted" style="font-size:13px;line-height:1.6">• The report still <b>opens and returns rows</b><br>• Columns <b>removed, renamed or added</b><br>• <b>Row count</b> and the <b>totals</b> of number columns within your allowed change<br>• A column that <b>became blank</b> or much emptier<br>• <b>Error values</b> — #N/A, null, undefined, NaN<br>• <b>Format changes</b> — date style, 15-digit IMEIs, decimals<br>• A key column (IMEI, order no.) that is <b>no longer unique</b><br>• <b>Filters</b> that changed<br>Every report gets Pass, Check or Broken, and the AI writes the bug report for China IT.</div></div>';
+    $("go").onclick = function () {
+      var b = $("go"); b.disabled = true; b.textContent = "⏳ Starting…";
+      api({ action: "rgx-run", id: $("su").value, label: $("lab").value, base: $("base").value, fresh: $("fr").checked }).then(function (r) {
+        b.disabled = false; b.textContent = "🤖 Start the check";
+        if (!r.ok) return toast(r.error || "Couldn't start");
+        toast($("fr").checked ? "Fresh reads queued — keep Chrome with the BI helper open (or open the BI Admin app)" : "Compared");
+        openRun(r.run.id);
+      });
+    };
+  }
+  function baseDays() { var S = {}; D.reps.forEach(function (r) { (r.days || []).forEach(function (d) { S[d] = 1; }); }); return Object.keys(S).sort().reverse().slice(0, 20); }
+  function dSuites() {
+    if (!D.reps.length) { V.innerHTML = noReps(); return; }
+    V.innerHTML = '<div class="card"><h3>🧪 Test suites</h3>' + (D.suites.length ? D.suites.map(function (s) { return '<div class="run" data-e="' + s.id + '"><b>' + esc(s.name) + '</b><span class="muted">' + s.rids.length + " reports · rows ±" + s.tolRows + "% · totals ±" + s.tolTot + "%</span>›</div>"; }).join("") : '<div class="muted">None yet.</div>') + '<div class="row" style="margin-top:10px"><button class="btn pri grow" id="nw">＋ New suite</button></div></div>';
+    $("nw").onclick = function () { editSuite(null); };
+    [].forEach.call(V.querySelectorAll("[data-e]"), function (x) { x.onclick = function () { editSuite(D.suites.find(function (s) { return s.id === x.dataset.e; })); }; });
+  }
+  function editSuite(su) {
+    var on = {}; (su ? su.rids : []).forEach(function (r) { on[r] = 1; });
+    V.innerHTML = '<div class="card"><h3>' + (su ? "Edit suite" : "New test suite") + '</h3><label class="lb">Name</label><input class="tx" id="nm" value="' + esc(su ? su.name : "Key vWork reports") + '"><label class="lb">Reports to check (up to 15)</label>' +
+      D.reps.map(function (r) { return '<label class="cbx"><input type="checkbox" data-r="' + esc(r.rid) + '"' + (on[r.rid] ? " checked" : "") + "><span><b>" + esc(r.name) + '</b><br><span class="muted" style="font-size:11.5px">' + (r.days.length ? r.days.length + " snapshot day(s), latest " + r.days[0] + " · " + r.lastRows + " rows" : "no snapshot yet — the first check makes the baseline") + "</span></span></label>"; }).join("") +
+      '<div class="row" style="margin-top:10px;gap:14px;flex-wrap:wrap"><label style="font-size:13px">Rows may change ± <input type="number" class="tx sm" id="tr" value="' + (su ? su.tolRows : 30) + '"> %</label><label style="font-size:13px">Totals may change ± <input type="number" class="tx sm" id="tt" value="' + (su ? su.tolTot : 30) + '"> %</label></div><div class="muted" style="font-size:11.5px;margin-top:4px">Daily business changes are normal — keep these loose for reports that move a lot (sales), tight for master data.</div>' +
+      '<div class="row" style="margin-top:12px">' + (su ? '<button class="btn ghost" id="dl">🗑 Delete</button>' : '<button class="btn ghost" id="bk">← Back</button>') + '<button class="btn pri grow" id="sv">💾 Save suite</button></div></div>';
+    if ($("bk")) $("bk").onclick = draw;
+    if ($("dl")) $("dl").onclick = function () { sheet("Delete this suite?", "Earlier results stay in Results.", [["🗑", "Delete", function () { api({ action: "rgx-suite-del", id: su.id }).then(function (r) { if (r.ok) { D.suites = r.suites; draw(); } }); }, "danger"]]); };
+    $("sv").onclick = function () {
+      var rids = [].filter.call(V.querySelectorAll("[data-r]"), function (c) { return c.checked; }).map(function (c) { return c.dataset.r; });
+      if (!rids.length) return toast("Tick at least one report.");
+      if (rids.length > 15) return toast("Up to 15 reports in one suite.");
+      api({ action: "rgx-suite-save", suite: { id: su ? su.id : "", name: $("nm").value, rids: rids, tolRows: +$("tr").value, tolTot: +$("tt").value } }).then(function (r) { if (!r.ok) return toast(r.error); D.suites = r.suites; toast("Saved"); TAB = "run"; draw(); });
+    };
+  }
+  function dHist() {
+    V.innerHTML = '<div class="card"><h3>🗂 Results</h3>' + (D.runs.length ? D.runs.map(function (r) { var s = r.sum || {}; return '<div class="run" data-o="' + r.id + '"><span class="st ' + (r.st === "wait" ? "wait" : s.fail ? "fail" : s.warn ? "warn" : "pass") + '">' + (r.st === "wait" ? "Waiting" : s.fail ? s.fail + " broken" : s.warn ? s.warn + " to check" : "All pass") + "</span><b>" + esc(r.label || r.name) + '</b><span class="muted">' + dt(r.at) + "</span>›</div>"; }).join("") : '<div class="muted">No checks yet.</div>') + "</div>";
+    [].forEach.call(V.querySelectorAll("[data-o]"), function (x) { x.onclick = function () { openRun(x.dataset.o); }; });
+  }
+  function openRun(id, again) { api({ action: "rgx-result", id: id, again: !!again }).then(function (r) { if (!r.ok) return toast(r.error); CUR = r.run; var i = D.runs.findIndex(function (x) { return x.id === id; }), sm = { id: CUR.id, sid: CUR.sid, name: CUR.name, label: CUR.label, at: CUR.at, st: CUR.st, sum: CUR.sum, base: CUR.base, fresh: !!CUR.pull }; if (i >= 0) D.runs[i] = sm; else D.runs.unshift(sm); draw(); }); }
+  function dRun() {
+    var R = CUR, s = R.sum || {};
+    var h = '<div class="card"><div class="row" style="align-items:center"><b style="flex:1;font-size:15px">' + esc(R.label || R.name) + '</b><span class="muted" style="font-size:12px">' + dt(R.at) + "</span></div>" +
+      '<div class="tiles"><div class="tl"><b style="color:#1E9E61">' + (s.pass || 0) + '</b><span>pass</span></div><div class="tl"><b style="color:#C27C00">' + (s.warn || 0) + '</b><span>to check</span></div><div class="tl"><b style="color:#E05757">' + (s.fail || 0) + '</b><span>broken</span></div><div class="tl"><b>' + ((s.wait || 0) + (s.info || 0)) + "</b><span>" + (s.wait ? "waiting" : "baseline only") + "</span></div></div>" +
+      (R.st === "wait" ? '<div class="muted" style="font-size:12.5px;margin-top:8px">⏳ Waiting for fresh reads. Chrome with the vivo BI helper picks them up within a minute (vWork must be logged in); on the phone, open the <a href="' + (R.pull ? "portalbot-ai.html#pull=" + esc(R.pull) : "portalbot-ai.html") + '">vWork AI</a> page in the BI Admin app. This page refreshes by itself.</div>' : "") +
+      '<div class="row" style="margin-top:10px"><button class="btn ghost" id="bk">← Back</button><button class="btn sec grow" id="ag">🔄 Compare again</button>' + (s.fail || s.warn ? '<button class="btn pri grow" id="ai">✨ Bug report for China IT</button>' : "") + '</div><div id="aio"></div></div>';
+    var order = { fail: 0, warn: 1, wait: 2, info: 3, pass: 4 };
+    h += (R.res || []).slice().sort(function (a, b) { return order[a.st] - order[b.st]; }).map(function (r) { return '<div class="rep"><h4><span class="st ' + r.st + '">' + SL[r.st] + "</span>" + esc(r.name) + "</h4>" + (r.bDay || r.aDay ? '<div class="muted" style="font-size:11.5px">Baseline ' + esc(r.bDay || "—") + " → fresh read " + esc(r.aDay || "—") + (r.rows ? " · " + r.rows + " rows" : "") + "</div>" : "") + r.checks.map(function (c) { return '<div class="ck ' + c.sev + '"><i>' + esc(c.what) + "</i> — " + esc(c.detail) + "</div>"; }).join("") + "</div>"; }).join("");
+    h += '<div class="row" style="margin-top:10px"><button class="btn ok grow" id="xl">⬇ Excel</button><button class="btn ghost" id="del">🗑 Delete result</button></div>';
+    V.innerHTML = h;
+    $("bk").onclick = function () { CUR = null; TAB = "hist"; draw(); };
+    $("ag").onclick = function () { openRun(R.id, true); };
+    $("del").onclick = function () { sheet("Delete this result?", "", [["🗑", "Delete", function () { api({ action: "rgx-del", id: R.id }).then(function () { D.runs = D.runs.filter(function (x) { return x.id !== R.id; }); CUR = null; TAB = "hist"; draw(); }); }, "danger"]]); };
+    $("xl").onclick = function () { var rows = [["Report", "Status", "Baseline day", "Fresh read day", "Rows", "Severity", "Check", "Detail"]]; (R.res || []).forEach(function (r) { r.checks.forEach(function (c) { rows.push([r.name, SL[r.st], r.bDay || "", r.aDay || "", r.rows || "", c.sev, c.what, c.detail]); }); }); download(xlsx([{ name: "Regression check", rows: rows }]), "vWork_regression_" + new Date(R.at).toISOString().slice(0, 10) + ".xlsx"); };
+    if ($("ai")) $("ai").onclick = function () { var box = $("aio"); box.innerHTML = '<div class="loading"><div class="spin"></div>Writing the bug report…</div>'; api({ action: "rgx-ai", id: R.id }).then(function (x) { box.innerHTML = x.ok ? '<div class="ans">' + esc(x.text) + '</div><div class="row" style="margin-top:8px"><button class="btn sec grow" id="cp">📋 Copy for mail / vChat</button><a class="btn ghost" href="itbridge.html">China IT bridge →</a></div>' : '<div class="err" style="margin-top:8px">' + esc(x.error) + "</div>"; if ($("cp")) $("cp").onclick = function () { navigator.clipboard.writeText(x.text).then(function () { toast("Copied"); }); }; }); };
+    if (R.st === "wait") POLL = setTimeout(function () { if (CUR && CUR.id === R.id) openRun(R.id); }, 20000);
+  }
+  window.__pageBack = function () { if (CUR) { CUR = null; draw(); return true; } return false; };
+  if (!AUTH || !AUTH.token) { V.innerHTML = '<div class="err">Please log in first.</div>'; return; }
+  api({ action: "tl-use", tool: "vregress" });
+  load();
+})();
+</script>
+</body>
+</html>
