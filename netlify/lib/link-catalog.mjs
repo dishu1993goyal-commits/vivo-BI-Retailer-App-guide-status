@@ -5873,6 +5873,7 @@ export const LINK_CATALOG = {
 "acts": [
 "pv-home-plan",
 "pv-home-quote",
+"pv-poll",
 "tl-use"
 ],
 "tabs": [],
@@ -5914,6 +5915,7 @@ export const LINK_CATALOG = {
 "ho": true,
 "acts": [
 "pv-life-read",
+"pv-poll",
 "tl-use"
 ],
 "tabs": [],
@@ -5954,6 +5956,7 @@ export const LINK_CATALOG = {
 "name": "Story Studio (bedtime stories)",
 "ho": true,
 "acts": [
+"pv-poll",
 "pv-story",
 "tl-use"
 ],
@@ -9947,7 +9950,7 @@ export const LINK_CATALOG = {
 ]
 ]
 },
-"b2bshield.html": {
+"corpshield.html": {
 "id": "b2bshield",
 "icon": "🛡️",
 "name": "Corporate Offer Abuse Shield",

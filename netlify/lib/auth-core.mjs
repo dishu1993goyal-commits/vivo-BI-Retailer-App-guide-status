@@ -1178,7 +1178,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
     if (/^dpd-/.test(b.action)) { const { dpdpAction } = await import("./dpdp-core.mjs"); return dpdpAction(b, surveyCtx()); }   // 🛡️ DPDP kit
     if (/^lab-/.test(b.action)) { if (rec.linkOnly) return json(403, { ok: false, error: "Not available on a shared link." }); const { labAction } = await import("./lab-core.mjs"); return labAction(b, Object.assign(surveyCtx(), labTest || {})); }   // 🧪 API Lab
     if (/^rgx-/.test(b.action)) { const { rgxAction } = await import("./rgx-core.mjs"); return rgxAction(b, surveyCtx()); }   // 🤖 vWork Regression Robot
-    if (/^pv-/.test(b.action)) { const { pvAction } = await import("./pv-core.mjs"); return pvAction(b, surveyCtx()); }   // 🏠 personal tools (Home Build Copilot, Life Admin Radar, Story Studio)
+    if (/^pv-/.test(b.action)) { const { pvAction } = await import("./pv-core.mjs"); return pvAction(b, Object.assign(surveyCtx(), { jobFetch, siteUrl: env.SITE_URL || "" })); }   // 🏠 personal tools (Home Build Copilot, Life Admin Radar, Story Studio)
     if (/^lact-/.test(b.action)) { const { lateactAction } = await import("./lateact-core.mjs"); return lateactAction(b, surveyCtx()); }   // 🕵️ late activation analysis
     if (/^brd-/.test(b.action)) { const { brdAction } = await import("./brd-core.mjs"); return brdAction(b, Object.assign(surveyCtx(), { jobFetch, siteUrl: env.SITE_URL || "" })); }   // 📑 BRD / FRD studio
     if (/^vx-/.test(b.action)) return vxAction(b, Object.assign(surveyCtx(), { jobFetch, siteUrl: env.SITE_URL || "" }));

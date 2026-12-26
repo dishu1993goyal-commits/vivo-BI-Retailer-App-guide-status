@@ -396,6 +396,24 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
     [].forEach.call(ov.querySelectorAll(".act"), function (b) { b.onclick = function () { if (b.dataset.x) return close(); var a = acts[+b.dataset.i]; if (a[2](ov) !== false) close(); }; });
     return ov;
   }
+  // the AI works in the background (a picture and a long answer take longer than one web request may last): start, then ask every 3 s
+  function pvCall(body, onWait) {
+    return api(body).then(function (r) {
+      if (!r.ok || !r.job) return r;
+      var t0 = Date.now();
+      return new Promise(function (res) {
+        (function poll() {
+          setTimeout(function () {
+            api({ action: "pv-poll", job: r.job }).then(function (x) {
+              if (x.ok && x.st === "run" && Date.now() - t0 < 300000) { if (onWait) onWait(Math.round((Date.now() - t0) / 1000)); return poll(); }
+              if (!x.ok) return res(x);
+              res(x.st === "done" ? { ok: true, data: x.data } : { ok: false, error: x.error || (x.st === "run" ? "The AI is taking too long — try again" : "Try again") });
+            }, function () { res({ ok: false, error: "No connection — try again" }); });
+          }, 3000);
+        })();
+      });
+    });
+  }
   var V = $("view"), TAB = "plan", PLANS = ls("hc-plans") || [], CUR = null, PH = [], QPH = [];
   var SPACES = ["Bedroom almirah / wardrobe", "Modular kitchen", "TV unit / wall panel", "Sliding door", "Bathroom / toilet", "Study / work desk", "Kids room", "Room makeover", "Other"];
   var rs = function (n) { return "₹" + Math.round(n || 0).toLocaleString("en-IN"); };
@@ -415,9 +433,9 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
     $("ph").onclick = function () { save(); pickPhotos(PH, 3, dPlan); }; if ($("phx")) $("phx").onclick = function () { save(); PH = []; dPlan(); };
     function save() { ls("hc-form", { room: $("room").value, size: $("size").value, style: $("style").value, budget: $("budget").value, notes: $("notes").value }); }
     $("go").onclick = function () {
-      save(); var b = $("go"); b.disabled = true; b.textContent = "⏳ Designing (about 20 seconds)…";
+      save(); var b = $("go"); b.disabled = true; b.textContent = "⏳ Designing your space…";
       var F = ls("hc-form");
-      api({ action: "pv-home-plan", room: F.room, size: F.size, style: F.style, budget: F.budget, notes: F.notes, images: PH }).then(function (r) {
+      pvCall({ action: "pv-home-plan", room: F.room, size: F.size, style: F.style, budget: F.budget, notes: F.notes, images: PH }, function (s) { b.textContent = "⏳ Designing your space… " + s + " s"; }).then(function (r) {
         b.disabled = false; b.textContent = "✨ Make my plan";
         if (!r.ok) return toast(r.error || "Try again");
         var p = { id: uid(), at: Date.now(), form: F, data: r.data, thumb: PH[0] || "" };
@@ -458,7 +476,7 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
       if (!q && !QPH.length) return toast("Paste the quote or add a photo.");
       var plan = p ? p.form.room + ", " + p.form.size + ". " + ((p.data.options || [])[0] ? "Chosen look: " + p.data.options[0].name + " — " + p.data.options[0].laminate : "") : "";
       var b = $("go"); b.disabled = true; b.textContent = "⏳ Checking…";
-      api({ action: "pv-home-quote", plan: plan, quote: q, images: QPH }).then(function (r) {
+      pvCall({ action: "pv-home-quote", plan: plan, quote: q, images: QPH }, function (s) { b.textContent = "⏳ Checking… " + s + " s"; }).then(function (r) {
         b.disabled = false; b.textContent = "🔍 Check it";
         if (!r.ok) return toast(r.error || "Try again");
         var D = r.data, cl = /fair/.test(D.verdict) ? "fair" : /too/.test(D.verdict) ? "bad" : "high";

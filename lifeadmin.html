@@ -393,6 +393,24 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
     [].forEach.call(ov.querySelectorAll(".act"), function (b) { b.onclick = function () { if (b.dataset.x) return close(); var a = acts[+b.dataset.i]; if (a[2](ov) !== false) close(); }; });
     return ov;
   }
+  // the AI works in the background (a picture and a long answer take longer than one web request may last): start, then ask every 3 s
+  function pvCall(body, onWait) {
+    return api(body).then(function (r) {
+      if (!r.ok || !r.job) return r;
+      var t0 = Date.now();
+      return new Promise(function (res) {
+        (function poll() {
+          setTimeout(function () {
+            api({ action: "pv-poll", job: r.job }).then(function (x) {
+              if (x.ok && x.st === "run" && Date.now() - t0 < 300000) { if (onWait) onWait(Math.round((Date.now() - t0) / 1000)); return poll(); }
+              if (!x.ok) return res(x);
+              res(x.st === "done" ? { ok: true, data: x.data } : { ok: false, error: x.error || (x.st === "run" ? "The AI is taking too long — try again" : "Try again") });
+            }, function () { res({ ok: false, error: "No connection — try again" }); });
+          }, 3000);
+        })();
+      });
+    });
+  }
   var V = $("view"), IT = ls("la-items") || [], F = "all", PEND = null;
   var IC = { bill: "💡", insurance: "🛡️", warranty: "🧾", vehicle: "🚗", id: "🪪", subscription: "📺", fee: "🎒", loan: "🏦", other: "📌" };
   var TN = { bill: "Bill", insurance: "Insurance", warranty: "Warranty", vehicle: "Vehicle", id: "ID / document", subscription: "Subscription", fee: "Fees", loan: "Loan / EMI", other: "Other" };
@@ -429,10 +447,10 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
   }
   function photo() {
     var inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; inp.multiple = true;
-    inp.onchange = function () { var fs = [].slice.call(inp.files || []).slice(0, 4); if (!fs.length) return; V.insertAdjacentHTML("afterbegin", '<div class="loading" id="ld"><div class="spin"></div>Reading the document…</div>'); Promise.all(fs.map(shrink)).then(function (L) { return api({ action: "pv-life-read", images: L.filter(Boolean) }); }).then(got, fail); };
+    inp.onchange = function () { var fs = [].slice.call(inp.files || []).slice(0, 4); if (!fs.length) return; V.insertAdjacentHTML("afterbegin", '<div class="loading" id="ld"><div class="spin"></div>Reading the document…</div>'); Promise.all(fs.map(shrink)).then(function (L) { return pvCall({ action: "pv-life-read", images: L.filter(Boolean) }); }).then(got, fail); };
     inp.click();
   }
-  function paste() { sheet("Paste the text", "An SMS, an email or a bill’s text — the AI finds the dates.", [["✨", "Read it", function () { var t = document.getElementById("lap").value.trim(); if (!t) return; V.insertAdjacentHTML("afterbegin", '<div class="loading" id="ld"><div class="spin"></div>Reading…</div>'); api({ action: "pv-life-read", text: t }).then(got, fail); }, "pri"]], '<textarea id="lap" class="tx" style="min-height:120px;margin-top:8px" placeholder="Your policy 1234…5678 is due for renewal on 12-01-2027…"></textarea>'); }
+  function paste() { sheet("Paste the text", "An SMS, an email or a bill’s text — the AI finds the dates.", [["✨", "Read it", function () { var t = document.getElementById("lap").value.trim(); if (!t) return; V.insertAdjacentHTML("afterbegin", '<div class="loading" id="ld"><div class="spin"></div>Reading…</div>'); pvCall({ action: "pv-life-read", text: t }).then(got, fail); }, "pri"]], '<textarea id="lap" class="tx" style="min-height:120px;margin-top:8px" placeholder="Your policy 1234…5678 is due for renewal on 12-01-2027…"></textarea>'); }
   function fail() { if ($("ld")) $("ld").remove(); toast("No connection — try again"); }
   function got(r) { if ($("ld")) $("ld").remove(); if (!r.ok) return toast(r.error || "Try again"); var L = (r.data.items || []); if (!L.length) return toast("No dates found — try a clearer photo or type it in."); PEND = L.map(function (x) { return Object.assign({ id: uid(), on: true }, x); }); draw(); }
   function review() {

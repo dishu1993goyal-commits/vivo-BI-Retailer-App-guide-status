@@ -1,6 +1,8 @@
 // 🏠 Personal tools (HO admin app only) — the AI half of 🏠 Home Build Copilot, 📅 Life Admin Radar and 📖 Story Studio.
-// Nothing is stored here: the pages keep their own data on the phone (localStorage). Pictures come in as small JPEG data URLs.
+// The pages keep their own data on the phone (localStorage). Each AI request runs as a short-lived background job (pvjob:<id>,
+// deleted when the page has read the answer) because a picture + a long answer takes longer than the 26-second web request limit.
 import { routerChat } from "./router-core.mjs";
+import { randomBytes } from "node:crypto";
 
 const J = (s, o) => new Response(JSON.stringify(o), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const s = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n || 200);
@@ -11,13 +13,14 @@ function jsonOf(t) { try { const x = String(t || "").replace(/```(json)?/g, "");
 const imgs = (L) => (Array.isArray(L) ? L : []).filter((u) => typeof u === "string" && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(u.slice(0, 40) + "A") && u.length < 2.2e6).slice(0, 4);
 
 async function ai(ctx, system, text, images, maxTokens) {
+  const bg = !!ctx.bg, budgetMs = bg ? 240000 : 24000, callMs = bg ? 90000 : 22000;
   const { env, aiFetch, askAI } = ctx;
   if (images.length) {
     if (!env || !env.__AIR) return { ok: false, error: "Reading pictures needs an AI that reads images. Add a Gemini key in 🔀 AI Router." };
-    const x = await routerChat(env.__AIR, { task: "vision", system, messages: [{ role: "user", content: text }], images, json: true, maxTokens: maxTokens || 2400, temperature: 0.4 }, aiFetch, { budgetMs: 26000, callMs: 24000, log: env.__AIRLOG });
+    const x = await routerChat(env.__AIR, { task: "vision", system, messages: [{ role: "user", content: text }], images, json: true, maxTokens: maxTokens || 2400, temperature: 0.4 }, aiFetch, { budgetMs, callMs, log: env.__AIRLOG });
     return x && x.ok ? { ok: true, j: jsonOf(x.text) } : { ok: false, error: (x && x.error) || "AI busy — try again" };
   }
-  const r = await askAI(env, text, "-", [], aiFetch, { system, label: "INPUT", maxTokens: maxTokens || 2400, json: true, raw: true, task: "think", budgetMs: 26000, callMs: 24000, qMax: 6000 });
+  const r = await askAI(env, text, "-", [], aiFetch, { system, label: "INPUT", maxTokens: maxTokens || 2400, json: true, raw: true, task: "think", budgetMs, callMs, qMax: 6000 });
   return r && r.ok ? { ok: true, j: jsonOf(r.text) } : { ok: false, error: r && r.notConfigured ? "AI is not set up yet" : "AI busy — try again" };
 }
 
@@ -31,11 +34,9 @@ Never return a full ID, Aadhaar, PAN, card or account number. Dates must be real
 const STORY_SYS = `You write warm, age-appropriate bedtime stories for a young child in India, starring the child by first name. Simple words, short sentences, gentle humour, a kind lesson, no scary or violent parts, no brands, nothing romantic. Indian settings and names are welcome.
 Reply ONLY with JSON: {"title":"","pages":[{"text":"2-4 short sentences","emoji":"1-3 emoji that picture the page","bg":"#hex soft pastel"}],"moral":"one line","questions":["2 gentle questions to talk about after the story"]}.`;
 
-export async function pvAction(b, ctx) {
-  const { store, t, app, key } = ctx, a = b.action;
-  if (app !== "admin") return J(403, { ok: false, error: "Personal tools are only in the Admin app." });
-  const ck = "pv:n:" + istDay(t) + ":" + key, used = ((await store.get(ck)) || { n: 0 }).n;
-  if (used >= DAILY) return J(429, { ok: false, error: "Daily limit for personal AI reached — try tomorrow." });
+// the AI work of one request → { ok, data } | { ok:false, error }   (runs in pvjob-background: up to 15 minutes, no 26-second limit)
+export async function pvRun(b, ctx) {
+  const { t } = ctx, a = b.action;
   let r;
   if (a === "pv-home-plan") {
     const txt = "Space: " + s(b.room, 60) + ". Size: " + s(b.size, 80) + ". Style / colours wanted: " + s(b.style, 200) + ". Budget: " + s(b.budget, 60) + ". Notes: " + s(b.notes, 800) + (imgs(b.images).length ? "\nThe photos show the current space." : "");
@@ -55,7 +56,36 @@ export async function pvAction(b, ctx) {
     const txt = "Child's first name: " + s(b.name, 30) + ". Age: " + s(b.age, 10) + ". Language: " + lang + ". Theme / setting: " + s(b.theme, 200) + ". Lesson: " + s(b.lesson, 120) + ". Pages: " + Math.max(4, Math.min(10, +b.pages || 6)) + ". Other characters or favourite things: " + s(b.extra, 200);
     r = await ai(ctx, STORY_SYS, txt, [], 2600);
     if (r.ok && (!r.j || !Array.isArray(r.j.pages) || !r.j.pages.length)) r = { ok: false, error: "AI reply couldn't be read — try again" };
-  } else return J(400, { ok: false, error: "Unknown action" });
-  if (r.ok) await store.set(ck, { n: used + 1 });
-  return J(200, r.ok ? { ok: true, data: r.j } : { ok: false, error: r.error });
+  } else return { ok: false, error: "Unknown action" };
+  return r.ok ? { ok: true, data: r.j } : { ok: false, error: r.error };
+}
+export async function runPvJob(ctx, id) {
+  const { store } = ctx, k = "pvjob:" + id, j = await store.get(k);
+  if (!j || j.st !== "run") return;
+  let out; try { out = await pvRun(j.b, Object.assign({}, ctx, { bg: true, t: Date.now() })); } catch (e) { out = { ok: false, error: "AI error — try again" }; }
+  if (out.ok) { const ck = "pv:n:" + istDay(Date.now()) + ":" + j.key, used = ((await store.get(ck)) || { n: 0 }).n; await store.set(ck, { n: used + 1 }); }
+  await store.set(k, { key: j.key, at: j.at, st: out.ok ? "done" : "fail", data: out.data || null, error: out.error || "", end: Date.now() });
+}
+
+// pv-home-plan / pv-home-quote / pv-life-read / pv-story → start a background job { job };  pv-poll { job } → { st, data, error }
+export async function pvAction(b, ctx) {
+  const { store, t, app, key } = ctx, a = b.action;
+  if (app !== "admin") return J(403, { ok: false, error: "Personal tools are only in the Admin app." });
+  if (a === "pv-poll") {
+    const id = String(b.job || ""); if (!/^[a-z0-9]{10,40}$/.test(id)) return J(400, { ok: false, error: "Bad job" });
+    const j = await store.get("pvjob:" + id); if (!j || j.key !== key) return J(404, { ok: false, error: "Not found — try again" });
+    if (j.st === "run" && t - j.at > 6 * 60e3) return J(200, { ok: true, st: "fail", error: "The AI didn't answer in time — try again" });
+    if (j.st !== "run") { try { await store.delete("pvjob:" + id); } catch (e) { } }
+    return J(200, { ok: true, st: j.st, data: j.data || null, error: j.error || "" });
+  }
+  if (!["pv-home-plan", "pv-home-quote", "pv-life-read", "pv-story"].includes(a)) return J(400, { ok: false, error: "Unknown action" });
+  const ck = "pv:n:" + istDay(t) + ":" + key, used = ((await store.get(ck)) || { n: 0 }).n;
+  if (used >= DAILY) return J(429, { ok: false, error: "Daily limit for personal AI reached — try tomorrow." });
+  const id = randomBytes(9).toString("hex"), body = { action: a, room: b.room, size: b.size, style: b.style, budget: b.budget, notes: b.notes, plan: b.plan, quote: b.quote, text: b.text, name: b.name, age: b.age, lang: b.lang, theme: b.theme, lesson: b.lesson, pages: b.pages, extra: b.extra, images: imgs(b.images) };
+  await store.set("pvjob:" + id, { key, at: t, st: "run", b: body });
+  if (ctx.jobFetch && ctx.siteUrl) {
+    const ac = new AbortController(); setTimeout(() => ac.abort(), 6000);
+    try { await ctx.jobFetch(ctx.siteUrl + "/.netlify/functions/pvjob-background", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ job: id }), signal: ac.signal }); } catch (e) { }
+  } else await runPvJob(ctx, id);   // tests / local: run in place
+  return J(200, { ok: true, job: id });
 }

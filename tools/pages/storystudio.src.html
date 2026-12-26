@@ -28,6 +28,24 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
 (function () {
   "use strict";
   /*@@CORE@@*/
+  // the AI works in the background (a picture and a long answer take longer than one web request may last): start, then ask every 3 s
+  function pvCall(body, onWait) {
+    return api(body).then(function (r) {
+      if (!r.ok || !r.job) return r;
+      var t0 = Date.now();
+      return new Promise(function (res) {
+        (function poll() {
+          setTimeout(function () {
+            api({ action: "pv-poll", job: r.job }).then(function (x) {
+              if (x.ok && x.st === "run" && Date.now() - t0 < 300000) { if (onWait) onWait(Math.round((Date.now() - t0) / 1000)); return poll(); }
+              if (!x.ok) return res(x);
+              res(x.st === "done" ? { ok: true, data: x.data } : { ok: false, error: x.error || (x.st === "run" ? "The AI is taking too long — try again" : "Try again") });
+            }, function () { res({ ok: false, error: "No connection — try again" }); });
+          }, 3000);
+        })();
+      });
+    });
+  }
   var V = $("view"), LIB = ls("ss-lib") || [], F = Object.assign({ name: "Savi", age: "", lang: "both", theme: "Jungle picnic", lesson: "Sharing", pages: 6, extra: "" }, ls("ss-form") || {}), CUR = null, PG = 0, SPK = false;
   var THEMES = ["Jungle picnic", "Trip to the moon", "Diwali night", "First day at school", "Under the sea", "Grandma's village", "Rainy day", "Magic garden", "Zoo visit", "Train journey", "Birthday party", "Little doctor"];
   var LESSONS = ["Sharing", "Being kind", "Telling the truth", "Brushing teeth", "Saying sorry", "Being brave", "Trying new food", "Helping at home", "Patience", "Friendship", "Sleeping on time", "Saving water"];
@@ -49,7 +67,7 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
     $("go").onclick = function () {
       F.name = $("nm").value.trim() || "Savi"; F.age = $("ag").value.trim(); F.extra = $("ex").value.trim(); if ($("th2").value.trim()) F.theme = $("th2").value.trim(); ls("ss-form", F);
       var b = $("go"); b.disabled = true; b.textContent = "⏳ Writing a story for " + F.name + "…";
-      api({ action: "pv-story", name: F.name, age: F.age, lang: F.lang, theme: F.theme, lesson: F.lesson, pages: F.pages, extra: F.extra }).then(function (r) {
+      pvCall({ action: "pv-story", name: F.name, age: F.age, lang: F.lang, theme: F.theme, lesson: F.lesson, pages: F.pages, extra: F.extra }, function (s) { b.textContent = "⏳ Writing a story for " + F.name + "… " + s + " s"; }).then(function (r) {
         b.disabled = false; b.textContent = "✨ Write the story";
         if (!r.ok) return toast(r.error || "Try again");
         CUR = Object.assign({ at: Date.now(), theme: F.theme, lang: F.lang }, r.data); LIB.unshift(CUR); LIB = LIB.slice(0, 40); ls("ss-lib", LIB); PG = 0; book();
