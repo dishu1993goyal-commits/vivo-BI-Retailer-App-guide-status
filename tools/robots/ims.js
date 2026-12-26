@@ -10,7 +10,8 @@
   var IR = {
     f: { lab: "Factory report", app: /^factory$/i, sec: /^report$/i, menu: /^indian\s*imei/i },
     i: { lab: "Inventory management", app: /^inventory\s*management$/i, sec: /^warehouse$/i, menu: /^string\s*query$/i },
-    v: { lab: "EMI validation detail", app: /^emi\s*mgmt$/i, sec: null, grp: /^affordability\s*mgmt$/i, menu: /^emi\s*validation\s*det(ail)?s?\.*…?$/i }
+    v: { lab: "EMI validation detail", app: /^emi\s*mgmt$/i, sec: null, grp: /^affordability\s*mgmt$/i, menu: /^emi\s*validation\s*det(ail)?s?\.*…?$/i },
+    t: { lab: "Agent Level 1 transfer", app: /^agent\s*level\s*(1|i)\s*tran/i, sec: /^distribution$/i, menu: /^(generation|first|1st)\b/i, auto: 1 }   // 🚚 its first list opens by itself
   };
   var IM15 = /^\d{15}$/, IMMASK = /^\d{3,9}\*{2,9}\d{2,8}$/, COKEY = /comp|org|tenant|corp|agency|agent|branch|platf|belong|subsid|cid$/i, SECRETH = /token|auth|cookie|sign|ticket|session|passw|secret|nonce|timestamp|trace|csrf|xsrf/i;
   // ---------- network: every question of the page with its answer (kept in this page only)
@@ -26,12 +27,12 @@
       var isW = function (v) { return typeof v === "string" && Object.keys(C.words).filter(function (k) { return C.words[k] === v.trim(); })[0]; }; if (Object.keys(C.words).length) { if (/^\s*[{\[]/.test(nb)) { var j = pj(nb); (function walk(x, d) { if (!x || typeof x !== "object" || d > 7) return; if (Array.isArray(x)) return x.forEach(function (y) { walk(y, d + 1); }); Object.keys(x).forEach(function (k) { var v = x[k], w1 = Array.isArray(v) ? v.length && v.every(isW) && isW(v[0]) : isW(v); if (w1) { hit[w1] = 1; delete x[k]; } else walk(v, d + 1); }); })(j, 0); if (j) nb = JSON.stringify(j); } else nb = nb.split("&").filter(function (p) { var w1 = isW(dec(p.slice(p.indexOf("=") + 1))); if (w1) hit[w1] = 1; return !w1; }).join("&"); }
       if (!Object.keys(hit).length || !has(nb)) return b; Object.assign(C.hit, hit); C.n++; return nb;
     };
-    try { var of = w.fetch; if (of) w.fetch = function (inp, init) { var r = null; try { if (W.__biCut && init && typeof init.body === "string") { var fb = cutD(init.method, init.body); if (fb !== init.body) { init = Object.assign({}, init, { body: fb }); arguments[1] = init; } } r = start({ u: abs(typeof inp === "string" ? inp : inp && inp.url || inp), m: String((init && init.method) || (inp && inp.method) || "GET").toUpperCase(), h: Object.assign({}, hdrObj(inp && inp.headers), hdrObj(init && init.headers)), b: bodyS(init && init.body) }); } catch (e) { } return of.apply(this, arguments).then(function (x) { try { if (r && !keepT(r, x.headers.get("content-type"))) end(r, x.status, ""); else if (r) x.clone().text().then(function (t) { end(r, x.status, t); }, function () { end(r, x.status, ""); }); } catch (e) { } return x; }, function (e) { if (r) end(r, 0, ""); throw e; }); }; } catch (e) { }
+    try { var of = w.fetch; if (of) w.__biImsFetch = of; if (of) w.fetch = function (inp, init) { var r = null; try { if (W.__biCut && init && typeof init.body === "string") { var fb = cutD(init.method, init.body); if (fb !== init.body) { init = Object.assign({}, init, { body: fb }); arguments[1] = init; } } r = start({ u: abs(typeof inp === "string" ? inp : inp && inp.url || inp), m: String((init && init.method) || (inp && inp.method) || "GET").toUpperCase(), h: Object.assign({}, hdrObj(inp && inp.headers), hdrObj(init && init.headers)), b: bodyS(init && init.body) }); } catch (e) { } return of.apply(this, arguments).then(function (x) { try { if (W.__biImtWant && x.ok && /octet|sheet|excel|zip|download/i.test(x.headers.get("content-type") + " " + x.headers.get("content-disposition"))) x.clone().arrayBuffer().then(function (b) { W.__biImtGot(b); }, function () { }); } catch (e) { } try { if (r && !keepT(r, x.headers.get("content-type"))) end(r, x.status, ""); else if (r) x.clone().text().then(function (t) { end(r, x.status, t); }, function () { end(r, x.status, ""); }); } catch (e) { } return x; }, function (e) { if (r) end(r, 0, ""); throw e; }); }; } catch (e) { }
     try {
       var XP = w.XMLHttpRequest.prototype, XO = XP.open, XH = XP.setRequestHeader, XS = XP.send;
       XP.open = function (m, u) { try { this.__biq = { u: abs(u), m: String(m || "GET").toUpperCase(), h: {} }; } catch (e) { } return XO.apply(this, arguments); };
       XP.setRequestHeader = function (k, v) { try { if (this.__biq) this.__biq.h[k] = v; } catch (e) { } return XH.apply(this, arguments); };
-      XP.send = function (body) { var x = this, r = null; try { if (x.__biq && !x.__biOwn) { if (W.__biCut && typeof body === "string") { var cb = cutD(x.__biq.m, body); if (cb !== body) { body = cb; arguments[0] = cb; } } x.__biq.b = bodyS(body); r = start(x.__biq); x.addEventListener("loadend", function () { var t = ""; if (keepT(r, "")) try { t = !x.responseType || x.responseType === "text" ? x.responseText : x.responseType === "json" ? JSON.stringify(x.response) : ""; } catch (e) { } end(r, x.status, t); }); } } catch (e) { } return XS.apply(this, arguments); };
+      XP.send = function (body) { var x = this, r = null; try { if (x.__biq && !x.__biOwn) { if (W.__biCut && typeof body === "string") { var cb = cutD(x.__biq.m, body); if (cb !== body) { body = cb; arguments[0] = cb; } } x.__biq.b = bodyS(body); r = start(x.__biq); x.addEventListener("loadend", function () { try { if (W.__biImtWant && x.status === 200 && x.response && typeof x.response === "object" && /blob|arraybuffer/.test(x.responseType)) W.__biImtGot(x.response); } catch (e) { } var t = ""; if (keepT(r, "")) try { t = !x.responseType || x.responseType === "text" ? x.responseText : x.responseType === "json" ? JSON.stringify(x.response) : ""; } catch (e) { } end(r, x.status, t); }); } } catch (e) { } return XS.apply(this, arguments); };
     } catch (e) { }
   }
   function fdS(b) { var L = []; try { b.forEach(function (v, k) { if (typeof v === "string") L.push(encodeURIComponent(k) + "=" + encodeURIComponent(v)); }); } catch (e) { } return "\u0001" + L.join("&"); }   // form data, marked so that it is sent the same way again
@@ -186,14 +187,14 @@
     return rep === "i" ? phBox(/box\s*(code|no|number)|箱码/i) : phBox(/serial\s*(code|no|number)|串码|串号/i, /box\s*(code|no|number)/i);
   }
   function onRep(rep) {
-    if (rep === "v") return formOn(); var b = repBox(rep); if (!b) return false;
+    if (rep === "v") return formOn(); if (rep === "t") return trOn(); var b = repBox(rep); if (!b) return false;
     return rep === "f" ? !!(labRect(/^platform\s*\/\s*state$/i) || labRect(/^shipping\s*date$/i) || head(/^platform\s*\/\s*state$/i)) : !!(labRect(/^the\s*corresponding\s*warehouse$/i) || labRect(/^business\s*status$/i) || head(/^product\s*\(sku\)$/i));
   }
-  var PHTXT = /^(select|please\s*(select|enter)|start|end|-|–|—|~|to|all|start\s*(date|time)?|end\s*(date|time)?|请选择|请输入|开始.*|结束.*|\s)*$/i;
+  var PHTXT = /^(select|pls\.?\s*(select|enter|choose|input)?|please\s*(select|enter)|start|end|-|–|—|~|to|all|start\s*(date|time)?|end\s*(date|time)?|请选择|请输入|开始.*|结束.*|\s)*$/i;
   function boxText(b) {   // what is chosen in a filter box ("" = empty)
-    if (!b) return ""; if (b.tagName === "SELECT") { var o1 = b.options[b.selectedIndex]; return o1 && o1.value && !PHTXT.test(o1.text) && !/^all$/i.test(o1.text.trim()) ? o1.text : ""; } var I = b.matches("input,textarea") ? [b] : [].slice.call(b.querySelectorAll("input,textarea")), v = I.map(function (i) { return /^(checkbox|radio|hidden)$/.test(i.type) ? "" : String(i.value || "").trim(); }).filter(function (x) { return x && !PHTXT.test(x); });
+    if (!b) return ""; if (b.tagName !== "SELECT" && b.querySelectorAll("select").length === 1 && !b.querySelector("input")) b = b.querySelector("select"); if (b.tagName === "SELECT") { var o1 = b.options[b.selectedIndex]; return o1 && o1.value && !PHTXT.test(o1.text) && !/^all$/i.test(o1.text.trim()) ? o1.text : ""; } var I = b.matches("input,textarea") ? [b] : [].slice.call(b.querySelectorAll("input,textarea")), v = I.map(function (i) { return /^(checkbox|radio|hidden)$/.test(i.type) ? "" : String(i.value || "").trim(); }).filter(function (x) { return x && !PHTXT.test(x); });
     if (v.length) return v.join(" "); if (b.matches(SELR) || b.querySelector(SELR)) { var s = selShown(b.matches(SELR) ? b : b.querySelector(SELR)); if (s && !PHTXT.test(s)) return s; }
-    var t = txt(b).replace(/[✕✖×⨯⊗▼▾⌄˅∨]/g, " ").replace(/\s+/g, " ").trim(); return PHTXT.test(t) ? "" : t;   // a sign of the box itself is no value
+    var t = txt(b).replace(/[\uE000-\uF8FF▲▼▴▾△▽⌄⌃˅˄∨✕✖×⨯⊗⇅▣]+/g, " ").replace(/\s+/g, " ").trim(); return PHTXT.test(t) ? "" : t;   // a sign of the box itself is no value
   }
   function filled(rep) {   // every filter that is not empty: [{ lab, box, re }]
     var out = [], sb = repBox(rep), seen = [], T0 = "table,.vxe-table,.ant-table,.el-table,.arco-table,.el-pagination,.ant-pagination,.vxe-pager,[class*=pagination],header," + NAVX, tb = tableEl(), tt = tb ? tb.getBoundingClientRect().top : 1e9;
@@ -225,7 +226,7 @@
     var R = b.getBoundingClientRect(); return [].filter.call(b.querySelectorAll("*"), function (x) { var q = x.getBoundingClientRect(); return had.indexOf(x) < 0 && x.tagName !== "INPUT" && q.width > 4 && q.width < 30 && q.left > R.left + R.width * 0.5; })[0] || null;
   }
   async function clearOne(f, n) {
-    var b = f.box, own = function () { return b.matches("input,textarea") ? [b] : [].filter.call(b.querySelectorAll("input,textarea"), function (x) { return !/^(checkbox|radio|hidden)$/.test(x.type); }); }, ins = own(), empty = function () { var x = b.isConnected ? b : f.re ? frameOf(f.re) : null; return !x || !boxText(x); }, isD = ins.some(function (x) { return /\d{4}[-\/.]\d{1,2}/.test(x.value || ""); });
+    var b = f.box, own = function () { return b.matches("input,textarea") ? [b] : [].filter.call(b.querySelectorAll("input,textarea"), function (x) { return !/^(checkbox|radio|hidden)$/.test(x.type); }); }, ins = own(), empty = function () { var x = b.isConnected ? b : f.get ? f.get() : f.re ? frameOf(f.re) : null; return !x || !boxText(x); }, isD = ins.some(function (x) { return /\d{4}[-\/.]\d{1,2}/.test(x.value || ""); });
     if (b.tagName === "SELECT") { var bo = [].findIndex.call(b.options, function (o) { return !o.value || PHTXT.test(o.text) || /^all$/i.test(o.text); }); if (bo < 0) return false; b.selectedIndex = bo; b.dispatchEvent(new Event("input", { bubbles: true })); b.dispatchEvent(new Event("change", { bubbles: true })); return !!(await until(empty, 250, 25)); }
     var had = [].slice.call(b.querySelectorAll("*")); hoverAll(b); await sleep(n > 1 ? 140 : 45); var ic = clearIcon(b, had) || signOf(b); if (ic) { pressIt(ic); if (await until(empty, 380, 25)) { esc0(); return true; } if (n > 1) { pressIt(signOf(b) || ic, "touch"); if (await until(empty, 380, 25)) { esc0(); return true; } } esc0(); }
     if (n > 1) { var hs = hidSigns(b); for (var hi = 0; hi < hs.length; hi++) { pressIt(hs[hi]); if (await until(empty, 180, 25)) { esc0(); return true; } } if (ic || signOf(b)) for (hi = 0; hi < 2; hi++) { if (!(await realTap(signOf(b) || ic))) break; if (await until(empty, 600, 40)) { esc0(); return true; } esc0(); await sleep(90); } }
@@ -367,6 +368,7 @@
     return out(S.s === "done" ? { s: "done", r: S.r } : { s: S.s, msg: S.msg });
   }
 /*@@IMSLIB@@*/
+/*@@IMT@@*/
   // ---------- the state company at the top right of vWork
   var COW = /electron|\bpvt|\bltd|limited|private|communic|trading|technolog|distribut|\bsales\b|devices|enterprise|\bmobile\b|dream|\(mh\)/i;
   function isCo(t) { return COW.test(t) || (!!stKey(t) && /[-–]/.test(t)); }
@@ -507,7 +509,7 @@
       if (E.stop) throw "stop"; if (E.login) t0 = Date.now(); if (Date.now() - t0 > 60000) throw "Couldn't open " + R.lab + " in vWork (does this login have it?)"; imsHooks();
       if (onRep(rep)) return "here"; var ff = foreignFrame();
       if (ff && N.mn && Date.now() - N.mn > 1500) { if (await framePing(ff, rep)) return "frame"; }
-      var mn = leaf(R.menu, 60).filter(clr)[0]; if (mn) { if (thr("mn", 3500)) { E.say("Opening " + R.lab + "…"); clickEv(mn.closest("a,li,[role=menuitem],[class*=menu-item],[class*=item]") || mn); } await sleep(80); continue; }
+      var mn = leaf(R.menu, 60).filter(clr)[0]; if (mn && R.auto) { N.t1 = N.t1 || Date.now(); if (Date.now() - N.t1 < (menuOn(mn) ? 4500 : 1300)) { await sleep(50); continue; } } if (mn) { if (thr("mn", 3500)) { E.say("Opening " + R.lab + "…"); clickEv(mn.closest("a,li,[role=menuitem],[class*=menu-item],[class*=item]") || mn); } await sleep(80); continue; }
       if (R.grp) { var g = leaf(R.grp, 40).filter(clr)[0]; if (g) { if (thr("g", 3000)) clickEv(g.closest("[class*=submenu-title],[class*=sub-menu-title],[role=menuitem],li,a") || g); await sleep(80); continue; } }
       var tl = tileOf(R); if (tl) { if (!busy2() && thr("tl", 4500)) { E.say("Opening " + R.lab + "…"); clickEv(tl); } await sleep(80); continue; }
       var wb = leaf(/^workbench$/i, 20)[0], hm = leaf(/^homepage$/i, 20)[0];
@@ -646,16 +648,18 @@
         if (S && S.id === job.id) { Object.keys(S).forEach(function (k) { if (S[k] != null) E[k] = S[k]; }); E.restarts++; } if (E.sw && E.sw.proved) E.swOk = 1;
         E.log = function (m) { E.logs = E.logs.concat(String(m)).slice(-16); }; E.say = function (m) { E.last = { s: "run", pct: E.pct || 5, msg: m }; }; E.step = function (p, m) { E.pct = p; E.say(m); }; W.__biImsE = E; E.step(4, "Opening vWork…"); imsSave(E);
       }
-      if (job.tapOk) E.tapOk = 1; if (job.stop) E.stop = 1; if (!E.imeis.length) return out(imsFin(E, "err", "No 15-digit IMEIs were given"));
-      var lg = loginPage(job); if (lg) { if (E.stop) return out(imsFin(E, "stopped", "Stopped")); E.login = 1; return out(lg); } E.login = 0;
-      if (!E.on) { E.on = 1; if (!E.t1) { E.t1 = Date.now(); imsSave(E); } if (E.restarts > 25) return out(imsFin(E, "err", "vWork reloads again and again")); imsMain(E).then(function () { imsFin(E, "done", ""); }, function (e) { if (e === "stop") return imsFin(E, "stopped", "Stopped"); var m = e && e.noco ? "“" + e.noco + "” is not in vWork's company list" : String(e && e.message || e || "Something went wrong").slice(0, 200); E.stop = 0; coBack(E).then(function () { imsFin(E, "err", m); }, function () { imsFin(E, "err", m); }); }); }
+      var tr = job.op === "imt"; if (job.tapOk) E.tapOk = 1; if (job.stop) E.stop = 1; if (!tr && !E.imeis.length) return out(imsFin(E, "err", "No 15-digit IMEIs were given"));
+      var lg = loginPage(job); if (lg) { if (E.stop) return out(imsFin(E, "stopped", "Stopped")); E.login = 1; return out(lg); } E.login = 0; if (E.grab && !E.fin && (!E.grabbed || job.app)) { E.grabbed = 1; return out({ s: "grab", url: E.grab.url, fname: E.grab.name, msg: "Downloading the Excel file…" }); }
+      if (!E.on) { E.on = 1; if (!E.t1) { E.t1 = Date.now(); imsSave(E); } if (E.restarts > 25) return out(imsFin(E, "err", "vWork reloads again and again")); (tr ? imtMain(E) : imsMain(E)).then(function () { imsFin(E, "done", ""); }, function (e) { if (e === "stop") return imsFin(E, "stopped", "Stopped"); if (e && e.file) return imsFin(E, "done", "✓ The Excel file is there", 1); var m = e && e.noco ? "“" + e.noco + "” is not in vWork's company list" : String(e && e.message || e || "Something went wrong").slice(0, 200); E.stop = 0; coBack(E).then(function () { imsFin(E, "err", m); }, function () { imsFin(E, "err", m); }); }); }
       return out(W.__biImsDone && W.__biImsDone.id === E.id ? W.__biImsDone : E.tap ? Object.assign({}, E.last, { tap: E.tap }) : E.last);
     } catch (e) { return out({ s: "run", pct: 4, msg: "…" + String(e && e.message || e).slice(0, 90) }); }
   }
-  function imsFin(E, s, msg) {
+  function imsFin(E, s, msg, file) {
     if (E.fin) return E.fin; var w = E.job.want || { f: 1, i: 1 }, nI = Object.keys(E.I).length, nV = Object.keys(E.V).length, nF = Object.keys(E.F).length, tp = {}, ctl = { i: {} }; ["f", "i", "v"].forEach(function (k) { if (E.tpl[k]) { tp[k] = clone(E.tpl[k]); delete tp[k].no; } }); if (E.sw && (E.swBad || 0) < 3) { tp.sw = clone(E.sw); tp.sw.proved = E.swOk ? 1 : 0; }
     ctl.f = Object.keys(E.F).filter(function (x) { return !E.alt[x]; })[0] || ""; ctl.v = Object.keys(E.V).filter(function (x) { return !E.alt[x]; })[0] || ""; Object.keys(E.I).forEach(function (x) { if (!E.alt[x] && E.co[x] && !ctl.i[E.co[x]]) ctl.i[E.co[x]] = x; }); ctl.drop = Object.keys(E.drop).filter(function (n) { return !ctl.i[n]; });
-    if (s === "done") msg = "✓ " + (w.i ? nI + " of " + E.imeis.length + " IMEIs found in the inventory" : w.v ? nV + " of " + E.imeis.length + " IMEIs found in EMI validation detail" : nF + " of " + E.imeis.length + " IMEIs found in the factory report") + " · " + ((Date.now() - (E.t1 || E.born)) / 1000).toFixed(1) + " s";
+    if (E.T && s === "done") { var tO = E.T.O.length; msg = !tO ? (E.T.total > 0 ? E.T.total + " transfer orders are in the list, but vWork's Excel file has no IMEIs for them" : "No transfer orders were found for these dates" + (E.T.st.length ? " with status " + E.T.st.join(", ") : "")) : "✓ " + tO + " transfer order" + (tO > 1 ? "s" : "") + " · " + E.imeis.length + " IMEI" + (E.imeis.length > 1 ? "s" : "") + " chosen" + (w.i ? " · " + nI + " found in the inventory" : w.v ? " · " + nV + " found in EMI validation detail" : "") + " · " + ((Date.now() - (E.t1 || E.born)) / 1000).toFixed(1) + " s"; }
+    else if (s === "done" && !file) msg = "✓ " + (w.i ? nI + " of " + E.imeis.length + " IMEIs found in the inventory" : w.v ? nV + " of " + E.imeis.length + " IMEIs found in EMI validation detail" : nF + " of " + E.imeis.length + " IMEIs found in the factory report") + " · " + ((Date.now() - (E.t1 || E.born)) / 1000).toFixed(1) + " s";
     E.fin = { s: s, mode: "evd", op: "ims", id: E.id, msg: msg, n: E.imeis.length, res: { HF: E.HF, HI: E.HI, HV: E.HV, F: E.F, I: E.I, V: E.V, co: E.co, nomap: E.nomap || {}, alt: E.alt, soft: E.soft, left: E.left, cos: coList(E), asked: E.imeis.filter(function (x) { return E.I[x] || Object.keys(E.tried).some(function (k) { return k.length > 17 && k.slice(-15) === x; }); }), stay: E.stay || "", co0: E.co0 || "" }, tpl: tp, ctl: ctl, ms: Object.assign({ all: Date.now() - (E.t1 || E.born) }, E.ms), log: E.logs };
-    W.__biImsDone = E.fin; try { sessionStorage.removeItem("__biims"); } catch (e) { } return E.fin;
+    if (E.job.op === "imt") { E.fin.op = "imt"; if (E.T) { E.fin.T = E.T; E.fin.picks = E.imeis; if (E.serr) E.fin.serr = E.serr; } if (file) { E.fin.file = true; if (E.raw) E.fin.b64 = E.raw; } }
+    W.__biImsDone = E.fin; try { sessionStorage.removeItem("__biims"); sessionStorage.removeItem("__biimt"); } catch (e) { } return E.fin;
   }

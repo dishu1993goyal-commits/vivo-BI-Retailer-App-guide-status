@@ -1,11 +1,11 @@
 // 🔎 IMEI search engine (HO only) — IMEIs found in vWork by the robot (tools/robots/ims.js), kept here for the web and the app,
 // and tested in one go with vivo's new (JSON) and old (SOAP) IMEI APIs. The calls themselves are made by the two testers' own code
 // (emiapi-core / soapapi-core): same signature, same saved partner passwords (never on a screen), same unblock window, same logs.
-//   imscfg         { cos: [state company as in vWork], al: { factory platform text: company }, codes: { company: state code of the old API }, upd, by }
+//   imscfg         { cos: [state company as in vWork], al: { factory platform text: company }, codes: { company: state code of the old API }, dl: { state key: dealer code used in tests for IMEIs without one }, upd, by }
 //   imsu:<user>    { tpl, ctl }  how vWork is asked for this login: addresses, field names, headings — no login token, no password
 //   imsknow        { c: [company], m: { imei: index } }  where an IMEI was found last time (saves the factory report next time)
 //   imss:<id>      one search: { id, s: "<json>" } or { id, z: "<gzip, base64>" } · imse:<id> corrections made by hand
-//   imsx           [{ id, name, at, by, n, inv, val, cos: [[company, count]], sel }]  newest first
+//   imsx           [{ id, name, at, by, n, inv, val, cos: [[company, count]], sel, tf: transfer orders, tp: their period }]  newest first
 //   imst:<imei>    { r: [{ sys, env, ep, ok, st, code, msg, co, by, at, ms, src }] }  last tests of an IMEI, whichever screen sent them
 //   imstl          { L: [[imei, at]] }  what changed last (for open screens)
 const J = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -47,7 +47,8 @@ function batchStore(store) {
 
 export async function imsAction(b, ctx) {
   const { store, t, app, rec, key } = ctx, a = b.action; if (app !== "admin" || rec.linkOnly) return J(403, { ok: false, error: "The IMEI search engine is for HO admins only." });
-  const by = str(rec.fullName || rec.username, 60), uk = "imsu:" + String(key || rec.username || "").toLowerCase(), cfg = async () => Object.assign({ cos: [], al: {}, codes: {} }, (await store.get("imscfg")) || {});
+  const by = str(rec.fullName || rec.username, 60), uk = "imsu:" + String(key || rec.username || "").toLowerCase(), cfg = async () => Object.assign({ cos: [], al: {}, codes: {}, dl: {} }, (await store.get("imscfg")) || {});
+  const SK = (k) => /^[A-Z]{2,3}$/.test(k), DLC = (v) => str(v, 40).toUpperCase().replace(/[^A-Z0-9_\/.-]/g, "");
   const idx = async () => ((await store.get("imsx")) || []);
 
   if (a === "ims-state") {
@@ -60,7 +61,7 @@ export async function imsAction(b, ctx) {
   if (a === "ims-save") {   // one finished search (large ones arrive packed) + what the robot learned
     const id = idOk(b.id); if (!id) return J(400, { ok: false, error: "Bad search id" }); const body = typeof b.z === "string" && b.z ? { id, z: b.z.slice(0, 5500000) } : { id, s: String(b.s || "").slice(0, 5500000) }, m = b.meta || {};
     const jobs = [store.set("imss:" + id, body)];
-    jobs.push((async () => { const X = await idx(), old = X.find((x) => x.id === id), row = { id, name: str(m.name, 80), at: old ? old.at : t, upd: t, by, n: Math.max(0, +m.n || 0), inv: Math.max(0, +m.inv || 0), val: m.val == null ? null : Math.max(0, +m.val || 0), cos: (Array.isArray(m.cos) ? m.cos : []).slice(0, 40).map((c) => [str(c && c[0], 90), +(c && c[1]) || 0]), sel: str(m.sel, 200) }; const L = [row].concat(X.filter((x) => x.id !== id)); for (const g of L.slice(60)) { await store.delete("imss:" + g.id); await store.delete("imse:" + g.id); } await store.set("imsx", L.slice(0, 60)); })());
+    jobs.push((async () => { const X = await idx(), old = X.find((x) => x.id === id), row = { id, name: str(m.name, 80), at: old ? old.at : t, upd: t, by, n: Math.max(0, +m.n || 0), inv: Math.max(0, +m.inv || 0), val: m.val == null ? null : Math.max(0, +m.val || 0), cos: (Array.isArray(m.cos) ? m.cos : []).slice(0, 40).map((c) => [str(c && c[0], 90), +(c && c[1]) || 0]), sel: str(m.sel, 200) }; if (+m.tf > 0) { row.tf = Math.min(99999, Math.round(+m.tf)); row.tp = str(m.tp, 60); } const L = [row].concat(X.filter((x) => x.id !== id)); for (const g of L.slice(60)) { await store.delete("imss:" + g.id); await store.delete("imse:" + g.id); } await store.set("imsx", L.slice(0, 60)); })());
     jobs.push(learn(b));
     if (b.know && typeof b.know === "object") jobs.push((async () => { const K = (await store.get("imsknow")) || { c: [], m: {} }; Object.keys(b.know).slice(0, 80).forEach((c) => { const co = str(c, 120); if (!co) return; let i = K.c.indexOf(co); if (i < 0) { K.c.push(co); i = K.c.length - 1; } (Array.isArray(b.know[c]) ? b.know[c] : []).slice(0, 3000).forEach((x) => { if (im15(x)) { delete K.m[x]; K.m[x] = i; } }); }); const ks = Object.keys(K.m); if (ks.length > 60000) ks.slice(0, ks.length - 60000).forEach((x) => delete K.m[x]); await store.set("imsknow", K); })());
     await Promise.all(jobs); return J(200, { ok: true, id, list: (await idx()).slice(0, 60) });
@@ -75,11 +76,11 @@ export async function imsAction(b, ctx) {
       if (q.ctl && typeof q.ctl === "object") { const C = U.ctl || { i: {} }, N = q.ctl; ["f", "v"].forEach((k) => { if (im15(N[k])) C[k] = N[k]; }); C.i = C.i || {}; (Array.isArray(N.drop) ? N.drop : []).forEach((c) => delete C.i[str(c, 120)]); Object.keys(N.i || {}).slice(0, 80).forEach((c) => { if (im15(N.i[c])) C.i[str(c, 120)] = N.i[c]; }); U.ctl = C; }
       U.at = t; await store.set(uk, U);
     })());
-    const cos = (Array.isArray(q.cos) ? q.cos : []).map((c) => str(c, 120)).filter((c) => c.length > 2).slice(0, 120), codes = strMap(q.codes, 80, 120, 20);
-    if (cos.length || Object.keys(codes).length) jobs.push((async () => { const C = await cfg(); if (cos.length) C.cos = cos; Object.keys(codes).forEach((k) => { if (!C.codes[k]) C.codes[k] = codes[k]; }); await store.set("imscfg", C); })());   // a code typed by hand is never overwritten
+    const cos = (Array.isArray(q.cos) ? q.cos : []).map((c) => str(c, 120)).filter((c) => c.length > 2).slice(0, 120), codes = strMap(q.codes, 80, 120, 20), dl = strMap(q.dl, 60, 3, 40);
+    if (cos.length || Object.keys(codes).length || Object.keys(dl).length) jobs.push((async () => { const C = await cfg(); if (cos.length) C.cos = cos; Object.keys(codes).forEach((k) => { if (!C.codes[k]) C.codes[k] = codes[k]; }); Object.keys(dl).forEach((k) => { const v = DLC(dl[k]); if (SK(k) && v && !C.dl[k]) C.dl[k] = v; }); await store.set("imscfg", C); })());   // a code typed by hand is never overwritten
     await Promise.all(jobs);
   }
-  if (a === "ims-cfg") { const C = await cfg(); if (b.al) { Object.assign(C.al, strMap(b.al, 100, 80, 120)); (Array.isArray(b.alDel) ? b.alDel : []).forEach((k) => delete C.al[k]); } if (b.codes) Object.keys(b.codes).slice(0, 100).forEach((k) => { const c = str(k, 120), v = str(b.codes[k], 20).toUpperCase(); if (!c) return; if (v) C.codes[c] = v; else delete C.codes[c]; }); C.upd = t; C.by = by; await store.set("imscfg", C); return J(200, { ok: true, cfg: C }); }
+  if (a === "ims-cfg") { const C = await cfg(); if (b.al) { Object.assign(C.al, strMap(b.al, 100, 80, 120)); (Array.isArray(b.alDel) ? b.alDel : []).forEach((k) => delete C.al[k]); } if (b.codes) Object.keys(b.codes).slice(0, 100).forEach((k) => { const c = str(k, 120), v = str(b.codes[k], 20).toUpperCase(); if (!c) return; if (v) C.codes[c] = v; else delete C.codes[c]; }); if (b.dl && typeof b.dl === "object") Object.keys(b.dl).slice(0, 60).forEach((k) => { if (!SK(k)) return; const v = DLC(b.dl[k]); if (v) C.dl[k] = v; else delete C.dl[k]; }); C.upd = t; C.by = by; await store.set("imscfg", C); return J(200, { ok: true, cfg: C }); }
   if (a === "ims-get") { const id = idOk(b.id), [x, ed, X] = await Promise.all([store.get("imss:" + id), store.get("imse:" + id), idx()]); if (!x) return J(404, { ok: false, error: "This search was deleted." }); return J(200, { ok: true, s: x.s || "", z: x.z || "", ed: ed || {}, row: X.find((q) => q.id === id) || null }); }
   if (a === "ims-edit") { const id = idOk(b.id); if (!id) return J(400, { ok: false, error: "Bad search id" }); const E = (await store.get("imse:" + id)) || {}; Object.keys(b.ed || {}).slice(0, 3000).forEach((x) => { if (!im15(x)) return; const o = E[x] || {}; ["model", "dealer", "state", "code"].forEach((k) => { if (b.ed[x][k] !== undefined) { const v = str(b.ed[x][k], 80); if (v) o[k] = v; else delete o[k]; } }); if (Object.keys(o).length) E[x] = o; else delete E[x]; }); await store.set("imse:" + id, E); return J(200, { ok: true, ed: E }); }
   if (a === "ims-name") { const X = await idx(), x = X.find((q) => q.id === b.id); if (x) { x.name = str(b.name, 80); await store.set("imsx", X); } return J(200, { ok: true, list: X.slice(0, 60) }); }

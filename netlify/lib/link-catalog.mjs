@@ -6270,6 +6270,10 @@ export const LINK_CATALOG = {
 "🔎 Find IMEIs in vWork"
 ],
 [
+"btro",
+"🚚 IMEIs from transfer orders"
+],
+[
 "brun",
 "▶ Test selected"
 ],
@@ -6515,6 +6519,10 @@ export const LINK_CATALOG = {
 [
 "bims",
 "🔎 Find IMEIs in vWork"
+],
+[
+"btro",
+"🚚 IMEIs from transfer orders"
 ],
 [
 "use",
