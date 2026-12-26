@@ -502,6 +502,35 @@
   //         → unb[imei] = { ok, from, why }.  recheck: the activation is read again first; an IMEI that is now activated is left alone.
   function clickEv(e) { try { e.scrollIntoView({ block: "center", inline: "center" }); } catch (x) { } ["pointerdown", "mousedown", "pointerup", "mouseup"].forEach(function (t) { try { e.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: e.ownerDocument.defaultView })); } catch (x) { } }); try { if (typeof e.click === "function") e.click(); else e.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: e.ownerDocument.defaultView })); } catch (x) { } }
   function hover(e) { ["pointerover", "pointerenter", "mouseover", "mouseenter", "mousemove"].forEach(function (t) { try { e.dispatchEvent(new MouseEvent(t, { bubbles: !/enter/.test(t), cancelable: true, view: e.ownerDocument.defaultView })); } catch (x) { } }); }
+  // ---------- pressing like a mouse or a finger: every event a browser sends, with its place on the screen, given to what really lies there.
+  // Boxes and lists of vWork that open or show their ✕ “when the mouse comes in” listen on a frame further out, and such an event doesn't travel up by itself.
+  function smallFrame(e) { for (var k = 0; k < 6 && e.parentElement; k++) { var q = e.parentElement.getBoundingClientRect(); if (q.height > 100 || q.width > 520 || e.parentElement === e.ownerDocument.body) break; e = e.parentElement; } return e; }
+  function midOf(e) { var r = e.getBoundingClientRect(), w = (e.ownerDocument.defaultView || W).innerWidth || 1200, a = Math.max(r.left, 0), b = Math.min(r.right, w); return b > a ? { x: (a + b) / 2, y: (r.top + r.bottom) / 2 } : { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; }
+  function lies(e, p) { var t = null; try { t = e.ownerDocument.elementFromPoint(p.x, p.y); } catch (x) { } return t && (t === e || t.contains(e) || smallFrame(e).contains(t)) ? t : e; }
+  function fire(e, t, p) {
+    var w = e.ownerDocument.defaultView || W, dn = /down|start/.test(t), o = { bubbles: !/enter$/.test(t), cancelable: true, composed: true, view: w, clientX: p.x, clientY: p.y, screenX: p.x, screenY: p.y, button: 0, buttons: dn ? 1 : 0, detail: /^(click|mousedown|mouseup)$/.test(t) ? 1 : 0 }, ev;
+    try {
+      if (/^touch/.test(t)) { if (!w.TouchEvent || !w.Touch) return true; var th = new w.Touch({ identifier: 1, target: e, clientX: p.x, clientY: p.y, screenX: p.x, screenY: p.y, pageX: p.x + (w.scrollX || 0), pageY: p.y + (w.scrollY || 0), radiusX: 1, radiusY: 1, force: 0.5 }); ev = new w.TouchEvent(t, { bubbles: true, cancelable: true, composed: true, view: w, touches: dn ? [th] : [], targetTouches: dn ? [th] : [], changedTouches: [th] }); }
+      else if (/^(pointer|click)/.test(t) && w.PointerEvent) { o.pointerId = 1; o.pointerType = p.touch ? "touch" : "mouse"; o.isPrimary = true; o.width = o.height = 1; o.pressure = dn ? 0.5 : 0; ev = new w.PointerEvent(t, o); }
+      else ev = new w.MouseEvent(t, o);
+      return e.dispatchEvent(ev);
+    } catch (x) { return true; }
+  }
+  function overIt(e, p) { var P = [], x = e; p = p || midOf(e); while (x && x.nodeType === 1) { P.unshift(x); x = x.parentElement; } fire(e, "pointerover", p); P.forEach(function (y) { fire(y, "pointerenter", p); }); fire(e, "mouseover", p); P.forEach(function (y) { fire(y, "mouseenter", p); }); fire(e, "pointermove", p); fire(e, "mousemove", p); }
+  function shut(e) {   // in the page, but not shown or not pressable: such a ✕ only comes up under a real mouse. It still takes a press that is given to it directly
+    var r = e.getBoundingClientRect(), s = null; if (!(r.width > 0 && r.height > 0)) return true; try { s = e.ownerDocument.defaultView.getComputedStyle(e); } catch (x) { } return !!s && (s.visibility === "hidden" || +s.opacity < 0.05 || s.pointerEvents === "none");
+  }
+  function hidSigns(b) {   // the small hidden things of a box: one of them is the ✕
+    return [].filter.call(b.querySelectorAll("*"), function (x) { return !/^(input|textarea|option|style|script|path|use|g|br)$/i.test(x.tagName) && shut(x) && x.children.length < 3 && String(x.textContent || "").trim().length < 2 && !x.querySelector("input,textarea,table,li") && (x.parentElement === b || !shut(x.parentElement)); }).slice(0, 4);
+  }
+  function pressIt(e, how) {   // how: "over" (mouse over it only) · "mouse" · "touch" · "self" (on this frame itself)
+    var q = e, p, t, ok, f; while (q.parentElement && !(q.getBoundingClientRect().width > 0)) q = q.parentElement; p = midOf(q); t = how === "self" || shut(e) ? e : lies(e, p); p.touch = how === "touch"; if (how === "touch") { fire(t, "pointerover", p); fire(t, "pointerdown", p); fire(t, "touchstart", p); fire(t, "pointerup", p); fire(t, "touchend", p); }
+    overIt(t, p); if (how === "over") return; if (how !== "touch") fire(t, "pointerdown", p); ok = fire(t, "mousedown", p); f = ok !== false && t.closest && t.closest("input,textarea,button,a[href],[tabindex],[contenteditable=true]"); if (f) try { f.focus({ preventScroll: true }); } catch (x) { }
+    if (how !== "touch") fire(t, "pointerup", p); fire(t, "mouseup", p); fire(t, "click", p);
+  }
+  function endSign(b) { var R = b.getBoundingClientRect(), t = null; try { t = b.ownerDocument.elementFromPoint(R.right - Math.min(15, R.width * 0.12), (R.top + R.bottom) / 2); } catch (x) { } return t && t !== b && b.contains(t) && !/^(INPUT|TEXTAREA)$/.test(t.tagName) && t.getBoundingClientRect().width < 60 ? t : null; }   // the calendar or arrow at the right end of a box: it turns into the ✕ while the mouse is over the box
+  function signOf(b) { for (var r = b, k = 0; r && k < 3; k++, r = r.parentElement) { if (k && ([].filter.call(r.querySelectorAll("input"), vis).length > 2 || r.getBoundingClientRect().height > 64)) break; var s = endSign(r); if (s) return s; } return null; }
+  function resetBtn(near) { var L = [].filter.call(qa("button,[role=button],[class*=btn]"), function (b) { return vis(b) && /^(reset|重置)$/i.test(txt(b)); }), q = qBtn(near); L = L.filter(function (b) { return !L.some(function (o) { return o !== b && o.contains(b); }); }); if (L.length > 1 && q) { var r = q.getBoundingClientRect(), d = function (b) { var x = b.getBoundingClientRect(); return Math.abs(x.top - r.top) * 3 + Math.abs(x.left - r.left); }; L.sort(function (a, b) { return d(a) - d(b); }); } return L[0] || null; }
   function busy2() { return busy() || [].some.call(qa(".arco-spin-loading,.arco-table-loading,[class*=spin-loading],[class*=loading-mask],[class*=table-loading]"), vis); }
   function periodBox() {   // the two boxes of “Validation Period” and the frame around them
     var b = boxFor(/^validation\s*period$/i, "input"); if (!b) return null;
@@ -512,14 +541,14 @@
   // step n of emptying Validation Period: the ✕ of the box (some boxes only show it under the mouse), else the boxes are emptied like typing
   function clearPeriod(n) {
     var P = periodBox(); if (!P) return n > 6 ? "none" : "wait";
-    var full = P.ins.some(function (i) { return String(i.value || "").trim(); });
-    if (!full) { if (n > 1) esc0(); return "ok"; }
+    var full = function () { var Q = periodBox(); return !!Q && Q.ins.some(function (i) { return String(i.value || "").trim(); }); };
+    if (!full()) { if (n > 1) esc0(); return "ok"; }
     if (n > 9) return "fail";
-    hover(P.root); P.ins.forEach(hover);
-    if (n <= 4) {
-      var r = P.root, c = null; for (var k = 0; k < 3 && r && !c; k++, r = r.parentElement) { if ([].filter.call(r.querySelectorAll("input"), vis).length > 2) break; c = r.querySelector("[class*=clear]:not([class*=clearable]),[class*=close-icon],[class*=icon-close],[aria-label*=clear],[aria-label*=close]"); }
-      if (c) clickEv(c);
-      return "wait";
+    var r = P.root, N = null, c = signOf(P.root); overIt(c || P.ins[P.ins.length - 1]);
+    for (var k = 0; k < 3 && r && !N; k++, r = r.parentElement) { if ([].filter.call(r.querySelectorAll("input"), vis).length > 2) break; var L = [].slice.call(r.querySelectorAll("[class*=clear]:not([class*=clearable]),[class*=close-icon],[class*=icon-close],[aria-label*=clear],[aria-label*=close]")).filter(function (x) { return !x.querySelector("input"); }); N = L.filter(vis)[0] || L[0]; }
+    if (n <= 5) {   // the ✕ by its name, shown or hidden · the calendar sign, which is the ✕ while the mouse is over the box · small hidden things · like a finger
+      if (n === 1 && !N) return "wait"; if (n === 3 && !N) hidSigns(P.root).some(function (x) { pressIt(x); return !full(); }); c = n === 1 || n === 4 ? N || signOf(P.root) : signOf(P.root) || N; if (c && full()) pressIt(c, n > 3 ? "touch" : "mouse");
+      setTimeout(function () { if (!full() || n > 1) esc0(); }, 120); return "wait";
     }
     P.ins.forEach(function (i) { setInput(i, ""); enter(i); try { i.blur(); } catch (x) { } });
     if (n > 6) esc0();
@@ -657,12 +686,18 @@
     var keepT = function (r, ct) { return (W.__biImsOn || r.no < 110) && !/event-stream|image|video|audio|font|zip|pdf|octet|excel|spreadsheet/i.test(ct || ""); };   // files and live streams are left alone
     var end = function (r, st, t) { r.st = st; r.done = Date.now(); if (t && (W.__biImsOn ? t.length < 4e6 : r.no < 110 && t.length < 6e5) && /^\s*[\[{]/.test(t)) r.t = t; else r.t = ""; var sz = 0; for (var i = N.length - 1; i >= 0; i--) { sz += (N[i].t || "").length; if (sz > 14e6) N[i].t = ""; } if (W.__biImsWake) try { W.__biImsWake(); } catch (e) { } };
     var abs = function (u) { try { return new w.URL(String(u), w.location.href).href; } catch (e) { return String(u || ""); } }, bodyS = function (b) { return typeof b === "string" ? b : b == null ? "" : (w.URLSearchParams && b instanceof w.URLSearchParams) ? b.toString() : (w.FormData && b instanceof w.FormData) ? fdS(b) : null; };
-    try { var of = w.fetch; if (of) w.fetch = function (inp, init) { var r = null; try { r = start({ u: abs(typeof inp === "string" ? inp : inp && inp.url || inp), m: String((init && init.method) || (inp && inp.method) || "GET").toUpperCase(), h: Object.assign({}, hdrObj(inp && inp.headers), hdrObj(init && init.headers)), b: bodyS(init && init.body) }); } catch (e) { } return of.apply(this, arguments).then(function (x) { try { if (r && !keepT(r, x.headers.get("content-type"))) end(r, x.status, ""); else if (r) x.clone().text().then(function (t) { end(r, x.status, t); }, function () { end(r, x.status, ""); }); } catch (e) { } return x; }, function (e) { if (r) end(r, 0, ""); throw e; }); }; } catch (e) { }
+    var cutD = function (m, b) {   // a filter that stays in its box (a date, a chosen value): vWork's question for these IMEIs goes out without it
+      var C = W.__biCut, has = function (s) { return C.im.some(function (x) { return s.indexOf(x) >= 0; }); }, nb = b, hit = {}; if (!C || typeof b !== "string" || !b || !has(b)) return b;
+      if (C.date) { var o = noDates({ url: "", method: m, body: b, headers: {} }); if (o && o.body && o.body !== b) { nb = o.body; hit.date = 1; } }
+      var isW = function (v) { return typeof v === "string" && Object.keys(C.words).filter(function (k) { return C.words[k] === v.trim(); })[0]; }; if (Object.keys(C.words).length) { if (/^\s*[{\[]/.test(nb)) { var j = pj(nb); (function walk(x, d) { if (!x || typeof x !== "object" || d > 7) return; if (Array.isArray(x)) return x.forEach(function (y) { walk(y, d + 1); }); Object.keys(x).forEach(function (k) { var v = x[k], w1 = Array.isArray(v) ? v.length && v.every(isW) && isW(v[0]) : isW(v); if (w1) { hit[w1] = 1; delete x[k]; } else walk(v, d + 1); }); })(j, 0); if (j) nb = JSON.stringify(j); } else nb = nb.split("&").filter(function (p) { var w1 = isW(dec(p.slice(p.indexOf("=") + 1))); if (w1) hit[w1] = 1; return !w1; }).join("&"); }
+      if (!Object.keys(hit).length || !has(nb)) return b; Object.assign(C.hit, hit); C.n++; return nb;
+    };
+    try { var of = w.fetch; if (of) w.fetch = function (inp, init) { var r = null; try { if (W.__biCut && init && typeof init.body === "string") { var fb = cutD(init.method, init.body); if (fb !== init.body) { init = Object.assign({}, init, { body: fb }); arguments[1] = init; } } r = start({ u: abs(typeof inp === "string" ? inp : inp && inp.url || inp), m: String((init && init.method) || (inp && inp.method) || "GET").toUpperCase(), h: Object.assign({}, hdrObj(inp && inp.headers), hdrObj(init && init.headers)), b: bodyS(init && init.body) }); } catch (e) { } return of.apply(this, arguments).then(function (x) { try { if (r && !keepT(r, x.headers.get("content-type"))) end(r, x.status, ""); else if (r) x.clone().text().then(function (t) { end(r, x.status, t); }, function () { end(r, x.status, ""); }); } catch (e) { } return x; }, function (e) { if (r) end(r, 0, ""); throw e; }); }; } catch (e) { }
     try {
       var XP = w.XMLHttpRequest.prototype, XO = XP.open, XH = XP.setRequestHeader, XS = XP.send;
       XP.open = function (m, u) { try { this.__biq = { u: abs(u), m: String(m || "GET").toUpperCase(), h: {} }; } catch (e) { } return XO.apply(this, arguments); };
       XP.setRequestHeader = function (k, v) { try { if (this.__biq) this.__biq.h[k] = v; } catch (e) { } return XH.apply(this, arguments); };
-      XP.send = function (body) { var x = this, r = null; try { if (x.__biq && !x.__biOwn) { x.__biq.b = bodyS(body); r = start(x.__biq); x.addEventListener("loadend", function () { var t = ""; if (keepT(r, "")) try { t = !x.responseType || x.responseType === "text" ? x.responseText : x.responseType === "json" ? JSON.stringify(x.response) : ""; } catch (e) { } end(r, x.status, t); }); } } catch (e) { } return XS.apply(this, arguments); };
+      XP.send = function (body) { var x = this, r = null; try { if (x.__biq && !x.__biOwn) { if (W.__biCut && typeof body === "string") { var cb = cutD(x.__biq.m, body); if (cb !== body) { body = cb; arguments[0] = cb; } } x.__biq.b = bodyS(body); r = start(x.__biq); x.addEventListener("loadend", function () { var t = ""; if (keepT(r, "")) try { t = !x.responseType || x.responseType === "text" ? x.responseText : x.responseType === "json" ? JSON.stringify(x.response) : ""; } catch (e) { } end(r, x.status, t); }); } } catch (e) { } return XS.apply(this, arguments); };
     } catch (e) { }
   }
   function fdS(b) { var L = []; try { b.forEach(function (v, k) { if (typeof v === "string") L.push(encodeURIComponent(k) + "=" + encodeURIComponent(v)); }); } catch (e) { } return "\u0001" + L.join("&"); }   // form data, marked so that it is sent the same way again
@@ -824,13 +859,13 @@
   function boxText(b) {   // what is chosen in a filter box ("" = empty)
     if (!b) return ""; if (b.tagName === "SELECT") { var o1 = b.options[b.selectedIndex]; return o1 && o1.value && !PHTXT.test(o1.text) && !/^all$/i.test(o1.text.trim()) ? o1.text : ""; } var I = b.matches("input,textarea") ? [b] : [].slice.call(b.querySelectorAll("input,textarea")), v = I.map(function (i) { return /^(checkbox|radio|hidden)$/.test(i.type) ? "" : String(i.value || "").trim(); }).filter(function (x) { return x && !PHTXT.test(x); });
     if (v.length) return v.join(" "); if (b.matches(SELR) || b.querySelector(SELR)) { var s = selShown(b.matches(SELR) ? b : b.querySelector(SELR)); if (s && !PHTXT.test(s)) return s; }
-    var t = txt(b); return PHTXT.test(t) ? "" : t;
+    var t = txt(b).replace(/[✕✖×⨯⊗▼▾⌄˅∨]/g, " ").replace(/\s+/g, " ").trim(); return PHTXT.test(t) ? "" : t;   // a sign of the box itself is no value
   }
   function filled(rep) {   // every filter that is not empty: [{ lab, box, re }]
     var out = [], sb = repBox(rep), seen = [], T0 = "table,.vxe-table,.ant-table,.el-table,.arco-table,.el-pagination,.ant-pagination,.vxe-pager,[class*=pagination],header," + NAVX, tb = tableEl(), tt = tb ? tb.getBoundingClientRect().top : 1e9;
     var add = function (lab, box, re) { if (!box || seen.some(function (x) { return x === box || x.contains(box) || box.contains(x); }) || (sb && (box === sb || box.contains(sb)))) return; if (boxText(box)) { seen.push(box); out.push({ lab: lab, box: box, re: re }); } };
-    (rep === "f" ? [["Shipping date", /^shipping\s*date$/i], ["Is this the latest shipping record?", /^is\s*this\s*the\s*latest/i], ["IMEI status", /^imei\s*status$/i], ["Platform/State", /^platform\s*\/\s*state$/i], ["Activation date", /^activation\s*date$/i], ["Return date", /^return\s*date$/i], ["Online/Offline", /^online\s*\/\s*offline$/i]] : rep === "i" ? [["Select product", /^select\s*product$/i], ["Business status", /^business\s*status$/i], ["First sales time", /^first\s*sales\s*time$/i], ["Background status", /^background\s*status$/i], ["Background activation time", /^background\s*activation\s*time$/i], ["Category", /^category$/i], ["The corresponding warehouse", /^the\s*corresponding\s*warehouse$/i]] : [["Company", /^company$/i], ["Late Activation Ageing", /^late\s*activation\s*ageing$/i], ["Finance Company", /^finance\s*company$/i], ["Late Activation", /^late\s*activation$/i], ["Pre Activation", /^pre\s*activation$/i]]).forEach(function (f) { add(f[0], frameOf(f[1]), f[1]); });
-    if (rep === "v") return out;
+    (rep === "f" ? [["Shipping date", /^shipping\s*date$/i], ["Is this the latest shipping record?", /^is\s*this\s*the\s*latest/i], ["IMEI status", /^imei\s*status$/i], ["Platform/State", /^platform\s*\/\s*state$/i], ["Activation date", /^activation\s*date$/i], ["Return date", /^return\s*date$/i], ["Online/Offline", /^online\s*\/\s*offline$/i]] : rep === "i" ? [["Select product", /^select\s*product$/i], ["Business status", /^business\s*status$/i], ["First sales time", /^first\s*sales\s*time$/i], ["Background status", /^background\s*status$/i], ["Background activation time", /^background\s*activation\s*time$/i], ["Category", /^category$/i], ["The corresponding warehouse", /^the\s*corresponding\s*warehouse$/i]] : [["Company", /^company$/i], ["Late Activation Ageing", /^late\s*activation\s*ageing$/i], ["Finance Company", /^finance\s*company$/i], ["Late Activation", /^late\s*activation$/i], ["Pre Activation", /^pre\s*activation$/i], ["Select Agent", /^select\s*agent$/i], ["Retailer channel type", /^retailer\s*channel\s*type$/i], ["Select product", /^select\s*product$/i]]).forEach(function (f) { add(f[0], frameOf(f[1]), f[1]); });
+    if (rep === "v") { var PB = periodBox(); if (PB) seen.push(PB.root); }   // the date has a way of its own (emptyDate)
     var top1 = function (r) { var q = r.getBoundingClientRect(); return q.top > tt || (q.top < 70 && q.left > W.innerWidth * 0.55); };
     [].forEach.call(qa("input,textarea"), function (i) { if (!vis(i) || i === sb || /^(checkbox|radio|hidden|password)$/.test(i.type) || i.closest(T0) || !String(i.value || "").trim() || PHTXT.test(i.value)) return; var r = i.closest(".ant-picker,.arco-picker,.el-date-editor,.el-range-editor,.ant-select,.el-select,.arco-select,.vxe-select") || i; if (!top1(r)) add("another filter", r); });
     [].forEach.call(qa(".ant-select,.el-select,.el-select-v2,.vxe-select,.ivu-select,.arco-select,.t-select"), function (r) { if (vis(r) && !r.closest(T0) && !top1(r)) add("another filter", r); });
@@ -844,7 +879,7 @@
     });
     var x = U || S; if (!x) return boxFor(re); if (x.tagName === "INPUT" || x.tagName === "TEXTAREA") x = x.closest(".ant-picker,.arco-picker,.el-date-editor,.el-range-editor,.ant-select,.el-select,.arco-select,.vxe-select") || x; var n = x.tagName === "SELECT" ? x : x.querySelectorAll("select").length === 1 ? x.querySelector("select") : null; return n || x;
   }
-  function hoverAll(b) { var L = [], e = b; for (var k = 0; e && k < 4; k++, e = e.parentElement) L.unshift(e); [].slice.call(b.querySelectorAll("*"), 0, 14).forEach(function (x) { L.push(x); }); L.forEach(hover); }
+  function hoverAll(b) { overIt(signOf(b) || b); [].slice.call(b.querySelectorAll("*"), 0, 14).forEach(hover); }
   function cls(x) { var c = x.className; return String(c && c.baseVal != null ? c.baseVal : c || "") + " " + (x.getAttribute("aria-label") || "") + " " + (x.getAttribute("title") || "") + " " + (x.getAttribute("data-icon") || "") + " " + (x.tagName === "use" ? (x.getAttribute("href") || x.getAttribute("xlink:href") || "") : ""); }
   function clearIcon(b, had) {   // the ✕ of a filter box: by its name, else the little thing that appeared under the mouse
     var w0 = b.getBoundingClientRect().width || 1, r = b;
@@ -858,8 +893,9 @@
   async function clearOne(f, n) {
     var b = f.box, own = function () { return b.matches("input,textarea") ? [b] : [].filter.call(b.querySelectorAll("input,textarea"), function (x) { return !/^(checkbox|radio|hidden)$/.test(x.type); }); }, ins = own(), empty = function () { var x = b.isConnected ? b : f.re ? frameOf(f.re) : null; return !x || !boxText(x); }, isD = ins.some(function (x) { return /\d{4}[-\/.]\d{1,2}/.test(x.value || ""); });
     if (b.tagName === "SELECT") { var bo = [].findIndex.call(b.options, function (o) { return !o.value || PHTXT.test(o.text) || /^all$/i.test(o.text); }); if (bo < 0) return false; b.selectedIndex = bo; b.dispatchEvent(new Event("input", { bubbles: true })); b.dispatchEvent(new Event("change", { bubbles: true })); return !!(await until(empty, 250, 25)); }
-    var had = [].slice.call(b.querySelectorAll("*")); hoverAll(b); await sleep(n > 1 ? 140 : 45); var ic = clearIcon(b, had); if (ic) { clickEv(ic); if (await until(empty, 380, 25)) return true; }
-    ins = own(); if (isD || (ins.length && !ins[0].readOnly && !/select/i.test(cls(b)))) { ins.forEach(function (x) { setInput(x, ""); enter(x); try { x.blur(); } catch (e) { } }); if (await until(empty, 320, 25)) return true; }
+    var had = [].slice.call(b.querySelectorAll("*")); hoverAll(b); await sleep(n > 1 ? 140 : 45); var ic = clearIcon(b, had) || signOf(b); if (ic) { pressIt(ic); if (await until(empty, 380, 25)) { esc0(); return true; } if (n > 1) { pressIt(signOf(b) || ic, "touch"); if (await until(empty, 380, 25)) { esc0(); return true; } } esc0(); }
+    if (n > 1) { var hs = hidSigns(b); for (var hi = 0; hi < hs.length; hi++) { pressIt(hs[hi]); if (await until(empty, 180, 25)) { esc0(); return true; } } if (ic || signOf(b)) for (hi = 0; hi < 2; hi++) { if (!(await realTap(signOf(b) || ic))) break; if (await until(empty, 600, 40)) { esc0(); return true; } esc0(); await sleep(90); } }
+    ins = own(); if (isD || (ins.length && !ins[0].readOnly && !/select/i.test(cls(b)))) { ins.forEach(function (x) { setInput(x, ""); enter(x); try { x.blur(); } catch (e) { } }); await sleep(120); if (await until(empty, 220, 25)) return true; }
     if (!isD) {   // no ✕: the chosen entry is tapped once more
       clickEv(selTarget(b.matches(SELR) ? b : b.querySelector(SELR) || b)); await sleep(150); var dd = dropOpen(b) || drops()[0], cur = boxText(b); if (dd && dd.tagName !== "SELECT") { var o = optEls(dd).filter(function (x) { return /selected|checked|active/.test(cls(x)) || x.getAttribute("aria-selected") === "true" || sameT(txt(x), cur); })[0] || leaf(new RegExp("^" + cur.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"), 60).filter(function (x) { return dd.contains(x); })[0]; if (o) clickEv(o); } if (await until(empty, 260, 25)) { esc0(); return true; } esc0();
     }
@@ -867,10 +903,31 @@
   }
   var KEPT = {};   // a filter that can't be emptied in this vWork page is not tried again and again
   async function clearAll(rep, say) {   // empties every filter, like the person does before a search
-    if (rep === "v") { for (var n = 1; n < 11; n++) { var c = clearPeriod(n); if (c === "ok") break; if (c !== "wait") return ["Validation Period"]; await sleep(n < 3 ? 160 : 260); } }
-    say && say("Emptying the filters…"); var tries = {}, L;
-    for (var rd = 0; rd < 4; rd++) { L = filled(rep).filter(function (f) { return (tries[f.lab] || 0) < 3 && !KEPT[rep + f.lab]; }); if (!L.length) break; for (var i = 0; i < L.length; i++) { tries[L[i].lab] = (tries[L[i].lab] || 0) + 1; await clearOne(L[i], tries[L[i].lab]); } await sleep(60); }
-    esc0(); L = filled(rep).map(function (f) { return f.lab; }); L.forEach(function (l) { KEPT[rep + l] = 1; }); return L;
+    say && say(rep === "v" ? "Emptying the date and all other filters…" : "Emptying the filters…"); var tries = {}, L, left = [], rb, n0;
+    var reset = async function () { n0 = filled(rep).length; rb = n0 && resetBtn(repBox(rep)); if (!rb) return false; pressIt(rb); await until(function () { return filled(rep).length < n0; }, 900, 40); await sleep(120); return true; };
+    if (rep === "v") { await until(function () { return periodBox(); }, 4000, 60); await reset(); }   // vWork's own Reset empties all of them and puts its usual date back, which goes next
+    var each = async function (max) { for (var rd = 0; rd < 4; rd++) { L = filled(rep).filter(function (f) { return (tries[f.lab] || 0) < max && !KEPT[rep + f.lab]; }); if (!L.length) break; for (var i = 0; i < L.length; i++) { tries[L[i].lab] = (tries[L[i].lab] || 0) + 1; await clearOne(L[i], tries[L[i].lab]); } await sleep(60); } };
+    await each(3); if (rep !== "v" && filled(rep).some(function (f) { return !KEPT[rep + f.lab]; }) && await reset()) { tries = {}; await each(2); }
+    if (rep === "v" && !(await emptyDate())) left.push("Validation Period");
+    esc0(); L = filled(rep).map(function (f) { return f.lab; }); L.forEach(function (l) { KEPT[rep + l] = 1; }); return left.concat(L);
+  }
+  // Validation Period: with the mouse over the box the ✕ takes the place of the calendar sign. A press there empties both dates
+  async function emptyDate() {
+    var full = function () { var P = periodBox(); return P && P.ins.some(function (i) { return String(i.value || "").trim(); }) ? P : null; }, gone = function () { return !full(); }, P = full(), n, k, ic, sg, had, T;
+    for (n = 0; n < 6 && P; n++) {
+      had = [].slice.call(P.root.querySelectorAll("*")); overIt(signOf(P.root) || P.ins[P.ins.length - 1]); await sleep(n ? 170 : 70); P = full(); if (!P) break;
+      ic = clearIcon(P.root, had); sg = signOf(P.root); T = n === 0 || n === 4 ? [ic || sg] : n === 2 ? hidSigns(P.root) : [sg || ic];   // the ✕ by its name, shown or hidden · the sign · small hidden things · like a finger
+      for (k = 0; k < T.length && P; k++) { if (!T[k]) continue; pressIt(T[k], n > 2 ? "touch" : "mouse"); if (await until(gone, n === 2 ? 200 : 420, 30)) { P = null; break; } if (n > 2 && await realTap(sg || ic || P.root) && await until(gone, 700, 40)) { P = null; break; } esc0(); }
+      if (!P) break; if (n > 1 && (P = full())) { P.ins.forEach(function (i) { setInput(i, ""); enter(i); try { i.blur(); } catch (e) { } }); await sleep(260); if (gone()) break; esc0(); } await sleep(90); P = full();
+    }
+    esc0(); if (!n) return gone(); await sleep(120); return gone();
+  }
+  // the app taps a spot of the page like a finger does (app 11.8 and newer); used where vWork doesn't react to the page's own presses
+  async function realTap(el) {
+    var E = W.__biImsE, d = el && el.ownerDocument, r, v = W.visualViewport, x, y, w, n; if (!E || !E.tapOk || !d) return false; r = el.getBoundingClientRect(); var p = midOf(el), hit = d.elementFromPoint(p.x, p.y); x = p.x; y = p.y; if (!hit || !(el.contains(hit) || smallFrame(el).contains(hit))) return false;   // never anywhere else
+    try { for (w = d.defaultView; w && w !== W; w = w.parent) { var f = w.frameElement.getBoundingClientRect(); x += f.left; y += f.top; } } catch (e) { return false; }
+    var vw = v ? v.width : W.innerWidth, vh = v ? v.height : W.innerHeight; x = (x - (v ? v.offsetLeft : 0)) / vw; y -= v ? v.offsetTop : 0; if (!(r.width > 0 && x > 0.002 && x < 0.998 && y > 1 && y < vh - 1)) return false;
+    n = E.tapN = (E.tapN || 0) + 1; E.tap = { n: n, x: +x.toFixed(5), yw: +(y / vw).toFixed(5) }; var ok = await until(function () { return (W.__biTapped || 0) >= n; }, 6000, 40); E.tap = null; return !!ok;
   }
   // types the IMEIs, waits for vWork's own question and its answer
   function totalTxt() { var L = [].filter.call(qa("[class*=pagination],[class*=pager],[class*=total],[class*=pgn],span,div,p"), function (e) { if (e.childElementCount > 3) return false; var t = String(e.textContent || ""); return t.length < 60 && /\d/.test(t) && /(entries|items|records|rows|total|共|条)/i.test(t) && vis(e); }), m = null; L.some(function (e) { var t = txt(e); m = /(\d[\d,]*)\s*(entries|items|records|rows|条)/i.exec(t) || /(?:total|共)\s*:?\s*(\d[\d,]*)/i.exec(t); return !!m; }); return m ? +m[1].replace(/,/g, "") : -1; }   // “12 entries in total” under the table
@@ -909,7 +966,7 @@
   function maskEq(m, im) { m = String(m == null ? "" : m).replace(/\s/g, ""); if (m === im) return true; if (m.length !== im.length || m.indexOf("*") < 0) return false; for (var i = 0; i < m.length; i++) if (m.charAt(i) !== "*" && m.charAt(i) !== im.charAt(i)) return false; return true; }
   function mkTpl(rep, q, part, R, L) {
     var U = new URL(q.u), hn = Object.keys(q.h || {}), hc = {}; hn.forEach(function (n) { var v = String(q.h[n]); if (/^content-type$/i.test(n) || (!SECRETH.test(n) && v.length <= 40 && !/^[A-Za-z0-9+\/=_-]{28,}$/.test(v))) hc[n.toLowerCase()] = v; });
-    return { v: 2, o: U.origin, p: U.pathname + U.search, m: q.m, hn: hn, hc: hc, b: q.b || "", from: part.slice(), cols: L.cols, sure: L.sure, im: R.im, im2: R.im2, lp: R.p, sc: codeOf(q.j), page: W === W.top ? location.href : "", at: Date.now() };
+    return { v: 3, o: U.origin, p: U.pathname + U.search, m: q.m, hn: hn, hc: hc, b: q.b || "", from: part.slice(), cols: L.cols, sure: L.sure, im: R.im, im2: R.im2, lp: R.p, sc: codeOf(q.j), page: W === W.top ? location.href : "", at: Date.now() };
   }
   function pack(tp, A, L) {   // the rows of vWork's answer, written like vWork shows them, for the IMEIs of the list
     var FI = finder(L), U = { n: 0 }, rows = [], done = {}, hit = {}, amb = {}, unk = {}, odd = 0;
@@ -931,9 +988,10 @@
     P.amb = []; return P;
   }
   function vowTp(tp) { var bad = false; leafs(/^\s*[\[{]/.test(tp.b || "") ? pj(tp.b) : {}).forEach(function (x) { if (SECRETH.test(String(x[0][x[0].length - 1])) && x[1].length >= 16) bad = true; }); (tp.b + "&" + (tp.p.split("?")[1] || "")).split("&").forEach(function (p) { var i = p.indexOf("="); if (i > 0 && i < 40 && SECRETH.test(p.slice(0, i)) && p.length - i > 16) bad = true; }); return bad ? null : tp; }   // a question that carries a login token is never kept
+  function isDL(l) { return /date|period|time$/i.test(l); }   // a filter that holds a date
   // one report, all IMEIs of the task → { heads, rows: [{ im, v: [...] }], tpl, left, how, proof }
   async function repWork(T, say) {
-    imsHooks(); var rep = T.rep, L = T.imeis, tp = T.tpl && T.tpl.v === 2 && T.tpl.cols ? T.tpl : null, keep = null, left = [], lab = IR[rep].lab;
+    imsHooks(); W.__biCut = null; var rep = T.rep, L = T.imeis, tp = T.tpl && T.tpl.v === 3 && T.tpl.cols ? T.tpl : null, keep = null, left = [], lab = IR[rep].lab;
     if (tp && !T.slow && tp.o === location.origin) {
       var ctl = T.ctl && IM15.test(T.ctl) && L.indexOf(T.ctl) < 0 ? [T.ctl] : [], A = null, P;
       try { A = await askSure(tp, L.concat(ctl), T.cx); P = pack(tp, A, L); var hc = IM15.test(T.ctl || ""), cf = hc && pack(tp, A, [T.ctl]).rows.length > 0; P.proof = cf || (P.rows.length > 0 && !T.strict && (rep !== "i" || !hc)); if (P.proof) { await settle(tp, P, L, T.cx); P.A = A; P.how = "direct"; P.left = []; if (T.direct || !P.unkIm.length) return P; keep = P; } else T.why = "empty"; } catch (e) { if (e === "stop") throw e; T.why = String(e && e.message || e).slice(0, 80); }
@@ -941,10 +999,12 @@
     if (T.direct) throw T.why === "empty" ? "empty" : "direct: " + (T.why || "no");   // only the direct way was wanted here
     if (!onRep(rep)) throw "notopen";
     var SL = keep ? keep.unkIm.slice(0, 20) : L, size = Math.min(T.size || 100, SL.length), i = 0, got = [], tn = null, scr = null, guard = 0, oops = 0, res, D;
-    left = await clearAll(rep, say);
+    left = await clearAll(rep, say); W.__biCut = null; if (left.length) { var words = {}; filled(rep).forEach(function (f) { var s = boxText(f.box); if (f.lab !== "Company" && s.length > 1 && !/\d{4}[-\/.]\d{1,2}/.test(s)) words[f.lab] = s; }); W.__biCut = { im: SL, n: 0, date: left.some(isDL), words: words, hit: {} }; }
+    var cutOk = function () { var C = W.__biCut; if (C && C.n) left = left.filter(function (x) { return !(isDL(x) ? C.hit.date : C.hit[x]); }); };
     while (i < SL.length) {
       if (++guard > 500) throw lab + ": vWork keeps refusing the list"; var part = SL.slice(i, i + size); say && say(lab + " · IMEI " + (i + 1) + (part.length > 1 ? "–" + (i + part.length) : "") + " of " + SL.length);
       res = await screenAsk(rep, part, say); if (res.lim) { if (size <= 1) throw lab + ": vWork refuses the IMEI list"; size = Math.max(1, Math.min(res.lim, size - 1)); continue; }
+      if (res.bad && W.__biCut && W.__biCut.n) { W.__biCut = null; continue; } cutOk();   // vWork doesn't take the question without the date
       if (res.bad) { if (++oops > 2) throw lab + ": vWork says “" + res.bad.slice(0, 110) + "”"; await sleep(600 * oops); continue; } oops = 0;
       if (res.D) {   // no answer could be caught: the table on the screen is read as it stands
         D = await wideRead(res.D); var ii = D.heads.findIndex(function (h) { return /^imei\s*1?$/i.test(h); }), i2 = D.heads.findIndex(function (h) { return /^imei\s*2$/i.test(h); }); scr = scr || { cols: D.heads.map(function (h, n) { return [h, String(n), "", 0]; }).filter(function (c) { return c[0]; }), im: String(ii), im2: i2 >= 0 ? String(i2) : "" };
@@ -965,7 +1025,7 @@
       i += part.length;
     }
     var use = tn || scr, F = use ? pack(use, keep ? keep.A : got, L) : { heads: [], rows: [], hit: {}, amb: [], unkIm: [], odd: 0 }; if (tn && !tn.no && !keep) try { await settle(tn, F, L, T.cx); } catch (e) { if (e === "stop") throw e; }
-    F.left = left; F.how = "screen"; F.proof = true; F.tpl = tn && !tn.no ? vowTp(tn) : null; return F;
+    W.__biCut = null; F.left = left; F.how = "screen"; F.proof = true; F.tpl = tn && !tn.no ? vowTp(tn) : null; return F;
   }
   // the report can sit in a window of another vivo site: this part then runs inside that window (called again and again with the same task)
   function imwRun(T) {
@@ -999,6 +1059,7 @@
       if (e.childElementCount > 6) return; var r = e.getBoundingClientRect(); if (r.top > 100 || r.bottom < 6 || r.left < w * 0.4 || r.width < 36 || r.height < 9 || r.height > 76) return; var t = String(e.textContent || "").replace(/\s+/g, " ").trim(); if (t.length < 4 || t.length > 100 || !isCo(t) || e.closest("ul,li,[role=listbox],[class*=popup],[class*=popper],[class*=popover],[class*=dropdown-menu]") || !vis(e)) return;
       var kn = (cos || []).some(function (c) { return coSame(c, t); }), sc = (kn ? 1000 : 0) - t.length - (e.children.length ? 1 : 0); if (!best || sc > best.sc) best = { el: e, name: t, sc: sc, r: r };
     });
+    if (!best) [].forEach.call(D0.querySelectorAll("span,div,a,p,button,em,b"), function (e) { var r; if (best || e.childElementCount || !/^\s*all\s*$/i.test(e.textContent || "")) return; r = e.getBoundingClientRect(); if (r.top < 90 && r.bottom > 6 && r.left > w * 0.4 && r.height < 76 && vis(e)) best = { el: e, name: "ALL", sc: 0, r: r }; });   // all companies together
     if (!best) [].forEach.call(D0.querySelectorAll("input"), function (i) { var r = i.getBoundingClientRect(), t = String(i.value || "").trim(); if (r.top < 100 && r.left > w * 0.4 && t && isCo(t) && vis(i)) best = { el: i, name: t, sc: 0, r: r }; });
     return best;
   }
@@ -1016,16 +1077,64 @@
   function coList(E) { var L = E.cos.slice(), add = function (n) { n = String(n || "").trim(); if (n.length < 3) return; var i = L.findIndex(function (x) { return coSame(x, n); }); if (i < 0) L.push(n); else if (n.length > L[i].length || /(…|\.\.\.)$/.test(L[i])) L[i] = n; }, CL = coCL(E), N = CL ? CL.arr.map(function (x) { return x && typeof x[CL.kn] === "string" ? x[CL.kn].trim() : ""; }).filter(function (x, i, a) { return x && a.indexOf(x) === i; }) : []; if (N.length >= 10) { L = N; E.full = 1; } else N.forEach(add); (E.seen || []).forEach(add); E.cos = L; return L; }   // vWork's own list counts; names known from before only until it is there
   function realCo(E, name) { if ((E.ren || {})[name]) return E.ren[name]; var L = coList(E), a = L.filter(function (c) { return coSame(c, name); })[0]; if (a) return a; var k = stKey(name), S1 = k ? L.filter(function (c) { return stKey(c) === k; }) : []; return S1.length === 1 ? S1[0] : name; }
   function coObj(E, name) { var CL = coCL(E); return CL && name ? CL.arr.filter(function (x) { return x && coSame(x[CL.kn], name); })[0] || null : null; }
+  var TBLS = "table,.vxe-table,.ant-table,.el-table,.arco-table";
+  function coKnown(E) { if (E.knL !== E.cos.length) { E.knL = E.cos.length; E.kn = E.cos.map(function (c) { return ncs(String(c).replace(/(…|\.\.\.)$/, "")); }).filter(function (c) { return c.length > 3; }); } return E.kn; }
+  function coTexts(E) {   // every company name (and ALL) that can be seen now, tables left out
+    var K = coKnown(E), L = [].filter.call(D0.querySelectorAll("li,div,span,a,p,button,label"), function (e) { if (e.childElementCount > 2) return false; var s = String(e.textContent || ""); if (s.length < 3 || s.length > 160) return false; s = s.replace(/\s+/g, " ").trim(); if (s.length < 3 || s.length > 110) return false; if (!/^all$/i.test(s) && !isCo(s)) { var n = ncs(s); if (n.length < 5 || !K.some(function (k) { return k.indexOf(n) === 0 || n.indexOf(k) === 0; })) return false; } return !e.closest(TBLS) && vis(e); });
+    return L.filter(function (e) { return !L.some(function (o) { return o !== e && e.contains(o); }); });
+  }
+  function coRows(box, L) { return { box: box, inp: [].filter.call(box.querySelectorAll("input"), function (i) { return vis(i) && !/^(checkbox|radio|hidden)$/.test(i.type); })[0] || null, items: L.map(function (e) { var r = e.closest("li,[role=option],[role=menuitem],[class*=option],[class*=item]"); r = r && box.contains(r) && r !== box && r.getBoundingClientRect().height < 70 ? r : e; return { el: r, name: String(e.getAttribute("title") || r.getAttribute("title") || txt(e)).trim() }; }) }; }
+  function coNew(E, lab, old) {   // any list of companies that wasn't there before, wherever and however vWork shows it
+    var L = coTexts(E).filter(function (e) { return old.indexOf(e) < 0 && !e.contains(lab.el) && !lab.el.contains(e) && e.getBoundingClientRect().top > lab.r.top + 4; }), b, need, k, r; if (L.length < 2) return null; need = Math.max(2, Math.ceil(L.length * 0.6));
+    b = L[Math.floor(L.length / 2)]; while (b && b !== D0.body && L.filter(function (e) { return b.contains(e); }).length < need) b = b.parentElement; if (!b || b === D0.body) return null;
+    for (var a = b, z = 0; a && a !== D0.body && z < 4 && !b.querySelector("input"); a = a.parentElement, z++) { r = a.getBoundingClientRect(); if (r.width > 760 || a.contains(lab.el)) break; k = [].some.call(a.querySelectorAll("input"), vis); if (k) { b = a; break; } }
+    return coRows(b, L.filter(function (e) { return b.contains(e); }));
+  }
+  function coIn(E) { var b = E.box; if (!b || !b.isConnected || !vis(b)) return null; return coRows(b, coTexts(E).filter(function (e) { return b.contains(e); })); }   // the list found before, now with other entries
+  function inView(e) { try { var r = e.getBoundingClientRect(), p = midOf(e), t = e.ownerDocument.elementFromPoint(p.x, p.y); if (!t || !(e.contains(t) || t.contains(e) && t.getBoundingClientRect().height < r.height * 3)) e.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (x) { } }   // an entry further down the list is scrolled to first
+  function chain(e, n) {   // what an element is, for support: names of the frames around it and what they listen to
+    var o = []; for (; e && e.nodeType === 1 && n-- > 0; e = e.parentElement) { var v = e._vei, h = ""; try { if (!v) Object.getOwnPropertySymbols(e).forEach(function (s) { if (/_vei/.test(String(s))) v = e[s]; }); h = v ? Object.keys(v).join("+") : ""; if (!h) Object.keys(e).forEach(function (k) { if (/^__reactProps/.test(k)) h = Object.keys(e[k]).filter(function (q) { return /^on[A-Z]/.test(q); }).join("+"); }); } catch (x) { } o.push(e.tagName.toLowerCase() + "." + String(e.className && e.className.baseVal != null ? e.className.baseVal : e.className || "").trim().split(/\s+/).slice(0, 4).join(".") + (h ? "[" + h + "]" : "")); } return o.join(" < ").slice(0, 700);
+  }
+  // opens the list: the mouse comes over the name, presses it, its arrow, a finger touches it, the frames around it, the keyboard; then the app's own finger
+  async function coOpen(E, here) {
+    var cur = coLabel(E.cos), fr = smallFrame(cur.el), S = [["over", cur.el, 420], ["mouse", cur.el, 850]], arrow = [].filter.call(fr.querySelectorAll("svg,i,img,span,b,em,div"), function (x) { var r = x.getBoundingClientRect(); return !x.contains(cur.el) && !cur.el.contains(x) && r.width > 3 && r.width < 42 && r.left >= cur.r.right - 8 && vis(x); })[0], k, e, p, h0, look = function (ms) { return until(here, ms, 45); };
+    if (arrow) S.push(["mouse", arrow, 650]); S.push(["touch", cur.el, 650]); for (k = 0, e = cur.el.parentElement; e && k < 5 && e !== D0.body; k++, e = e.parentElement) { var q = e.getBoundingClientRect(); if (q.height > 110 || q.width > 520) break; S.push(["self", e, 380]); }
+    for (k = 0; k < S.length; k++) {
+      if (!S[k][1].isConnected) { cur = coLabel(E.cos) || cur; S[k][1] = cur.el; } h0 = fr.isConnected ? fr.outerHTML.length + fr.className : ""; pressIt(S[k][1], S[k][0]); p = await look(S[k][2]); if (p) { E.how = S[k][0] + k; return p; }
+      if (fr.isConnected && h0 !== fr.outerHTML.length + fr.className) { p = await look(1900); if (p) { E.how = S[k][0] + k; return p; } }   // the name reacted (its arrow turned): the list is still being fetched
+    }
+    e = fr.querySelector("[tabindex],input,button") || cur.el.closest("[tabindex],button,a"); if (e) { try { e.focus({ preventScroll: true }); } catch (x) { } for (k = 0; k < 3; k++) { ["keydown", "keyup"].forEach(function (t) { try { e.dispatchEvent(new KeyboardEvent(t, { key: ["Enter", "ArrowDown", " "][k], code: ["Enter", "ArrowDown", "Space"][k], keyCode: [13, 40, 32][k], which: [13, 40, 32][k], bubbles: true, cancelable: true })); } catch (x) { } }); p = await look(330); if (p) { E.how = "key" + k; return p; } } }
+    for (k = 0; k < 2; k++) { cur = coLabel(E.cos) || cur; if (await realTap(k ? arrow && arrow.isConnected ? arrow : cur.el : cur.el)) { p = await look(2200); if (p) { E.how = "tap" + k; return p; } } }
+    return null;
+  }
+  // the page didn't react to any of that: the person taps the name once, the tool goes on from there
+  async function coHand(E, name, here, from) {
+    var see, tOld = Date.now(), spy = function (ev) { if (ev.isTrusted && ev.clientY < 140) { E.log("hand: " + chain(ev.target, 7)); D0.removeEventListener("click", spy, true); } }; D0.addEventListener("click", spy, true);
+    E.last = { s: "you", pct: E.pct || 20, msg: "Tap the company name at the top right of vWork once. The tool then chooses “" + name + "” and goes on." };
+    see = await until(function () { var c = coLabel(E.cos), p; if (c && coSame(c.name, name)) return { there: 1, t: tOld }; if (c && coSame(c.name, from)) tOld = Date.now(); p = here(); return p || null; }, 5 * 60000, 110); D0.removeEventListener("click", spy, true); E.say("Choosing " + name + "…");
+    if (!see) throw "The company in vWork wasn't changed"; if (!see.there) { E.how = "hand"; E.log("list: " + chain(see.box, 6)); } return see;
+  }
   async function coScreen(E, name, last) {   // chooses the company like a person does
     var cur = await until(function () { return coLabel(E.cos); }, 12000); if (!cur) throw "The company list at the top right of vWork was not found"; if (!E.co0) E.co0 = cur.name; if (coSame(cur.name, name)) return { since: E.swAt || 0, via: "here" };
-    E.say("Choosing " + name + "…"); var pop = null, from = cur.name; for (var n = 0; n < 4 && !pop; n++) { cur = coLabel(E.cos) || cur; var tg = n === 0 || n === 3 ? cur.el : n === 1 ? cur.el.closest("[class*=dropdown],[class*=select],[class*=trigger],[role=button],button") || cur.el.parentElement : cur.el.parentElement; hover(tg); clickEv(tg); pop = await until(function () { return coPop(coLabel(E.cos) || cur); }, 900, 40); }
-    if (!pop) throw "The company list of vWork didn't open"; var here = function () { return coPop(coLabel(E.cos) || cur); }, note = function (p) { if (p) E.seen = (E.seen || []).concat(p.items.map(function (x) { return x.name; }).filter(isCo)).slice(-400); };
-    pop = await until(function () { var p = here(); return p && p.items.length ? p : null; }, 5000, 50) || pop; note(pop);
-    var short = name.replace(/(…|\.\.\.)$/, ""), pick = function (loose) { var p = here(); if (!p) return null; var a = p.items.filter(function (x) { return coSame(x.name, name); })[0]; if (a || loose !== 1) return a || null; var k = stKey(name), S1 = k ? p.items.filter(function (x) { return stKey(x.name) === k; }) : []; return S1.length === 1 ? S1[0] : null; }, it = pick();
-    if (!it && pop.inp) { setInput(pop.inp, short.split(/\s*[-–]\s*/)[0].slice(0, 24)); it = await until(pick, 1600, 50); if (!it) { setInput(pop.inp, short.slice(0, 12)); it = await until(pick, 1200, 50); } if (!it) { setInput(pop.inp, ""); await sleep(200); } }
-    if (!it) { var sb = scrollBox(pop.box); for (var q = 0; sb && !it && q < 40; q++) { sb.scrollTop += Math.max(60, sb.clientHeight * 0.8); await sleep(50); note(here()); it = pick(); } } coList(E); if (!it) it = pick(1);
-    if (!it) { esc0(); throw { noco: name }; } if (!coSame(it.name, name)) { (E.ren = E.ren || {})[name] = it.name; name = it.name; }
-    var t0 = Date.now(), old = repBox("i") || repBox("f"); imsSave(E); clickEv(it.el); var ok = await until(function () { var c = coLabel(E.cos); return c && coSame(c.name, name); }, 15000, 40); if (!ok) throw "vWork didn't change to " + name;
+    E.say("Choosing " + name + "…"); E.box = null; var from = cur.name, was = coTexts(E), t0 = 0, two = function (p) { var h = {}; p.items.forEach(function (x) { h[ncs(x.name)] = 1; }); return Object.keys(h).length > 1; };
+    var here = function () { var c = coLabel(E.cos) || cur, p = coPop(c); if (p && !p.inp && !two(p)) p = null; p = p || coIn(E) || coNew(E, c, was); if (p) E.box = p.box; return p; }, note = function (p) { if (p) E.seen = (E.seen || []).concat(p.items.map(function (x) { return x.name; }).filter(isCo)).slice(-400); };
+    var at0 = function () { var c = coLabel(E.cos); return c && coSame(c.name, name) ? c : null; }, pop = await coOpen(E, here);
+    if (!pop) { E.log("closed: " + chain(cur.el, 7)); if (last) throw "The company list of vWork didn't open"; pop = await coHand(E, name, here, from); if (pop.there) t0 = pop.t; }
+    if (!t0) {
+      pop = await until(function () { var p = here(); return p && p.items.length ? p : null; }, 5000, 50) || pop; note(pop);
+      var short = name.replace(/(…|\.\.\.)$/, ""), pick = function (loose) { var p = here(); if (!p) return null; var a = p.items.filter(function (x) { return coSame(x.name, name); })[0]; if (a || loose !== 1) return a || null; var k = stKey(name), S1 = k ? p.items.filter(function (x) { return stKey(x.name) === k; }) : []; return S1.length === 1 ? S1[0] : null; }, it = pick();
+      if (!it && pop.inp) { setInput(pop.inp, short.split(/\s*[-–]\s*/)[0].slice(0, 24)); it = await until(pick, 1600, 50); if (!it) { setInput(pop.inp, short.slice(0, 12)); it = await until(pick, 1200, 50); } if (!it) { setInput(pop.inp, ""); await sleep(200); } }
+      if (!it) { var sb = scrollBox(pop.box); for (var q = 0; sb && !it && q < 40; q++) { sb.scrollTop += Math.max(60, sb.clientHeight * 0.8); await sleep(50); note(here()); it = pick(); } } coList(E); if (!it) it = pick(1);
+      if (!it) { esc0(); throw { noco: name }; } if (!coSame(it.name, name)) { (E.ren = E.ren || {})[name] = it.name; name = it.name; }
+      t0 = Date.now(); imsSave(E); var old = repBox("i") || repBox("f"), ok = null;
+      for (var w = 0; w < 5 && !ok; w++) {   // the entry is pressed; when the list stays open, pressed in another way
+        if (w) { it = pick(); if (!it) break; } inView(it.el); if (w === 3) { if (!(await realTap(it.el))) continue; } else if (w === 4) clickEv(it.el); else pressIt(it.el, ["mouse", "touch", "self"][w]);
+        ok = await until(function () { return at0() || (Date.now() - t0 > 1500 * (w + 1) && here() ? 1 : null); }, w ? 2600 : 4000, 40); if (ok === 1) ok = null;
+      }
+      if (!ok) ok = await until(at0, 9000, 60);
+      if (!ok && !last) { E.log("entry: " + chain(it && it.el || E.box, 6)); E.last = { s: "you", pct: E.pct || 20, msg: "Choose “" + name + "” in the company list at the top right of vWork. The tool goes on by itself." }; ok = await until(function () { var c = at0(); if (!c) t0 = Date.now(); return c; }, 5 * 60000, 110); E.say("Choosing " + name + "…"); }
+      if (!ok) throw "vWork didn't change to " + name;
+    } else old = repBox("i") || repBox("f");
     E.swAt = t0; E.apiCo = ""; E.oldBox = old; if (last) return { since: t0, via: "screen" }; await until(function () { var L = netAll().filter(function (r) { return r.at >= t0; }), f = L.filter(function (r) { return r.done; })[0]; return f && L.some(function (r) { return r.at >= f.done && Object.keys(r.h || {}).length; }); }, old ? 1800 : 600, 40);
     try { if (!E.sw) E.sw = learnSw(E, from, name, t0); } catch (e) { E.log("sw: " + e); } return { since: t0, via: "screen" };
   }
@@ -1095,7 +1204,7 @@
   function frameTick(fr, job) { W.__biEvdSub = null; try { fr.contentWindow.postMessage({ biEvdCmd: "tick", job: job }, "*"); } catch (x) { } return until(function () { return W.__biEvdSub; }, 1500, 40); }
   async function framePing(fr, rep) { var a = await frameTick(fr, { id: "ping", mode: "evd", op: "imp", rep: rep }); return a && a.on; }
   async function frameWork(E, T) { var fr = foreignFrame(), t0 = Date.now(), miss = 0; T = Object.assign({ mode: "evd", op: "imw" }, T); for (;;) { if (E.stop) throw "stop"; fr = foreignFrame() || fr; var a = await frameTick(fr, T); if (!a || a.s === "none") { if (++miss > 25) throw "The report window of vWork didn't answer"; await sleep(200); continue; } if (a.s === "done") return a.r; if (a.s === "err") throw a.msg; if (a.msg) E.say(a.msg); if (Date.now() - t0 > 12 * 60000) throw "The report window of vWork took too long"; await sleep(120); } }
-  function can(E, k) { var t = E.tpl[k]; return !!(t && t.v === 2 && t.cols && !E.job.slow && (E.bad[k] || 0) < 2 && t.o === location.origin); }
+  function can(E, k) { var t = E.tpl[k]; return !!(t && t.v === 3 && t.cols && !E.job.slow && (E.bad[k] || 0) < 2 && t.o === location.origin); }
   function atTop(E) { return coLabel(E.cos) || onRep("f") || onRep("i") || onRep("v") || leaf(/^workbench$/i, 20)[0]; }
   // one report for a list of IMEIs: directly when the question is known, else on the screen.  o = { direct, screen, cx, ctl }
   async function ask(E, rep, list, o) {
@@ -1111,7 +1220,7 @@
   function again(tp, R, list) { var P = pack(tp, R.A, list); P.proof = true; P.how = R.how; return P; }   // the same answer once more, now with the new codes known
   // ---------- the run
   function imsLoad() { try { return JSON.parse(sessionStorage.getItem("__biims") || "null"); } catch (e) { return null; } }
-  function imsSave(E) { try { var o = {}; ["id", "F", "I", "V", "HF", "HI", "HV", "co", "cand", "co0", "cos", "tpl", "sw", "left", "logs", "born", "t1", "tried", "ms", "restarts", "nomap", "vdone", "alt", "own", "swOk", "swBad", "soft", "drop", "ren", "rk"].forEach(function (k) { o[k] = E[k]; }); sessionStorage.setItem("__biims", JSON.stringify(o)); } catch (e) { try { sessionStorage.removeItem("__biims"); } catch (x) { } } }
+  function imsSave(E) { try { var o = {}; ["id", "F", "I", "V", "HF", "HI", "HV", "co", "cand", "co0", "cos", "tpl", "sw", "left", "logs", "born", "t1", "tried", "ms", "restarts", "nomap", "vdone", "alt", "own", "swOk", "swBad", "soft", "drop", "ren", "rk", "how"].forEach(function (k) { o[k] = E[k]; }); sessionStorage.setItem("__biims", JSON.stringify(o)); } catch (e) { try { sessionStorage.removeItem("__biims"); } catch (x) { } } }
   function ixH(H, re) { return (H || []).findIndex(function (h) { return re.test(String(h).trim()); }); }
   function put(E, box, H, R) {   // rows → their heading order of this run (a report read twice can come with its columns in another order)
     if (!R || !R.heads.length) return; if (!E[H].length) E[H] = R.heads.slice(); var ix = R.heads.map(function (h) { var i = E[H].indexOf(h); if (i < 0) { E[H].push(h); i = E[H].length - 1; } return i; }), W0 = E[H].length;
@@ -1209,6 +1318,7 @@
       if (E.sw && E.sw.u && E.swOk && !E.sw.hch.length && (E.job.app || coSame(lab, E.co0))) { E.step(96, "Putting " + E.co0 + " back…"); await coDirect(E, E.co0); E.apiCo = ""; return; }   // in the app this window closes right after: the quick way is enough
       await coSync(E); if (lab && !coSame(lab, E.co0)) { E.step(96, "Putting " + E.co0 + " back…"); await coScreen(E, E.co0, 1); await sleep(250); }
     } catch (e) { E.log("back: " + (e && e.message || e)); }
+    var l2 = (coLabel(E.cos) || {}).name; if (l2 && !coSame(l2, E.co0)) E.stay = l2;   // said in the result
   }
   function imsRun(job) {
     try {
@@ -1219,17 +1329,17 @@
         if (S && S.id === job.id) { Object.keys(S).forEach(function (k) { if (S[k] != null) E[k] = S[k]; }); E.restarts++; } if (E.sw && E.sw.proved) E.swOk = 1;
         E.log = function (m) { E.logs = E.logs.concat(String(m)).slice(-16); }; E.say = function (m) { E.last = { s: "run", pct: E.pct || 5, msg: m }; }; E.step = function (p, m) { E.pct = p; E.say(m); }; W.__biImsE = E; E.step(4, "Opening vWork…"); imsSave(E);
       }
-      if (job.stop) E.stop = 1; if (!E.imeis.length) return out(imsFin(E, "err", "No 15-digit IMEIs were given"));
+      if (job.tapOk) E.tapOk = 1; if (job.stop) E.stop = 1; if (!E.imeis.length) return out(imsFin(E, "err", "No 15-digit IMEIs were given"));
       var lg = loginPage(job); if (lg) { if (E.stop) return out(imsFin(E, "stopped", "Stopped")); E.login = 1; return out(lg); } E.login = 0;
       if (!E.on) { E.on = 1; if (!E.t1) { E.t1 = Date.now(); imsSave(E); } if (E.restarts > 25) return out(imsFin(E, "err", "vWork reloads again and again")); imsMain(E).then(function () { imsFin(E, "done", ""); }, function (e) { if (e === "stop") return imsFin(E, "stopped", "Stopped"); var m = e && e.noco ? "“" + e.noco + "” is not in vWork's company list" : String(e && e.message || e || "Something went wrong").slice(0, 200); E.stop = 0; coBack(E).then(function () { imsFin(E, "err", m); }, function () { imsFin(E, "err", m); }); }); }
-      return out(W.__biImsDone && W.__biImsDone.id === E.id ? W.__biImsDone : E.last);
+      return out(W.__biImsDone && W.__biImsDone.id === E.id ? W.__biImsDone : E.tap ? Object.assign({}, E.last, { tap: E.tap }) : E.last);
     } catch (e) { return out({ s: "run", pct: 4, msg: "…" + String(e && e.message || e).slice(0, 90) }); }
   }
   function imsFin(E, s, msg) {
     if (E.fin) return E.fin; var w = E.job.want || { f: 1, i: 1 }, nI = Object.keys(E.I).length, nV = Object.keys(E.V).length, nF = Object.keys(E.F).length, tp = {}, ctl = { i: {} }; ["f", "i", "v"].forEach(function (k) { if (E.tpl[k]) { tp[k] = clone(E.tpl[k]); delete tp[k].no; } }); if (E.sw && (E.swBad || 0) < 3) { tp.sw = clone(E.sw); tp.sw.proved = E.swOk ? 1 : 0; }
     ctl.f = Object.keys(E.F).filter(function (x) { return !E.alt[x]; })[0] || ""; ctl.v = Object.keys(E.V).filter(function (x) { return !E.alt[x]; })[0] || ""; Object.keys(E.I).forEach(function (x) { if (!E.alt[x] && E.co[x] && !ctl.i[E.co[x]]) ctl.i[E.co[x]] = x; }); ctl.drop = Object.keys(E.drop).filter(function (n) { return !ctl.i[n]; });
     if (s === "done") msg = "✓ " + (w.i ? nI + " of " + E.imeis.length + " IMEIs found in the inventory" : w.v ? nV + " of " + E.imeis.length + " IMEIs found in EMI validation detail" : nF + " of " + E.imeis.length + " IMEIs found in the factory report") + " · " + ((Date.now() - (E.t1 || E.born)) / 1000).toFixed(1) + " s";
-    E.fin = { s: s, mode: "evd", op: "ims", id: E.id, msg: msg, n: E.imeis.length, res: { HF: E.HF, HI: E.HI, HV: E.HV, F: E.F, I: E.I, V: E.V, co: E.co, nomap: E.nomap || {}, alt: E.alt, soft: E.soft, left: E.left, cos: coList(E) }, tpl: tp, ctl: ctl, ms: Object.assign({ all: Date.now() - (E.t1 || E.born) }, E.ms), log: E.logs };
+    E.fin = { s: s, mode: "evd", op: "ims", id: E.id, msg: msg, n: E.imeis.length, res: { HF: E.HF, HI: E.HI, HV: E.HV, F: E.F, I: E.I, V: E.V, co: E.co, nomap: E.nomap || {}, alt: E.alt, soft: E.soft, left: E.left, cos: coList(E), asked: E.imeis.filter(function (x) { return E.I[x] || Object.keys(E.tried).some(function (k) { return k.length > 17 && k.slice(-15) === x; }); }), stay: E.stay || "", co0: E.co0 || "" }, tpl: tp, ctl: ctl, ms: Object.assign({ all: Date.now() - (E.t1 || E.born) }, E.ms), log: E.logs };
     W.__biImsDone = E.fin; try { sessionStorage.removeItem("__biims"); } catch (e) { } return E.fin;
   }
   /*@@IMSEND*/
@@ -1285,7 +1395,7 @@
     if (!part.length) return eimNext(E, go);
     E.chunkNow = part;
     if (E.st === "clear") {   // Validation Period must be empty, else vWork only searches the date it filled in by itself
-      if (now - (E.cAt || 0) < 700) return; E.cAt = now; E.k = (E.k || 0) + 1; var c = clearPeriod(E.k);
+      if (now - (E.cAt || 0) < 700) return; E.cAt = now; E.k = (E.k || 0) + 1; if (!E.rst && filled("v").length) { E.rst = 1; var rb = resetBtn(repBox("v")); if (rb) { pressIt(rb); return say("Emptying the filters of the report…"); } } var c = clearPeriod(E.k);
       if (c === "wait") return say("Emptying Validation Period (all dates)…");
       E.dates = c === "ok" ? 0 : 1; go("imei"); return say(c === "ok" ? "Validation Period is empty — all dates" : "Validation Period will be taken out of the request");
     }

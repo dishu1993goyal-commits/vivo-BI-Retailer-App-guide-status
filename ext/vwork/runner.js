@@ -141,7 +141,7 @@ async function xTick() {
             else {
               R.last = result;
               if (s === "rec") xBanner(R.tab, "● Recording · " + (r.n || 0) + " steps. Do the task once, slowly. When finished, tap Finish on the dark bar (or Stop here).", "#FDECEC", "Finish");
-              else if (s === "you") xBanner(R.tab, "👉 " + msg, "#FFF4E5", "Stop");
+              else if (s === "you") { if (R.quiet && R.youMsg !== msg) { R.youMsg = msg; R.shown = true; await showTab(R.tab); } xBanner(R.tab, "👉 " + msg, "#FFF4E5", "Stop"); }   // the person has to do something there: the tab comes to the front (and the BI tool again at the end)
               else if (s === "run") xBanner(R.tab, (R.stop ? "Stopping after this step… " : "⏳ " + (r.pct || 0) + "% · ") + msg + "\nKeep this tab open; don't click on the page while it works.", "#E8F0FE", R.stop ? "" : "Stop");
               else if (s === "done") { xBanner(R.tab, "✅ " + msg, "#E6F4EA"); return xSend({ kind: R.kind, id: R.job.id, state: "done", status: result, at: Date.now() }, true); }
               else if (s === "stopped") return xSend({ kind: R.kind, id: R.job.id, state: "stopped", status: result, at: Date.now() }, true);
