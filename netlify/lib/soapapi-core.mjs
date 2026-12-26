@@ -139,7 +139,7 @@ export async function soapApiAction(b, ctx) {
     const ms = Date.now() - t0, R = err ? { fields: {} } : readSoap(op, text), V = err ? { ok: false, kind: "net", code: "", t: "Not reached", why: err } : status >= 500 && !R.fault ? { ok: false, kind: "http", code: String(status), t: "HTTP " + status, why: text.slice(0, 300) } : verdict(op, R);
     if (V.ok && o.grp === "block" && o.res !== "act") await UW.winBlocked(store, "old", "prod", imeiV, company, op, t);
     if (V.ok && o.grp === "unblock") await UW.winReleased(store, "old", "prod", imeiV);
-    if (!ctx.noims && imeiV) try { const I = await import("./ims-core.mjs"), R0 = I.oldRes(V); if (I.numOk(imeiV)) await I.noteTest(store, imeiV, { sys: "old", env: "prod", ep: op, ok: R0.ok, st: R0.st, code: R0.code, msg: R0.msg, co: company, by, at: t, ms }); if (I.numOk(imeiV)) await I.noteLast(store, [[imeiV, t]]); } catch (x) { }   // 🔎 the same result stands in the IMEI search engine
+    if (!ctx.noims && imeiV) try { const I = await import("./ims-core.mjs"), R0 = I.oldRes(V); if (I.numOk(imeiV)) await I.noteTest(store, imeiV, { sys: "old", env: "prod", ep: op, ok: R0.ok, st: R0.st, code: R0.code, msg: R0.msg, co: company, by, at: t, ms, q: { m: v.modelName, d: v.dealercode || v.dealerCode, s: v.stateCode || v.statecode } }); if (I.numOk(imeiV)) await I.noteLast(store, [[imeiV, t]]); } catch (x) { }   // 🔎 the same result stands in the IMEI search engine
     const L = (await store.get("sapilog")) || [];
     L.unshift({ at: t, by, op, imei: str(v.strIMEINo || v.IMEINo || v.imei || v.imeiNO, 30), company, ok: V.ok, code: V.code, t: V.t, why: str(V.why, 300), ms, req: masked.slice(0, 6000), res: text.slice(0, 12000), status });
     await store.set("sapilog", L.slice(0, 300));

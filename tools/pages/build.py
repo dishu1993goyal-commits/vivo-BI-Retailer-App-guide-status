@@ -24,6 +24,7 @@ for src, dst in [('imei.src.html', 'portalbot-imei.html'), ('onepagers.src.html'
             out.append(_pp[a.start():e])
         return '\n'.join(out)
     t = re.sub(r'/\*@@(PPFN|PPVAR):([\w,]+)@@\*/', _ppfn, t)
+    if '/*@@LGNOTE@@*/' in t: t = t.replace('/*@@LGNOTE@@*/', '  var NOTES = new Map();\n' + re.search(r'  var BIN = \{[\s\S]*?(?=\n  var RSN = )', open('/home/claude/site-branch/tools/pages/inc/lgcore.js', encoding='utf-8').read()).group(0).replace('  var NOTES = new Map();\n', ''))   # BI's note beside vivo's error, for 🔎 IMEI search
     if '/*@@LOGX@@*/' in t: t = t.replace('/*@@LOGX@@*/', open('/home/claude/site-branch/tools/robots/logx.js').read())
     if dst in ('khata.html', 'shop.html', 'kshop.html'): open('/home/claude/site-branch/' + dst, 'w').write(t); print('built', dst, len(t)); continue   # stands alone: shop owners have no BI login
     if 'theme.js' not in t: t = t.replace('</head>', '<script src="theme.js?v=8"></script>\n</head>', 1)

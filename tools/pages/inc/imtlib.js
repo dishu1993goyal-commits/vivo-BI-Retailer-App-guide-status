@@ -25,7 +25,7 @@
   function trRnd(n) { try { var a = new Uint32Array(1); (window.crypto || window.msCrypto).getRandomValues(a); return a[0] % n; } catch (e) { return Math.floor(Math.random() * n); } }
   function trDraw(L, n) { L = L.slice(); for (var i = 0; i < Math.min(n, L.length); i++) { var j = i + trRnd(L.length - i), t = L[i]; L[i] = L[j]; L[j] = t; } return L.slice(0, n); }   // n of them, drawn at random
   function trEnd(B, o) {   // → what is kept: every IMEI of every order, or 12 random ones per order when there are very many
-    B.O.sort(function (a, b) { return a.t < b.t ? 1 : a.t > b.t ? -1 : a.n < b.n ? 1 : -1; }); var cut = B.n > 40000 ? 12 : 0; B.O.forEach(function (x) { x.c = x.x.length; if (cut && x.c > cut) x.x = trDraw(x.x, cut); });
+    B.O.sort(function (a, b) { return a.t < b.t ? 1 : a.t > b.t ? -1 : a.n < b.n ? 1 : -1; }); var cut = B.n > 100000 ? 12 : 0; B.O.forEach(function (x) { x.c = x.x.length; if (cut && x.c > cut) x.x = trDraw(x.x, cut); });
     return { v: 1, from: o.from || "", to: o.to || "", st: o.st || [], total: o.total == null ? -1 : o.total, src: o.src || "vwork", at: Date.now(), n: B.n, cut: cut, U: B.U, M: B.M, O: B.O };
   }
   function trJoin(A, B2) {   // two parts of the same fetch (one per application status, or a long period in halves)

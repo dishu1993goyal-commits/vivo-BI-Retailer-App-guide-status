@@ -6512,6 +6512,14 @@ export const LINK_CATALOG = {
 "📋 Copy this code — after “📋 Copy without password”"
 ],
 [
+"fxdm",
+"Show every point and the correct request"
+],
+[
+"fxlx",
+"✕ Close"
+],
+[
 "useF",
 "Use this for"
 ],

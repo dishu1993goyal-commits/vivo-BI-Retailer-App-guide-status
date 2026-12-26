@@ -42,7 +42,7 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
   "use strict";
   /*@@CORE@@*/
   var VIEW = $("view"), TAB = "test", CFG = null, KEYS = {}, EPS = {}, ENV = "uat", EP = "queryInstallment", FORM = {}, LAST = null, RESULTS = [];
-  try { var h0 = location.hash.replace("#", ""); h0 = h0.split("?")[0]; if (/^(ask|logic|fix|test|cases|log|ref|docs|codes|cfg)$/.test(h0)) TAB = h0; } catch (e) { }
+  try { var h0 = location.hash.replace("#", ""); h0 = h0.split("?")[0]; if (/^(ask|logic|fix|test|cases|log|ref|docs|codes|cfg|imei)$/.test(h0)) TAB = h0; } catch (e) { }
   try { ENV = localStorage.getItem("eapi-env") || "uat"; } catch (e) { }
   // opened from the 🔎 IMEI search engine: #test~ims=<imei>~ep=<api>~co=<partner login>~env=prod → that IMEI is filled in, ready to send
   var IMSQ = null; try { var hq = location.hash.slice(1).split("~"); if (hq.length > 1 && /^ims=[A-Z0-9]{6,30}$/.test(hq[1])) { IMSQ = {}; hq.slice(1).forEach(function (x) { var i = x.indexOf("="); IMSQ[x.slice(0, i)] = decodeURIComponent(x.slice(i + 1)); }); TAB = "test"; history.replaceState(null, "", "#test"); } } catch (e) { }
@@ -192,6 +192,7 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
       api({ action: "eapi-msg-get" }).then(function (m) { if (m && m.ok) MSG = Object.assign({ def: {}, p: {}, text: [] }, m.msg); }); errLib().catch(function () { });
       if (!KEYS[ENV].secret && KEYS.prod.secret && !KEYS.uat.secret) ENV = "prod";
       if (!KEYS.prod.secret && !KEYS.uat.secret && TAB !== "fix") TAB = "cfg";   // the fix desk also works without a saved secret
+      if (TAB !== "cfg" && fxBack()) return;   // back from the look-up in vWork
       if (IMSQ && TAB !== "cfg") { var q0 = IMSQ; IMSQ = null; TAB = "test"; if (/^(prod|uat)$/.test(q0.env || "")) ENV = q0.env; if (EPS[q0.ep]) EP = q0.ep; return loadBank(ENV).then(function () { draw(); var row = (BANK[ENV] || []).filter(function (x) { return x.imei === q0.ims; })[0]; if (!row) return toast("This IMEI isn't in the list yet"); useRow(row); if (q0.co && hasLogin(q0.co)) { FORM.cred = q0.co; FORM.cmode = "login"; FORM.vals.companyName = "{{companyName}}"; FORM.vals.password = "{{password}}"; } else if (!q0.co && KEYS[ENV].password) { FORM.cred = ""; FORM.cmode = "setup"; FORM.vals.companyName = "{{companyName}}"; FORM.vals.password = "{{password}}"; } tTest(); toast("Filled in from the IMEI search engine"); }); }
       draw();
     });
@@ -336,7 +337,7 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
       });
     };
     $("fxgo").onclick = function () {
-      FIX.req = $("fxrq").value; FIX.res = $("fxrs").value; FIX.partner = $("fxpa").value.trim(); FIX.env = $("fxen").value; FIX.ep = $("fxep").value;
+      FIX.call = ""; FIX.req = $("fxrq").value; FIX.res = $("fxrs").value; FIX.partner = $("fxpa").value.trim(); FIX.env = $("fxen").value; FIX.ep = $("fxep").value;
       if (!FIX.req.trim() && !FIX.res.trim()) return toast("Paste what the partner sent");
       $("fxo").innerHTML = '<div class="card" style="margin-top:10px">⏳ Decoding and recomputing the signature…</div>';
       api({ action: "eapi-fix", req: FIX.req, res: FIX.res, partner: FIX.partner, env: FIX.env, ep: FIX.ep, ocr: FIX.ocr || 0 }).then(function (r) { if (!r.ok) { $("fxo").innerHTML = '<div class="warn">' + esc(r.error) + "</div>"; return; } FIX.out = r; fixShow(r); });
@@ -380,7 +381,7 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
     [].forEach.call(document.querySelectorAll("[data-fc]"), function (b) { b.onclick = function () { CK = b.dataset.fc; [].forEach.call(document.querySelectorAll("[data-fc]"), function (y) { y.classList.toggle("on", y === b); }); drawC(); }; }); drawC();
     $("fxccode").onclick = function () { copy(CODEF(CK)); }; $("fxcb").onclick = function () { copy(fx.body); };
     if (fx.live) { var dc = function () { $("fxcurl").textContent = ($("fxpw") && $("fxpw").checked && fx.live.curlReal) ? fx.live.curlReal : fx.live.curlMasked; }; dc(); if ($("fxpw")) $("fxpw").onchange = dc; $("fxcc").onclick = function () { copy($("fxcurl").textContent); };
-      $("fxre").onclick = function () { api({ action: "eapi-fix", req: FIX.req, res: FIX.res, partner: FIX.partner, env: r.env, ep: r.ep, dry: 1 }).then(function (x) { if (x.ok) { FIX.out = x; fixShow(x); toast("Signed again"); } }); };
+      $("fxre").onclick = function () { api({ action: "eapi-fix", call: FIX.call || "", req: FIX.req, res: FIX.res, partner: FIX.partner, env: r.env, ep: r.ep, dry: 1 }).then(function (x) { if (x.ok) { FIX.out = x; fixShow(x); toast("Signed again"); } }); };
       $("fxrun").onclick = function () {
         var co = (JSON.parse(fx.body).companyName || ""), changes = EPS[fx.ep] && EPS[fx.ep].changes;
         var go = function () { $("fxrunout").innerHTML = '<div class="muted" style="margin-top:6px">⏳ Sending to vivo ' + esc(envName(fx.env)) + "…</div>"; var body = fx.body.replace('"password":"YOUR_PASSWORD"', '"password":"{{password}}"');
@@ -402,7 +403,7 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
     $("fxpma").onclick = function () { dlj(coll(Object.keys(EPS)), "vivo_EMI_" + envName(fx.env) + "_all_APIs_" + nm + ".postman_collection.json"); };
     $("fxpme").onclick = function () { dlj({ name: "vivo EMI " + envName(fx.env), values: [{ key: "secret", value: "", type: "secret", enabled: true }, { key: "password", value: "", type: "secret", enabled: true }] }, "vivo_EMI_" + envName(fx.env) + ".postman_environment.json"); };
     $("fxit").onclick = function () { copy(["vivo EMI API — signature check (" + envName(r.env) + " · " + r.ep + ")", "Partner: " + (r.partner || "-"), "Root cause: " + (R0 ? R0.title : "none found"), "gwSignature sent: " + (s.given || "-"), "Decoded: invoker " + JSON.stringify(s.invoker || "") + " · ts " + (s.ts || "") + " (" + (s.tsIst || "") + ")", "Hash sent: " + (s.hash || "") + "\nHash expected: " + (s.expectCanon || "(no secret)"), "Body sent: " + r.parsed.body, "Canonical body: " + fx.body.replace('"YOUR_PASSWORD"', '"***"')].join("\n")); };
-    $("fxai").onclick = function () { var b = this; b.disabled = true; b.textContent = "⏳ …"; api({ action: "eapi-fix", req: FIX.req, res: FIX.res, partner: FIX.partner, env: r.env, ep: r.ep, dry: 1, ai: 1 }).then(function (x) { b.disabled = false; b.textContent = "✨ Simpler wording (AI)"; if (x.ok) $("fxreply").textContent = x.reply; }); };
+    $("fxai").onclick = function () { var b = this; b.disabled = true; b.textContent = "⏳ …"; api({ action: "eapi-fix", call: FIX.call || "", req: FIX.req, res: FIX.res, partner: FIX.partner, env: r.env, ep: r.ep, dry: 1, ai: 1 }).then(function (x) { b.disabled = false; b.textContent = "✨ Simpler wording (AI)"; if (x.ok) $("fxreply").textContent = x.reply; }); };
   }
   function fixHist() {
     $("fxp").innerHTML = '<div class="card" style="margin-top:10px">⏳ Loading…</div>';
@@ -739,8 +740,8 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
     try { pretty = JSON.stringify(JSON.parse(c.resp), null, 2); } catch (e) { }
     $("out").innerHTML = '<div class="card res ' + (v.ok ? "ok" : v.fail ? "bad" : "") + '" style="margin-top:10px"><div class="row" style="align-items:center;gap:8px"><span class="big">' + (v.ok ? "✅" : "❌") + " " + esc(v.t) + '</span><span class="sp"></span><span class="pill m">' + (c.status ? "HTTP " + c.status : "no reply") + " · " + c.ms + " ms</span></div>" +
       (c.err ? '<div class="warn">' + esc(c.err) + "<br><small>If this keeps happening, vivo's gateway may only accept calls from approved IP addresses — ask vivo IT to allow this tool's server, or test on UAT.</small></div>" : "") +
-      '<div class="kv">' + [["code", c.code], ["success", c.success], ["errorCode", c.errorCode], ["message", c.message], ["processStatus", c.processStatus], ["errorMessage", c.errorMessage], ["traceId", c.traceId]].filter(function (x) { return x[1] !== null && x[1] !== undefined && x[1] !== ""; }).map(function (x) { return "<b>" + x[0] + '</b><span class="fx" style="word-break:break-all">' + esc(String(x[1])) + "</span>"; }).join("") + "</div>" +
-      (c.status === 404 ? '<div class="warn">🧭 <b>The gateway says this API isn’t there (“PAGE NOT FOUND”).</b> The base URL and the signature are working — other APIs answer on the same address — so <b>' + esc(c.ep) + "</b> is not yet opened on vivo’s " + envName(c.env) + " gateway (or not for invoker <b>" + esc(c.inv || "") + "</b>). Ask vivo IT to publish <span class=\"fx\">/retail-emi/business/" + esc(c.ep) + "</span> on " + envName(c.env) + " and allow it for this invoker. Tap 🔎 below → Copy details for vivo IT to send them the request.</div>" : "") +
+      '<div class="kv">' + [["code", c.code], ["success", c.success], ["errorCode", c.errorCode], ["message", c.message], ["processStatus", c.processStatus], ["errorMessage", c.errorMessage], ["traceId", c.traceId]].filter(function (x) { return x[1] !== null && x[1] !== undefined && x[1] !== ""; }).map(function (x) { return "<b>" + x[0] + '</b><span class="fx" style="word-break:break-all">' + esc(String(x[1])) + "</span>"; }).join("") + '</div></div><div id="fixp"></div><div class="card" style="margin-top:10px">' +
+      (c.status === 404 && !v.fail ? '<div class="warn">🧭 <b>The gateway says this API isn’t there (“PAGE NOT FOUND”).</b> The base URL and the signature are working — other APIs answer on the same address — so <b>' + esc(c.ep) + "</b> is not yet opened on vivo’s " + envName(c.env) + " gateway (or not for invoker <b>" + esc(c.inv || "") + "</b>). Ask vivo IT to publish <span class=\"fx\">/retail-emi/business/" + esc(c.ep) + "</span> on " + envName(c.env) + " and allow it for this invoker. Tap 🔎 below → Copy details for vivo IT to send them the request.</div>" : "") +
       (c.signFail && c.sig === "ok" || c.signFail && !/^(none|badsecret|badinvoker|oldts|futurets|tamper|garbage)$/.test(c.sig) ? '<div class="warn">🔐 <b>The gateway rejected the signature.</b> Either the format differs slightly from the document, or the secret / invoker name for ' + envName(ENV) + ' is not the one the gateway has.<div class="row" style="gap:6px;margin-top:8px"><button class="btn pri sm" id="probe">🔍 Find the right signature format</button></div><div id="probeOut"></div></div>' : "") +
       (pm ? '<div class="help"><b>Partner will see:</b> ' + esc(pm) + '<br><small class="muted">' + esc(CMAP[c.errorCode][1]) + "</small></div>" : c.errorCode ? '<div class="warn">errorCode <b>' + esc(c.errorCode) + "</b> is not in vivo's error list in the API document.</div>" : "") +
       (sg ? '<div class="help" style="background:#F4F1FC"><b>✨ What the store should read:</b> <span class="pill">' + sg.id + "</span> " + esc(sg.g.t.en) + '<div style="margin-top:3px">' + esc(sg.g.m.en.replace("{0}", "the other scheme")) + '</div><small class="muted">Who helps: ' + esc(sg.g.c.en) + '. </small><button class="btn ghost sm" id="sgall" style="margin-top:5px">See all simple errors</button></div>' : "") +
@@ -779,7 +780,11 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
     if ($("shpw")) $("shpw").onchange = drawCurl;
     if ($("cpw")) $("cpw").onclick = function () { copy(curl(true)); };
     $("cpm").onclick = function () { copy(curl(false)); };
+    fxShow(r);
   }
+/*@@INC:imslib.js@@*/
+/*@@PPVAR:VW_AGENTS,VW_EMIS@@*/
+/*@@INC:emi-fix.js@@*/
 
   // Which APIs does this environment's gateway actually have? Each API gets an empty body {} — safe: nothing can be
   // processed without an IMEI. 404 = the API is not opened on this gateway; any other answer = it is there.

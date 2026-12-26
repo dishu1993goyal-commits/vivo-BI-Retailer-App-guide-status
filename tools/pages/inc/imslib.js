@@ -8,6 +8,10 @@
     for (i = 0; i < STL.length; i++) if (STL[i][2].test(a)) return STL[i][0]; for (i = 0; i < STL.length; i++) if (STL[i][2].source.indexOf("^") !== 0 && new RegExp(STL[i][2].source.split("|").filter(function (x) { return x.indexOf("^") < 0; }).join("|") || "(?!)").test(b)) return STL[i][0]; return "";
   }
   function stName(k) { for (var i = 0; i < STL.length; i++) if (STL[i][0] === k) return STL[i][1]; return ""; }
+  // the state in a retailer or store code: HRAR00… → HR, MHAR00… → MHA
+  function preKey(c) { c = String(c || "").trim().toUpperCase(); if (!/^[A-Z]{3,}/.test(c)) return ""; var a = c.slice(0, 3), b = c.slice(0, 2); if (/^MH[ANMP]$/.test(a)) return a; if (b === "GA") return "GA"; return ({ BR: 1, RJ: 1, TS: 1, KA: 1, MP: 1, HR: 1, DL: 1, WB: 1, GJ: 1, PB: 1, OD: 1, AP: 1, TN: 1, JH: 1, HP: 1, JK: 1, KL: 1, NE: 1, UP: 1, CG: 1, UK: 1 })[b] ? b : ""; }
+  // a business status that says the phone has left this state company (“Returned to factory”): another company can have it now. lv = more such words, added by HO
+  function goneT(s, lv) { s = String(s == null ? "" : s).replace(/[_\s]+/g, " ").trim(); if (!s) return false; var n = ncs(s); if (n && (lv || []).some(function (v) { return ncs(v) === n; })) return true; return (!/\bfrom\b/i.test(s) && (/\b(return(ed|ing|s)?|sent|send|back|recall(ed)?)\b.{0,30}\b(factory|vivo|hq|head ?(office|quarters?)|manufacturer|plant)\b/i.test(s) || /\b(factory|plant) ?-? ?(return|refund)/i.test(s))) || /退\s*回?\s*(工\s*)?厂|返\s*厂/.test(s); }
   function coSame(a, b) { a = String(a || ""); b = String(b || ""); var x = ncs(a.replace(/(…|\.\.\.)$/, "")), y = ncs(b.replace(/(…|\.\.\.)$/, "")); if (!x || !y) return false; if (x === y) return true; return (Math.min(x.length, y.length) >= 8) && (x.indexOf(y) === 0 || y.indexOf(x) === 0); }
   function coFirm(c) { return ncs(String(c || "").replace(/^[^-–]{1,24}\s*[-–]\s*/, "").replace(/(…|\.\.\.)$/, "")); }
   // platform text + shipping customer name of the factory report → the company of the drop-down

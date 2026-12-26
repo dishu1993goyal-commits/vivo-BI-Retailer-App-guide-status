@@ -1,5 +1,5 @@
   // ================= 🚚 transfer orders: Distribution → Agent Level 1 transfer → Export ▾ → Export all details =================
-  //   job = { …, op: "imt", from: "2026-12-24", to: "2026-12-26", st: ["Completed", …] ([] = every status), per: 2 (0 = all IMEIs), want: { f, i, v } }
+  //   job = { …, op: "imt", from: "2026-12-24", to: "2026-12-26", st: ["Completed", …] ([] = every status), per: 2 (0 = all IMEIs), want: { f, i, v, l } }
   //   Every filter of the list is emptied, application date and application status are set, all details are exported. vWork's Excel file is caught
   //   here and read (one line per IMEI), `per` random IMEIs of every order are drawn, and – when wanted – looked up right away like in a normal search.
   //   It only looks and exports: New, Delete, tick boxes and the orders themselves are never touched.
@@ -191,5 +191,5 @@
     T.per = +J.per || 0; T.st = S0; T.from = J.from; T.to = J.to; E.T = T; E.imeis = trPick(T, T.per, 3000); E.ms.orders = Date.now() - t0; try { sessionStorage.setItem("__biimt", JSON.stringify({ id: E.id, T: T, p: E.imeis })); } catch (e) { }
   }
   async function imtMain(E) {
-    if (!E.T) { try { var O = JSON.parse(sessionStorage.getItem("__biimt") || "null"); if (O && O.id === E.id) { E.T = O.T; E.imeis = O.p; } } catch (e) { } } if (!E.T) await trFlow(E); var w = E.job.want || {}; if (E.imeis.length && (w.f || w.i || w.v)) { E.step(46, E.T.O.length + " transfer orders · looking up " + E.imeis.length + " IMEIs…"); try { await imsMain(E); } catch (e) { if (e === "stop") throw e; E.serr = e && e.noco ? "“" + e.noco + "” is not in vWork's company list" : String(e && e.message || e || "").slice(0, 200) || "Something went wrong"; E.stop = 0; await coBack(E); } }
+    if (!E.T) { try { var O = JSON.parse(sessionStorage.getItem("__biimt") || "null"); if (O && O.id === E.id) { E.T = O.T; E.imeis = O.p; } } catch (e) { } } if (!E.T) await trFlow(E); var w = E.job.want || {}; if (E.imeis.length && (w.f || w.i || w.v || w.l)) { E.step(46, E.T.O.length + " transfer orders · looking up " + E.imeis.length + " IMEIs…"); try { await imsMain(E); } catch (e) { if (e === "stop") throw e; E.serr = e && e.noco ? "“" + e.noco + "” is not in vWork's company list" : String(e && e.message || e || "").slice(0, 200) || "Something went wrong"; E.stop = 0; await coBack(E); } }
   }

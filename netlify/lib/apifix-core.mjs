@@ -116,6 +116,10 @@ export async function fixAction(b, ctx) {
   if (b.action === "eapi-fix-del") { await store.delete("eapifix:" + String(b.id || "").replace(/[^\w]/g, "")); return J(200, { ok: true }); }
   if (b.action !== "eapi-fix") return J(400, { ok: false, error: "Unknown action" });
 
+  if (b.call) {   // one call of the EMI API tester: address, headers and body come from its own log
+    const c = await store.get("eapilog:" + String(b.call).replace(/[^\w]/g, "").slice(0, 30)); if (!c) return J(404, { ok: false, error: "This call isn't in the tester's log any more. Send it again." });
+    const q1 = (v) => "'" + String(v).replace(/'/g, "'\\''") + "'"; b = Object.assign({}, b, { req: "curl -X POST " + q1(c.url || "") + " -H " + q1("Content-Type: application/json") + (c.sigFull ? " -H " + q1("gwSignature: " + c.sigFull) : "") + " --data-raw " + q1(c.req || ""), res: (c.status ? "HTTP/1.1 " + c.status + "\n" : "") + (c.resp || c.err || ""), env: c.env, ep: c.ep });
+  }
   const reqText = str(b.req, 60000), resText = str(b.res, 30000), F = [], add = (id, lvl, title, detail, fix, sure) => F.push({ id, lvl, title, detail: detail || "", fix: fix || "", sure: !!sure });
   if (!reqText.trim() && !resText.trim()) return J(400, { ok: false, error: "Paste the partner's cURL / request (and vivo's response if they shared it)." });
 
@@ -200,14 +204,15 @@ export async function fixAction(b, ctx) {
     if ("imei" in obj && !/^\d{15}$/.test(String(obj.imei))) add("imei", "bad", "imei must be exactly 15 digits", "Got “" + str(obj.imei, 30) + "”" + (/\s/.test(String(obj.imei)) ? " (has spaces)" : ""), "Send the 15-digit IMEI 1 as text, no spaces.", true);
     if ("financeAmount" in obj && !(Number(obj.financeAmount) > 0)) add("amount", "bad", "financeAmount must be a number above 0", "", "", true);
     if ("isRocketIdAuthenticated" in obj && typeof obj.isRocketIdAuthenticated !== "boolean") add("rocket", "warn", "isRocketIdAuthenticated is “" + obj.isRocketIdAuthenticated + "” (text)", "", "Send true / false without quotes", true);
-    // the company + password vivo issued
+    // the company + password vivo issued (or the login of ⚙️ Set-up)
+    const E0 = (cfg.envs || {})[e] || {}, K0 = (keys || {})[e] || {}, setup = !!company && company.trim() === E0.company && !!K0.password;
     const ck = Object.keys(PWS).find((x) => x === company) || Object.keys(PWS).find((x) => x.toLowerCase() === String(company).toLowerCase().trim());
     if (company && company !== company.trim()) add("company-space", "bad", "companyName has extra spaces: “" + company + "”", "", "Send “" + company.trim() + "”", true);
     if (ck && ck !== company && ck === company.trim()) { } else if (ck && ck !== company) add("company-case", "bad", "companyName is “" + company + "” but vivo issued “" + ck + "”", "The name is matched exactly (capital letters count).", "Send companyName “" + ck + "”", true);
-    else if (company && !ck) { const other = Object.keys(PWO).find((x) => x.toLowerCase() === company.toLowerCase().trim()); add("company-unknown", other ? "bad" : "warn", other ? "“" + company + "” has a " + ENVN[e === "prod" ? "uat" : "prod"] + " login, not a " + ENVN[e] + " one" : "“" + company + "” is not in your saved " + ENVN[e] + " partner logins", other ? "UAT and Production logins are separate." : "Can't check the password — add it in 📱 IMEI data → Partner logins.", other ? "Use the " + ENVN[e] + " company name and password vivo issued for " + ENVN[e] + "." : "", !!other); }
+    else if (company && !ck && !setup) { const other = Object.keys(PWO).find((x) => x.toLowerCase() === company.toLowerCase().trim()); add("company-unknown", other ? "bad" : "warn", other ? "“" + company + "” has a " + ENVN[e === "prod" ? "uat" : "prod"] + " login, not a " + ENVN[e] + " one" : "“" + company + "” is not in your saved " + ENVN[e] + " partner logins", other ? "UAT and Production logins are separate." : "Can't check the password — add it in 📱 IMEI data → Partner logins.", other ? "Use the " + ENVN[e] + " company name and password vivo issued for " + ENVN[e] + "." : "", !!other); }
     const pw = typeof obj.password === "string" ? obj.password : "";
     pwMasked = !pw || /^[*•xX#.]+$|^\*{3,}|•{3,}|^(your_?password|password|\*\*\*|xxx+|<.*>|\{\{.*\}\})$/i.test(pw);
-    if (ck) { realPw = PWS[ck]; pwSrc = ck; }
+    if (ck) { realPw = PWS[ck]; pwSrc = ck; } else if (setup) { realPw = K0.password; pwSrc = E0.company; }
     if (ck && pw && !pwMasked) { if (pw === realPw) add("pw-ok", "good", "The password matches the one vivo issued for " + ck + " on " + ENVN[e], "", "", true); else if (pw.trim() === realPw) add("pw-space", "bad", "The password has extra spaces around it", "", "Send it without spaces", true); else if (Object.values(PWO).includes(pw)) add("pw-env", "bad", "The password is the " + ENVN[e === "prod" ? "uat" : "prod"] + " password", "", "Use the " + ENVN[e] + " password for " + ck, true); else add("pw-wrong", "bad", "The password does not match the one vivo issued for " + ck + " on " + ENVN[e], "Length sent: " + pw.length + " · issued: " + realPw.length, "Use the " + ENVN[e] + " password vivo shared for " + ck, true); }
     if (pwMasked && pw) add("pw-masked", "info", "The password in what was pasted is hidden (" + pw.slice(0, 8) + ")", realPw ? "To check the signature, the password vivo issued for " + pwSrc + " was put in (the partner's real body must have had it)." : "Add this partner's password in Partner logins so the signature can be checked exactly.", "", false);
   }
