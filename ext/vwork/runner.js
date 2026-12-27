@@ -152,10 +152,11 @@ async function xTick() {
         }
       }
     }
-    if (R.quiet && !R.shown && !R.onLogin && R.ticks > 75) { R.shown = true; await sess.set("qshow", 1); await showTab(R.tab); }
-    if (++R.ticks > 4000) return xSend(R.kind === "ubl" ? { kind: "ubl", id: R.job.id, state: "closed", text: "" } : { kind: R.kind, id: R.job.id, state: "err", status: JSON.stringify({ s: "err", msg: "Took too long" }) }, true);
+    if (R.job.mode === "inv") { if (R.last !== R.was) { R.was = R.last; R.still = 0; } else R.still = (R.still || 0) + 1; }   // 📦 the inventory report can take minutes in the quiet tab: it is shown only when nothing moves any more
+    if (R.quiet && !R.shown && !R.onLogin && (R.job.mode === "inv" ? R.still > 90 : R.ticks > 75)) { R.shown = true; await sess.set("qshow", 1); await showTab(R.tab); }
+    if (++R.ticks > (R.job.mode === "inv" ? 12000 : 4000)) return xSend(R.kind === "ubl" ? { kind: "ubl", id: R.job.id, state: "closed", text: "" } : { kind: R.kind, id: R.job.id, state: "err", status: JSON.stringify({ s: "err", msg: "Took too long" }) }, true);
   } catch (e) { }
-  if (RX === R) setTimeout(xTick, R.kind === "bot" ? 1300 : 1000);
+  if (RX === R) setTimeout(xTick, R.job.mode === "inv" ? 600 : R.kind === "bot" ? 1300 : 1000);
 }
 async function xRun(m, sender) {
   if (RX) { try { await chrome.tabs.get(RX.tab); await chrome.tabs.get(RX.biTab); } catch (e) { RX = null; } }   // an earlier run whose tab is gone doesn't block a new one
@@ -186,3 +187,35 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (m && m.t === "xstop") { if (RX) { RX.stop = true; if (RX.kind === "ubl" || (RX.kind === "bot" && RX.onLogin && !RX.last)) xSend(RX.kind === "ubl" ? { kind: "ubl", id: RX.job.id, state: "closed", text: "" } : { kind: RX.kind, id: RX.job.id, state: "stopped", status: JSON.stringify({ s: "stopped", msg: "Stopped" }) }, true); } reply({ ok: true }); return false; }
   return false;
 });
+// ⏰ Automatic fetches of the inventory report on a computer: at the planned time the BI page that reads it opens by itself in a quiet, pinned tab,
+// asks BI what is due, reads vWork in the quiet vWork tab, keeps the report and closes again. Chrome must be open; nothing in vWork is changed.
+const INVK = "biInv", INVP = "/portalbot-inventory.html", INVO = u => /^https:\/\/vivo-business-innovation-dashboard-22\.netlify\.app$/.test(u) || /^http:\/\/localhost(:\d+)?$/.test(u);
+async function invArm(next, origin) {
+  const v = (await chrome.storage.local.get(INVK))[INVK] || {}; if (origin && INVO(origin)) v.origin = origin; v.next = next || 0; await chrome.storage.local.set({ [INVK]: v });
+  if (next) chrome.alarms.create("biInv", { when: Math.max(Date.now() + 3000, next + 2000) }); else chrome.alarms.clear("biInv");
+}
+async function invOpen() {
+  const v = (await chrome.storage.local.get(INVK))[INVK] || {}, at = (v.origin || "https://vivo-business-innovation-dashboard-22.netlify.app") + INVP, L = await chrome.tabs.query({ url: at + "*" }).catch(() => []);
+  if (L.some(t => !/#.*bg=1/.test(t.url || "") && !t.discarded) || L.some(t => /#.*bg=1/.test(t.url || ""))) { chrome.alarms.create("biInv", { delayInMinutes: 15 }); return; }   // the tool is open: it starts what is due by itself · or a fetch is running
+  if (RX || (typeof RUN !== "undefined" && RUN)) { chrome.alarms.create("biInv", { delayInMinutes: 3 }); return; }
+  try { chrome.power.requestKeepAwake("system"); chrome.alarms.create("bix-awake", { delayInMinutes: 60 }); } catch (e) { }
+  const t = await chrome.tabs.create({ url: at + "#bg=1", active: false, pinned: true }); try { await chrome.tabs.update(t.id, { autoDiscardable: false }); } catch (e) { }
+  chrome.alarms.create("biInvEnd", { delayInMinutes: 95 });
+}
+chrome.alarms.onAlarm.addListener(async a => {
+  if (a.name === "biInv") invOpen();
+  if (a.name === "biInvEnd") { const L = await chrome.tabs.query({ url: "*://*/portalbot-inventory.html*" }).catch(() => []); L.filter(t => /#.*bg=1/.test(t.url || "")).forEach(t => chrome.tabs.remove(t.id).catch(() => { })); }
+});
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (!m || (m.t !== "xsched" && m.t !== "xbgend") || !sender.tab) return false;
+  let o = ""; try { o = new URL(sender.tab.url).origin; } catch (e) { } if (!INVO(o)) { reply({ ok: false }); return false; }
+  (async () => {
+    await invArm(m.next, o); reply({ ok: true });
+    if (m.t === "xbgend" && /#.*bg=1/.test(sender.tab.url || "")) {
+      (m.out || []).forEach((x, i) => { if (x && x.note !== 0) chrome.notifications && chrome.notifications.create("biinv|" + o + "|" + (x.ok ? x.id || "" : "") + "|" + Date.now() + i, { type: "basic", iconUrl: "icon128.png", title: (x.ok ? "📦 " : "⚠ ") + String(x.name || "Automatic fetch").slice(0, 80), message: (String(x.head || "") + (x.sum ? "\n" + x.sum : "")).slice(0, 300) }); });
+      setTimeout(() => chrome.tabs.remove(sender.tab.id).catch(() => { }), 1500); chrome.alarms.clear("biInvEnd");
+    }
+  })();
+  return true;
+});
+if (chrome.notifications) chrome.notifications.onClicked.addListener(id => { const p = String(id).split("|"); if (p[0] !== "biinv" || !INVO(p[1])) return; chrome.tabs.create({ url: p[1] + INVP + (p[2] ? "#r=" + p[2] + "~tab=dash" : "#sch") }); chrome.notifications.clear(id); });

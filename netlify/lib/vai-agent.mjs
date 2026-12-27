@@ -67,6 +67,7 @@ export const AGENT_TOOLS = [
   ["vwork_pull", "{reports:['saved report name', …] or ['all'], q:'question to answer when the data is in (optional)'}", "PULL fresh data: read saved vWork reports AGAIN NOW (Chrome with the vivo BI helper or the BI Admin app reads them in vWork with the person's own login; nothing in vWork changes). Takes a few minutes; with q the answer comes as a notification + 📬 Inbox"],
   ["vwork_pull_status", "{}", "where the latest fresh reads stand (waiting / arrived / failed)"],
   ["vwork_data", "{report, day:'YYYY-MM-DD' or 'latest', cols:[…], filter:{column:value}, limit}", "raw rows of a saved report's snapshot: columns, row count, first rows — to look at the data, check columns or feed portal_push"],
+  ["inventory", "{state, model, store, by:'state|model|area|channel|store|day', limit}", "HO: stock and sales of phones (in stock, sold, sold in 7 / 30 days, over 60 days without movement, activated, sold but not activated) from the 📦 inventory reports of vWork that were read in the BI app: the newest one of every state company. Use it for every question about stock, sell-out, slow models or stores. To get a fresh one: open_tool portalbot-inventory.html"],
   ["portal_tasks", "{}", "HO: recorded portal tasks (🤖 Portal task recorder) and the Excel columns each needs"],
   ["portal_push", "{task, rows:[{column:value}], report:'saved report name', day, map:{taskColumn:'report column'}, filter:{reportColumn:value}}", "HO: PUSH data into vWork / a vivo portal — prepares a run of a recorded task with these rows (typed rows, or rows from a saved report snapshot with a column map). It does NOT run: the person checks the rows, tests one row and presses Run on their device"],
   // phone / browser
@@ -221,6 +222,7 @@ async function runTool(ctx, who, u, x, out) {
   if (n === "web_read") return webRead(s(x.url, 600), f);
   if (n === "calc") return s(x.expr, 300) + " = " + calc(x.expr);
   if (n === "make_file") { const F = makeFile(x); if (F.size > 4.5e6) return "File too big"; out.files.push(F); return "File ready: " + F.name + " (the person gets a download button)"; }
+  if (n === "inventory") { if (who.app !== "admin") return "The inventory reports are for HO admins only."; const { ivrFacts } = await import("./inv-core.mjs"); return ivrFacts(store, x, t); }
   if (/^(vwork_|portal_)/.test(n)) {
     const D = await import("./data-agent.mjs"), head = !!ctx.headless;
     if (n === "vwork_reports") return D.repList(store, u);

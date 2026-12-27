@@ -6667,6 +6667,10 @@ export const LINK_CATALOG = {
 "🚚 IMEIs from transfer orders"
 ],
 [
+"binv",
+"📦 IMEIs from an inventory report"
+],
+[
 "brun",
 "▶ Test selected"
 ],
@@ -6924,6 +6928,10 @@ export const LINK_CATALOG = {
 [
 "btro",
 "🚚 IMEIs from transfer orders"
+],
+[
+"binv",
+"📦 IMEIs from an inventory report"
 ],
 [
 "use",

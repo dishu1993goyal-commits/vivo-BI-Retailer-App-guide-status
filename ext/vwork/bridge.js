@@ -10,6 +10,7 @@
     if (d.biVw === "stop") chrome.runtime.sendMessage({ t: "stop" });
     if (d.biX === "run" && d.job) chrome.runtime.sendMessage({ t: "xrun", kind: d.kind, job: d.job, url: d.url }, function (r) { window.postMessage({ biXAck: Object.assign({ req: d.req }, r || { ok: false }) }, "*"); });
     if (d.biX === "stop") chrome.runtime.sendMessage({ t: "xstop" });
+    if (d.biX === "sched" || d.biX === "bgend") chrome.runtime.sendMessage({ t: d.biX === "sched" ? "xsched" : "xbgend", next: +d.next || 0, out: Array.isArray(d.out) ? d.out.slice(0, 8) : [] }, function () { void chrome.runtime.lastError; });   // ⏰ automatic fetches of the inventory report
     if (d.biAi === "tok" && typeof d.tok === "string") chrome.storage.local.set({ biaiTok: d.tok, biaiApi: location.origin + "/api/auth", biaiOff: false }, function () { window.postMessage({ biAiAck: { ok: true } }, "*"); });   // ✨ vWork AI: connect the panel to this BI login
     if (d.biAi === "off") chrome.storage.local.set({ biaiTok: "", biaiOff: true }, function () { window.postMessage({ biAiAck: { ok: true, off: true } }, "*"); });
     if (d.biAi === "run" && Array.isArray(d.list)) chrome.runtime.sendMessage({ t: "autoRun", list: d.list }, function () { window.postMessage({ biAiAck: { ok: true, run: true } }, "*"); });   // 🌅 Capture now

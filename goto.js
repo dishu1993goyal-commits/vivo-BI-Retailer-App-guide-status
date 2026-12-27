@@ -33,3 +33,9 @@
   };
   if (document.readyState === "complete") setTimeout(go, 300); else window.addEventListener("load", function () { setTimeout(go, 300); });
 })();
+/* 📦 phones of an inventory report (vWork) for other tools: where one of these pages asks for an Excel file, a report can be taken instead (/invlink.js). HO only */
+(function () {
+  var f = (location.pathname.split("/").pop() || "").toLowerCase().replace(/\.html$/, ""); if (!/^(execdeck|datacreative|bistudio|deckstudio|onepagers|portalbot-ai|twin|mailer|targetsplit|sheetjoin|xlmap|portalbot|hygcheck|agilesql|emiapi|soapapi|transferready|forecast|schemeroi|pdesk|prodperm|retailer-card)$/.test(f)) return;
+  var a = null; try { a = window.BIApp ? JSON.parse(window.BIApp.getAuth()) : null; } catch (e) { } try { if (!a || !a.token) a = JSON.parse(localStorage.getItem("biw-auth") || "null"); } catch (e) { } if (!a || a.app !== "admin") return;
+  var go = function () { var s = document.createElement("script"); s.src = "/invlink.js?v=1"; document.head.appendChild(s); }; if (document.readyState === "complete") go(); else window.addEventListener("load", go);
+})();

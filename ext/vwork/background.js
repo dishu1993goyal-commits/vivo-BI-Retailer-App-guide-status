@@ -123,6 +123,7 @@ async function pullCheck() {
   if (!v.biaiTok || v.biaiOff || v[AQ] || RUN) return;
   try {
     const r = await (await fetch(v.biaiApi || "https://vivo-business-innovation-dashboard-22.netlify.app/api/auth", { method: "POST", headers: { "content-type": "application/json", "x-bi-app": "1" }, body: JSON.stringify({ app: "admin", tok: v.biaiTok, action: "vai-p-pull" }) })).json();
+    if (r.ok && r.inv) { if (r.inv.due) invOpen(); else invArm(r.inv.next || 0); }   // ⏰ automatic fetches of the inventory report, also those planned on the phone
     if (r.ok && Array.isArray(r.reps) && r.reps.length) autoStart(r.reps.map((x) => ({ rid: x.rid, name: x.name, url: x.url, deep: !!x.deep })).filter((x) => OK_VW(x.url) || /^https:\/\/([a-z0-9-]+\.)*vivo\.(com|in|com\.cn)\//.test(x.url)));
   } catch (e) { }
 }
@@ -193,7 +194,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   return true;
 });
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
-  if (m && (m.t === "xrun" || m.t === "xstop" || m.t === "xstate" || m.t === "aicall" || m.t === "aiLive" || m.t === "aifetch" || m.t === "autoMine" || m.t === "autoNext" || m.t === "autoRun" || m.t === "autoSched" || m.t === "garcall" || /^sites(Sync|Open|Apply|Op)$/.test(m.t))) return false;
+  if (m && (m.t === "xrun" || m.t === "xstop" || m.t === "xstate" || m.t === "xsched" || m.t === "xbgend" || m.t === "aicall" || m.t === "aiLive" || m.t === "aifetch" || m.t === "autoMine" || m.t === "autoNext" || m.t === "autoRun" || m.t === "autoSched" || m.t === "garcall" || /^sites(Sync|Open|Apply|Op)$/.test(m.t))) return false;
   (async () => {
     if (m.t === "xrun" || m.t === "xstop" || m.t === "xstate") return;   // handled in runner.js
     if (m.t === "stop") { if (RUN) send({ s: "stopped", mode: "vw", id: RUN.job.id, rep: RUN.job.rep, msg: "Stopped" }, true); return reply({ ok: true }); }

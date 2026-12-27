@@ -1,0 +1,6 @@
+/* vivo BI · 📦 Inventory report from vWork (in-vwork.vivo.xyz → Warehouse → Inventory Management → String Query).
+   Runs inside vWork with the person's own login (user ID, password and captcha are typed by the person or filled in from the login remembered on the phone).
+   It chooses the state company at the top right, empties all filters, sets the ones chosen in the BI app and reads every row with every column: many big pages at the
+   same time, packed while reading, checked against vWork's own total. It only reads: nothing is changed, saved or exported in vWork.
+   Made from tools/robots/inv.js + inv-engine.js and the helpers of vivo_evd.js by tools/robots/mk-inv.sh
+   window.__biInvRun(job), job = { id, mode: "inv", op: "run" | "opts" | "cos" | "keep", cos, f, learn, … } */

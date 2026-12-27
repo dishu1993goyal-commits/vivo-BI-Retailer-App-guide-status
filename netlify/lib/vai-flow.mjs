@@ -221,6 +221,7 @@ export async function askBI(ctx, u, b) {
   let text = "";
   for (const id of (plan.answers || []).slice(0, 5)) { const h = H.find((y) => y.id === id); if (!h) continue; const d = (await store.get("vai:s:" + id)) || {}; text += "\n\n=== EARLIER ANSWER (" + (h.crumbs || h.title) + ", " + new Date(h.at + 19800000).toISOString().slice(0, 16).replace("T", " ") + ") ===\nQ: " + (h.q || h.mode) + "\nA: " + h.a + (d.text ? "\nSCREEN TEXT: " + String(d.text).slice(0, 6000) : ""); (d.tables || []).slice(0, 2).forEach((t2) => tables.push(t2)); used.push("🕘 " + s(h.q || h.title, 50)); }
   if (plan.tools) { const { LINK_CATALOG } = await import("./link-catalog.mjs"); text += "\n\n=== BI TOOLS ===\n" + Object.entries(LINK_CATALOG).map(([p, c]) => c.icon + " " + c.name + " (" + p + ")").join("\n"); used.push("🧰 BI tools list"); }
+  if (app === "admin" && /stock|inventor|sold|sell|sale|activat|model|store|dealer|स्टॉक|बिक्री|maal|bik/i.test(q)) try { const { ivrFacts, ivrParts } = await import("./inv-core.mjs"); if ((await ivrParts(store, "")).length) { const f1 = await ivrFacts(store, { by: "state" }, Date.now()), f2 = await ivrFacts(store, { by: "model", limit: 25 }, Date.now()); text += "\n\n=== 📦 INVENTORY REPORTS ===\n" + f1 + "\n\n" + f2; used.push("📦 Inventory reports"); } } catch (e) { }   // counted figures, no rows
   const seenT = new Set(), uniq = cleanTables(tables).filter((x) => { const k = x.name + "|" + x.rows.length + "|" + x.head.join(","); if (seenT.has(k)) return false; seenT.add(k); return true; });
   const page = { title: "Ask BI", tables: uniq, text, images: [] };
   let r = null;
@@ -271,7 +272,7 @@ export async function vaiFlowPublic(b, ctx, who) {
     M.items = Object.values(by).sort((p, q) => (q.at || 0) - (p.at || 0)).slice(0, 600); M.at = t; await store.set("vai:menu:" + u, M);
     return J(200, { ok: true, n: M.items.length });
   }
-  if (b.action === "vai-p-pull") { const { pullTake } = await import("./data-agent.mjs"); return J(200, { ok: true, reps: await pullTake(store, u, t) }); }   // 🔄 the helper asks every minute: anything the BI Agent wants read?
+  if (b.action === "vai-p-pull") { const { pullTake } = await import("./data-agent.mjs"); const inv = who.app === "admin" ? await (await import("./inv-core.mjs")).ivrWeb(store, String(who.key).toLowerCase(), t).catch(() => null) : null; return J(200, { ok: true, reps: await pullTake(store, u, t), ...(inv ? { inv } : {}) }); }   // 🔄 the helper asks every minute: anything the BI Agent wants read? ⏰ any automatic fetch of the inventory report due?
   if (b.action === "vai-p-cap-done") {
     const why = {}; (Array.isArray(b.why) ? b.why : []).slice(0, 40).forEach((x) => { if (x && x.name) why[s(x.name, 80)] = s(x.why, 200); });
     await store.set("vai:cap:" + u, { day: istDay(t), at: t, n: +b.n || 0, fail: (Array.isArray(b.fail) ? b.fail : []).slice(0, 40).map((x) => s(x, 80)), why });

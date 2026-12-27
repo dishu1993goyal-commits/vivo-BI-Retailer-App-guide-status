@@ -37,6 +37,7 @@
     if (d.biXStatus) {
       var s = d.biXStatus;
       if (s.file && s.id) { FILES[s.id] = s.file; return; }
+      if (s.s === "part") { var say = ""; try { window.__biBotPart && window.__biBotPart(s.id, s.msg); say = (/^\{"say":"((?:[^"\\]|\\.)*)"/.exec(s.msg) || [])[1] || ""; if (say) say = JSON.parse('"' + say + '"'); } catch (x) { } showBar((s.pct ? s.pct + "% · " : "") + (say || "Taking over the rows…")); return; }   // 📦 rows arrive while the robot is still reading
       showBar(s.s === "login" ? "Log in on the portal tab (you type the captcha)…" : s.s === "you" ? "👉 " + (s.msg || "Your turn on the portal tab") : (s.pct ? s.pct + "% · " : "") + (s.msg || "Working on the portal tab…"));
     }
     if (d.biXResult) {
@@ -67,7 +68,8 @@
   }
   if (ok && !app) { window.BIBot = bridge("bot"); window.BIPerm = bridge("perm"); window.BIUnblock = bridge("ubl"); }
   window.BIHelper = {
-    on: ok && !app, version: V, old: !!V && !ok,
+    on: ok && !app, version: V, ver: ok && !app ? V : "", old: !!V && !ok,
+    older: function (v) { var a = V.split("."), b = String(v).split("."), i; for (i = 0; i < 3; i++) if ((+a[i] || 0) !== (+b[i] || 0)) return (+a[i] || 0) < (+b[i] || 0); return false; },
     once: function (url, id) { return ok ? start("once", { id: id || ("pc" + Date.now().toString(36)), mode: "once" }, url) : "missing"; },
     card: function (what) {
       return '<div class="help w" style="line-height:1.6"><b>🧩 On a computer: install the vivo BI helper once (Chrome or Edge)</b><br>' +
