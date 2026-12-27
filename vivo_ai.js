@@ -410,7 +410,7 @@
     return fetch(url, { credentials: "include" }).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); var cd = r.headers.get("content-disposition") || "", m = cd.match(/filename\*?=(?:UTF-8'')?"?([^";]+)/i); return r.arrayBuffer().then(function (b) { if (b.byteLength > 4.5e6) throw new Error("bigger than 4.5 MB"); return { b64: b64OfBuf(b), mime: r.headers.get("content-type") || "", name: m ? decodeURIComponent(m[1]) : "" }; }); });
   }
   // the report's Query / Search button (only that: it reads data, it doesn't change anything)
-  function queryBtn(doc) { return [].filter.call(doc.querySelectorAll("button, .el-button, .ant-btn, .vxe-button, [role=button]"), function (b) { return vis(b) && !b.disabled && /^(query|search|查询|搜索|查 询|搜 索|inquire|filter)$/i.test(tx(b).replace(/\s+/g, "")); })[0] || null; }
+  function queryBtn(doc) { return [].filter.call(doc.querySelectorAll("button, .el-button, .ant-btn, .vxe-button, [role=button]"), function (b) { return vis(b) && !b.disabled && /^(query|search|查询|搜索|查 询|搜 索|inquire|inquiry|filter|find|apply|show|getdata|showdata|viewreport|查找|检索|筛选)$/i.test(tx(b).replace(/\s+/g, "")); })[0] || null; }
   function pressQuery() { var n = 0; sameDocs(D, 0).forEach(function (d) { var b = queryBtn(d); if (b) { tap(b); n++; } }); crossFrames().forEach(function (f) { try { f.contentWindow.postMessage({ biaiQuery: 1 }, "*"); } catch (e) { } }); return n; }
   // ================================================================ 🀄 English on this page (Mandarin Bridge)
   // Swaps the Chinese on the page for English where it stands, keeps doing it while the page changes, and puts everything back in one tap.
@@ -1711,8 +1711,8 @@
     try { xmsg({ t: "autoMine" }, function (r) {
       if (!r || !r.item) return;
       var it = r.item; getCfg(function (v) { CFG.tok = v.biaiTok || ""; CFG.api = v.biaiApi || DEF_API;
-        setTimeout(function () { pressQuery(); var t0 = Date.now(); (function wait() { var has = sameDocs(D, 0).some(function (d) { return mainEl(d) && !busy(d); }) || crossFrames().length > 0 && Date.now() - t0 > 6000; if (!has && Date.now() - t0 < 25000) return setTimeout(wait, 800);
-          capOne(it, function (ok, n) { xmsg({ t: "autoNext", ok: ok, name: it.name }); }); })(); }, 4500);
+        setTimeout(function () { pressQuery(); var t0 = Date.now(), again = 0; (function wait() { var has = sameDocs(D, 0).some(function (d) { return mainEl(d) && !busy(d); }) || crossFrames().length > 0 && Date.now() - t0 > 6000; if (!has && !again && !bestCap() && Date.now() - t0 > 15000) { again = 1; pressQuery(); } if (!has && Date.now() - t0 < (r.retry ? 45000 : 30000)) return setTimeout(wait, 800);
+          capOne(it, function (ok, n, why) { xmsg({ t: "autoNext", ok: ok, name: it.name, why: why, rid: it.rid }); }); })(); }, r.retry ? 7000 : 4500);
       });
     }); } catch (e) { }
     setInterval(function () { if (!host && !onLogin() && D.body) build(); }, 3000);
@@ -1724,30 +1724,43 @@
   function aget(id) { try { var x = JSON.parse(sessionStorage.getItem(AK) || "null"); return x && x.id === id ? x : null; } catch (e) { return null; } }
   function aset(x) { try { sessionStorage.setItem(AK, JSON.stringify(x)); } catch (e) { } }
   function sameUrl(a, b) { return String(a).replace(/[?&](t|_t|timestamp)=\d+/g, "").replace(/\/$/, "") === String(b).replace(/[?&](t|_t|timestamp)=\d+/g, "").replace(/\/$/, ""); }
+  // 📥 one saved report → BI. A request may carry about 6 MB, so the rows sent are cut to ~4 MB (the deep read's profile still covers every row).
+  // done(ok, rows, why): why says in plain words what went wrong, so 🤖 Regression Robot / Autopilot can show it.
   function capOne(item, done) {
     AREAD = true;
+    var fin = function (ok, n, why) { AREAD = false; done(ok, n, why || ""); };
     readAll(function () { }, !!item.deep).then(function (t) {
-      if (!t || !t.rows.length) { AREAD = false; return done(false); }
-      var m = readMeta(D), keep = item.deep ? KEEP : MAXROWS;
-      call({ action: "vai-p-snap", rid: item.rid, table: { name: item.name, head: t.head, rows: t.rows.slice(0, keep) }, total: t.total, read: t.read || t.rows.length, secs: t.secs || 0, profile: t.profile || null, crumbs: m.crumbs, filters: readFilters(D) }).then(function (r) { AREAD = false; done(!!(r && r.ok), t.rows.length); });
-    }, function () { AREAD = false; done(false); });
+      if (!t || !t.rows.length) {
+        var lg = onLogin() ? "vWork asked to log in — log in once in this browser" : !bestCap() && !sameDocs(D, 0).some(function (d) { return queryBtn(d); }) ? "no Query button and no table on the page — the page may have moved or needs a filter picked first" : !bestCap() ? "the table stayed empty after Query — this report may need a date or state filter before it shows rows" : "no rows came back" + (NETWHY ? " (" + NETWHY + ")" : "");
+        return fin(false, 0, lg);
+      }
+      var m = readMeta(D), keep = item.deep ? KEEP : MAXROWS, rows = [], sz = 0, L = t.rows.slice(0, keep);
+      for (var q = 0; q < L.length; q++) { var s1 = JSON.stringify(L[q]).length + 1; if (sz + s1 > 4e6) break; sz += s1; rows.push(L[q]); }
+      call({ action: "vai-p-snap", rid: item.rid, table: { name: item.name, head: t.head, rows: rows }, total: t.total, read: t.read || t.rows.length, secs: t.secs || 0, profile: t.profile || null, crumbs: m.crumbs, filters: readFilters(D), how: NETWHY.slice(0, 160) }).then(function (r) {
+        if (r && r.ok) return fin(true, t.read || t.rows.length);
+        fin(false, 0, "read " + (t.read || t.rows.length) + " rows but BI didn't save them: " + String((r && r.error) || "no answer").slice(0, 120));
+      });
+    }, function (e) { fin(false, 0, "reading stopped: " + String(e && e.message || e).slice(0, 120)); });
   }
   function autoTick(job) {
     var L = job.auto, st = aget(job.id) || { id: job.id, i: 0, ph: "nav", at: Date.now(), ok: 0, fail: [], q: 0 };
     if (st.i >= L.length) {
-      if (!st.sent) { st.sent = 1; aset(st); call({ action: "vai-p-cap-done", n: st.ok, fail: st.fail }); }
-      return JSON.stringify({ s: "done", msg: "✅ Read " + st.ok + " of " + L.length + " reports" + (st.fail.length ? " (couldn't read: " + st.fail.join(", ") + ")" : "") + ". 🌅 The Autopilot is working on them — the result comes as a notification." });
+      if (!st.sent) { st.sent = 1; aset(st); call({ action: "vai-p-cap-done", n: st.ok, fail: st.fail, why: Object.keys(st.why || {}).map(function (k) { return { name: k, why: st.why[k] }; }) }); }
+      return JSON.stringify({ s: "done", msg: "✅ Read " + st.ok + " of " + L.length + " reports" + (st.fail.length ? " (couldn't read: " + st.fail.map(function (n) { return n + ((st.why || {})[n] ? " — " + st.why[n] : ""); }).join("; ") + ")" : "") + ". 🌅 The Autopilot is working on them — the result comes as a notification." });
     }
     var it = L[st.i], tag = "📥 " + (st.i + 1) + " of " + L.length + ": " + it.name;
     if (AREAD) return JSON.stringify({ s: "wait" });
     if (st.ph === "nav") { st.ph = "load"; st.at = Date.now(); aset(st); if (!sameUrl(location.href, it.url)) { location.href = it.url; } return JSON.stringify({ s: "you", msg: tag + " — opening…" }); }
-    var age = Date.now() - st.at;
+    var age = Date.now() - st.at; st.why = st.why || {}; st.re = st.re || {};
     if (st.ph === "load") { if (age < 4000) return JSON.stringify({ s: "you", msg: tag + " — opening…" }); if (!st.q) { st.q = 1; pressQuery(); } st.ph = "wait"; st.at = Date.now(); aset(st); return JSON.stringify({ s: "you", msg: tag + " — pressing Query…" }); }
     if (st.ph === "wait") {
       var has = sameDocs(D, 0).some(function (d) { return mainEl(d) && !busy(d); }) || crossFrames().length > 0 && age > 6000;
-      if (!has && age < 25000) return JSON.stringify({ s: "you", msg: tag + " — waiting for the table…" });
+      if (!has && !bestCap() && age > 15000 && st.q === 1) { st.q = 2; pressQuery(); aset(st); }
+      if (!has && age < (st.re[it.rid] ? 45000 : 30000)) return JSON.stringify({ s: "you", msg: tag + " — waiting for the table…" });
       st.ph = "read"; aset(st);
-      capOne(it, function (ok, n) { var x = aget(job.id) || st; if (ok) x.ok++; else x.fail.push(it.name); x.i++; x.ph = "nav"; x.q = 0; aset(x); });
+      capOne(it, function (ok, n, why) { var x = aget(job.id) || st; x.why = x.why || {}; x.re = x.re || {};
+        if (!ok && !x.re[it.rid]) { x.re[it.rid] = 1; x.ph = "nav"; x.q = 0; x.at = Date.now(); aset(x); try { location.reload(); } catch (e) { } return; }   // one more try: open it again, wait longer
+        if (ok) { x.ok++; delete x.why[it.name]; } else { x.fail.push(it.name); x.why[it.name] = why; } x.i++; x.ph = "nav"; x.q = 0; aset(x); });
       return JSON.stringify({ s: "you", msg: tag + " — reading all pages…" });
     }
     if (st.ph === "read" && !AREAD) { st.ph = "nav"; st.i++; aset(st); }

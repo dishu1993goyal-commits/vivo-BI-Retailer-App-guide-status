@@ -57,15 +57,21 @@ async function autoStart(list) {
   const tabId = w && w.tabs && w.tabs[0] ? w.tabs[0].id : null;
   await chrome.storage.local.set({ [AQ]: { list, i: 0, tabId, winId: w ? w.id : null, ok: 0, fail: [], at: Date.now() } });
 }
-async function autoNext(okFlag, name) {
+async function autoNext(okFlag, name, why, rid) {
   const q = (await chrome.storage.local.get(AQ))[AQ]; if (!q) return;
-  if (okFlag) q.ok++; else q.fail.push(name);
+  q.why = q.why || {}; q.re = q.re || {};
+  if (!okFlag && !q.re[q.i]) {   // one more try: open the report again and wait longer
+    q.re[q.i] = 1; await chrome.storage.local.set({ [AQ]: q });
+    try { await chrome.tabs.reload(q.tabId); } catch (e) { }
+    return;
+  }
+  if (okFlag) q.ok++; else { q.fail.push(name); q.why[name] = String(why || "").slice(0, 200); }
   q.i++;
   if (q.i >= q.list.length) {
     await chrome.storage.local.remove(AQ);
     try { if (q.winId) chrome.windows.remove(q.winId); } catch (e) { }
     const v = await chrome.storage.local.get(["biaiTok", "biaiApi"]);
-    try { await fetch(v.biaiApi || "https://vivo-business-innovation-dashboard-22.netlify.app/api/auth", { method: "POST", headers: { "content-type": "application/json", "x-bi-app": "1" }, body: JSON.stringify({ app: "admin", tok: v.biaiTok, action: "vai-p-cap-done", n: q.ok, fail: q.fail }) }); } catch (e) { }
+    try { await fetch(v.biaiApi || "https://vivo-business-innovation-dashboard-22.netlify.app/api/auth", { method: "POST", headers: { "content-type": "application/json", "x-bi-app": "1" }, body: JSON.stringify({ app: "admin", tok: v.biaiTok, action: "vai-p-cap-done", n: q.ok, fail: q.fail, why: Object.keys(q.why || {}).map((k) => ({ name: k, why: q.why[k] })) }) }); } catch (e) { }
     return;
   }
   await chrome.storage.local.set({ [AQ]: q });
@@ -74,8 +80,8 @@ async function autoNext(okFlag, name) {
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (!m || (m.t !== "autoMine" && m.t !== "autoNext" && m.t !== "autoRun" && m.t !== "autoSched" && m.t !== "autoWatch")) return false;
   (async () => {
-    if (m.t === "autoMine") { const q = (await chrome.storage.local.get(AQ))[AQ]; reply(q && sender.tab && sender.tab.id === q.tabId && !sender.frameId ? { item: q.list[q.i] } : {}); return; }
-    if (m.t === "autoNext") { if (sender.tab) await autoNext(m.ok, m.name); reply({ ok: true }); return; }
+    if (m.t === "autoMine") { const q = (await chrome.storage.local.get(AQ))[AQ]; reply(q && sender.tab && sender.tab.id === q.tabId && !sender.frameId ? { item: q.list[q.i], retry: !!(q.re && q.re[q.i]) } : {}); return; }
+    if (m.t === "autoNext") { if (sender.tab) await autoNext(m.ok, m.name, m.why, m.rid); reply({ ok: true }); return; }
     if (m.t === "autoRun") { await autoStart(m.list); reply({ ok: true }); return; }
     if (m.t === "autoWatch") { await chrome.storage.local.set({ biaiWatch: m.watch || null, biaiWatchLast: 0 }); if (m.watch) chrome.alarms.create("biaiWatch", { periodInMinutes: 5 }); else chrome.alarms.clear("biaiWatch"); reply({ ok: true }); return; }
     if (m.t === "autoSched") { await chrome.storage.local.set({ biaiSched: m.sched || null }); if (m.sched && m.sched.hour != null) chrome.alarms.create("biaiAuto", { periodInMinutes: 15 }); else chrome.alarms.clear("biaiAuto"); reply({ ok: true }); return; }

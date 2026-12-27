@@ -17,6 +17,12 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
 .run{display:flex;gap:8px;align-items:center;padding:9px 0;border-top:1px solid #EEF0F6;cursor:pointer;font-size:13px}.run b{flex:1}
 .ans{font-size:13px;line-height:1.55;white-space:pre-wrap;background:#F6F7FB;border-radius:10px;padding:10px;margin-top:8px}
 input[type=number].sm{width:70px}
+.dash h3{margin:0 0 6px}.kp{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:8px}.kp div{background:#F6F7FB;border-radius:12px;padding:9px}.kp b{display:block;font-size:19px}.kp span{font-size:11.5px;color:var(--mut)}.kp em{font-style:normal;font-size:11.5px;font-weight:700}
+.up{color:#1E9E61}.dn{color:#E05757}.sv{width:100%;height:auto;display:block;margin-top:6px}.sv text{font-family:inherit}
+.hm{border-collapse:collapse;font-size:11.5px;width:100%;margin-top:6px}.hm td,.hm th{border:1px solid #fff;padding:4px 5px;text-align:center}.hm th{background:#EEF0F6;font-weight:700}.hm td:first-child{text-align:left;background:#F6F7FB;font-weight:600;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dt{overflow:auto;max-height:340px;margin-top:6px}.dt table{border-collapse:collapse;font-size:11.5px}.dt td,.dt th{border:1px solid #EEF0F6;padding:3px 6px;white-space:nowrap}.dt th{background:#EEF0F6;position:sticky;top:0}
+.sel{border:1px solid #DDE0EF;border-radius:9px;padding:5px 8px;font:inherit;font-size:12.5px;background:var(--card);max-width:100%}
+.md h2{font-size:14.5px;margin:12px 0 4px}.md p,.md li{font-size:13px;line-height:1.55}.md ul{margin:4px 0;padding-left:18px}
 .guide-a{color:#fff;text-decoration:none;font-size:12px;border:1px solid rgba(255,255,255,.5);border-radius:99px;padding:3px 10px}
 </style>
 </head>
@@ -35,14 +41,14 @@ input[type=number].sm{width:70px}
   function tabs() { $("tabs").innerHTML = [["run", "▶ Run a check"], ["suites", "🧪 Test suites"], ["hist", "🗂 Results"]].map(function (t) { return '<button data-t="' + t[0] + '" class="' + (TAB === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join(""); [].forEach.call($("tabs").children, function (b) { b.onclick = function () { TAB = b.dataset.t; CUR = null; draw(); }; }); }
   function load() { return api({ action: "rgx-get" }).then(function (r) { if (!r.ok) { V.innerHTML = '<div class="err">' + esc(r.error || "Couldn't load") + "</div>"; return; } D = r; draw(); }); }
   function draw() { clearTimeout(POLL); tabs(); if (CUR) return dRun(); ({ run: dStart, suites: dSuites, hist: dHist })[TAB](); }
-  function noReps() { return '<div class="card"><h3>No saved vWork reports yet</h3><div class="muted" style="font-size:13px;line-height:1.6">Open vWork once with the vivo BI helper 2.9.8 in Chrome (or in the BI Admin app): the helper reads your vWork menu, and every report in it shows here to pick. You can also open a report, press Query, tap ✨ → ⭐ Save for Autopilot. Then make a test suite of your key reports here — EMI validation, transfer orders, inventory, material requests…</div><div class="row" style="margin-top:10px"><a class="btn pri grow" href="portalbot-ai.html#auto" style="text-align:center;text-decoration:none">Open vWork AI</a></div></div>'; }
+  function noReps() { return '<div class="card"><h3>No saved vWork reports yet</h3><div class="muted" style="font-size:13px;line-height:1.6">Open vWork once with the vivo BI helper 2.9.9 in Chrome (or in the BI Admin app): the helper reads your vWork menu, and every report in it shows here to pick. You can also open a report, press Query, tap ✨ → ⭐ Save for Autopilot. Then make a test suite of your key reports here — EMI validation, transfer orders, inventory, material requests…</div><div class="row" style="margin-top:10px"><a class="btn pri grow" href="portalbot-ai.html#auto" style="text-align:center;text-decoration:none">Open vWork AI</a></div></div>'; }
   function dStart() {
     if (!D.reps.length && !(D.cands || []).length) { V.innerHTML = noReps(); return; }
     if (!D.suites.length) { V.innerHTML = '<div class="card"><h3>First, make a test suite</h3><div class="muted" style="font-size:13px">A suite is the set of vWork reports you want checked after every release (up to 40) — pick from your saved reports or from your vWork menu.</div><div class="row" style="margin-top:10px"><button class="btn pri grow" id="mk">🧪 Make a test suite</button></div></div>'; $("mk").onclick = function () { TAB = "suites"; editSuite(null); }; return; }
     V.innerHTML = '<div class="card"><h3>▶ Check after a release</h3><label class="lb">Test suite</label><select class="tx" id="su">' + D.suites.map(function (s) { return '<option value="' + s.id + '">' + esc(s.name) + " · " + s.rids.length + " reports</option>"; }).join("") + '</select>' +
       '<label class="lb">Release name (optional)</label><input class="tx" id="lab" placeholder="vWork release 27 Dec / V3.4.2">' +
       '<label class="lb">Compare with</label><select class="tx" id="base"><option value="auto">The last snapshot before the fresh read (usually yesterday)</option>' + baseDays().map(function (d) { return '<option value="' + d + '">The snapshot of ' + d + " or earlier</option>"; }).join("") + "</select>" +
-      '<label class="cbx"><input type="checkbox" id="fr" checked><span>Read every report fresh now — every row, up to 10 lakh, checked as it arrives (Chrome with the vivo BI helper 2.9.8 does it by itself within a minute; on the phone the BI Admin app reads them when opened). Untick to compare the latest snapshots you already have.</span></label>' +
+      '<label class="cbx"><input type="checkbox" id="fr" checked><span>Read every report fresh now — every row, up to 10 lakh, checked as it arrives (Chrome with the vivo BI helper 2.9.9 does it by itself within a minute; on the phone the BI Admin app reads them when opened). Untick to compare the latest snapshots you already have.</span></label>' +
       '<div class="row" style="margin-top:12px"><button class="btn pri grow" id="go">🤖 Start the check</button></div></div>' +
       '<div class="card"><h3>What the robot checks on each report</h3><div class="muted" style="font-size:13px;line-height:1.6">• The report still <b>opens and returns rows</b><br>• Columns <b>removed, renamed or added</b><br>• <b>Row count</b> and the <b>totals</b> of number columns within your allowed change<br>• A column that <b>became blank</b> or much emptier<br>• <b>Error values</b> — #N/A, null, undefined, NaN<br>• <b>Format changes</b> — date style, 15-digit IMEIs, decimals<br>• A key column (IMEI, order no.) that is <b>no longer unique</b><br>• <b>Filters</b> that changed<br>Every report gets Pass, Check or Broken, and the AI writes the bug report for China IT.</div></div>';
     $("go").onclick = function () {
@@ -74,7 +80,7 @@ input[type=number].sm{width:70px}
         var groups = {}; L.forEach(function (x) { (groups[x.group || "Other"] = groups[x.group || "Other"] || []).push(x); });
         h += '<label class="lb" style="margin-top:14px">' + SRC[s] + " (" + L.length + ")</label>" + Object.keys(groups).sort().map(function (g) { return (Object.keys(groups).length > 1 ? '<div class="muted" style="font-size:12px;font-weight:700;margin-top:8px">' + esc(g) + "</div>" : "") + groups[g].map(function (x) { return '<label class="cbx"><input type="checkbox" data-c="' + esc(x.url) + '"' + (add[x.url] ? " checked" : "") + "><span>" + esc(x.name) + "</span></label>"; }).join(""); }).join("");
       });
-      if (!C.length) h += '<div class="hint" style="font-size:12px;color:var(--mut);margin-top:12px;line-height:1.5">🗂 To list <b>every report of your vWork menu</b> here: update the vivo BI helper in Chrome to 2.9.8 (or open vWork in the BI Admin app) and open vWork once — the helper reads the left menu by itself. Any report you open with ✨ vWork AI shows here too.</div>';
+      if (!C.length) h += '<div class="hint" style="font-size:12px;color:var(--mut);margin-top:12px;line-height:1.5">🗂 To list <b>every report of your vWork menu</b> here: update the vivo BI helper in Chrome to 2.9.9 (or open vWork in the BI Admin app) and open vWork once — the helper reads the left menu by itself. Any report you open with ✨ vWork AI shows here too.</div>';
       $("lst").innerHTML = h; $("cnt").textContent = count() + " of 40 picked";
       [].forEach.call(V.querySelectorAll("[data-r]"), function (c) { c.onchange = function () { if (c.checked) on[c.dataset.r] = 1; else delete on[c.dataset.r]; $("cnt").textContent = count() + " of 40 picked"; }; });
       [].forEach.call(V.querySelectorAll("[data-c]"), function (c) { c.onchange = function () { if (c.checked) add[c.dataset.c] = C.find(function (x) { return x.url === c.dataset.c; }); else delete add[c.dataset.c]; $("cnt").textContent = count() + " of 40 picked"; }; });
@@ -102,14 +108,18 @@ input[type=number].sm{width:70px}
     [].forEach.call(V.querySelectorAll("[data-o]"), function (x) { x.onclick = function () { openRun(x.dataset.o); }; });
   }
   function openRun(id, again) { api({ action: "rgx-result", id: id, again: !!again }).then(function (r) { if (!r.ok) return toast(r.error); CUR = r.run; var i = D.runs.findIndex(function (x) { return x.id === id; }), sm = { id: CUR.id, sid: CUR.sid, name: CUR.name, label: CUR.label, at: CUR.at, st: CUR.st, sum: CUR.sum, base: CUR.base, fresh: !!CUR.pull }; if (i >= 0) D.runs[i] = sm; else D.runs.unshift(sm); draw(); }); }
+  var INDASH = false;
   function dRun() {
+    INDASH = false;
     var R = CUR, s = R.sum || {};
     var h = '<div class="card"><div class="row" style="align-items:center"><b style="flex:1;font-size:15px">' + esc(R.label || R.name) + '</b><span class="muted" style="font-size:12px">' + dt(R.at) + "</span></div>" +
       '<div class="tiles"><div class="tl"><b style="color:#1E9E61">' + (s.pass || 0) + '</b><span>pass</span></div><div class="tl"><b style="color:#C27C00">' + (s.warn || 0) + '</b><span>to check</span></div><div class="tl"><b style="color:#E05757">' + (s.fail || 0) + '</b><span>broken</span></div><div class="tl"><b>' + ((s.wait || 0) + (s.info || 0)) + "</b><span>" + (s.wait ? "waiting" : "baseline only") + "</span></div></div>" +
       (R.st === "wait" ? '<div class="muted" style="font-size:12.5px;margin-top:8px">⏳ Waiting for fresh reads. Chrome with the vivo BI helper picks them up within a minute (vWork must be logged in); on the phone, open the <a href="' + (R.pull ? "portalbot-ai.html#pull=" + esc(R.pull) : "portalbot-ai.html") + '">vWork AI</a> page in the BI Admin app. This page refreshes by itself.</div>' : "") +
-      '<div class="row" style="margin-top:10px"><button class="btn ghost" id="bk">← Back</button><button class="btn sec grow" id="ag">🔄 Compare again</button>' + (s.fail || s.warn ? '<button class="btn pri grow" id="ai">✨ Bug report for China IT</button>' : "") + '</div><div id="aio"></div></div>';
+      '<div class="row" style="margin-top:10px"><button class="btn ghost" id="bk">← Back</button><button class="btn sec grow" id="ag">🔄 Compare again</button>' + (s.fail || s.warn ? '<button class="btn pri grow" id="ai">✨ Bug report for China IT</button>' : "") + '</div><div id="aio"></div></div>' +
+      (R.st !== "wait" && (R.res || []).some(function (r) { return r.aDay; }) ? '<div class="card dash"><h3>✨ AI summary</h3><div id="sum"><div class="loading"><div class="spin"></div>Reading the results…</div></div></div>' : "") +
+      ((R.res || []).length > 1 && R.st !== "wait" ? '<div class="card dash"><h3>📊 All reports at a glance</h3>' + runCharts(R) + "</div>" : "");
     var order = { fail: 0, warn: 1, wait: 2, info: 3, pass: 4 };
-    h += (R.res || []).slice().sort(function (a, b) { return order[a.st] - order[b.st]; }).map(function (r) { return '<div class="rep"><h4><span class="st ' + r.st + '">' + SL[r.st] + "</span>" + esc(r.name) + "</h4>" + (r.bDay || r.aDay ? '<div class="muted" style="font-size:11.5px">Baseline ' + esc(r.bDay || "—") + " → fresh read " + esc(r.aDay || "—") + (r.rows ? " · " + Number(r.rows).toLocaleString("en-IN") + " rows" + (r.deep ? " checked" : "") + (r.secs ? " in " + (r.secs >= 120 ? Math.round(r.secs / 60) + " min" : r.secs + " s") : "") : "") + "</div>" : "") + r.checks.map(function (c) { return '<div class="ck ' + c.sev + '"><i>' + esc(c.what) + "</i> — " + esc(c.detail) + "</div>"; }).join("") + "</div>"; }).join("");
+    h += (R.res || []).slice().sort(function (a, b) { return order[a.st] - order[b.st]; }).map(function (r) { return '<div class="rep"><h4><span class="st ' + r.st + '">' + SL[r.st] + "</span>" + esc(r.name) + "</h4>" + (r.bDay || r.aDay ? '<div class="muted" style="font-size:11.5px">Baseline ' + esc(r.bDay || "—") + " → fresh read " + esc(r.aDay || "—") + (r.rows ? " · " + Number(r.rows).toLocaleString("en-IN") + " rows" + (r.deep ? " checked" : "") + (r.secs ? " in " + (r.secs >= 120 ? Math.round(r.secs / 60) + " min" : r.secs + " s") : "") : "") + "</div>" : "") + r.checks.map(function (c) { return '<div class="ck ' + c.sev + '"><i>' + esc(c.what) + "</i> — " + esc(c.detail) + "</div>"; }).join("") + (r.aDay ? '<div class="row" style="margin-top:8px"><button class="btn sec grow" data-db="' + esc(r.rid) + '">📊 Dashboard and data</button></div>' : "") + "</div>"; }).join("");
     h += '<div class="row" style="margin-top:10px"><button class="btn ok grow" id="xl">⬇ Excel</button><button class="btn ghost" id="del">🗑 Delete result</button></div>';
     V.innerHTML = h;
     $("bk").onclick = function () { CUR = null; TAB = "hist"; draw(); };
@@ -117,9 +127,115 @@ input[type=number].sm{width:70px}
     $("del").onclick = function () { sheet("Delete this result?", "", [["🗑", "Delete", function () { api({ action: "rgx-del", id: R.id }).then(function () { D.runs = D.runs.filter(function (x) { return x.id !== R.id; }); CUR = null; TAB = "hist"; draw(); }); }, "danger"]]); };
     $("xl").onclick = function () { var rows = [["Report", "Status", "Baseline day", "Fresh read day", "Rows", "Severity", "Check", "Detail"]]; (R.res || []).forEach(function (r) { r.checks.forEach(function (c) { rows.push([r.name, SL[r.st], r.bDay || "", r.aDay || "", r.rows || "", c.sev, c.what, c.detail]); }); }); download(xlsx([{ name: "Regression check", rows: rows }]), "vWork_regression_" + new Date(R.at).toISOString().slice(0, 10) + ".xlsx"); };
     if ($("ai")) $("ai").onclick = function () { var box = $("aio"); box.innerHTML = '<div class="loading"><div class="spin"></div>Writing the bug report…</div>'; api({ action: "rgx-ai", id: R.id }).then(function (x) { box.innerHTML = x.ok ? '<div class="ans">' + esc(x.text) + '</div><div class="row" style="margin-top:8px"><button class="btn sec grow" id="cp">📋 Copy for mail / vChat</button><a class="btn ghost" href="itbridge.html">China IT bridge →</a></div>' : '<div class="err" style="margin-top:8px">' + esc(x.error) + "</div>"; if ($("cp")) $("cp").onclick = function () { navigator.clipboard.writeText(x.text).then(function () { toast("Copied"); }); }; }); };
+    [].forEach.call(V.querySelectorAll("[data-db]"), function (b) { b.onclick = function () { dDash(R, b.dataset.db); }; });
+    if ($("sum")) loadSum(R, false);
     if (R.st === "wait") POLL = setTimeout(function () { if (CUR && CUR.id === R.id) openRun(R.id); }, 20000);
   }
-  window.__pageBack = function () { if (CUR) { CUR = null; draw(); return true; } return false; };
+  // ---------------------------------------------------------------- ✨ AI summary of the run
+  function md(x) {
+    var h = "", inL = false; String(x || "").split(/\n/).forEach(function (l) {
+      var e = esc(l).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+      if (/^#{1,3}\s/.test(l)) { if (inL) { h += "</ul>"; inL = false; } h += "<h2>" + e.replace(/^#+\s*/, "") + "</h2>"; }
+      else if (/^\s*[-*•]\s/.test(l)) { if (!inL) { h += "<ul>"; inL = true; } h += "<li>" + e.replace(/^\s*[-*•]\s*/, "") + "</li>"; }
+      else if (l.trim()) { if (inL) { h += "</ul>"; inL = false; } h += "<p>" + e + "</p>"; }
+    }); return h + (inL ? "</ul>" : "");
+  }
+  function loadSum(R, again) {
+    var box = $("sum"); if (!box) return;
+    if (again) box.innerHTML = '<div class="loading"><div class="spin"></div>Writing the summary again…</div>';
+    api({ action: "rgx-sum", id: R.id, again: !!again }).then(function (x) {
+      if (!$("sum")) return;
+      if (!x.ok || !x.sum) { box.innerHTML = '<div class="err">' + esc(x.error || "AI busy") + '</div><div class="row" style="margin-top:8px"><button class="btn sec grow" id="sr">↻ Try again</button></div>'; $("sr").onclick = function () { loadSum(R, true); }; return; }
+      box.innerHTML = '<div class="md">' + md(x.sum.short) + '</div><div id="sdet" style="display:none" class="md">' + md(x.sum.detail) + '</div><div class="row" style="margin-top:8px;flex-wrap:wrap"><button class="btn sec grow" id="sd">📖 Detailed summary</button><button class="btn ghost" id="sc">📋 Copy</button><button class="btn ghost" id="sr">↻</button></div>';
+      $("sd").onclick = function () { var d = $("sdet"), on = d.style.display === "none"; d.style.display = on ? "" : "none"; $("sd").textContent = on ? "📖 Hide details" : "📖 Detailed summary"; };
+      $("sc").onclick = function () { navigator.clipboard.writeText(x.sum.short + "\n\n" + x.sum.detail).then(function () { toast("Copied"); }); };
+      $("sr").onclick = function () { loadSum(R, true); };
+    }, function () { box.innerHTML = '<div class="err">No connection</div>'; });
+  }
+  // ---------------------------------------------------------------- 📊 charts (plain SVG, works offline and in the app)
+  var COL = { a: "#2F6FD6", b: "#B8BFD6", up: "#1E9E61", dn: "#E05757", warn: "#E69A00" };
+  function nf(x) { var a = Math.abs(x); return (a >= 1e7 ? (x / 1e7).toFixed(2) + " Cr" : a >= 1e5 ? (x / 1e5).toFixed(2) + " L" : a >= 1e3 ? (x / 1e3).toFixed(1) + "k" : String(Math.round(x * 100) / 100)); }
+  function pc(a, b) { return b ? Math.round((a - b) / Math.abs(b) * 1000) / 10 : a ? 100 : 0; }
+  function num(v) { if (v == null || v === "") return null; var n = Number(String(v).replace(/[,₹\s%]/g, "")); return isFinite(n) ? n : null; }
+  function cut(s2, n) { s2 = String(s2 || ""); return s2.length > n ? s2.slice(0, n - 1) + "…" : s2; }
+  // horizontal paired bars: items [{l, a, b}] (a = now, b = before)
+  function pairBars(items, title) {
+    if (!items.length) return "";
+    var W = 340, rowH = 30, H = items.length * rowH + 24, mx = Math.max.apply(null, items.map(function (x) { return Math.max(Math.abs(x.a || 0), Math.abs(x.b || 0)); })) || 1, X0 = 112, bw = W - X0 - 60;
+    var g = items.map(function (x, i) { var y = 20 + i * rowH, wa = Math.abs(x.a || 0) / mx * bw, wb = Math.abs(x.b || 0) / mx * bw, p = x.b != null ? pc(x.a, x.b) : null;
+      return '<text x="0" y="' + (y + 11) + '" font-size="10.5" fill="#3A3F58">' + esc(cut(x.l, 18)) + '</text><rect x="' + X0 + '" y="' + y + '" width="' + Math.max(1, wb) + '" height="9" rx="2" fill="' + COL.b + '"/><rect x="' + X0 + '" y="' + (y + 11) + '" width="' + Math.max(1, wa) + '" height="9" rx="2" fill="' + COL.a + '"/><text x="' + (X0 + Math.max(wa, wb) + 4) + '" y="' + (y + 17) + '" font-size="10" fill="' + (p == null ? "#6B7190" : p >= 0 ? COL.up : COL.dn) + '">' + nf(x.a) + (p == null ? "" : " " + (p >= 0 ? "+" : "") + p + "%") + "</text>"; }).join("");
+    return (title ? '<div class="muted" style="font-size:12px;margin-top:10px;font-weight:700">' + esc(title) + "</div>" : "") + '<svg class="sv" viewBox="0 0 ' + W + " " + H + '"><rect x="' + X0 + '" y="2" width="10" height="8" fill="' + COL.b + '"/><text x="' + (X0 + 13) + '" y="9" font-size="9.5" fill="#6B7190">before</text><rect x="' + (X0 + 60) + '" y="2" width="10" height="8" fill="' + COL.a + '"/><text x="' + (X0 + 73) + '" y="9" font-size="9.5" fill="#6B7190">now</text>' + g + "</svg>";
+  }
+  // histogram of one numeric column, before vs now
+  function hist(va, vb, title) {
+    var all = va.concat(vb); if (all.length < 3) return '<div class="muted" style="font-size:12px">Not enough numbers for a histogram.</div>';
+    all.sort(function (x, y) { return x - y; });
+    var lo = all[Math.floor(all.length * 0.01)], hi = all[Math.ceil(all.length * 0.99) - 1]; if (hi <= lo) { lo = all[0]; hi = all[all.length - 1]; } if (hi <= lo) hi = lo + 1;
+    var B = 14, ca = new Array(B).fill(0), cb = new Array(B).fill(0), bin = function (v) { return Math.max(0, Math.min(B - 1, Math.floor((v - lo) / (hi - lo) * B))); };
+    va.forEach(function (v) { ca[bin(v)]++; }); vb.forEach(function (v) { cb[bin(v)]++; });
+    var sa = va.length || 1, sb = vb.length || 1, fa = ca.map(function (c) { return c / sa; }), fb = cb.map(function (c) { return c / sb; }), mx = Math.max.apply(null, fa.concat(fb)) || 1, W = 340, H = 150, bw = (W - 20) / B;
+    var g = ""; for (var i = 0; i < B; i++) { var x = 10 + i * bw, hb = fb[i] / mx * 110, ha = fa[i] / mx * 110; g += '<rect x="' + (x + 1) + '" y="' + (125 - hb) + '" width="' + (bw / 2 - 1) + '" height="' + hb + '" fill="' + COL.b + '"/><rect x="' + (x + bw / 2) + '" y="' + (125 - ha) + '" width="' + (bw / 2 - 1) + '" height="' + ha + '" fill="' + COL.a + '"/>'; }
+    return '<div class="muted" style="font-size:12px;margin-top:10px;font-weight:700">' + esc(title) + '</div><svg class="sv" viewBox="0 0 ' + W + " " + H + '">' + g + '<line x1="10" y1="125" x2="' + (W - 10) + '" y2="125" stroke="#C9CDE0"/><text x="10" y="140" font-size="10" fill="#6B7190">' + nf(lo) + '</text><text x="' + (W - 10) + '" y="140" font-size="10" fill="#6B7190" text-anchor="end">' + nf(hi) + '</text><text x="' + (W / 2) + '" y="140" font-size="10" fill="#6B7190" text-anchor="middle">share of rows in each range · grey before, blue now</text></svg>';
+  }
+  function heatCell(v, good) {   // v: change in points or %; good: +1 when up is good
+    if (v == null || !isFinite(v)) return '<td style="background:#F6F7FB;color:#9AA0B8">–</td>';
+    var a = Math.min(1, Math.abs(v) / 50), up = v * (good || 1) >= 0, c = up ? "30,158,97" : "224,87,87";
+    return '<td style="background:rgba(' + c + "," + (0.12 + a * 0.6).toFixed(2) + ')">' + (v > 0 ? "+" : "") + (Math.round(v * 10) / 10) + "</td>";
+  }
+  function rDonut(parts) {   // [{v, c, l}]
+    var tot = parts.reduce(function (s2, p) { return s2 + p.v; }, 0) || 1, a0 = -Math.PI / 2, g = "";
+    parts.forEach(function (p) { if (!p.v) return; var a1 = a0 + p.v / tot * Math.PI * 2, big = a1 - a0 > Math.PI ? 1 : 0, r = 46, cx = 60, cy = 60;
+      if (p.v === tot) g += '<circle cx="60" cy="60" r="46" fill="none" stroke="' + p.c + '" stroke-width="18"/>';
+      else g += '<path d="M' + (cx + r * Math.cos(a0)) + " " + (cy + r * Math.sin(a0)) + " A" + r + " " + r + " 0 " + big + " 1 " + (cx + r * Math.cos(a1)) + " " + (cy + r * Math.sin(a1)) + '" fill="none" stroke="' + p.c + '" stroke-width="18"/>'; a0 = a1; });
+    var leg = parts.map(function (p, i) { return '<rect x="140" y="' + (22 + i * 20) + '" width="11" height="11" rx="2" fill="' + p.c + '"/><text x="157" y="' + (31 + i * 20) + '" font-size="11.5" fill="#3A3F58">' + esc(p.l) + " · " + p.v + "</text>"; }).join("");
+    return '<svg class="sv" viewBox="0 0 340 122" style="max-width:420px">' + g + '<text x="60" y="65" text-anchor="middle" font-size="16" font-weight="800" fill="#3A3F58">' + tot + "</text>" + leg + "</svg>";
+  }
+  function runCharts(R) {
+    var s2 = R.sum || {}, res = R.res || [];
+    var h = rDonut([{ v: s2.pass || 0, c: COL.up, l: "pass" }, { v: s2.warn || 0, c: COL.warn, l: "to check" }, { v: s2.fail || 0, c: COL.dn, l: "broken" }, { v: (s2.info || 0) + (s2.wait || 0), c: "#8A90A8", l: "baseline only / waiting" }]);
+    var kinds = []; res.forEach(function (r) { r.checks.forEach(function (c) { var k = c.what.replace(/\s[-+]?\d.*$/, ""); if (c.sev !== "info" && kinds.indexOf(k) < 0) kinds.push(k); }); });
+    if (kinds.length) h += '<div class="muted" style="font-size:12px;margin-top:10px;font-weight:700">Heat map: problems by report</div><div style="overflow:auto"><table class="hm"><tr><th></th>' + kinds.map(function (k) { return "<th>" + esc(cut(k, 16)) + "</th>"; }).join("") + "</tr>" + res.map(function (r) { return "<tr><td>" + esc(r.name) + "</td>" + kinds.map(function (k) { var c = r.checks.filter(function (x) { return x.what.replace(/\s[-+]?\d.*$/, "") === k; })[0]; return c ? '<td style="background:' + (c.sev === "fail" ? "rgba(224,87,87,.75);color:#fff" : "rgba(230,154,0,.45)") + '">' + (c.sev === "fail" ? "broken" : "check") + "</td>" : '<td style="background:rgba(30,158,97,.12)">ok</td>'; }).join("") + "</tr>"; }).join("") + "</table></div>";
+    return h;
+  }
+  // ---------------------------------------------------------------- 📊 one report: KPIs, charts, heat maps, the data
+  function dDash(R, rid) {
+    clearTimeout(POLL); INDASH = true; V.innerHTML = '<div class="loading"><div class="spin"></div>Loading the data…</div>';
+    api({ action: "rgx-data", id: R.id, rid: rid }).then(function (x) {
+      if (!x.ok) { V.innerHTML = '<div class="err">' + esc(x.error || "Couldn't load") + '</div><button class="btn ghost" id="bk2">← Back</button>'; $("bk2").onclick = function () { dRun(); }; return; }
+      var A = x.a, B = x.b, PA = A ? A.prof : [], PB = B ? B.prof : [], byB = {}; PB.forEach(function (c) { byB[c.h] = c; });
+      var numCols = PA.filter(function (c) { return c.num; }), H = A ? A.head : [];
+      var catCols = H.filter(function (h, i) { if (!A.rows.length) return false; var seen = {}, n = 0, isNum = 0; for (var k = 0; k < Math.min(A.rows.length, 3000); k++) { var v = A.rows[k][i]; if (v === "" || v == null) continue; if (num(v) != null) isNum++; if (!seen[v]) { seen[v] = 1; n++; if (n > 60) return false; } } return n >= 2 && isNum < Math.min(A.rows.length, 3000) * 0.5; });
+      var bad = (x.checks || []).filter(function (c) { return c.sev === "fail"; }).length, wrn = (x.checks || []).filter(function (c) { return c.sev === "warn"; }).length;
+      var rp = B ? pc(A.n, B.n) : null, h = '<div class="card dash"><div class="row" style="align-items:center"><button class="btn ghost" id="bk2">←</button><b style="flex:1;font-size:15px">' + esc(x.name) + '</b><span class="st ' + x.st + '">' + SL[x.st] + "</span></div>";
+      h += '<div class="kp"><div><span>Rows now</span><b>' + Number(A.n).toLocaleString("en-IN") + "</b>" + (B ? '<em class="' + (rp >= 0 ? "up" : "dn") + '">' + (rp >= 0 ? "+" : "") + rp + "% vs " + Number(B.n).toLocaleString("en-IN") + "</em>" : "<em>first read</em>") + "</div>" +
+        "<div><span>Columns</span><b>" + H.length + "</b><em>" + (B ? (B.head.length === H.length ? "same as before" : "was " + B.head.length) : "") + "</em></div>" +
+        "<div><span>Problems found</span><b style=\"color:" + (bad ? COL.dn : wrn ? COL.warn : COL.up) + "\">" + (bad + wrn) + "</b><em>" + bad + " broken · " + wrn + " to check</em></div>" +
+        "<div><span>Read</span><b>" + (A.secs ? (A.secs >= 120 ? Math.round(A.secs / 60) + " min" : A.secs + " s") : "–") + "</b><em>" + (A.deep ? "every row checked" : "first " + Number(A.rows.length).toLocaleString("en-IN") + " rows") + "</em></div></div>";
+      if (numCols.length) h += '<div class="kp" style="grid-template-columns:repeat(3,1fr)">' + numCols.slice(0, 6).map(function (c) { var o = byB[c.h], p = o ? pc(c.sum, o.sum) : null; return "<div><span>" + esc(cut(c.h, 22)) + "</span><b>" + nf(c.sum) + "</b>" + (p == null ? "" : '<em class="' + (p >= 0 ? "up" : "dn") + '">' + (p >= 0 ? "+" : "") + p + "%</em>") + "</div>"; }).join("") + "</div>";
+      h += (x.checks || []).filter(function (c) { return c.sev !== "info"; }).map(function (c) { return '<div class="ck ' + c.sev + '"><i>' + esc(c.what) + "</i> — " + esc(c.detail) + "</div>"; }).join("");
+      h += '<div class="muted" style="font-size:11.5px;margin-top:8px">Fresh read ' + esc(A.day) + (B ? " · baseline " + esc(B.day) + (B.day === A.day ? " (earlier read)" : "") : "") + (A.filters ? " · filters: " + esc(cut(A.filters, 120)) : "") + (A.how ? " · " + esc(A.how) : "") + "</div></div>";
+      if (numCols.length) h += '<div class="card dash"><h3>📊 Totals: before vs now</h3>' + pairBars(numCols.slice(0, 12).map(function (c) { var o = byB[c.h]; return { l: c.h, a: c.sum, b: o ? o.sum : null }; })) + "</div>";
+      if (numCols.length) h += '<div class="card dash"><h3>📶 Histogram</h3><select class="sel" id="hc">' + numCols.map(function (c, i) { return '<option value="' + i + '">' + esc(c.h) + "</option>"; }).join("") + '</select><div id="hs"></div></div>';
+      if (catCols.length) h += '<div class="card dash"><h3>🧩 Breakdown</h3><div class="row" style="gap:6px;flex-wrap:wrap"><select class="sel" id="cc">' + catCols.map(function (c) { return "<option>" + esc(c) + "</option>"; }).join("") + '</select><select class="sel" id="cm"><option value="">Row count</option>' + numCols.map(function (c) { return "<option>" + esc(c.h) + "</option>"; }).join("") + '</select></div><div id="cs"></div></div>';
+      h += '<div class="card dash"><h3>🔥 Heat map: column health</h3><div class="muted" style="font-size:11.5px">Change from the baseline. Green is better, red is worse.</div><div style="overflow:auto"><table class="hm"><tr><th>Column</th><th>Filled now</th><th>Filled Δ pts</th><th>Total Δ %</th><th>Errors</th><th>Format</th></tr>' + PA.slice(0, 60).map(function (c) { var o = byB[c.h]; return "<tr><td title=\"" + esc(c.h) + "\">" + esc(c.h) + "</td><td>" + Math.round(c.fill * 100) + "%</td>" + heatCell(o ? (c.fill - o.fill) * 100 : null, 1) + heatCell(o && c.num ? pc(c.sum, o.sum) : null, 1) + (c.err ? '<td style="background:rgba(224,87,87,.6);color:#fff">' + c.err + "</td>" : '<td style="background:rgba(30,158,97,.12)">0</td>') + (o && o.pat && c.pat && o.pat !== c.pat ? '<td style="background:rgba(230,154,0,.45)">' + esc(o.pat) + " → " + esc(c.pat) + "</td>" : "<td>" + esc(c.pat || "") + "</td>") + "</tr>"; }).join("") + "</table></div></div>";
+      h += '<div class="card dash"><h3>🗂 The data</h3><div class="muted" style="font-size:11.5px">' + (A.rows.length < A.n ? "First " + Number(A.rows.length).toLocaleString("en-IN") + " of " + Number(A.n).toLocaleString("en-IN") + " rows shown here; the checks above cover " + (A.deep ? "every row." : "the rows read.") : "All " + Number(A.n).toLocaleString("en-IN") + " rows.") + '</div><input class="tx" id="dq" placeholder="🔍 Search the rows" style="margin-top:6px"><div class="dt" id="dt"></div><div class="row" style="margin-top:8px"><button class="btn ok grow" id="dx">⬇ Excel (now + before)</button></div></div>';
+      V.innerHTML = h;
+      $("bk2").onclick = function () { dRun(); };
+      var colVals = function (S, name) { if (!S) return []; var i = S.head.indexOf(name); if (i < 0) return []; var o = []; S.rows.forEach(function (r) { var v = num(r[i]); if (v != null) o.push(v); }); return o; };
+      if ($("hc")) { var dh = function () { var c = numCols[+$("hc").value]; $("hs").innerHTML = hist(colVals(A, c.h), colVals(B, c.h), c.h + " · " + (A.rows.length < A.n ? "from the first " + A.rows.length.toLocaleString("en-IN") + " rows" : "all rows")); }; $("hc").onchange = dh; dh(); }
+      if ($("cc")) { var dc = function () {
+        var cn = $("cc").value, mn = $("cm").value, grp = function (S) { var o = {}; if (!S) return o; var ci = S.head.indexOf(cn), mi = mn ? S.head.indexOf(mn) : -1; if (ci < 0) return o; S.rows.forEach(function (r) { var k = r[ci] === "" || r[ci] == null ? "(blank)" : String(r[ci]); o[k] = (o[k] || 0) + (mi >= 0 ? (num(r[mi]) || 0) : 1); }); return o; };
+        var ga = grp(A), gb = grp(B), keys = Object.keys(ga).concat(Object.keys(gb).filter(function (k) { return !(k in ga); })).sort(function (p, q) { return (ga[q] || 0) - (ga[p] || 0); }).slice(0, 12);
+        var hh = pairBars(keys.map(function (k) { return { l: k, a: ga[k] || 0, b: B ? gb[k] || 0 : null }; }), (mn || "Rows") + " by " + cn);
+        if (B && numCols.length) { var mcols = numCols.slice(0, 5).map(function (c) { return c.h; }), g2 = mcols.map(function (m) { var o1 = {}, o2 = {}; [[A, o1], [B, o2]].forEach(function (z) { var S = z[0], ci = S.head.indexOf(cn), mi = S.head.indexOf(m); if (ci < 0 || mi < 0) return; S.rows.forEach(function (r) { var k = r[ci] === "" || r[ci] == null ? "(blank)" : String(r[ci]); z[1][k] = (z[1][k] || 0) + (num(r[mi]) || 0); }); }); return [o1, o2]; });
+          hh += '<div class="muted" style="font-size:12px;margin-top:10px;font-weight:700">Heat map: % change by ' + esc(cn) + '</div><div style="overflow:auto"><table class="hm"><tr><th>' + esc(cut(cn, 14)) + "</th>" + mcols.map(function (m) { return "<th>" + esc(cut(m, 12)) + "</th>"; }).join("") + "</tr>" + keys.slice(0, 10).map(function (k) { return "<tr><td>" + esc(k) + "</td>" + g2.map(function (z) { return heatCell(z[1][k] ? pc(z[0][k] || 0, z[1][k]) : null, 1); }).join("") + "</tr>"; }).join("") + "</table></div>"; }
+        $("cs").innerHTML = hh; }; $("cc").onchange = dc; $("cm").onchange = dc; dc(); }
+      var dtab = function () { var q = ($("dq").value || "").toLowerCase(), L = A.rows.filter(function (r) { return !q || r.join(" ").toLowerCase().indexOf(q) >= 0; }); $("dt").innerHTML = "<table><tr>" + H.map(function (c) { return "<th>" + esc(c) + "</th>"; }).join("") + "</tr>" + L.slice(0, 200).map(function (r) { return "<tr>" + r.map(function (c) { return "<td>" + esc(cut(c, 40)) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table>" + (L.length > 200 ? '<div class="muted" style="font-size:11.5px;padding:6px">' + L.length.toLocaleString("en-IN") + " rows match — first 200 shown. Excel has them all.</div>" : ""); };
+      var tm; $("dq").oninput = function () { clearTimeout(tm); tm = setTimeout(dtab, 250); }; dtab();
+      $("dx").onclick = function () { var sh = [{ name: "Now " + A.day, rows: [H].concat(A.rows) }]; if (B) sh.push({ name: "Before " + B.day, rows: [B.head].concat(B.rows) }); sh.push({ name: "Column health", rows: [["Column", "Filled now %", "Filled before %", "Total now", "Total before", "Errors", "Format now", "Format before"]].concat(PA.map(function (c) { var o = byB[c.h] || {}; return [c.h, Math.round(c.fill * 100), o.fill != null ? Math.round(o.fill * 100) : "", c.num ? c.sum : "", o.num ? o.sum : "", c.err, c.pat, o.pat || ""]; })) }); download(xlsx(sh), "vWork_" + x.name.replace(/[^\w]+/g, "_").slice(0, 40) + "_" + A.day + ".xlsx"); };
+    }, function () { V.innerHTML = '<div class="err">No connection</div>'; });
+  }
+  window.__pageBack = function () { if (INDASH && CUR) { dRun(); return true; } if (CUR) { CUR = null; draw(); return true; } return false; };
   if (!AUTH || !AUTH.token) { V.innerHTML = '<div class="err">Please log in first.</div>'; return; }
   api({ action: "tl-use", tool: "vregress" });
   load();

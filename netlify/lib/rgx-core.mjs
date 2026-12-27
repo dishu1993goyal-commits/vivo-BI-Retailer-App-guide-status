@@ -93,10 +93,11 @@ async function evaluate(ctx, u, run, suite) {
       if (A && A.at < run.at) A = null;
     } else A = await snap(store, u, rid, idx[0]);
     const bDay = run.base && run.base !== "auto" ? idx.find((d) => d <= run.base) : idx.find((d) => d < (A ? A.day : runDay)) || (run.pull ? null : idx[1]);
-    const B = bDay && (!A || bDay !== A.day) ? await snap(store, u, rid, bDay) : null;
+    let B = bDay && (!A || bDay !== A.day) ? await snap(store, u, rid, bDay) : null;
+    let bPrev = false; if (!B && A && (!run.base || run.base === "auto")) { const pv = await store.get(`vai:snapprev:${u}:${rid}`); if (pv && pv.at < A.at && pv.head) { B = pv; bPrev = true; } }   // only one day of reads: the earlier read of the same day is the baseline
     if (waiting) { res.push({ rid, name: rep.name, st: "wait", checks: [{ sev: "info", what: "Waiting for the fresh read", detail: "Chrome with the vivo BI helper or the BI Admin app reads it with your vWork login." }] }); continue; }
-    const c = failed ? { st: "fail", checks: [{ sev: "fail", what: "Report didn't load", detail: "The helper / app couldn't read it after the release (page, login, Query button or table changed)." }] } : compareSnaps(A, B, { rows: suite ? suite.tolRows : 30, tot: suite ? suite.tolTot : 30 });
-    res.push({ rid, name: rep.name, st: c.st, checks: c.checks, aDay: A ? A.day : "", bDay: B ? B.day : "", rows: A ? (A.profile ? A.profile.n : (A.rows || []).length) : 0, secs: A && A.secs ? A.secs : 0, deep: !!(A && A.profile) });
+    const c = failed ? { st: "fail", checks: [{ sev: "fail", what: "Report didn't load", detail: (pull && pull.why && pull.why[rep.name]) ? "Why: " + pull.why[rep.name] + "." : "The helper / app couldn't read it after the release (page, login, Query button or table changed)." }] } : compareSnaps(A, B, { rows: suite ? suite.tolRows : 30, tot: suite ? suite.tolTot : 30 });
+    res.push({ rid, name: rep.name, st: c.st, checks: c.checks, aDay: A ? A.day : "", bDay: B ? B.day : "", bPrev, aAt: A ? A.at || 0 : 0, bAt: B ? B.at || 0 : 0, rows: A ? (A.profile ? A.profile.n : (A.rows || []).length) : 0, secs: A && A.secs ? A.secs : 0, deep: !!(A && A.profile) });
   }
   const sum = { pass: 0, warn: 0, fail: 0, wait: 0, info: 0 }; res.forEach((r) => { sum[r.st] = (sum[r.st] || 0) + 1; });
   return { res, sum, st: sum.wait ? "wait" : "done" };
@@ -108,7 +109,7 @@ export async function rgxAction(b, ctx) {
   if (a === "rgx-get") {
     const reps = (await arr(store, "vai:rep:" + u)).map((r) => ({ rid: r.rid, name: r.name, crumbs: s(r.crumbs, 80), last: r.last || 0, lastRows: r.lastRows || 0 }));
     for (const r of reps) r.days = (await snapIdx(store, u, r.rid)).slice(0, 15);
-    // every vWork page the BI knows that isn't saved yet: your vWork menu (helper 2.9.8 reads it), pages you read with ✨, pages the team's helpers have seen
+    // every vWork page the BI knows that isn't saved yet: your vWork menu (helper 2.9.9 reads it), pages you read with ✨, pages the team's helpers have seen
     const have = new Set((await arr(store, "vai:rep:" + u)).map((r) => r.url)), C = [], seenU = new Set();
     const put = (url, name, group, src) => { url = s(url, 600); if (!url || have.has(url) || seenU.has(url) || !/^https:\/\/([a-z0-9-]+\.)*vivo\.(xyz|com|in|com\.cn)\//i.test(url)) return; seenU.add(url); C.push({ url, name: s(name, 80) || "vWork page", group: s(group, 60), src }); };
     (((await store.get("vai:menu:" + u)) || {}).items || []).forEach((x) => put(x.url, x.name, x.group, "menu"));
@@ -140,7 +141,7 @@ export async function rgxAction(b, ctx) {
     if (!R.length) return J(400, { ok: false, error: "The reports of this suite are no longer saved." });
     const base = /^\d{4}-\d{2}-\d{2}$/.test(String(b.base || "")) ? b.base : "auto";
     const run = { id: nid("r"), sid: su.id, name: su.name, label: s(b.label, 80), at: t, base, rids: R.map((r) => r.rid), pull: "", st: "wait", res: [], sum: null };
-    if (b.fresh !== false) {   // fresh read through the 🔄 Data Agent queue (helper 2.9.8+ asks every minute; the BI Admin app reads on open)
+    if (b.fresh !== false) {   // fresh read through the 🔄 Data Agent queue (helper 2.9.9+ asks every minute; the BI Admin app reads on open)
       try { const { may } = await import("./agents-core.mjs"); const ok = await may(store, "data", "pull", R.length); if (!ok.ok) return J(200, { ok: false, error: ok.why }); } catch (e) { }
       const P = await arr(store, "dag:pull:" + u), job = { id: nid("p"), reps: R.map((r) => ({ rid: r.rid, name: r.name, url: r.url, deep: 1 })), q: "", at: t, st: "wait", got: {}, fail: [], taken: 0, by: "regression" };
       P.unshift(job); await store.set("dag:pull:" + u, P.slice(0, 30)); run.pull = job.id;
@@ -150,10 +151,39 @@ export async function rgxAction(b, ctx) {
   }
   if (a === "rgx-result") {
     const RN = await runs(), run = RN.find((x) => x.id === b.id); if (!run) return J(404, { ok: false, error: "Run not found." });
-    if (run.st === "wait" || b.again) { const su = (await suites()).find((x) => x.id === run.sid); const e = await evaluate(ctx, u, run, su); Object.assign(run, e); await store.set("rgx:runs:" + u, RN); }
+    if (run.st === "wait" || b.again) { const su = (await suites()).find((x) => x.id === run.sid); const e = await evaluate(ctx, u, run, su); Object.assign(run, e); delete run.sumAi; await store.set("rgx:runs:" + u, RN); }
     return J(200, { ok: true, run });
   }
   if (a === "rgx-del") { const RN = (await runs()).filter((x) => x.id !== b.id); await store.set("rgx:runs:" + u, RN); return J(200, { ok: true }); }
+  // 📊 dashboard data for one report of a run: both reads' column profiles (every row when read deep) + a row sample for charts
+  if (a === "rgx-data") {
+    const run = (await runs()).find((x) => x.id === b.id), r = run && (run.res || []).find((x) => x.rid === b.rid); if (!r) return J(404, { ok: false, error: "Not found." });
+    const A = r.aDay ? await snap(store, u, r.rid, r.aDay) : null;
+    const B = r.bPrev ? await store.get(`vai:snapprev:${u}:${r.rid}`) : r.bDay ? await snap(store, u, r.rid, r.bDay) : null;
+    const pack = (S) => S ? { day: S.day || "", at: S.at || 0, head: S.head || [], rows: (S.rows || []).slice(0, 3000), n: S.profile ? S.profile.n : (S.rows || []).length, total: S.total || "", filters: S.filters || "", how: S.how || "", secs: S.secs || 0, prof: S.profile ? S.profile.cols : profile(S), deep: !!S.profile } : null;
+    return J(200, { ok: true, name: r.name, st: r.st, checks: r.checks, a: pack(A), b: pack(B) });
+  }
+  // ✨ short + detailed summary of a whole run (what changed, what broke, what to watch) for the BI team
+  if (a === "rgx-sum") {
+    const { askAI, env, aiFetch } = ctx; if (!askAI) return J(500, { ok: false, error: "AI not available" });
+    const RN = await runs(), run = RN.find((x) => x.id === b.id); if (!run || !(run.res || []).length) return J(404, { ok: false, error: "Run not found." });
+    if (run.sumAi && !b.again) return J(200, { ok: true, sum: run.sumAi });
+    const lines = [];
+    for (const r of run.res.slice(0, 40)) {
+      const A = r.aDay ? await snap(store, u, r.rid, r.aDay) : null, B = r.bPrev ? await store.get(`vai:snapprev:${u}:${r.rid}`) : r.bDay ? await snap(store, u, r.rid, r.bDay) : null;
+      const deep = !!(A && A.profile && B && B.profile), PA = A ? (deep ? A.profile.cols : profile(A)) : [], PB = B ? (deep ? B.profile.cols : profile(B)) : [];
+      const na = A ? (deep ? A.profile.n : (A.rows || []).length) : 0, nb = B ? (deep ? B.profile.n : (B.rows || []).length) : 0;
+      const tot = PA.filter((c) => c.num).slice(0, 8).map((c) => { const o = PB.find((x) => x.h === c.h); return c.h + " " + fmt(c.sum) + (o ? " (was " + fmt(o.sum) + ", " + pct(c.sum, o.sum) + "%)" : ""); });
+      lines.push("REPORT " + r.name + " — " + String(r.st).toUpperCase() + (A ? " · rows " + na + (B ? " (was " + nb + ")" : "") : " · not read") + (tot.length ? "\nTotals: " + tot.join("; ") : "") + "\nChecks: " + (r.checks || []).map((c) => c.sev + " " + c.what + (c.detail ? ": " + c.detail : "")).join(" | "));
+    }
+    const sys = "You are a senior BI analyst at vivo India. vWork (vivo's DMS) reports were read again after a vWork release and compared with the previous read. Write for the BI team lead. Use only facts and numbers given; never invent. Reply ONLY with JSON: {\"short\":\"3 short lines: overall verdict, the biggest problems, the biggest data changes\",\"detail\":\"markdown: ## Verdict, ## Broken (each report: what broke, likely cause, who to tell), ## Data changes (key totals and row counts with %), ## Watch next, ## Next steps\"}";
+    const q = await askAI(env, "Summarise this vWork regression check. Release: " + (run.label || "(not given)") + ", checked " + istDay(run.at) + ".", lines.join("\n\n").slice(0, 14000), [], aiFetch, { system: sys, label: "CHECK RESULTS", ctxMax: 15000, maxTokens: 2000, task: "think", budgetMs: 25000 });
+    if (!q || !q.ok) return J(200, { ok: false, error: q && q.notConfigured ? "AI is not set up yet" : "AI busy — try again" });
+    let j = null; try { const x = String(q.text).replace(/```(json)?/g, ""); j = JSON.parse(x.slice(x.indexOf("{"), x.lastIndexOf("}") + 1)); } catch (e) { }
+    const sum = j && j.short ? { short: String(j.short).slice(0, 800), detail: String(j.detail || "").slice(0, 8000), at: t } : { short: String(q.text).slice(0, 400), detail: String(q.text).slice(0, 8000), at: t };
+    run.sumAi = sum; await store.set("rgx:runs:" + u, RN);
+    return J(200, { ok: true, sum });
+  }
   if (a === "rgx-ai") {
     const { askAI, env, aiFetch } = ctx; if (!askAI) return J(500, { ok: false, error: "AI not available" });
     const run = (await runs()).find((x) => x.id === b.id); if (!run || !run.res.length) return J(404, { ok: false, error: "Run not found." });

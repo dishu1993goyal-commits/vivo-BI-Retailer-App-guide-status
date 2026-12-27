@@ -6228,6 +6228,8 @@ export const LINK_CATALOG = {
 "name": "Story Studio (bedtime stories)",
 "ho": true,
 "acts": [
+"ar-tts",
+"pv-pic",
 "pv-poll",
 "pv-story",
 "tl-use"
@@ -6239,16 +6241,20 @@ export const LINK_CATALOG = {
 "✨ Write the story"
 ],
 [
-"cp",
-"📋 Copy"
+"wv",
+"🎬 Watch video"
 ],
 [
-"pr",
-"🖨 Print"
+"sv",
+"⬇ Save video"
 ],
 [
-"hm",
-"＋ New"
+"ap",
+"🎨 AI pictures"
+],
+[
+"vx",
+"✕ Close"
 ]
 ]
 },
@@ -8365,12 +8371,14 @@ export const LINK_CATALOG = {
 "acts": [
 "rgx-add",
 "rgx-ai",
+"rgx-data",
 "rgx-del",
 "rgx-get",
 "rgx-result",
 "rgx-run",
 "rgx-suite-del",
 "rgx-suite-save",
+"rgx-sum",
 "tl-use"
 ],
 "tabs": [],
@@ -8393,7 +8401,7 @@ export const LINK_CATALOG = {
 ],
 [
 "bk",
-"← Back"
+"← Back — after “🗑 Delete”"
 ],
 [
 "sv",
@@ -8418,6 +8426,26 @@ export const LINK_CATALOG = {
 [
 "cp",
 "📋 Copy for mail / vChat"
+],
+[
+"sr",
+"↻ Try again"
+],
+[
+"sd",
+"📖 Detailed summary"
+],
+[
+"sc",
+"📋 Copy"
+],
+[
+"bk2",
+"← Back — after “📋 Copy”"
+],
+[
+"dx",
+"⬇ Excel (now + before)"
 ]
 ]
 },

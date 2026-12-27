@@ -54,7 +54,8 @@ export async function saveSnap(store, u, b, t, ctx) {
   const T = cleanTables([b.table])[0];
   if (!T) return J(400, { ok: false, error: "No table was read on that report." });
   const day = istDay(t), ik = `vai:snapi:${u}:${r.rid}`, idx = (await store.get(ik)) || [];
-  await store.set(`vai:snap:${u}:${r.rid}:${day}`, Object.assign({ at: t, name: r.name, head: T.head, rows: T.rows.slice(0, 25000), total: s(b.total, 80), crumbs: s(b.crumbs, 200), filters: s(b.filters, 600) }, cleanProfile(b.profile, T.head), +b.read > 0 ? { read: Math.round(+b.read), secs: Math.max(0, Math.round(+b.secs || 0)) } : {}));
+  { const prev = await store.get(`vai:snap:${u}:${r.rid}:${day}`); if (prev && prev.at && t - prev.at > 5 * 60e3) await store.set(`vai:snapprev:${u}:${r.rid}`, Object.assign(prev, { day })); }   // 🤖 a second read on the same day keeps the first one as a baseline
+  await store.set(`vai:snap:${u}:${r.rid}:${day}`, Object.assign({ at: t, name: r.name, head: T.head, rows: T.rows.slice(0, 25000), total: s(b.total, 80), crumbs: s(b.crumbs, 200), filters: s(b.filters, 600) }, cleanProfile(b.profile, T.head), +b.read > 0 ? { read: Math.round(+b.read), secs: Math.max(0, Math.round(+b.secs || 0)), how: s(b.how, 160) } : {}));
   const n = [day].concat(idx.filter((d) => d !== day)), gone = n.splice(45);
   await store.set(ik, n);
   for (const d of gone) { try { await store.delete(`vai:snap:${u}:${r.rid}:${d}`); } catch (e) { } }
@@ -263,7 +264,7 @@ export async function vaiFlowPublic(b, ctx, who) {
     return J(200, { ok: true, reps: (await reps(store, u)).filter((r) => r.auto !== false).map((r) => (inSuite.has(r.rid) ? Object.assign({}, r, { deep: 1 }) : r)) });
   }
   if (b.action === "vai-p-snap") return saveSnap(store, u, b, t, ctx);
-  if (b.action === "vai-p-menu") {   // 🗂 the report links of vWork's left menu (helper 2.9.8+), for 🤖 Regression Robot → Add reports
+  if (b.action === "vai-p-menu") {   // 🗂 the report links of vWork's left menu (helper 2.9.9+), for 🤖 Regression Robot → Add reports
     const ok = (x) => /^https:\/\/([a-z0-9-]+\.)*vivo\.(xyz|com|in|com\.cn)\//i.test(x);
     const N = (Array.isArray(b.items) ? b.items : []).slice(0, 400).map((x) => ({ name: s(x && x.name, 80), url: s(x && x.url, 600), group: s(x && x.group, 60) })).filter((x) => x.name && ok(x.url));
     const M = (await store.get("vai:menu:" + u)) || { items: [] }, by = {}; M.items.concat(N).forEach((x) => { by[x.url] = Object.assign(by[x.url] || {}, x, { at: t }); });
@@ -272,8 +273,9 @@ export async function vaiFlowPublic(b, ctx, who) {
   }
   if (b.action === "vai-p-pull") { const { pullTake } = await import("./data-agent.mjs"); return J(200, { ok: true, reps: await pullTake(store, u, t) }); }   // 🔄 the helper asks every minute: anything the BI Agent wants read?
   if (b.action === "vai-p-cap-done") {
-    await store.set("vai:cap:" + u, { day: istDay(t), at: t, n: +b.n || 0, fail: (Array.isArray(b.fail) ? b.fail : []).slice(0, 40).map((x) => s(x, 80)) });
-    try { const { pullCapDone } = await import("./data-agent.mjs"); await pullCapDone(ctx, u, Array.isArray(b.fail) ? b.fail.slice(0, 40) : []); } catch (e) { }
+    const why = {}; (Array.isArray(b.why) ? b.why : []).slice(0, 40).forEach((x) => { if (x && x.name) why[s(x.name, 80)] = s(x.why, 200); });
+    await store.set("vai:cap:" + u, { day: istDay(t), at: t, n: +b.n || 0, fail: (Array.isArray(b.fail) ? b.fail : []).slice(0, 40).map((x) => s(x, 80)), why });
+    try { const { pullCapDone } = await import("./data-agent.mjs"); await pullCapDone(ctx, u, Array.isArray(b.fail) ? b.fail.slice(0, 40) : [], why); } catch (e) { }
     const F = (await flows(store, u)).filter((f) => f.on && f.when.kind === "capture" && f.lastDay !== istDay(t));
     for (const f of F) await startJob(store, u, f.id, "capture", ctx);
     return J(200, { ok: true, started: F.length });

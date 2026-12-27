@@ -195,13 +195,22 @@ td.n,th.n{text-align:right;white-space:nowrap}
 label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:10px 0 4px}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}.chips button{border:1px solid #DDE0EF;background:var(--card);border-radius:99px;padding:5px 11px;font:inherit;font-size:12.5px;cursor:pointer}.chips button.on{background:#7B5CE6;color:#fff;border-color:#7B5CE6}
-.book{border-radius:20px;min-height:340px;padding:22px 18px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;box-shadow:0 6px 24px rgba(20,24,51,.12);transition:background .4s}
+.tabs{display:flex;gap:6px;margin:0 0 10px;flex-wrap:wrap}.tabs button{border:1px solid #DDE0EF;background:var(--card);border-radius:99px;padding:7px 14px;font:inherit;font-size:13px;cursor:pointer}.tabs button.on{background:#7B5CE6;color:#fff;border-color:#7B5CE6}
+.tpl{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tpl button{border:1px solid #E3DDFB;background:#F7F4FF;border-radius:14px;padding:10px;font:inherit;font-size:13px;text-align:left;cursor:pointer}.tpl button.on{border-color:#7B5CE6;background:#EDE6FF;font-weight:700}
+.book{border-radius:20px;min-height:340px;padding:22px 18px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;box-shadow:0 6px 24px rgba(20,24,51,.12);transition:background .4s;position:relative;overflow:hidden}
+.book .pic{width:100%;max-height:260px;object-fit:cover;border-radius:14px;margin-bottom:12px}
 .book .em{font-size:72px;line-height:1.1;margin-bottom:14px}.book .tx2{font-size:20px;line-height:1.55;color:#2A2440;font-family:Georgia,"Noto Serif Devanagari",serif}
 .book .tx2 span.on{background:rgba(255,230,120,.9);border-radius:4px}
 .book h2{margin:0 0 8px;font-size:24px;color:#2A2440}.pg{display:flex;gap:8px;align-items:center;margin-top:12px}.pg .dots{flex:1;text-align:center;font-size:12px;color:var(--mut)}
-.lib{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid #EEF0F6;cursor:pointer}.lib .cv{width:46px;height:46px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:24px}.lib b{flex:1;font-size:13.5px}
+.lib{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid #EEF0F6;cursor:pointer}.lib .cv{width:46px;height:46px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:24px;flex:none}.lib b{flex:1;font-size:13.5px}
+.cat{font-size:12px;font-weight:800;color:#7B5CE6;margin:12px 0 2px;text-transform:uppercase;letter-spacing:.04em}
+.vid{position:fixed;inset:0;background:#0E0B1A;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.vid canvas{max-width:100vw;max-height:calc(100vh - 120px);aspect-ratio:9/16;background:#000;border-radius:10px}
+.vid .vb{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;justify-content:center}.vid .vb button{border:0;border-radius:99px;padding:9px 16px;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer;background:#fff;color:#2A2440}.vid .vb button.pri{background:#7B5CE6;color:#fff}
+.vid .vs{color:#CFC8EA;font-size:12.5px;margin-top:8px;text-align:center;padding:0 16px;min-height:18px}
+.vid .bar{width:min(90vw,420px);height:4px;background:#2E2747;border-radius:9px;margin-top:8px;overflow:hidden}.vid .bar i{display:block;height:100%;width:0;background:#B9A6FF}
 .guide-a{color:#fff;text-decoration:none;font-size:12px;border:1px solid rgba(255,255,255,.5);border-radius:99px;padding:3px 10px}
-@media print{.hero,.noprint,.pg{display:none!important}.book{box-shadow:none;page-break-after:always;min-height:90vh}}
+@media print{.hero,.noprint,.pg,.tabs{display:none!important}.book{box-shadow:none;page-break-after:always;min-height:90vh}}
 </style>
 <script src="theme.js?v=8"></script>
 <script src="lang.js?v=3" defer></script>
@@ -212,9 +221,9 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
 <body>
 <div class="hero">
   <div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><a class="guide-a" href="guide.html#storystudio">📘 How to</a></div>
-  <h1>📖 Story Studio</h1><p>Bedtime stories in Hindi or English with your child as the hero — with pictures, a gentle lesson, and read aloud</p>
+  <h1>📖 Story Studio</h1><p>Stories and animated story videos in Hindi or English with your child as the hero — read aloud, with pictures, music and a gentle lesson</p>
 </div>
-<div class="wrap" id="view"></div>
+<div class="wrap"><div class="tabs noprint" id="tabs"></div><div id="view"></div></div>
 <script>
 (function () {
   "use strict";
@@ -412,71 +421,381 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
       });
     });
   }
-  var V = $("view"), LIB = ls("ss-lib") || [], F = Object.assign({ name: "Savi", age: "", lang: "both", theme: "Jungle picnic", lesson: "Sharing", pages: 6, extra: "" }, ls("ss-form") || {}), CUR = null, PG = 0, SPK = false;
-  var THEMES = ["Jungle picnic", "Trip to the moon", "Diwali night", "First day at school", "Under the sea", "Grandma's village", "Rainy day", "Magic garden", "Zoo visit", "Train journey", "Birthday party", "Little doctor"];
-  var LESSONS = ["Sharing", "Being kind", "Telling the truth", "Brushing teeth", "Saying sorry", "Being brave", "Trying new food", "Helping at home", "Patience", "Friendship", "Sleeping on time", "Saving water"];
+  var V = $("view"), LIB = ls("ss-lib") || [], F = Object.assign({ name: "Savi", age: "", lang: "both", theme: "Jungle picnic", lesson: "Sharing", pages: 6, extra: "", tpl: "" }, ls("ss-form") || {}), CUR = null, PG = 0, SPK = false, TAB = "lib", LF = "all";
+  var THEMES = ["Jungle picnic", "Trip to the moon", "Diwali night", "First day at school", "Under the sea", "Grandma's village", "Rainy day", "Magic garden", "Zoo visit", "Train journey", "Birthday party", "Little doctor", "Starry night", "Snowy mountain"];
+  var LESSONS = ["Sharing", "Being kind", "Telling the truth", "Brushing teeth", "Saying sorry", "Being brave", "Trying new food", "Helping at home", "Patience", "Friendship", "Sleeping on time", "Saving water", "Counting to ten", "Colours"];
+  var SBG = { forest: "#E3F5E1", sea: "#DDF1FB", sky: "#E6F0FF", space: "#E9E4FF", home: "#FFF3E2", bedroom: "#EDE8FF", school: "#FFF6D9", garden: "#E8F8E4", village: "#FFF0DA", city: "#EEF0F6", festival: "#FFE9D6", rain: "#E2ECF5", snow: "#F1F6FB", farm: "#F3F7DC", park: "#E6F7EA", night: "#E4E2F7", party: "#FFE8F2" };
+  // 📚 ready stories (written for this tool; old fables retold). {N} = the hero's name.
+  var LIBRARY = [
+    { id: "l1", cat: "Bedtime", lang: "en", title: "{N} and the Sleepy Moon", moral: "Rest helps everyone shine again.", pages: [
+      { text: "One night, {N} looked out of the window. The moon was yawning a big, silver yawn!", scene: "night", cast: "👧🌙" },
+      { text: "\"Are you tired, Moon?\" asked {N}. \"Very tired,\" said the Moon. \"I have been shining all night.\"", scene: "night", cast: "👧🌙⭐" },
+      { text: "{N} sang a soft song. The stars twinkled along, one by one, like tiny lamps.", scene: "night", cast: "👧⭐✨" },
+      { text: "The clouds came and tucked the Moon in, like a fluffy white blanket.", scene: "sky", cast: "🌙☁️" },
+      { text: "\"Goodnight, Moon,\" whispered {N}, and snuggled into bed. \"Goodnight, {N},\" smiled the Moon.", scene: "bedroom", cast: "👧🧸🌙" }] },
+    { id: "l2", cat: "Animals", lang: "en", title: "The Thirsty Crow", moral: "Think, try, and don't give up.", pages: [
+      { text: "On a hot summer day, a crow was very, very thirsty. {N} watched it fly from tree to tree.", scene: "village", cast: "🐦☀️👧" },
+      { text: "The crow found a pot with a little water at the very bottom. Its beak could not reach!", scene: "village", cast: "🐦🏺" },
+      { text: "The crow thought and thought. Then it picked up a small pebble and dropped it in. Plop!", scene: "village", cast: "🐦🪨🏺" },
+      { text: "One pebble, two pebbles, ten pebbles! Slowly, slowly, the water came up.", scene: "village", cast: "🐦🏺💧" },
+      { text: "The crow drank happily. \"Clever crow!\" clapped {N}. \"You never gave up!\"", scene: "village", cast: "👧🐦💧" }] },
+    { id: "l3", cat: "Animals", lang: "en", title: "The Lion and the Little Mouse", moral: "Even the smallest friend can be a big help.", pages: [
+      { text: "In the jungle, a big lion was sleeping. A tiny mouse ran over his nose by mistake.", scene: "forest", cast: "🦁🐭" },
+      { text: "The lion caught the mouse. \"Please let me go,\" squeaked the mouse. \"One day I will help you.\" The lion laughed and let him go.", scene: "forest", cast: "🦁🐭" },
+      { text: "A few days later, the lion got stuck in a hunter's net. He roared and roared.", scene: "forest", cast: "🦁🕸️" },
+      { text: "The little mouse heard him. He came running and nibbled the ropes, one by one.", scene: "forest", cast: "🐭🦁🕸️" },
+      { text: "The lion was free! \"Thank you, little friend,\" he said. {N} smiled: small friends can do big things.", scene: "forest", cast: "🦁🐭👧" }] },
+    { id: "l4", cat: "Animals", lang: "en", title: "Slow and Steady Tortoise", moral: "Slow and steady wins the race.", pages: [
+      { text: "Hare was very fast, and he liked to show off. \"Nobody can beat me!\" he boasted.", scene: "park", cast: "🐇🐢" },
+      { text: "\"Let's have a race,\" said Tortoise quietly. All the animals came to watch, and {N} came too.", scene: "park", cast: "🐢🐇👧🦊" },
+      { text: "Hare zoomed ahead. Then he thought, \"Tortoise is so slow. I will take a little nap.\"", scene: "park", cast: "🐇💤🌳" },
+      { text: "Tortoise kept walking. Step, step, step. He did not stop, not even once.", scene: "park", cast: "🐢🏁" },
+      { text: "When Hare woke up, Tortoise was crossing the finish line! Everyone cheered, \"Slow and steady wins!\"", scene: "park", cast: "🐢🏆🎉" }] },
+    { id: "l5", cat: "Values", lang: "en", title: "{N} Shares the Mangoes", moral: "Sharing makes happiness bigger.", pages: [
+      { text: "Nani gave {N} a basket of sweet, yellow mangoes.", scene: "home", cast: "👵👧🥭" },
+      { text: "{N} went to the park. Her friends were playing, and they looked hot and tired.", scene: "park", cast: "👧🧒👦" },
+      { text: "{N} thought, \"If I eat them all, I will be happy. If I share, we will all be happy!\"", scene: "park", cast: "👧🥭💭" },
+      { text: "She gave a mango to each friend. Everyone laughed with sticky, sweet mango faces.", scene: "park", cast: "👧🧒👦🥭" },
+      { text: "That evening, {N} told Nani, \"Sharing made the mangoes taste even sweeter!\"", scene: "home", cast: "👵👧❤️" }] },
+    { id: "l6", cat: "Values", lang: "en", title: "The Truth About the Broken Vase", moral: "Telling the truth is brave.", pages: [
+      { text: "{N} was playing ball inside the house. Bounce, bounce... CRASH! Mummy's blue vase broke.", scene: "home", cast: "👧⚽🏺" },
+      { text: "{N} felt a funny, worried feeling in her tummy. Should she hide it?", scene: "home", cast: "👧💭" },
+      { text: "She took a deep breath and went to Mummy. \"I broke the vase. I'm sorry.\"", scene: "home", cast: "👧👩" },
+      { text: "Mummy hugged her. \"Thank you for telling the truth. That was very brave.\"", scene: "home", cast: "👩👧🤗" },
+      { text: "Together they picked up the pieces carefully. The worried feeling flew away.", scene: "home", cast: "👩👧✨" }] },
+    { id: "l7", cat: "Festivals", lang: "en", title: "{N}'s Diwali Diyas", moral: "Light and kindness spread when we share them.", pages: [
+      { text: "It was Diwali! {N} helped Papa paint little clay diyas in red, yellow and green.", scene: "festival", cast: "👧👨🪔" },
+      { text: "In the evening, they lit the diyas one by one. The house glowed like a golden dream.", scene: "festival", cast: "🪔🪔✨" },
+      { text: "{N} saw that old Mr. Sharma's house next door was dark.", scene: "festival", cast: "👧🏠👴" },
+      { text: "She took two diyas and a box of sweets to him. \"Happy Diwali, Sharma Uncle!\"", scene: "festival", cast: "👧👴🪔🍬" },
+      { text: "Mr. Sharma smiled the biggest smile. Now both houses were shining bright.", scene: "festival", cast: "👴👧🎆" }] },
+    { id: "l8", cat: "Festivals", lang: "en", title: "A Rainbow Holi", moral: "Colours are most fun when everyone joins in.", pages: [
+      { text: "On Holi morning, {N} woke up to happy shouts. \"Holi hai!\"", scene: "festival", cast: "👧🎨" },
+      { text: "Friends came with pink, green, blue and yellow colours. Soon everyone looked like a rainbow!", scene: "festival", cast: "👧🧒👦🌈" },
+      { text: "{N} saw a new girl standing alone at the gate. She looked shy.", scene: "festival", cast: "👧👧🏽" },
+      { text: "{N} put a little pink on her cheek. \"Come and play with us!\"", scene: "festival", cast: "👧👧🏽🎨" },
+      { text: "They danced and laughed all morning. Now {N} had a brand new friend.", scene: "festival", cast: "👧👧🏽💃🌈" }] },
+    { id: "l9", cat: "Learning", lang: "en", title: "Counting Ducks with {N}", moral: "Counting is fun everywhere!", pages: [
+      { text: "{N} went to the pond. One little duck was swimming. Quack!", scene: "garden", cast: "👧🦆" },
+      { text: "Then came two more ducks. One, two, three! Three ducks splashing.", scene: "garden", cast: "🦆🦆🦆" },
+      { text: "Two more ducks waddled in. Three and two make five! Five ducks in a row.", scene: "garden", cast: "🦆🦆🦆🦆🦆" },
+      { text: "{N} gave them some grains. Peck, peck, peck! Every duck got some.", scene: "garden", cast: "👧🦆🌾" },
+      { text: "\"Goodbye, five ducks!\" waved {N}. \"Quack, quack!\" they said, which means goodbye in duck.", scene: "garden", cast: "👧👋🦆" }] },
+    { id: "l10", cat: "Learning", lang: "en", title: "{N}'s Colourful Garden", moral: "The world is full of colours to find.", pages: [
+      { text: "{N} planted seeds with Dadi in the garden.", scene: "garden", cast: "👧👵🌱" },
+      { text: "First came red tomatoes, round and shiny!", scene: "garden", cast: "🍅🍅🌿" },
+      { text: "Then orange marigolds and yellow sunflowers smiling at the sun.", scene: "garden", cast: "🌼🌻☀️" },
+      { text: "Green leaves, blue butterflies and purple brinjals joined the party.", scene: "garden", cast: "🦋🍆🍃" },
+      { text: "\"Our garden is a rainbow!\" laughed {N}. Dadi agreed with a big hug.", scene: "garden", cast: "👧👵🌈" }] },
+    { id: "l11", cat: "Adventure", lang: "en", title: "{N} Visits the Moon", moral: "Big dreams start with curious questions.", pages: [
+      { text: "{N} built a rocket from a cardboard box. Whoosh! It flew up into the sky!", scene: "space", cast: "👧🚀" },
+      { text: "Past the clouds, past the birds, past the stars, all the way to the moon.", scene: "space", cast: "🚀⭐🌙" },
+      { text: "The moon was soft and bouncy. {N} jumped so high, she did a somersault!", scene: "space", cast: "👧🌕✨" },
+      { text: "A friendly little alien waved. \"Want to see Earth?\" Earth looked like a blue and green marble.", scene: "space", cast: "👽👧🌍" },
+      { text: "{N} flew back home just in time for dinner. \"Mummy, I went to the moon!\"", scene: "home", cast: "👧👩🍲" }] },
+    { id: "l12", cat: "Adventure", lang: "en", title: "Under the Sea with {N}", moral: "Keep the sea clean for all its friends.", pages: [
+      { text: "{N} put on her snorkel and dived into the blue sea. Bubbles everywhere!", scene: "sea", cast: "👧🐠" },
+      { text: "A friendly turtle swam by. \"Hello! Want to see my home?\"", scene: "sea", cast: "🐢👧" },
+      { text: "They saw orange fish, a waving octopus and a star-shaped starfish.", scene: "sea", cast: "🐙🐟⭐" },
+      { text: "Turtle looked sad near a plastic bag. \"This hurts our sea,\" he said.", scene: "sea", cast: "🐢🛍️" },
+      { text: "{N} picked it up and promised to keep the sea clean. All the fish did a happy dance!", scene: "sea", cast: "👧🐢🐠🎉" }] },
+    { id: "l13", cat: "Bedtime", lang: "en", title: "Teddy Can't Sleep", moral: "Bedtime is cosy when we feel safe.", pages: [
+      { text: "It was bedtime, but {N}'s teddy bear could not sleep.", scene: "bedroom", cast: "👧🧸" },
+      { text: "\"Are you scared of the dark, Teddy?\" asked {N}. Teddy nodded a tiny nod.", scene: "bedroom", cast: "👧🧸🌙" },
+      { text: "{N} switched on a small star lamp. Little stars danced on the ceiling.", scene: "bedroom", cast: "⭐✨🧸" },
+      { text: "She hugged Teddy tight and told him about her happy day.", scene: "bedroom", cast: "👧🤗🧸" },
+      { text: "Soon Teddy was snoring a tiny teddy snore. And {N} fell asleep too. Shh...", scene: "night", cast: "👧💤🧸" }] },
+    { id: "l14", cat: "Values", lang: "en", title: "The Little Water Saver", moral: "Every drop of water counts.", pages: [
+      { text: "{N} was brushing her teeth. The tap was running and running.", scene: "home", cast: "👧🚰" },
+      { text: "A tiny water drop jumped out and said, \"Please don't waste me! Plants and birds need me too.\"", scene: "home", cast: "💧👧" },
+      { text: "{N} turned off the tap while she brushed. Swish, swish, done!", scene: "home", cast: "👧🪥" },
+      { text: "She used the leftover water from her bottle for the tulsi plant.", scene: "garden", cast: "👧🌿💧" },
+      { text: "The plant looked happy, the bird drank too, and the tiny drop winked. \"Thank you, {N}!\"", scene: "garden", cast: "🌿🐦💧😊" }] },
+    { id: "h1", cat: "Bedtime", lang: "hi", title: "{N} और तारों की रात", moral: "आराम से सोना भी ज़रूरी है।", pages: [
+      { text: "रात हुई। {N} ने खिड़की से देखा, आसमान में ढेर सारे तारे चमक रहे थे।", scene: "night", cast: "👧⭐" },
+      { text: "एक छोटा तारा बोला, \"{N}, क्या तुम हमारे साथ गिनती करोगी?\"", scene: "night", cast: "⭐👧" },
+      { text: "एक, दो, तीन... {N} गिनती करती रही और तारे टिमटिमाते रहे।", scene: "night", cast: "👧⭐✨" },
+      { text: "चाँद मामा मुस्कुराए, \"अब सोने का समय है, प्यारी {N}।\"", scene: "night", cast: "🌙👧" },
+      { text: "{N} ने आँखें बंद कीं और मीठे सपनों में खो गई। शुभ रात्रि!", scene: "bedroom", cast: "👧💤🧸" }] },
+    { id: "h2", cat: "Animals", lang: "hi", title: "प्यासा कौआ", moral: "मेहनत और समझदारी से हर काम हो जाता है।", pages: [
+      { text: "गर्मी का दिन था। एक कौआ बहुत प्यासा था।", scene: "village", cast: "🐦☀️" },
+      { text: "उसे एक घड़ा मिला, पर पानी बहुत नीचे था। चोंच वहाँ तक नहीं पहुँची।", scene: "village", cast: "🐦🏺" },
+      { text: "कौए ने सोचा और एक-एक कंकड़ घड़े में डालने लगा।", scene: "village", cast: "🐦🪨🏺" },
+      { text: "धीरे-धीरे पानी ऊपर आ गया। कौए ने खूब पानी पिया।", scene: "village", cast: "🐦💧" },
+      { text: "{N} ने ताली बजाई, \"वाह, होशियार कौआ! हार नहीं मानी!\"", scene: "village", cast: "👧🐦👏" }] },
+    { id: "h3", cat: "Animals", lang: "hi", title: "बंदर और मगरमच्छ", moral: "मुश्किल में भी समझदारी से काम लो।", pages: [
+      { text: "नदी किनारे जामुन के पेड़ पर एक बंदर रहता था। वह मगरमच्छ को मीठे जामुन देता था।", scene: "forest", cast: "🐒🐊🌳" },
+      { text: "एक दिन मगरमच्छ बोला, \"मेरे घर चलो, मेरी पीठ पर बैठ जाओ।\"", scene: "forest", cast: "🐊🐒" },
+      { text: "बीच नदी में मगरमच्छ ने कहा, \"मेरी पत्नी को तुम्हारा दिल चाहिए!\"", scene: "sea", cast: "🐊🐒😮" },
+      { text: "बंदर ने सोचा और बोला, \"मेरा दिल तो पेड़ पर रखा है! वापस चलो, ले आते हैं।\"", scene: "sea", cast: "🐒💭" },
+      { text: "किनारे पहुँचते ही बंदर पेड़ पर कूद गया। {N} हँसी, \"कितना समझदार बंदर!\"", scene: "forest", cast: "🐒🌳👧" }] },
+    { id: "h4", cat: "Values", lang: "hi", title: "{N} की मदद", moral: "दूसरों की मदद करने से दिल खुश होता है।", pages: [
+      { text: "{N} स्कूल जा रही थी। रास्ते में दादी जी का थैला गिर गया।", scene: "city", cast: "👧👵👜" },
+      { text: "सेब और संतरे सड़क पर लुढ़कने लगे।", scene: "city", cast: "🍎🍊" },
+      { text: "{N} ने झट से सारे फल उठाए और थैले में रख दिए।", scene: "city", cast: "👧🍎👜" },
+      { text: "दादी जी ने कहा, \"शाबाश बेटा! भगवान तुम्हें खुश रखे।\"", scene: "city", cast: "👵👧😊" },
+      { text: "{N} मुस्कुराती हुई स्कूल गई। आज उसका दिन सबसे अच्छा था।", scene: "school", cast: "👧🎒✨" }] },
+    { id: "h5", cat: "Festivals", lang: "hi", title: "{N} की दिवाली", moral: "खुशियाँ बाँटने से बढ़ती हैं।", pages: [
+      { text: "दिवाली आई! {N} ने पापा के साथ रंगोली बनाई।", scene: "festival", cast: "👧👨🎨" },
+      { text: "शाम को सबने मिलकर दीये जलाए। घर जगमगा उठा।", scene: "festival", cast: "🪔🪔✨" },
+      { text: "{N} ने देखा, पड़ोस में छोटा राजू अकेला उदास बैठा था।", scene: "festival", cast: "👧👦" },
+      { text: "{N} उसके लिए मिठाई और फुलझड़ी ले गई। \"चलो साथ में दिवाली मनाते हैं!\"", scene: "festival", cast: "👧👦🍬🎇" },
+      { text: "दोनों खूब हँसे और खेले। सच में, बाँटने से खुशी दोगुनी हो गई।", scene: "festival", cast: "👧👦🎆" }] },
+    { id: "h6", cat: "Learning", lang: "hi", title: "{N} के रंग", moral: "हर रंग की अपनी सुंदरता है।", pages: [
+      { text: "{N} ने रंगों का डिब्बा खोला। लाल रंग बोला, \"मैं सेब जैसा हूँ!\"", scene: "home", cast: "👧🎨🍎" },
+      { text: "पीला रंग बोला, \"मैं सूरज और केले जैसा हूँ!\"", scene: "garden", cast: "☀️🍌" },
+      { text: "हरा रंग बोला, \"मैं पत्तों और तोते जैसा हूँ!\"", scene: "garden", cast: "🍃🦜" },
+      { text: "नीला रंग बोला, \"मैं आसमान और समुद्र जैसा हूँ!\"", scene: "sky", cast: "☁️🌊" },
+      { text: "{N} ने सब रंगों से इंद्रधनुष बनाया। कितना सुंदर!", scene: "sky", cast: "👧🌈✨" }] }
+  ];
+  // ✨ templates: a style for the AI, with a setting and lesson to start from
+  var TPL = [
+    { id: "bed", n: "🌙 Calm bedtime", theme: "Starry night", lesson: "Sleeping on time", tpl: "very calm and soothing, slow, repeating gentle lines, ends with the hero falling asleep" },
+    { id: "fun", n: "😄 Funny animals", theme: "Zoo visit", lesson: "Friendship", tpl: "silly and funny with talking animals, sounds like moo and quack, happy surprises" },
+    { id: "fable", n: "🦊 Panchatantra style", theme: "Jungle by the river", lesson: "Thinking before acting", tpl: "a fable in the style of Panchatantra with clever animals and a clear lesson, retold freshly" },
+    { id: "adv", n: "🚀 Big adventure", theme: "Trip to the moon", lesson: "Being brave", tpl: "an exciting but safe adventure with a little challenge the hero solves" },
+    { id: "fest", n: "🪔 Festival story", theme: "Diwali night", lesson: "Sharing", tpl: "about an Indian festival, its customs explained simply for a small child, family and neighbours" },
+    { id: "learn", n: "🔢 Learn while listening", theme: "Magic garden", lesson: "Counting to ten", tpl: "teaches numbers, colours or shapes gently through the story, repeats them so the child can join in" },
+    { id: "habit", n: "🪥 Good habits", theme: "Morning at home", lesson: "Brushing teeth", tpl: "shows a good daily habit as fun, the hero tries it and feels proud" },
+    { id: "nature", n: "🌳 Nature friends", theme: "Rainy day", lesson: "Saving water", tpl: "about caring for plants, animals and the earth, gentle and hopeful" }
+  ];
+  // ---------------------------------------------------------------- 🖼 AI pictures stay on this phone (IndexedDB)
+  var IDB = null;
+  function db() { if (IDB) return IDB; IDB = new Promise(function (res) { try { var r = indexedDB.open("ss-pics", 1); r.onupgradeneeded = function () { r.result.createObjectStore("p"); }; r.onsuccess = function () { res(r.result); }; r.onerror = function () { res(null); }; } catch (e) { res(null); } }); return IDB; }
+  function picGet(k) { return db().then(function (d) { if (!d) return null; return new Promise(function (res) { try { var q = d.transaction("p").objectStore("p").get(k); q.onsuccess = function () { res(q.result || null); }; q.onerror = function () { res(null); }; } catch (e) { res(null); } }); }); }
+  function picPut(k, v) { return db().then(function (d) { if (!d) return false; return new Promise(function (res) { try { var tx = d.transaction("p", "readwrite"); tx.objectStore("p").put(v, k); tx.oncomplete = function () { res(true); }; tx.onerror = function () { res(false); }; } catch (e) { res(false); } }); }); }
+  function skey(S) { return S.id ? S.id + (S.lang === "hi" ? "" : "") : "u" + S.at; }
+  function shrink(url) { return new Promise(function (res) { var im = new Image(); im.onload = function () { var w = 720, h = Math.round(im.height * w / im.width), c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").drawImage(im, 0, 0, w, h); try { res(c.toDataURL("image/jpeg", 0.82)); } catch (e) { res(url); } }; im.onerror = function () { res(url); }; im.src = url; }); }
+  // ---------------------------------------------------------------- 🔊 voice: AI voice (works in the BI app) → the phone's own voice
+  var AIOK = null, AIV = {};
+  function ttsLang(S) { return S.lang === "hi" ? "hi" : "en"; }
+  function aiVoice(text, lang) {
+    var k = lang + ":" + text; if (AIV[k]) return Promise.resolve(AIV[k]); if (AIOK === false) return Promise.resolve(null);
+    var go = function (n) { return api({ action: "ar-tts", text: text, lang: lang, voice: "f" }).then(function (r) { if (r.ok && r.b64) { AIOK = true; AIV[k] = r.b64; return r.b64; } if (r.retry && n < 3) return new Promise(function (ok) { setTimeout(ok, Math.min(15, r.retry) * 1000); }).then(function () { return go(n + 1); }); if (r.notConfigured) AIOK = false; return null; }, function () { return null; }); };
+    return go(0);
+  }
+  var AUD = null, SAYTOK = 0;
+  function hush() { SAYTOK++; try { if (AUD) { AUD.pause(); AUD = null; } } catch (e) { } try { if (window.BITTS) window.BITTS.stop(); } catch (e) { } try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) { } }
+  function say(text, lang, onEnd, onProg) {
+    hush(); var tok = SAYTOK, done = false, fin = function () { if (done || tok !== SAYTOK) return; done = true; if (onEnd) onEnd(); };
+    aiVoice(text, lang).then(function (b64) {
+      if (tok !== SAYTOK) return;
+      if (b64) { var a = AUD = new Audio("data:audio/wav;base64," + b64); a.ontimeupdate = function () { if (a.duration && onProg) onProg(a.currentTime / a.duration); }; a.onended = fin; a.onerror = function () { native(); }; a.play().catch(function () { native(); }); return; }
+      native();
+    });
+    function native() {
+      if (tok !== SAYTOK) return; var est = 1500 + text.length * (lang === "hi" ? 80 : 65), t0 = Date.now(), tick = setInterval(function () { if (tok !== SAYTOK || done) return clearInterval(tick); if (onProg) onProg(Math.min(1, (Date.now() - t0) / est)); }, 200);
+      if (window.BITTS && window.BITTS.speak) {   // the BI app: Android's own text-to-speech
+        window.__bitts = function (type, x) { if (tok !== SAYTOK) return; if (type === "end" && x !== "stop") fin(); else if (type === "error") fin(); else if (type === "nolang") toast("This phone has no " + (lang === "hi" ? "Hindi" : "English") + " voice — install it in Settings → Text-to-speech"); };
+        try { window.BITTS.speak(text, lang === "hi" ? "hi-IN" : "en-IN", 0.9); } catch (e) { fin(); }
+        setTimeout(fin, est + 5000); return;
+      }
+      if (window.speechSynthesis && window.SpeechSynthesisUtterance) {
+        var u = new SpeechSynthesisUtterance(text), L = speechSynthesis.getVoices() || [], v = L.find(function (y) { return lang === "hi" ? /^hi/i.test(y.lang) : /en[-_]IN/i.test(y.lang); }) || L.find(function (y) { return /^en/i.test(y.lang); });
+        if (v) { u.voice = v; u.lang = v.lang; } else u.lang = lang === "hi" ? "hi-IN" : "en-IN"; u.rate = 0.88; u.pitch = 1.1; u.onend = fin; u.onerror = fin; speechSynthesis.speak(u); setTimeout(fin, est + 6000); return;
+      }
+      toast("No voice on this device — an admin can add an AI voice key in 🎙️ Voice settings."); fin();
+    }
+  }
+  // ---------------------------------------------------------------- screens
+  function tabs() { $("tabs").innerHTML = [["lib", "📚 Story library"], ["make", "✨ Make a story"], ["mine", "⭐ My stories" + (LIB.length ? " (" + LIB.length + ")" : "")]].map(function (x) { return '<button data-t="' + x[0] + '" class="' + (TAB === x[0] && !CUR ? "on" : "") + '">' + x[1] + "</button>"; }).join(""); [].forEach.call($("tabs").children, function (b) { b.onclick = function () { stop(); CUR = null; TAB = b.dataset.t; draw(); }; }); }
+  function draw() { tabs(); if (CUR) return book(); ({ lib: dLib, make: dMake, mine: dMine })[TAB](); }
   function chips(id, L, cur) { return '<div class="chips" id="' + id + '">' + L.map(function (x) { return '<button data-v="' + esc(x) + '" class="' + (x === cur ? "on" : "") + '">' + esc(x) + "</button>"; }).join("") + "</div>"; }
-  function home() {
-    stop();
-    V.innerHTML = '<div class="card"><h3>✨ New story</h3><div class="g2"><div><label class="lb">Hero’s name</label><input class="tx" id="nm" value="' + esc(F.name) + '"></div><div><label class="lb">Age</label><input class="tx" id="ag" placeholder="4" value="' + esc(F.age) + '"></div></div>' +
+  function bind(id, set) { [].forEach.call($(id).children, function (b) { b.onclick = function () { set(b.dataset.v); [].forEach.call($(id).children, function (x) { x.className = x === b ? "on" : ""; }); }; }); }
+  function fill(s0) { var n = F.name || "Savi", r = function (x) { return String(x || "").split("{N}").join(n); }; return { id: s0.id, lang: s0.lang, cat: s0.cat, theme: s0.cat, title: r(s0.title), moral: r(s0.moral), questions: [], hero: n, pages: s0.pages.map(function (p) { return { text: r(p.text), scene: p.scene, cast: p.cast, emoji: p.cast, bg: SBG[p.scene] || "#FFF6E5", pic: "" }; }) }; }
+  function row(s0, attr, extra) { var p0 = s0.pages[0] || {}; return '<div class="lib" ' + attr + '><span class="cv" style="background:' + esc(p0.bg || SBG[p0.scene] || "#F3EEFF") + '">' + esc(Array.from(p0.cast || p0.emoji || "📖")[0] || "📖") + '</span><b>' + esc(String(s0.title).split("{N}").join(F.name || "Savi")) + '<br><span class="muted" style="font-size:11.5px;font-weight:400">' + esc((s0.lang === "hi" ? "हिंदी" : s0.lang === "both" ? "Hinglish" : "English") + " · " + s0.pages.length + " pages" + (extra || "")) + "</span></b><span>›</span></div>"; }
+  function dLib() {
+    var cats = []; LIBRARY.forEach(function (s0) { if (cats.indexOf(s0.cat) < 0) cats.push(s0.cat); });
+    var L = LIBRARY.filter(function (s0) { return LF === "all" || s0.lang === LF; });
+    V.innerHTML = '<div class="card"><h3>📚 Ready stories for ' + esc(F.name || "Savi") + '</h3><div class="muted" style="font-size:12.5px">' + LIBRARY.length + " stories. Tap one to read it, hear it, or watch it as an animated video with voice and music." + '</div><div class="row" style="margin-top:8px;gap:8px;align-items:center"><input class="tx" id="hn" value="' + esc(F.name) + '" placeholder="Hero’s name" style="flex:1"></div>' + chips("lf", ["All", "English", "हिंदी"], { all: "All", en: "English", hi: "हिंदी" }[LF]) +
+      cats.map(function (c) { var X = L.filter(function (s0) { return s0.cat === c; }); return X.length ? '<div class="cat">' + esc(c) + "</div>" + X.map(function (s0) { return row(s0, 'data-l="' + s0.id + '"'); }).join("") : ""; }).join("") + "</div>";
+    $("hn").onchange = function () { F.name = $("hn").value.trim() || "Savi"; ls("ss-form", F); dLib(); };
+    bind("lf", function (v) { LF = { All: "all", English: "en", "हिंदी": "hi" }[v]; dLib(); });
+    [].forEach.call(V.querySelectorAll("[data-l]"), function (x) { x.onclick = function () { var s0 = LIBRARY.filter(function (y) { return y.id === x.dataset.l; })[0]; CUR = fill(s0); PG = 0; draw(); }; });
+  }
+  function dMine() {
+    V.innerHTML = '<div class="card"><h3>⭐ Stories you made</h3>' + (LIB.length ? LIB.map(function (s0, i) { return row(s0, 'data-o="' + i + '"', s0.theme ? " · " + s0.theme : ""); }).join("") : '<div class="muted" style="font-size:13px">None yet — make one in ✨ Make a story.</div>') + "</div>" + (LIB.length ? '<div class="muted" style="font-size:11.5px">Saved only on this phone. Long-press is not needed: open a story and use 🗑 to remove it.</div>' : "");
+    [].forEach.call(V.querySelectorAll("[data-o]"), function (x) { x.onclick = function () { CUR = LIB[+x.dataset.o]; PG = 0; draw(); }; });
+  }
+  function dMake() {
+    V.innerHTML = '<div class="card"><h3>✨ New story by AI</h3><label class="lb">Story style</label><div class="tpl" id="tp">' + TPL.map(function (x) { return '<button data-p="' + x.id + '" class="' + (F.tpl === x.id ? "on" : "") + '">' + esc(x.n) + "</button>"; }).join("") + "</div>" +
+      '<div class="g2"><div><label class="lb">Hero’s name</label><input class="tx" id="nm" value="' + esc(F.name) + '"></div><div><label class="lb">Age</label><input class="tx" id="ag" placeholder="4" value="' + esc(F.age) + '"></div></div>' +
       '<label class="lb">Language</label>' + chips("lg", ["Hindi", "English", "Hinglish"], { hi: "Hindi", en: "English", both: "Hinglish" }[F.lang]) +
       '<label class="lb">Where does it happen?</label>' + chips("th", THEMES, F.theme) + '<input class="tx" id="th2" style="margin-top:6px" placeholder="…or type your own idea" value="' + (THEMES.indexOf(F.theme) < 0 ? esc(F.theme) : "") + '">' +
       '<label class="lb">Little lesson</label>' + chips("ls", LESSONS, F.lesson) +
       '<label class="lb">Friends, pets or favourite things to include (optional)</label><input class="tx" id="ex" placeholder="her teddy Bholu, mango ice cream, Papa" value="' + esc(F.extra) + '">' +
       '<label class="lb">Pages</label>' + chips("pg", ["4", "6", "8"], String(F.pages)) +
-      '<div class="row" style="margin-top:12px"><button class="btn pri grow" id="go">✨ Write the story</button></div></div>' +
-      (LIB.length ? '<div class="card"><h3>📚 Story shelf</h3>' + LIB.map(function (s, i) { return '<div class="lib" data-o="' + i + '"><span class="cv" style="background:' + esc((s.pages[0] || {}).bg || "#F3EEFF") + '">' + esc(((s.pages[0] || {}).emoji || "📖").split(" ")[0]) + '</span><b>' + esc(s.title) + '<br><span class="muted" style="font-size:11.5px;font-weight:400">' + esc(s.theme || "") + " · " + dOnly(s.at) + '</span></b><button class="btn ghost" data-x="' + i + '">🗑</button></div>'; }).join("") + "</div>" : "");
-    var bind = function (id, set) { [].forEach.call($(id).children, function (b) { b.onclick = function () { set(b.dataset.v); [].forEach.call($(id).children, function (x) { x.className = x === b ? "on" : ""; }); }; }); };
+      '<div class="row" style="margin-top:12px"><button class="btn pri grow" id="go">✨ Write the story</button></div><div class="muted" style="font-size:11.5px;margin-top:6px">Then tap 🎬 to watch it as an animated video with voice and music, and ⬇ to save the video.</div></div>';
+    [].forEach.call($("tp").children, function (b) { b.onclick = function () { var x = TPL.filter(function (y) { return y.id === b.dataset.p; })[0]; F.tpl = F.tpl === x.id ? "" : x.id; if (F.tpl) { F.theme = x.theme; F.lesson = x.lesson; } ls("ss-form", F); dMake(); }; });
     bind("lg", function (v) { F.lang = { Hindi: "hi", English: "en", Hinglish: "both" }[v]; }); bind("th", function (v) { F.theme = v; $("th2").value = ""; }); bind("ls", function (v) { F.lesson = v; }); bind("pg", function (v) { F.pages = +v; });
-    [].forEach.call(V.querySelectorAll("[data-o]"), function (x) { x.onclick = function (e) { if (e.target.dataset.x != null) return; CUR = LIB[+x.dataset.o]; PG = 0; book(); }; });
-    [].forEach.call(V.querySelectorAll("[data-x]"), function (x) { x.onclick = function () { LIB.splice(+x.dataset.x, 1); ls("ss-lib", LIB); home(); }; });
     $("go").onclick = function () {
       F.name = $("nm").value.trim() || "Savi"; F.age = $("ag").value.trim(); F.extra = $("ex").value.trim(); if ($("th2").value.trim()) F.theme = $("th2").value.trim(); ls("ss-form", F);
-      var b = $("go"); b.disabled = true; b.textContent = "⏳ Writing a story for " + F.name + "…";
-      pvCall({ action: "pv-story", name: F.name, age: F.age, lang: F.lang, theme: F.theme, lesson: F.lesson, pages: F.pages, extra: F.extra }, function (s) { b.textContent = "⏳ Writing a story for " + F.name + "… " + s + " s"; }).then(function (r) {
+      var b = $("go"), T = TPL.filter(function (y) { return y.id === F.tpl; })[0]; b.disabled = true; b.textContent = "⏳ Writing a story for " + F.name + "…";
+      pvCall({ action: "pv-story", name: F.name, age: F.age, lang: F.lang, theme: F.theme, lesson: F.lesson, pages: F.pages, extra: F.extra, tpl: T ? T.tpl : "" }, function (s) { b.textContent = "⏳ Writing a story for " + F.name + "… " + s + " s"; }).then(function (r) {
         b.disabled = false; b.textContent = "✨ Write the story";
         if (!r.ok) return toast(r.error || "Try again");
-        CUR = Object.assign({ at: Date.now(), theme: F.theme, lang: F.lang }, r.data); LIB.unshift(CUR); LIB = LIB.slice(0, 40); ls("ss-lib", LIB); PG = 0; book();
+        CUR = Object.assign({ at: Date.now(), theme: F.theme, lang: F.lang, hero: F.name }, r.data); CUR.pages.forEach(function (p) { p.scene = SBG[p.scene] ? p.scene : "garden"; p.cast = p.cast || p.emoji || "🙂"; });
+        LIB.unshift(CUR); LIB = LIB.slice(0, 40); ls("ss-lib", LIB); PG = 0; draw();
       }, function () { b.disabled = false; b.textContent = "✨ Write the story"; toast("No connection — try again"); });
     };
   }
   function book() {
     var S = CUR, N = S.pages.length + 2, i = PG;   // cover, pages, the end
     var bg = i === 0 ? (S.pages[0].bg || "#F3EEFF") : i <= S.pages.length ? (S.pages[i - 1].bg || "#FFF6E5") : "#EAF7F0";
-    var inner = i === 0 ? '<div class="em">' + esc(S.pages[0].emoji || "📖") + "</div><h2>" + esc(S.title) + '</h2><div class="tx2" style="font-size:15px">A story for ' + esc(F.name) + "</div>"
-      : i <= S.pages.length ? '<div class="em">' + esc(S.pages[i - 1].emoji || "") + '</div><div class="tx2" id="tt">' + words(S.pages[i - 1].text) + "</div>"
+    var inner = i === 0 ? '<div class="em">' + esc(S.pages[0].cast || S.pages[0].emoji || "📖") + "</div><h2>" + esc(S.title) + '</h2><div class="tx2" style="font-size:15px">A story for ' + esc(S.hero || F.name) + "</div>"
+      : i <= S.pages.length ? '<img class="pic" id="pi" style="display:none" alt=""><div class="em" id="pe">' + esc(S.pages[i - 1].cast || S.pages[i - 1].emoji || "") + '</div><div class="tx2" id="tt">' + words(S.pages[i - 1].text) + "</div>"
       : '<div class="em">🌙✨</div><h2>' + (S.lang === "hi" ? "समाप्त" : "The End") + '</h2><div class="tx2" style="font-size:16px">' + esc(S.moral || "") + "</div>" + ((S.questions || []).length ? '<div style="margin-top:14px;font-size:14px;color:#4A4560;text-align:left">💬 ' + S.questions.map(esc).join("<br>💬 ") + "</div>" : "");
+    var mine = LIB.indexOf(S) >= 0;
     V.innerHTML = '<div class="book" style="background:' + esc(bg) + '">' + inner + '</div><div class="pg"><button class="btn ghost" id="pv"' + (i === 0 ? " disabled" : "") + '>‹</button><span class="dots">' + (i + 1) + " / " + N + '</span><button class="btn ghost" id="nx"' + (i === N - 1 ? " disabled" : "") + ">›</button></div>" +
-      '<div class="row noprint" style="margin-top:10px;flex-wrap:wrap"><button class="btn pri grow" id="rd">' + (SPK ? "⏹ Stop" : "🔊 Read aloud") + '</button><button class="btn sec" id="cp">📋 Copy</button><button class="btn sec" id="pr">🖨 Print</button><button class="btn ghost" id="hm">＋ New</button></div>' +
-      '<div class="muted noprint" style="font-size:11.5px;margin-top:6px">Read aloud uses the phone’s own voice' + (S.lang === "hi" ? " (a Hindi voice if your phone has one)" : "") + ". Stories are saved only on this phone.</div>";
+      '<div class="row noprint" style="margin-top:10px;flex-wrap:wrap"><button class="btn pri grow" id="rd">' + (SPK ? "⏹ Stop" : "🔊 Read aloud") + '</button><button class="btn pri grow" id="wv">🎬 Watch video</button></div>' +
+      '<div class="row noprint" style="margin-top:8px;flex-wrap:wrap"><button class="btn sec" id="sv">⬇ Save video</button><button class="btn sec" id="ap">🎨 AI pictures</button><button class="btn sec" id="cp">📋</button><button class="btn sec" id="pr">🖨</button>' + (mine ? '<button class="btn ghost" id="dl">🗑</button>' : "") + '<button class="btn ghost" id="hm">✕</button></div>' +
+      '<div class="muted noprint" style="font-size:11.5px;margin-top:6px">🔊 uses the AI voice (or the phone’s own voice). 🎬 plays an animated video with voice, music and moving pictures; ⬇ saves it as a video file you can share. 🎨 draws a picture for each page with AI.</div>';
+    if (i >= 1 && i <= S.pages.length) picGet(skey(S) + ":" + (i - 1)).then(function (u) { if (u && $("pi") && PG === i) { $("pi").src = u; $("pi").style.display = ""; $("pe").style.display = "none"; } });
     $("pv").onclick = function () { stop(); PG--; book(); }; $("nx").onclick = function () { stop(); PG++; book(); };
-    $("hm").onclick = function () { CUR = null; home(); };
+    $("hm").onclick = function () { stop(); CUR = null; draw(); };
     $("rd").onclick = function () { if (SPK) { stop(); book(); } else read(); };
+    $("wv").onclick = function () { stop(); player(S, false); };
+    $("sv").onclick = function () { stop(); player(S, true); };
+    $("ap").onclick = function () { stop(); makePics(S); };
+    if ($("dl")) $("dl").onclick = function () { sheet("Remove this story?", "", [["🗑", "Remove", function () { LIB.splice(LIB.indexOf(S), 1); ls("ss-lib", LIB); CUR = null; TAB = "mine"; draw(); }, "danger"]]); };
     $("cp").onclick = function () { navigator.clipboard.writeText(S.title + "\n\n" + S.pages.map(function (p) { return p.text; }).join("\n\n") + "\n\n" + (S.moral || "")).then(function () { toast("Copied"); }); };
-    $("pr").onclick = function () { var h = S.pages.map(function (p) { return '<div class="book" style="background:' + esc(p.bg || "#FFF6E5") + '"><div class="em">' + esc(p.emoji || "") + '</div><div class="tx2">' + esc(p.text) + "</div></div>"; }).join(""); var w = V.innerHTML; V.innerHTML = '<div class="book" style="background:' + esc(S.pages[0].bg || "#F3EEFF") + '"><div class="em">' + esc(S.pages[0].emoji || "📖") + "</div><h2>" + esc(S.title) + "</h2></div>" + h; setTimeout(function () { window.print(); book(); }, 200); };
+    $("pr").onclick = function () { var h = S.pages.map(function (p) { return '<div class="book" style="background:' + esc(p.bg || "#FFF6E5") + '"><div class="em">' + esc(p.cast || p.emoji || "") + '</div><div class="tx2">' + esc(p.text) + "</div></div>"; }).join(""); var w = V.innerHTML; V.innerHTML = '<div class="book" style="background:' + esc(S.pages[0].bg || "#F3EEFF") + '"><div class="em">' + esc(S.pages[0].cast || S.pages[0].emoji || "📖") + "</div><h2>" + esc(S.title) + "</h2></div>" + h; setTimeout(function () { window.print(); setTimeout(function () { book(); }, 400); }, 200); };
   }
   function words(t) { return String(t || "").split(/(\s+)/).map(function (w, k) { return /\s/.test(w) ? w : '<span data-w="' + k + '">' + esc(w) + "</span>"; }).join(""); }
-  function voice(lang) { var L = (window.speechSynthesis && speechSynthesis.getVoices()) || [], want = lang === "hi" ? /^hi/i : /en[-_]IN/i; return L.find(function (v) { return want.test(v.lang); }) || L.find(function (v) { return /^hi/i.test(v.lang) && lang !== "en"; }) || L.find(function (v) { return /^en/i.test(v.lang); }) || null; }
-  function read() {
-    if (!window.speechSynthesis) return toast("This phone can’t read aloud.");
-    var S = CUR; if (PG === 0 || PG > S.pages.length) { PG = 1; book(); }
-    SPK = true; book(); speakPage();
-  }
+  function read() { var S = CUR; if (PG === 0 || PG > S.pages.length) PG = 1; SPK = true; book(); speakPage(); }
   function speakPage() {
-    var S = CUR; if (!SPK || PG < 1 || PG > S.pages.length) { SPK = false; book(); return; }
-    var txt = S.pages[PG - 1].text, u = new SpeechSynthesisUtterance(txt), v = voice(S.lang); if (v) { u.voice = v; u.lang = v.lang; } else u.lang = S.lang === "hi" ? "hi-IN" : "en-IN";
-    u.rate = 0.88; u.pitch = 1.1;
-    u.onboundary = function (e) { if (e.name && e.name !== "word") return; var pos = 0, spans = V.querySelectorAll("#tt span"); [].forEach.call(spans, function (sp) { var st = txt.indexOf(sp.textContent, pos); sp.className = st <= e.charIndex && e.charIndex < st + sp.textContent.length ? "on" : ""; if (st >= 0) pos = st + sp.textContent.length; }); };
-    u.onend = function () { if (!SPK) return; if (PG < S.pages.length) { PG++; book(); setTimeout(speakPage, 500); } else { PG++; SPK = false; book(); } };
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
+    var S = CUR; if (!SPK || !S || PG < 1 || PG > S.pages.length) { SPK = false; if (S) book(); return; }
+    say(S.pages[PG - 1].text, ttsLang(S), function () { if (!SPK) return; if (PG < S.pages.length) { PG++; book(); setTimeout(speakPage, 400); } else { PG++; SPK = false; book(); } },
+      function (p) { var sp = V.querySelectorAll("#tt span"), k = Math.min(sp.length - 1, Math.floor(p * sp.length)); [].forEach.call(sp, function (x, j) { x.className = j === k ? "on" : ""; }); });
   }
-  function stop() { SPK = false; try { window.speechSynthesis && speechSynthesis.cancel(); } catch (e) { } }
+  function stop() { SPK = false; hush(); }
+  // ---------------------------------------------------------------- 🎨 one AI picture per page (Gemini image model)
+  function makePics(S) {
+    var k = skey(S), i = 0, made = 0;
+    sheet("🎨 AI pictures for this story?", "", [["🎨", "Draw " + S.pages.length + " pictures", function () {
+      toast("🎨 Drawing picture 1 of " + S.pages.length + "…");
+      (function next() {
+        if (i >= S.pages.length) { toast(made ? "✅ " + made + " pictures ready — they show in the book and the video" : "All pages already have pictures"); if (CUR === S) book(); return; }
+        var n = i++; picGet(k + ":" + n).then(function (have) {
+          if (have) return next();
+          var p = S.pages[n];
+          pvCall({ action: "pv-pic", text: (p.pic || p.text) + " Characters: " + (p.cast || p.emoji || "") + ". The main child is a little Indian girl named " + (S.hero || F.name) + "." }, function (s) { toast("🎨 Picture " + (n + 1) + " of " + S.pages.length + "… " + s + " s"); }).then(function (r) {
+            if (!r.ok || !r.data || !r.data.img) { toast(r.error || "Couldn't draw the picture"); return; }
+            shrink(r.data.img).then(function (u) { picPut(k + ":" + n, u).then(function () { made++; if (CUR === S && PG === n + 1) book(); next(); }); });
+          });
+        });
+      })();
+    }]], '<div class="muted" style="font-size:13px;line-height:1.5">The AI draws one picture for each page in a soft picture-book style. It uses the Google Gemini picture model on the BI server (a Gemini key with billing on — about ₹3–4 a picture). Pictures are kept on this phone.</div>');
+  }
+  // ---------------------------------------------------------------- 🎬 animated story video: scenes, characters, captions, AI voice and music
+  function gr(s2) { try { if (window.Intl && Intl.Segmenter) return Array.from(new Intl.Segmenter("en", { granularity: "grapheme" }).segment(s2), function (x) { return x.segment; }).filter(function (x) { return x.trim(); }); } catch (e) { } return Array.from(String(s2 || "")).filter(function (x) { return x.trim() && !/[\u200d\ufe0f]/.test(x); }); }
+  function rnd(n) { var x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); }
+  var SC = {   // sky top, sky bottom, ground
+    forest: ["#9FD8F5", "#E6F7FF", "#5DAA55"], sea: ["#7FD0F5", "#DDF4FF", "#1F7FC0"], sky: ["#7DB8F2", "#E8F3FF", null], space: ["#0B0930", "#2A1F66", null], home: ["#FFE9C9", "#FFF6E8", "#C99B6D"], bedroom: ["#3D3572", "#6E5FB0", "#8E6E9E"], school: ["#FFE6A8", "#FFF7DC", "#B98D5A"],
+    garden: ["#A6DCF7", "#EAF8FF", "#7AC46A"], village: ["#FFD9A0", "#FFF2D9", "#C9A46B"], city: ["#A9C6F0", "#EEF3FB", "#8C95A8"], festival: ["#2B1B55", "#7A3D7A", "#5A3A3A"], rain: ["#7D93AA", "#C9D6E3", "#6E9A6A"], snow: ["#B9D3EE", "#F2F7FC", "#F7FAFF"],
+    farm: ["#A8DCF7", "#F3FAE0", "#9CC45A"], park: ["#9DD7F7", "#E9F8FF", "#6DBF62"], night: ["#0D0B2E", "#352A6E", "#1E2A3E"], party: ["#FFD1E6", "#FFF1F7", "#F3B3CF"] };
+  function scene(g, sc, t, W, H) {
+    var c = SC[sc] || SC.garden, gd = g.createLinearGradient(0, 0, 0, H); gd.addColorStop(0, c[0]); gd.addColorStop(1, c[1]); g.fillStyle = gd; g.fillRect(0, 0, W, H);
+    var dark = /space|night|festival|bedroom/.test(sc), i;
+    if (dark) { for (i = 0; i < 60; i++) { var a = 0.4 + 0.6 * Math.abs(Math.sin(t * 2 + i)); g.fillStyle = "rgba(255,255,230," + a.toFixed(2) + ")"; g.beginPath(); g.arc(rnd(i) * W, rnd(i + 99) * H * 0.62, 1.5 + rnd(i + 7) * 2.5, 0, 7); g.fill(); }
+      if (sc !== "festival") { g.fillStyle = "#FFF6C8"; g.beginPath(); g.arc(W * 0.78, 170 + Math.sin(t * 0.5) * 6, 62, 0, 7); g.fill(); g.fillStyle = c[0]; g.beginPath(); g.arc(W * 0.78 + 26, 156 + Math.sin(t * 0.5) * 6, 56, 0, 7); g.fill(); } }
+    else if (sc !== "sea" && sc !== "rain") { g.save(); g.translate(W * 0.82, 160); g.rotate(t * 0.3); g.fillStyle = "rgba(255,210,80,.35)"; for (i = 0; i < 12; i++) { g.rotate(Math.PI / 6); g.fillRect(70, -6, 46, 12); } g.restore(); g.fillStyle = "#FFD24A"; g.beginPath(); g.arc(W * 0.82, 160, 62, 0, 7); g.fill(); }
+    if (!dark) for (i = 0; i < 4; i++) { var cx = ((rnd(i) * W + t * (18 + i * 6)) % (W + 300)) - 150, cy = 110 + i * 70; g.fillStyle = sc === "rain" ? "rgba(120,130,150,.9)" : "rgba(255,255,255,.92)"; [[0, 0, 48], [44, -16, 40], [84, 0, 42], [40, 12, 40]].forEach(function (q) { g.beginPath(); g.arc(cx + q[0], cy + q[1], q[2], 0, 7); g.fill(); }); }
+    var gy = H * 0.62;
+    if (sc === "sea") { g.fillStyle = "#2B90D0"; g.fillRect(0, gy - 80, W, H); for (i = 0; i < 5; i++) { g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 4; g.beginPath(); for (var x = 0; x <= W; x += 20) g.lineTo(x, gy - 60 + i * 70 + Math.sin(x / 60 + t * 2 + i) * 10); g.stroke(); } for (i = 0; i < 26; i++) { var by = (H - ((t * 60 + rnd(i) * H) % (H * 0.6))); g.strokeStyle = "rgba(255,255,255,.7)"; g.lineWidth = 2; g.beginPath(); g.arc(rnd(i + 3) * W + Math.sin(t + i) * 8, by, 5 + rnd(i) * 8, 0, 7); g.stroke(); } return; }
+    if (c[2]) { g.fillStyle = c[2]; if (/home|bedroom|school/.test(sc)) g.fillRect(0, gy + 40, W, H); else { g.beginPath(); g.moveTo(0, gy); for (var x2 = 0; x2 <= W; x2 += 30) g.lineTo(x2, gy + Math.sin(x2 / 140) * 22); g.lineTo(W, H); g.lineTo(0, H); g.fill(); } }
+    if (/forest|park|garden|farm|village|rain/.test(sc)) for (i = 0; i < (sc === "forest" ? 7 : 4); i++) { var tx3 = 40 + i * (W - 80) / ((sc === "forest" ? 7 : 4) - 1), sw = Math.sin(t * 1.5 + i) * 6; g.fillStyle = "#7A5230"; g.fillRect(tx3 - 9, gy - 110, 18, 130); g.fillStyle = i % 2 ? "#3E9A4A" : "#4FB35A"; g.beginPath(); g.arc(tx3 + sw, gy - 140, 62, 0, 7); g.arc(tx3 - 40 + sw, gy - 110, 44, 0, 7); g.arc(tx3 + 40 + sw, gy - 110, 44, 0, 7); g.fill(); }
+    if (sc === "garden") for (i = 0; i < 14; i++) { var fx = rnd(i + 40) * W, fy = gy + 60 + rnd(i + 80) * 160; g.fillStyle = ["#FF7AA8", "#FFC93C", "#B57BFF", "#FF8C42"][i % 4]; for (var k = 0; k < 5; k++) { g.beginPath(); g.arc(fx + Math.cos(k * 1.26 + t) * 10, fy + Math.sin(k * 1.26 + t) * 10, 8, 0, 7); g.fill(); } g.fillStyle = "#FFF3A0"; g.beginPath(); g.arc(fx, fy, 6, 0, 7); g.fill(); }
+    if (/home|school/.test(sc)) { g.fillStyle = "#FFFFFF"; g.fillRect(W * 0.12, 220, 220, 180); g.fillStyle = "#A9DDF8"; g.fillRect(W * 0.12 + 12, 232, 196, 156); g.fillStyle = "#FFFFFF"; g.fillRect(W * 0.12 + 106, 232, 8, 156); }
+    if (sc === "bedroom") { g.fillStyle = "#1B1640"; g.fillRect(W * 0.1, 200, 230, 200); g.fillStyle = "#FFF6C8"; g.beginPath(); g.arc(W * 0.1 + 160, 270, 30, 0, 7); g.fill(); g.fillStyle = "#F2C6DE"; g.fillRect(40, gy + 60, W - 80, 120); g.fillStyle = "#FFFFFF"; g.fillRect(60, gy + 40, 160, 60); }
+    if (sc === "city") for (i = 0; i < 7; i++) { var bh = 180 + rnd(i + 5) * 220; g.fillStyle = ["#8E9BB8", "#A7B2CC", "#7C88A6"][i % 3]; g.fillRect(i * W / 7, gy - bh + 40, W / 7 - 8, bh); g.fillStyle = "rgba(255,240,180,.8)"; for (var wy = gy - bh + 60; wy < gy + 20; wy += 40) for (var wx = i * W / 7 + 12; wx < (i + 1) * W / 7 - 20; wx += 28) g.fillRect(wx, wy, 14, 18); }
+    if (sc === "rain") { g.strokeStyle = "rgba(220,235,255,.8)"; g.lineWidth = 3; for (i = 0; i < 90; i++) { var rx = rnd(i) * W, ry = (rnd(i + 50) * H + t * 700) % H; g.beginPath(); g.moveTo(rx, ry); g.lineTo(rx - 8, ry + 26); g.stroke(); } }
+    if (sc === "snow") { g.fillStyle = "#FFFFFF"; for (i = 0; i < 80; i++) { var sx = (rnd(i) * W + Math.sin(t + i) * 20), sy = (rnd(i + 30) * H + t * 80) % H; g.beginPath(); g.arc(sx, sy, 3 + rnd(i) * 4, 0, 7); g.fill(); } }
+    if (sc === "festival") { for (i = 0; i < 7; i++) { var dx = 50 + i * (W - 100) / 6, dy = gy + 120; g.fillStyle = "#C0502A"; g.beginPath(); g.ellipse(dx, dy, 34, 16, 0, 0, Math.PI); g.fill(); var fl = 1 + Math.sin(t * 9 + i) * 0.15; g.fillStyle = "#FFB12B"; g.beginPath(); g.ellipse(dx, dy - 18 * fl, 9, 20 * fl, 0, 0, 7); g.fill(); g.fillStyle = "rgba(255,200,80,.25)"; g.beginPath(); g.arc(dx, dy - 18, 40, 0, 7); g.fill(); }
+      for (i = 0; i < 3; i++) { var ph = (t * 0.6 + i / 3) % 1, fxx = W * (0.2 + 0.3 * i), fyy = 160 + i * 60, rr = ph * 120; for (var q = 0; q < 14; q++) { g.fillStyle = "hsla(" + (i * 120 + q * 20) + ",90%,65%," + (1 - ph).toFixed(2) + ")"; g.beginPath(); g.arc(fxx + Math.cos(q * 0.45) * rr, fyy + Math.sin(q * 0.45) * rr, 5, 0, 7); g.fill(); } } }
+    if (sc === "party") for (i = 0; i < 9; i++) { var bx = rnd(i) * W, byy = H - ((t * 70 + rnd(i + 9) * H) % (H + 200)); g.fillStyle = ["#FF6B9A", "#FFC23C", "#6BC5FF", "#9B7BFF"][i % 4]; g.beginPath(); g.ellipse(bx, byy, 36, 46, 0, 0, 7); g.fill(); g.strokeStyle = "#888"; g.lineWidth = 2; g.beginPath(); g.moveTo(bx, byy + 46); g.lineTo(bx + Math.sin(t + i) * 10, byy + 130); g.stroke(); }
+    if (sc === "space") { g.fillStyle = "#6FA8FF"; g.beginPath(); g.arc(150, H * 0.5, 70, 0, 7); g.fill(); g.fillStyle = "#5BC46A"; g.beginPath(); g.arc(130, H * 0.5 - 10, 26, 0, 7); g.arc(175, H * 0.5 + 22, 20, 0, 7); g.fill(); }
+  }
+  function wrap(g, text, maxW) { var out = [], line = ""; String(text).split(/\s+/).forEach(function (w) { var t2 = line ? line + " " + w : w; if (g.measureText(t2).width > maxW && line) { out.push(line); line = w; } else line = t2; }); if (line) out.push(line); return out; }
+  function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+  function caption(g, text, prog, W, H) {
+    g.font = '600 40px Georgia, "Noto Serif Devanagari", serif'; var L = wrap(g, text, W - 120), lh = 56, bh = Math.min(H * 0.34, L.length * lh + 60), y0 = H - bh - 40;
+    g.fillStyle = "rgba(255,255,255,.92)"; rr(g, 30, y0, W - 60, bh, 28); g.fill();
+    var wordsAll = String(text).split(/\s+/), cur = Math.min(wordsAll.length - 1, Math.floor(prog * wordsAll.length)), wi = 0;
+    L.forEach(function (ln, j) { var x = 60, y = y0 + 52 + j * lh; ln.split(" ").forEach(function (w) { var ww = g.measureText(w + " ").width; if (wi === cur && prog > 0 && prog < 1) { g.fillStyle = "rgba(255,220,90,.85)"; rr(g, x - 4, y - 38, g.measureText(w).width + 8, 50, 8); g.fill(); } g.fillStyle = "#2A2440"; g.fillText(w, x, y); x += ww; wi++; }); });
+  }
+  function cast(g, cs, lt, W, H, small) {
+    var L = gr(cs).slice(0, 4), n = L.length || 1, size = small ? 110 : 170; g.font = size + 'px "Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif'; g.textAlign = "center";
+    L.forEach(function (e, i) { var tx2 = W * (i + 1) / (n + 1), ty = H * (small ? 0.5 : 0.56) + Math.sin(lt * 3 + i * 1.7) * 14; if (i === 0 && lt < 1.2) tx2 = -120 + (tx2 + 120) * Math.min(1, lt / 1.2); g.save(); g.translate(tx2, ty); g.rotate(Math.sin(lt * 2 + i) * 0.06); g.fillText(e, 0, 0); g.restore(); });
+    g.textAlign = "left";
+  }
+  function music(ac, dest, dur) {   // a soft lullaby made on the phone (no files): pentatonic notes over a gentle chord
+    var out = ac.createGain(); out.gain.value = 0.05; out.connect(dest); out.connect(ac.destination);
+    var N = [261.6, 293.7, 329.6, 392, 440, 523.3], tune = [0, 2, 4, 2, 3, 2, 0, 1, 2, 4, 5, 4, 3, 2, 1, 0], beat = 0.62, t0 = ac.currentTime + 0.1;
+    for (var t = 0, k = 0; t < dur; t += beat, k++) {
+      var o = ac.createOscillator(), gg = ac.createGain(); o.type = "triangle"; o.frequency.value = N[tune[k % tune.length]]; gg.gain.setValueAtTime(0, t0 + t); gg.gain.linearRampToValueAtTime(1, t0 + t + 0.04); gg.gain.exponentialRampToValueAtTime(0.001, t0 + t + beat * 1.6); o.connect(gg); gg.connect(out); o.start(t0 + t); o.stop(t0 + t + beat * 1.7);
+      if (k % 4 === 0) { var b = ac.createOscillator(), bg2 = ac.createGain(); b.type = "sine"; b.frequency.value = N[[0, 3, 4, 3][(k / 4) % 4]] / 2; bg2.gain.setValueAtTime(0.0001, t0 + t); bg2.gain.linearRampToValueAtTime(0.7, t0 + t + 0.2); bg2.gain.exponentialRampToValueAtTime(0.001, t0 + t + beat * 4); b.connect(bg2); bg2.connect(out); b.start(t0 + t); b.stop(t0 + t + beat * 4.1); }
+    }
+    return out;
+  }
+  function b64buf(b64) { var s2 = atob(b64), u = new Uint8Array(s2.length); for (var i = 0; i < s2.length; i++) u[i] = s2.charCodeAt(i); return u.buffer; }
+  var VID = null;
+  function player(S, rec) {
+    var AC = window.AudioContext || window.webkitAudioContext, canRec = rec && window.MediaRecorder && HTMLCanvasElement.prototype.captureStream;
+    if (rec && !canRec) return toast("This phone can’t save videos from the browser — use 🎬 Watch video and record the screen.");
+    var box = document.createElement("div"); box.className = "vid"; box.innerHTML = '<canvas width="720" height="1280"></canvas><div class="bar"><i></i></div><div class="vs">Getting ready…</div><div class="vb"><button id="vx">✕ Close</button></div>'; document.body.appendChild(box);
+    var cv = box.querySelector("canvas"), g = cv.getContext("2d"), st = box.querySelector(".vs"), bar = box.querySelector(".bar i"), W = 720, H = 1280, me = VID = { stop: false };
+    var close = function () { me.stop = true; try { if (me.mr && me.mr.state !== "inactive") me.mr.stop(); } catch (e) { } try { if (me.ac) me.ac.close(); } catch (e) { } hush(); box.remove(); if (VID === me) VID = null; };
+    box.querySelector("#vx").onclick = close;
+    var lang = ttsLang(S), parts = [{ k: "cover", text: S.title }].concat(S.pages.map(function (p, i) { return { k: "page", i: i, text: p.text, p: p }; })).concat([{ k: "end", text: (S.lang === "hi" ? "समाप्त। " : "The End. ") + (S.moral || "") }]);
+    var ac = AC ? new AC() : null; me.ac = ac;
+    var pics = [], live = false;
+    Promise.all(S.pages.map(function (p, i) { return picGet(skey(S) + ":" + i).then(function (u) { if (!u) return null; return new Promise(function (res) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { res(null); }; im.src = u; }); }); })).then(function (L) { pics = L;
+      var n = 0;
+      return parts.reduce(function (pr, x) { return pr.then(function () { if (me.stop) return; st.textContent = "🔊 Preparing the voice " + (++n) + " of " + parts.length + "…"; bar.style.width = (n / parts.length * 100) + "%";
+        return aiVoice(x.text, lang).then(function (b64) { if (!b64 || !ac) return; return new Promise(function (res) { ac.decodeAudioData(b64buf(b64), function (bf) { x.buf = bf; res(); }, function () { res(); }); }); }); }); }, Promise.resolve());
+    }).then(function () {
+      if (me.stop) return;
+      var noVoice = parts.some(function (x) { return !x.buf; }); live = noVoice && !rec;
+      if (noVoice && rec) toast("The AI voice isn’t set up, so the saved video has music and captions but no voice.");
+      var T = 0; parts.forEach(function (x) { var d = x.buf ? x.buf.duration : 1.2 + x.text.length * (lang === "hi" ? 0.08 : 0.065); x.t0 = T; x.d = d + (x.k === "page" ? 1.1 : 1.6); T += x.d; }); var DUR = T + 0.5;
+      var dest = ac ? ac.createMediaStreamDestination() : null;
+      if (ac) { try { ac.resume(); } catch (e) { } music(ac, dest, DUR); }
+      var base = ac ? ac.currentTime + 0.15 : 0, t00 = Date.now();
+      if (ac) parts.forEach(function (x) { if (!x.buf) return; var src = ac.createBufferSource(); src.buffer = x.buf; var gn = ac.createGain(); gn.gain.value = 1; src.connect(gn); gn.connect(dest); gn.connect(ac.destination); src.start(base + x.t0 + 0.3); });
+      var spoken = {};
+      if (rec) {
+        var vs = cv.captureStream(30), ms = new MediaStream(vs.getVideoTracks().concat(dest ? dest.stream.getAudioTracks() : [])), types = ["video/mp4;codecs=avc1,mp4a", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"], mt = types.filter(function (x) { return MediaRecorder.isTypeSupported(x); })[0] || "";
+        var ch = [], mr = me.mr = new MediaRecorder(ms, mt ? { mimeType: mt, videoBitsPerSecond: 1600000 } : { videoBitsPerSecond: 1600000 });
+        mr.ondataavailable = function (e) { if (e.data && e.data.size) ch.push(e.data); };
+        mr.onstop = function () { if (!ch.length) return; var ty = mr.mimeType || mt || "video/webm", blob = new Blob(ch, { type: ty }), name = S.title.replace(/[^\w\u0900-\u097F]+/g, "_").slice(0, 40) + (/mp4/.test(ty) ? ".mp4" : ".webm"); me.blob = blob; st.textContent = "✅ Video ready · " + (blob.size / 1048576).toFixed(1) + " MB"; var b = document.createElement("button"); b.className = "pri"; b.textContent = "⬇ Save video"; b.onclick = function () { download(blob, name); }; box.querySelector(".vb").appendChild(b); download(blob, name); };
+        mr.start(1000);
+      }
+      (function frame() {
+        if (me.stop) return;
+        var now = ac ? ac.currentTime - base : (Date.now() - t00) / 1000;
+        if (now >= DUR) { st.textContent = rec ? "Saving the video…" : "The End ✨"; try { if (me.mr) me.mr.stop(); } catch (e) { } if (!rec) { var again = document.createElement("button"); again.className = "pri"; again.textContent = "↻ Play again"; again.onclick = function () { close(); player(S, false); }; box.querySelector(".vb").appendChild(again); } return; }
+        var x = parts.filter(function (y) { return now >= y.t0 && now < y.t0 + y.d; })[0] || parts[parts.length - 1], lt = now - x.t0, prog = x.buf ? Math.max(0, Math.min(1, (lt - 0.3) / x.buf.duration)) : Math.min(1, lt / (x.d - 1));
+        if (live && !spoken[x.k + (x.i || 0)]) { spoken[x.k + (x.i || 0)] = 1; say(x.text, lang); }
+        var sc = x.k === "page" ? x.p.scene : x.k === "cover" ? (S.pages[0].scene || "garden") : "night";
+        scene(g, sc, now, W, H);
+        if (x.k === "page" && pics[x.i]) { var im = pics[x.i], z = 1.04 + lt * 0.012, iw = W * z, ih = im.height * iw / im.width; g.save(); rr(g, 30, 60, W - 60, H * 0.6, 28); g.clip(); g.drawImage(im, (W - iw) / 2 - lt * 4, 60 + (H * 0.6 - ih) / 2, iw, ih); g.restore(); }
+        else if (x.k === "page") cast(g, x.p.cast || x.p.emoji || "", lt, W, H * 0.92);
+        if (x.k === "cover") { cast(g, S.pages[0].cast || S.pages[0].emoji || "📖", lt, W, H * 0.75, true); g.fillStyle = "rgba(255,255,255,.9)"; rr(g, 40, H * 0.58, W - 80, 300, 30); g.fill(); g.fillStyle = "#2A2440"; g.font = '800 54px Georgia, "Noto Serif Devanagari", serif'; g.textAlign = "center"; wrap(g, S.title, W - 140).slice(0, 3).forEach(function (l, j) { g.fillText(l, W / 2, H * 0.58 + 90 + j * 66); }); g.font = '500 32px Georgia, serif'; g.fillStyle = "#6B5FA8"; g.fillText("A story for " + (S.hero || F.name), W / 2, H * 0.58 + 270); g.textAlign = "left"; }
+        else if (x.k === "end") { g.textAlign = "center"; g.font = "120px sans-serif"; g.fillText("🌙", W / 2, H * 0.36 + Math.sin(lt * 2) * 10); g.fillStyle = "#FFFFFF"; g.font = '800 72px Georgia, "Noto Serif Devanagari", serif'; g.fillText(S.lang === "hi" ? "समाप्त" : "The End", W / 2, H * 0.5); g.textAlign = "left"; if (S.moral) caption(g, S.moral, prog, W, H); }
+        else caption(g, x.text, prog, W, H);
+        if (x.k === "page") { g.fillStyle = "rgba(255,255,255,.85)"; g.font = "700 24px sans-serif"; g.fillText((x.i + 1) + " / " + S.pages.length, W - 110, 44); }
+        bar.style.width = (now / DUR * 100) + "%"; st.textContent = (rec ? "⏺ Recording the video · " : "▶ ") + Math.floor(now) + " / " + Math.ceil(DUR) + " s" + (live ? " · phone voice" : "");
+        requestAnimationFrame(frame);
+      })();
+    });
+  }
   if (!AUTH || !AUTH.token) { V.innerHTML = '<div class="err">Please log in first.</div>'; return; }
   if (!ADMIN) { V.innerHTML = '<div class="err">This personal tool is only in the Admin app.</div>'; return; }
   api({ action: "tl-use", tool: "storystudio" });
-  if (window.speechSynthesis) speechSynthesis.getVoices();
-  window.__pageBack = function () { if (CUR) { stop(); CUR = null; home(); return true; } return false; };
-  home();
+  if (window.speechSynthesis) try { speechSynthesis.getVoices(); } catch (e) { }
+  window.__pageBack = function () { if (VID) { VID.stop = true; var v = document.querySelector(".vid"); if (v) v.remove(); hush(); VID = null; return true; } if (CUR) { stop(); CUR = null; draw(); return true; } return false; };
+  draw();
 })();
 </script>
 </body>

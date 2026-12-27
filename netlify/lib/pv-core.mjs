@@ -32,7 +32,26 @@ const LIFE_SYS = `You read household documents for a family in India — utility
 Reply ONLY with JSON: {"items":[{"type":"bill|insurance|warranty|vehicle|id|subscription|fee|loan|other","title":"short name e.g. Electricity bill · Bihar DISCOM","provider":"","ref_last4":"only the LAST 4 characters of any policy / account / ID number, never the full number","amount":number|null,"due":"YYYY-MM-DD or empty","renew":"YYYY-MM-DD or empty (expiry / renewal / warranty end)","repeat":"monthly|quarterly|yearly|once","note":"one line: what to do and when"}]}.
 Never return a full ID, Aadhaar, PAN, card or account number. Dates must be real calendar dates; if only a period is shown, compute the end. If nothing useful is visible, return {"items":[]}.`;
 const STORY_SYS = `You write warm, age-appropriate bedtime stories for a young child in India, starring the child by first name. Simple words, short sentences, gentle humour, a kind lesson, no scary or violent parts, no brands, nothing romantic. Indian settings and names are welcome.
-Reply ONLY with JSON: {"title":"","pages":[{"text":"2-4 short sentences","emoji":"1-3 emoji that picture the page","bg":"#hex soft pastel"}],"moral":"one line","questions":["2 gentle questions to talk about after the story"]}.`;
+Reply ONLY with JSON: {"title":"","pages":[{"text":"2-4 short sentences","emoji":"1-3 emoji that picture the page","bg":"#hex soft pastel","scene":"one of: forest, sea, sky, space, home, bedroom, school, garden, village, city, festival, rain, snow, farm, park, night, party","cast":"2-3 emoji: the characters on this page, the hero first (a child emoji)","pic":"one English sentence describing this page's picture for an illustrator: soft colourful children's book style, no text in the picture"}],"moral":"one line","questions":["2 gentle questions to talk about after the story"]}.`;
+const PIC_STYLE = "Children's picture-book illustration, soft pastel watercolour, warm light, cute rounded characters, Indian setting where it fits, gentle and happy, no text, no letters, no logos, no real people. ";
+const IMG_MODELS = ["gemini-2.5-flash-image", "gemini-3-pro-image-preview", "gemini-2.5-flash-image-preview"];
+// 🎨 one picture for a story page (Gemini image model; needs a Gemini key with billing — about ₹3–4 a picture)
+async function storyPic(ctx, prompt) {
+  const env = ctx.env || {}, f = ctx.aiFetch || fetch, keys = [];
+  try { const cfg = env.__AIR && env.__AIR.prov ? env.__AIR : null; (((cfg && cfg.prov) || {}).gemini || { keys: [] }).keys.forEach((k) => { if (k && !keys.includes(k)) keys.push(k); }); } catch (e) { }
+  if (env.GEMINI_API_KEY && !keys.includes(env.GEMINI_API_KEY)) keys.unshift(env.GEMINI_API_KEY);
+  if (!keys.length) return { ok: false, error: "AI pictures need a Google Gemini key — add one in 🔀 AI Router." };
+  let last = "";
+  for (const key of keys.slice(0, 3)) for (const model of [env.GEMINI_IMAGE_MODEL].filter(Boolean).concat(IMG_MODELS)) {
+    let r, x;
+    try { r = await f(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key }, body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: PIC_STYLE + "Portrait 3:4 picture. " + prompt }] }], generationConfig: { responseModalities: ["TEXT", "IMAGE"] } }) }); x = await r.json().catch(() => ({})); } catch (e) { last = String(e.message || e); continue; }
+    if (!r.ok) { last = (x.error && x.error.message) || "HTTP " + r.status; if (r.status === 429 && /limit: ?0\b/.test(last)) { last = "AI pictures need billing switched on for the Google Gemini key (the free tier allows 0 pictures)."; break; } if (r.status === 404 || r.status === 400) continue; if (r.status === 429 || r.status === 403) break; continue; }
+    const c = (x.candidates || [])[0] || {}, img = ((c.content && c.content.parts) || []).find((p) => p.inlineData || p.inline_data);
+    if (img) { const d = img.inlineData || img.inline_data; return { ok: true, data: { img: "data:" + (d.mimeType || d.mime_type || "image/png") + ";base64," + d.data } }; }
+    last = "The AI returned no picture" + (c.finishReason ? " (" + c.finishReason + ")" : "");
+  }
+  return { ok: false, error: last.slice(0, 300) || "AI busy — try again" };
+}
 
 // the AI work of one request → { ok, data } | { ok:false, error }   (runs in pvjob-background: up to 15 minutes, no 26-second limit)
 export async function pvRun(b, ctx) {
@@ -54,8 +73,10 @@ export async function pvRun(b, ctx) {
   } else if (a === "pv-story") {
     const lang = { hi: "Hindi (Devanagari script)", en: "simple English", both: "Hinglish — easy Hindi and English mixed, Roman script" }[b.lang] || "simple English";
     const txt = "Child's first name: " + s(b.name, 30) + ". Age: " + s(b.age, 10) + ". Language: " + lang + ". Theme / setting: " + s(b.theme, 200) + ". Lesson: " + s(b.lesson, 120) + ". Pages: " + Math.max(4, Math.min(10, +b.pages || 6)) + ". Other characters or favourite things: " + s(b.extra, 200);
-    r = await ai(ctx, STORY_SYS, txt, [], 2600);
+    r = await ai(ctx, STORY_SYS, txt + (b.tpl ? ". Story style: " + s(b.tpl, 300) : ""), [], 3200);
     if (r.ok && (!r.j || !Array.isArray(r.j.pages) || !r.j.pages.length)) r = { ok: false, error: "AI reply couldn't be read — try again" };
+  } else if (a === "pv-pic") {
+    return storyPic(ctx, s(b.text, 600));
   } else return { ok: false, error: "Unknown action" };
   return r.ok ? { ok: true, data: r.j } : { ok: false, error: r.error };
 }
@@ -78,10 +99,10 @@ export async function pvAction(b, ctx) {
     if (j.st !== "run") { try { await store.delete("pvjob:" + id); } catch (e) { } }
     return J(200, { ok: true, st: j.st, data: j.data || null, error: j.error || "" });
   }
-  if (!["pv-home-plan", "pv-home-quote", "pv-life-read", "pv-story"].includes(a)) return J(400, { ok: false, error: "Unknown action" });
+  if (!["pv-home-plan", "pv-home-quote", "pv-life-read", "pv-story", "pv-pic"].includes(a)) return J(400, { ok: false, error: "Unknown action" });
   const ck = "pv:n:" + istDay(t) + ":" + key, used = ((await store.get(ck)) || { n: 0 }).n;
   if (used >= DAILY) return J(429, { ok: false, error: "Daily limit for personal AI reached — try tomorrow." });
-  const id = randomBytes(9).toString("hex"), body = { action: a, room: b.room, size: b.size, style: b.style, budget: b.budget, notes: b.notes, plan: b.plan, quote: b.quote, text: b.text, name: b.name, age: b.age, lang: b.lang, theme: b.theme, lesson: b.lesson, pages: b.pages, extra: b.extra, images: imgs(b.images) };
+  const id = randomBytes(9).toString("hex"), body = { action: a, room: b.room, size: b.size, style: b.style, budget: b.budget, notes: b.notes, plan: b.plan, quote: b.quote, text: b.text, name: b.name, age: b.age, lang: b.lang, theme: b.theme, lesson: b.lesson, pages: b.pages, extra: b.extra, tpl: b.tpl, images: imgs(b.images) };
   await store.set("pvjob:" + id, { key, at: t, st: "run", b: body });
   if (ctx.jobFetch && ctx.siteUrl) {
     const ac = new AbortController(); setTimeout(() => ac.abort(), 6000);
