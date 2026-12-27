@@ -79,11 +79,48 @@ export function compareSnaps(A, B, tol) {
 async function snapIdx(store, u, rid) { return (await store.get(`vai:snapi:${u}:${rid}`)) || []; }
 async function snap(store, u, rid, d) { const x = d ? await store.get(`vai:snap:${u}:${rid}:${d}`) : null; return x ? Object.assign({ day: d }, x) : null; }
 
+// 📌 screens recorded for ⏱ AI Watch (e.g. vChat → Workplace → Reports): the phone reads them in the watch hours; each read is a snapshot
+const isScreen = (url) => /^screen:/.test(String(url || ""));
+async function screenReads(store, u, url, maxDays) {
+  const want = String(url).slice(7), days = ((await store.get("vaiw:days:" + u)) || []).slice(0, maxDays || 14), out = [];
+  for (const d of days) { const doc = await store.get("vaiw:d:" + u + ":" + d); ((doc && doc.items) || []).forEach((x) => { if (x.kind === "screen" && (s(x.pkg, 80) + "|" + s(x.title, 120)) === want && x.text) out.push({ at: x.t, day: d, text: String(x.text) }); }); }
+  return out.sort((p, q) => q.at - p.at);
+}
+// screen text → a small table [Item, Value] of the numbers it shows ("Sales  1,234" or "Sales" then "1,234" on the next line)
+export function screenTable(text) {
+  const L = String(text || "").split(/\n+/).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean), rows = [], numRx = /^(₹\s?)?-?[\d,]+(\.\d+)?\s?(%|l|cr|k)?$/i;
+  for (let i = 0; i < L.length; i++) {
+    const m = L[i].match(/^(.{2,60}?)[\s:：=\-]+((?:₹\s?)?-?[\d,]+(?:\.\d+)?\s?(?:%|L|Cr|K)?)$/i);
+    if (m && !numRx.test(m[1])) rows.push([m[1].trim(), m[2].replace(/\s/g, "")]);
+    else if (numRx.test(L[i]) && i > 0 && !numRx.test(L[i - 1]) && L[i - 1].length <= 60) rows.push([L[i - 1], L[i].replace(/\s/g, "")]);
+  }
+  const seen = {}; return { head: ["Item", "Value"], rows: rows.filter((r) => { const k = r[0].toLowerCase(); if (seen[k]) { seen[k]++; r[0] = r[0] + " (" + seen[k] + ")"; } else seen[k] = 1; return true; }).slice(0, 400), lines: L.length };
+}
+function compareScreens(A, B, tol) {
+  const tT = tol && tol.tot != null ? tol.tot : 30, C = [], add = (sev, what, detail) => C.push({ sev, what, detail });
+  if (!A) { add("fail", "Screen not read", "AI Watch hasn't read this screen yet — tap 🔄 Read now in ✨ vWork AI → AI Watch, or wait for the watch hours."); return { st: "fail", checks: C }; }
+  if (!B) { add("info", "No baseline yet", "This read becomes the baseline for the next check."); return { st: "info", checks: C }; }
+  const TA = screenTable(A.text), TB = screenTable(B.text), mb = {}; TB.rows.forEach((r) => { mb[r[0]] = r[1]; });
+  if (TA.lines < TB.lines * 0.5) add("fail", "Screen much shorter", TB.lines + " → " + TA.lines + " lines — the screen may not have loaded or the layout changed.");
+  const gone = TB.rows.filter((r) => !TA.rows.some((x) => x[0] === r[0])).map((r) => r[0]), neu = TA.rows.filter((r) => mb[r[0]] == null).map((r) => r[0]);
+  if (gone.length) add("warn", "Items missing", gone.slice(0, 12).join(", "));
+  if (neu.length) add("info", "New items", neu.slice(0, 12).join(", "));
+  const big = []; TA.rows.forEach((r) => { if (mb[r[0]] == null) return; const a = nv(r[1]), b0 = nv(mb[r[0]]); if (a == null || b0 == null) return; const p = pct(a, b0); if (Math.abs(p) > tT) big.push(r[0] + " " + mb[r[0]] + " → " + r[1] + " (" + (p > 0 ? "+" : "") + p + "%)"); });
+  if (big.length) add("warn", "Numbers changed beyond ±" + tT + "%", big.slice(0, 10).join("; "));
+  if (!C.length) add("info", "Same as before", TA.rows.length + " numbers on the screen match the baseline within ±" + tT + "%");
+  return { st: C.some((x) => x.sev === "fail") ? "fail" : C.some((x) => x.sev === "warn") ? "warn" : "pass", checks: C };
+}
 async function evaluate(ctx, u, run, suite) {
   const { store } = ctx, P = await arr(store, "dag:pull:" + u), pull = run.pull ? P.find((x) => x.id === run.pull) : null, runDay = istDay(run.at), res = [];
   const reps = await arr(store, "vai:rep:" + u);
   for (const rid of run.rids) {
-    const rep = reps.find((r) => r.rid === rid) || { rid, name: "(removed report)" }, idx = await snapIdx(store, u, rid);
+    const rep = reps.find((r) => r.rid === rid) || { rid, name: "(removed report)" };
+    if (isScreen(rep.url)) {
+      const R = await screenReads(store, u, rep.url), A = R[0] || null, B = A ? (R.find((x) => x.day < A.day) || R[1] || null) : null, c = compareScreens(A, B, { tot: suite ? suite.tolTot : 30 });
+      res.push({ rid, name: rep.name, st: c.st, checks: c.checks, aDay: A ? A.day : "", bDay: B ? B.day : "", aAt: A ? A.at : 0, bAt: B ? B.at : 0, screen: true, rows: A ? screenTable(A.text).rows.length : 0 });
+      continue;
+    }
+    const idx = await snapIdx(store, u, rid);
     let A = null, waiting = false, failed = false;
     if (run.pull) {
       if (pull && pull.got && pull.got[rid] != null) A = await snap(store, u, rid, idx[0]);
@@ -107,13 +144,18 @@ export async function rgxAction(b, ctx) {
   const { store, t, app, key } = ctx, u = app + ":" + key, a = b.action;
   const suites = async () => arr(store, "rgx:suite:" + u), runs = async () => arr(store, "rgx:runs:" + u);
   if (a === "rgx-get") {
-    const reps = (await arr(store, "vai:rep:" + u)).map((r) => ({ rid: r.rid, name: r.name, crumbs: s(r.crumbs, 80), last: r.last || 0, lastRows: r.lastRows || 0 }));
+    const reps = (await arr(store, "vai:rep:" + u)).map((r) => ({ rid: r.rid, name: r.name, url: s(r.url, 300), crumbs: s(r.crumbs, 80), last: r.last || 0, lastRows: r.lastRows || 0 }));
     for (const r of reps) r.days = (await snapIdx(store, u, r.rid)).slice(0, 15);
-    // every vWork page the BI knows that isn't saved yet: your vWork menu (helper 2.9.9 reads it), pages you read with ✨, pages the team's helpers have seen
+    // every vWork page the BI knows that isn't saved yet: your vWork menu (helper 2.10 reads it), pages you read with ✨, pages the team's helpers have seen
     const have = new Set((await arr(store, "vai:rep:" + u)).map((r) => r.url)), C = [], seenU = new Set();
     const put = (url, name, group, src) => { url = s(url, 600); if (!url || have.has(url) || seenU.has(url) || !/^https:\/\/([a-z0-9-]+\.)*vivo\.(xyz|com|in|com\.cn)\//i.test(url)) return; seenU.add(url); C.push({ url, name: s(name, 80) || "vWork page", group: s(group, 60), src }); };
     (((await store.get("vai:menu:" + u)) || {}).items || []).forEach((x) => put(x.url, x.name, x.group, "menu"));
     (await arr(store, "vai:h:" + u)).slice(0, 200).forEach((h) => put(h.url, h.title, "", "mine"));
+    try { for (const k of ((await store.list("bot:r:" + u + ":")) || []).slice(0, 60)) { const x = await store.get(k); if (x && x.url) put(x.url, x.name, "Portal task recorder", "rec"); } } catch (e) { }
+    try {   // 📌 screens recorded for ⏱ AI Watch
+      const days = ((await store.get("vaiw:days:" + u)) || []).slice(0, 14), seenS = new Set();
+      for (const d of days) { const doc = await store.get("vaiw:d:" + u + ":" + d); ((doc && doc.items) || []).forEach((x) => { if (x.kind !== "screen" || !x.text) return; const url = "screen:" + s(x.pkg, 80) + "|" + s(x.title, 120); if (seenS.has(url) || have.has(url)) return; seenS.add(url); C.push({ url, name: s(x.title, 80) || s(x.app, 40) || "Recorded screen", group: s(x.app, 60), src: "screen" }); }); }
+    } catch (e) { }
     try { Object.values(((await store.get("rad:cat")) || {}).pages || {}).slice(0, 400).forEach((pg) => put(pg.url, pg.title, String(pg.crumbs || "").split(/\s*[›>\/]\s*/).slice(0, -1).pop() || "", "team")); } catch (e) { }
     return J(200, { ok: true, reps, cands: C.slice(0, 600), suites: await suites(), runs: (await runs()).map((r) => ({ id: r.id, sid: r.sid, name: r.name, label: r.label, at: r.at, st: r.st, sum: r.sum, base: r.base, fresh: !!r.pull })) });
   }
@@ -127,7 +169,7 @@ export async function rgxAction(b, ctx) {
   if (a === "rgx-add") {   // add vWork pages to the saved reports (not read by the morning Autopilot: auto false)
     const L = await arr(store, "vai:rep:" + u), add = (Array.isArray(b.items) ? b.items : []).slice(0, 40), out = [];
     for (const x of add) {
-      const url = s(x && x.url, 600); if (!/^https:\/\/([a-z0-9-]+\.)*vivo\.(xyz|com|in|com\.cn)\//i.test(url)) continue;
+      const url = s(x && x.url, 600); if (!/^https:\/\/([a-z0-9-]+\.)*vivo\.(xyz|com|in|com\.cn)\//i.test(url) && !isScreen(url)) continue;
       let r = L.find((y) => y.url === url);
       if (!r) { if (L.length >= 80) return J(400, { ok: false, error: "80 saved vWork reports is the limit — remove some in ✨ vWork AI → Autopilot first." }); r = { rid: nid("r"), at: t, auto: false, name: s(x.name, 80) || "vWork page", url, crumbs: s(x.group, 200), by: "robot" }; L.push(r); }
       out.push(r.rid);
@@ -141,9 +183,9 @@ export async function rgxAction(b, ctx) {
     if (!R.length) return J(400, { ok: false, error: "The reports of this suite are no longer saved." });
     const base = /^\d{4}-\d{2}-\d{2}$/.test(String(b.base || "")) ? b.base : "auto";
     const run = { id: nid("r"), sid: su.id, name: su.name, label: s(b.label, 80), at: t, base, rids: R.map((r) => r.rid), pull: "", st: "wait", res: [], sum: null };
-    if (b.fresh !== false) {   // fresh read through the 🔄 Data Agent queue (helper 2.9.9+ asks every minute; the BI Admin app reads on open)
+    if (b.fresh !== false && R.some((r) => !isScreen(r.url))) {   // fresh read through the 🔄 Data Agent queue (helper 2.10+ asks every minute; the BI Admin app reads on open)
       try { const { may } = await import("./agents-core.mjs"); const ok = await may(store, "data", "pull", R.length); if (!ok.ok) return J(200, { ok: false, error: ok.why }); } catch (e) { }
-      const P = await arr(store, "dag:pull:" + u), job = { id: nid("p"), reps: R.map((r) => ({ rid: r.rid, name: r.name, url: r.url, deep: 1 })), q: "", at: t, st: "wait", got: {}, fail: [], taken: 0, by: "regression" };
+      const P = await arr(store, "dag:pull:" + u), job = { id: nid("p"), reps: R.filter((r) => !isScreen(r.url)).map((r) => ({ rid: r.rid, name: r.name, url: r.url, deep: 1 })), q: "", at: t, st: "wait", got: {}, fail: [], taken: 0, by: "regression" };
       P.unshift(job); await store.set("dag:pull:" + u, P.slice(0, 30)); run.pull = job.id;
     } else { const e = await evaluate(ctx, u, run, su); Object.assign(run, e); }
     const RN = await runs(); RN.unshift(run); await store.set("rgx:runs:" + u, RN.slice(0, 25));
@@ -158,6 +200,11 @@ export async function rgxAction(b, ctx) {
   // 📊 dashboard data for one report of a run: both reads' column profiles (every row when read deep) + a row sample for charts
   if (a === "rgx-data") {
     const run = (await runs()).find((x) => x.id === b.id), r = run && (run.res || []).find((x) => x.rid === b.rid); if (!r) return J(404, { ok: false, error: "Not found." });
+    if (r.screen) {
+      const rep = (await arr(store, "vai:rep:" + u)).find((x) => x.rid === r.rid), R = rep ? await screenReads(store, u, rep.url) : [], fa = R.find((x) => x.at === r.aAt), fb = R.find((x) => x.at === r.bAt);
+      const sp = (x) => { if (!x) return null; const T = screenTable(x.text); return { day: x.day, at: x.at, head: T.head, rows: T.rows, n: T.rows.length, total: "", filters: "", how: "📌 screen read by AI Watch", secs: 0, prof: profile(T), deep: false, text: x.text.slice(0, 6000) }; };
+      return J(200, { ok: true, name: r.name, st: r.st, checks: r.checks, a: sp(fa), b: sp(fb), screen: true });
+    }
     const A = r.aDay ? await snap(store, u, r.rid, r.aDay) : null;
     const B = r.bPrev ? await store.get(`vai:snapprev:${u}:${r.rid}`) : r.bDay ? await snap(store, u, r.rid, r.bDay) : null;
     const pack = (S) => S ? { day: S.day || "", at: S.at || 0, head: S.head || [], rows: (S.rows || []).slice(0, 3000), n: S.profile ? S.profile.n : (S.rows || []).length, total: S.total || "", filters: S.filters || "", how: S.how || "", secs: S.secs || 0, prof: S.profile ? S.profile.cols : profile(S), deep: !!S.profile } : null;
@@ -170,6 +217,7 @@ export async function rgxAction(b, ctx) {
     if (run.sumAi && !b.again) return J(200, { ok: true, sum: run.sumAi });
     const lines = [];
     for (const r of run.res.slice(0, 40)) {
+      if (r.screen) { lines.push("SCREEN " + r.name + " — " + String(r.st).toUpperCase() + "\nChecks: " + (r.checks || []).map((c) => c.sev + " " + c.what + (c.detail ? ": " + c.detail : "")).join(" | ")); continue; }
       const A = r.aDay ? await snap(store, u, r.rid, r.aDay) : null, B = r.bPrev ? await store.get(`vai:snapprev:${u}:${r.rid}`) : r.bDay ? await snap(store, u, r.rid, r.bDay) : null;
       const deep = !!(A && A.profile && B && B.profile), PA = A ? (deep ? A.profile.cols : profile(A)) : [], PB = B ? (deep ? B.profile.cols : profile(B)) : [];
       const na = A ? (deep ? A.profile.n : (A.rows || []).length) : 0, nb = B ? (deep ? B.profile.n : (B.rows || []).length) : 0;

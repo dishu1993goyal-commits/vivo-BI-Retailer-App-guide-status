@@ -45,15 +45,15 @@
         n++;
         for (var i = 0; i < C.length; i++) {
           var c = C[i], x = r[i] == null ? "" : String(r[i]).trim(); if (!x) continue;
-          c.fill++; if (ERRV.test(x)) c.err++;
-          var k = Number(x.replace(/[,₹\s%]/g, "")); if (isFinite(k)) { c.sum += k; c.nums++; }
-          var p = patOf(x); c.pat[p] = (c.pat[p] || 0) + 1;
+          c.fill++; var x0 = x.charCodeAt(0); if ((x0 > 64 || x0 === 35 || x0 === 45) && ERRV.test(x)) c.err++;
+          var k = +x; if (k !== k) k = Number(x.replace(/[,₹\s%]/g, "")); if (isFinite(k)) { c.sum += k; c.nums++; }
+          if (n <= 20000 || n % 8 === 0) { var p = patOf(x); c.pat[p] = (c.pat[p] || 0) + 1; c.pn = (c.pn || 0) + 1; }
           if (c.key) { if (!c.set) c.set = new Set(); if (c.set.size < 1200000) { var hh = h52(x); if (c.set.has(hh)) c.dup++; else c.set.add(hh); } }
         }
       },
       out: function () {
         return { n: n, cols: C.map(function (c) { var top = Object.keys(c.pat).map(function (k) { return [k, c.pat[k]]; }).sort(function (a, b) { return b[1] - a[1]; })[0];
-          return { h: c.h, fill: n ? c.fill / n : 0, err: c.err, sum: Math.round(c.sum * 100) / 100, num: !!(n && c.nums > c.fill * 0.8 && c.fill > n * 0.5 && !/(^|\s|_)(id|no|code|mobile|imei|phone|pin|year|month)(\s|$|_)/i.test(c.h)), pat: top && c.fill ? top[0] : "", patShare: top && c.fill ? Math.round(top[1] / c.fill * 1000) / 1000 : 0, uniq: !!(c.key && c.fill > 20 && c.dup === 0), dup: c.dup }; }) };
+          return { h: c.h, fill: n ? c.fill / n : 0, err: c.err, sum: Math.round(c.sum * 100) / 100, num: !!(n && c.nums > c.fill * 0.8 && c.fill > n * 0.5 && !/(^|\s|_)(id|no|code|mobile|imei|phone|pin|year|month)(\s|$|_)/i.test(c.h)), pat: top && c.fill ? top[0] : "", patShare: top && c.pn ? Math.round(top[1] / c.pn * 1000) / 1000 : 0, uniq: !!(c.key && c.fill > 20 && c.dup === 0), dup: c.dup }; }) };
       }
     };
   }
@@ -126,7 +126,7 @@
     return new Promise(function (res, rej) {   // XMLHttpRequest, like vWork itself
       var x = new XMLHttpRequest(); x.open(rec.method, q.url, true); x.withCredentials = true; x.__bi = { mine: 1 };
       Object.keys(h).forEach(function (k) { try { x.setRequestHeader(k, h[k]); } catch (e) { } });
-      x.timeout = q.big ? 120000 : 45000; x.onerror = function () { rej(new Error("network")); }; x.ontimeout = function () { rej(new Error("timeout")); };
+      x.timeout = q.huge ? 60000 : q.big ? 120000 : 45000; x.onerror = function () { rej(new Error("network")); }; x.ontimeout = function () { rej(new Error("timeout")); };
       x.onload = function () { if (x.status !== 200) return rej(new Error("HTTP " + x.status)); var j; try { j = JSON.parse(x.responseText); } catch (e) { return rej(new Error("not JSON")); } var L = getP(j, rec.path); if (!Array.isArray(L)) return rej(new Error("no rows in answer" + (j && (j.msg || j.message) ? ": " + String(j.msg || j.message).slice(0, 80) : ""))); res(L); };
       x.send(rec.method === "GET" || rec.method === "HEAD" ? null : (q.body || ""));
     });
@@ -138,24 +138,30 @@
     var rec = bestCap(); if (!rec) { NETWHY = "no vWork data seen yet"; return Promise.resolve(null); }
     var lab = labelsFor(rec), total = Math.max(rec.total || 0, domTotal() || 0), rows = [], seen = new Set(), name = "", LIM = deep ? DEEPMAX : MAXROWS, keep = deep ? KEEP : MAXROWS, got = 0, prof = deep ? profiler(lab.head) : null, t0 = Date.now();
     try { var m = readMeta(D); name = (m.crumbs || "").split(/\s*[›>\/]\s*/).pop() || D.title; } catch (e) { name = D.title; }
-    var add = function (L) { var n = 0; for (var q = 0; q < L.length; q++) { var o = L[q], s = JSON.stringify(o), k = h52(s); if (seen.has(k)) continue; seen.add(k); var row = lab.keys.map(function (c) { var v = o[c]; return v == null ? "" : String(v); }); got++; n++; if (prof) prof.add(row); if (rows.length < keep) rows.push(row); } return n; };
+    // a page vWork sends twice (it ignored the page number) is counted once; rows inside a page are all kept
+    var KS = lab.keys, NK = KS.length;
+    var add = function (L) { if (!L || !L.length) return 0; var fp = h52(JSON.stringify(L[0]) + "\u0001" + JSON.stringify(L[L.length - 1]) + "\u0001" + L.length); if (seen.has(fp)) return 0; seen.add(fp);
+      for (var q = 0; q < L.length; q++) { var o = L[q], row = new Array(NK); for (var c = 0; c < NK; c++) { var v = o[KS[c]]; row[c] = v == null ? "" : String(v); } got++; if (prof) prof.add(row); if (rows.length < keep) rows.push(row); } return L.length; };
     var out = function (how, cut) { return { name: name, head: lab.head, rows: rows.slice(0, keep), all: true, how: how, total: total, cut: !!cut || got > keep, exact: 1, read: got, profile: prof ? prof.out() : null, secs: Math.round((Date.now() - t0) / 1000) }; };
     add(rec.rows);
     if (!wantAll || (total && got >= total)) { NETWHY = "📡 vWork data"; return Promise.resolve(out("api")); }
     var P = planOf(rec); if (!P) { NETWHY = "page field not found in vWork's request"; return Promise.resolve(out("api-page1")); }
     var first = { rows: rows.slice(), got: got }, want = Math.min(total || LIM, LIM), base = P.k.pg ? (P.k.pg.v === 0 ? 0 : 1) : 1;
     // 1) the biggest page vWork accepts
-    var SIZES = [5000, 2000, 1000].filter(function (z) { return z <= Math.max(1000, want); });
-    var probe = function (si, again) {   // each size is tried twice (a slow moment shouldn't make the whole read smaller)
+    // the biggest page vWork accepts: 20,000 / 10,000 are tried once (fast fail), 5,000 / 2,000 / 1,000 twice
+    var SIZES = [20000, 10000, 5000, 2000, 1000].filter(function (z, i) { return z <= Math.max(1000, want) || (i < 4 && SIZES0(want) === z); });
+    function SIZES0(w) { return w > 10000 ? 20000 : w > 5000 ? 10000 : w > 2000 ? 5000 : w > 1000 ? 2000 : 1000; }
+    if (!SIZES.length) SIZES = [1000];
+    var probe = function (si, again) {
       if (si >= SIZES.length) return Promise.reject(new Error("no page size accepted"));
-      var q = reqFor(rec, P, base, SIZES[si]); q.big = SIZES[si] > 1000;
-      return ask1(rec, q).then(function (L0) { return { L0: L0, asked: SIZES[si] }; }, function (e) { return !again ? probe(si, true) : si + 1 < SIZES.length ? probe(si + 1) : Promise.reject(e); });
+      var z = SIZES[si], q = reqFor(rec, P, base, z); q.big = z > 1000; q.huge = z >= 10000;
+      return ask1(rec, q).then(function (L0) { return { L0: L0, asked: z }; }, function (e) { return !again && z <= 5000 ? probe(si, true) : si + 1 < SIZES.length ? probe(si + 1) : Promise.reject(e); });
     };
     return probe(0).then(function (pr) {
       var L0 = pr.L0; rows = []; seen = new Set(); got = 0; prof = deep ? profiler(lab.head) : null; add(L0);
       var size = Math.max(1, L0.length);
       if (!P.k.pg && !P.k.of) { NETWHY = "📡 vWork data (one request)"; return out("api"); }
-      var pages = Math.ceil(want / size), next = base + 1, lastPage = base + pages - 1, inFlight = 0, done = false, fails = 0, par = 6, retry = [], tries = {}, endAt = Infinity;
+      var pages = Math.ceil(want / size), next = base + 1, lastPage = base + pages - 1, inFlight = 0, done = false, fails = 0, PMAX = size >= 10000 ? 6 : 10, par = PMAX, retry = [], tries = {}, endAt = Infinity, zeros = 0;
       if (got >= want || L0.length === 0) { NETWHY = "📡 vWork data"; return out("api"); }
       return new Promise(function (res) {
         var fin = function (cut) { if (done) return; done = true; NETWHY = "📡 vWork data · " + got.toLocaleString("en-IN") + (total ? " of " + total.toLocaleString("en-IN") : "") + " rows in " + Math.round((Date.now() - t0) / 1000) + " s · " + size + " a page" + (fails ? " · " + fails + " pages failed" : ""); res(out("api", cut)); };
@@ -166,9 +172,9 @@
             inFlight++;
             var q = reqFor(rec, P, pgn, size); q.big = size > 1000;
             ask1(rec, q).then(function (L) {
-              inFlight--; add(L); if (par < 6) par++; if (L.length < size) endAt = Math.min(endAt, pgn);   // a short page is the last one
+              inFlight--; var nw = add(L); if (par < PMAX) par++; if (L.length < size) endAt = Math.min(endAt, pgn); if (L.length && !nw) { if (++zeros >= 3) { NETWHY = "vWork sent the same page again (it ignores the page number)"; return fin(false); } } else zeros = 0;   // a short page is the last one
               var el = (Date.now() - t0) / 1000, rate = got / Math.max(1, el), left = Math.max(0, want - got);
-              say("📡 Reading vWork data… " + got.toLocaleString("en-IN") + (total ? " of " + Math.min(total, LIM).toLocaleString("en-IN") : "") + " rows" + (left && rate > 0 ? " · about " + Math.max(1, Math.round(left / rate / 60)) + " min left" : ""));
+              if (Date.now() - (W.__biSayAt || 0) > 400) { W.__biSayAt = Date.now(); say("📡 Reading vWork data… " + got.toLocaleString("en-IN") + (total ? " of " + Math.min(total, LIM).toLocaleString("en-IN") : "") + " rows" + (left && rate > 0 ? " · about " + Math.max(1, Math.round(left / rate / 60)) + " min left" : "")); }
               pump();
             }, function () {
               inFlight--; par = Math.max(2, par - 2); tries[pgn] = (tries[pgn] || 0) + 1;

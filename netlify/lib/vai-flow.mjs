@@ -264,7 +264,7 @@ export async function vaiFlowPublic(b, ctx, who) {
     return J(200, { ok: true, reps: (await reps(store, u)).filter((r) => r.auto !== false).map((r) => (inSuite.has(r.rid) ? Object.assign({}, r, { deep: 1 }) : r)) });
   }
   if (b.action === "vai-p-snap") return saveSnap(store, u, b, t, ctx);
-  if (b.action === "vai-p-menu") {   // 🗂 the report links of vWork's left menu (helper 2.9.9+), for 🤖 Regression Robot → Add reports
+  if (b.action === "vai-p-menu") {   // 🗂 the report links of vWork's left menu (helper 2.10+), for 🤖 Regression Robot → Add reports
     const ok = (x) => /^https:\/\/([a-z0-9-]+\.)*vivo\.(xyz|com|in|com\.cn)\//i.test(x);
     const N = (Array.isArray(b.items) ? b.items : []).slice(0, 400).map((x) => ({ name: s(x && x.name, 80), url: s(x && x.url, 600), group: s(x && x.group, 60) })).filter((x) => x.name && ok(x.url));
     const M = (await store.get("vai:menu:" + u)) || { items: [] }, by = {}; M.items.concat(N).forEach((x) => { by[x.url] = Object.assign(by[x.url] || {}, x, { at: t }); });

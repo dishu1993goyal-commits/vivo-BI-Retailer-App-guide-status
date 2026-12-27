@@ -1,7 +1,7 @@
 // 🔄 Data Agent — the BI Agent's hands for vivo systems (part of 🤖 BI Agent, listed in 🎛 Agent Control Room as "data").
 //
 //  PULL  "EMI validation for Bihar, today" → the agent queues the person's saved vWork reports for a fresh read. The vivo BI helper
-//        in Chrome (asks every minute, helper 2.9.9+) or the BI Admin app (one tap, or at once when the chat is open) opens each
+//        in Chrome (asks every minute, helper 2.10+) or the BI Admin app (one tap, or at once when the chat is open) opens each
 //        report with the person's own vWork login, presses Query, reads all pages and sends the table here as today's snapshot.
 //        When every report has arrived, a question that came with the pull is answered by the BI Agent (scheduled run, no device)
 //        and lands in 📬 Inbox + a phone notification. Nothing in vWork is changed.

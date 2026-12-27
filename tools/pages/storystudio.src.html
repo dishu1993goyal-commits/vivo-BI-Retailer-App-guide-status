@@ -210,15 +210,16 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
   }
   var AUD = null, SAYTOK = 0;
   function hush() { SAYTOK++; try { if (AUD) { AUD.pause(); AUD = null; } } catch (e) { } try { if (window.BITTS) window.BITTS.stop(); } catch (e) { } try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) { } }
-  function say(text, lang, onEnd, onProg) {
+  function say(text, lang, onEnd, onProg, phoneOnly) {
     hush(); var tok = SAYTOK, done = false, fin = function () { if (done || tok !== SAYTOK) return; done = true; if (onEnd) onEnd(); };
+    if (phoneOnly) return native();
     aiVoice(text, lang).then(function (b64) {
       if (tok !== SAYTOK) return;
-      if (b64) { var a = AUD = new Audio("data:audio/wav;base64," + b64); a.ontimeupdate = function () { if (a.duration && onProg) onProg(a.currentTime / a.duration); }; a.onended = fin; a.onerror = function () { native(); }; a.play().catch(function () { native(); }); return; }
+      if (b64) { var a = AUD = new Audio("data:audio/wav;base64," + b64), fell = false, fall = function () { if (fell || done || tok !== SAYTOK) return; fell = true; try { a.pause(); } catch (e) { } AUD = null; native(); }; a.ontimeupdate = function () { if (a.duration && onProg) onProg(a.currentTime / a.duration); }; a.onended = fin; a.onerror = fall; a.play().catch(fall); return; }
       native();
     });
     function native() {
-      if (tok !== SAYTOK) return; var est = 1500 + text.length * (lang === "hi" ? 80 : 65), t0 = Date.now(), tick = setInterval(function () { if (tok !== SAYTOK || done) return clearInterval(tick); if (onProg) onProg(Math.min(1, (Date.now() - t0) / est)); }, 200);
+      if (tok !== SAYTOK || native.on) return; native.on = 1; var est = 1500 + text.length * (lang === "hi" ? 80 : 65), t0 = Date.now(), tick = setInterval(function () { if (tok !== SAYTOK || done) return clearInterval(tick); if (onProg) onProg(Math.min(1, (Date.now() - t0) / est)); }, 200);
       if (window.BITTS && window.BITTS.speak) {   // the BI app: Android's own text-to-speech
         window.__bitts = function (type, x) { if (tok !== SAYTOK) return; if (type === "end" && x !== "stop") fin(); else if (type === "error") fin(); else if (type === "nolang") toast("This phone has no " + (lang === "hi" ? "Hindi" : "English") + " voice — install it in Settings → Text-to-speech"); };
         try { window.BITTS.speak(text, lang === "hi" ? "hi-IN" : "en-IN", 0.9); } catch (e) { fin(); }
@@ -410,7 +411,7 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
         var now = ac ? ac.currentTime - base : (Date.now() - t00) / 1000;
         if (now >= DUR) { st.textContent = rec ? "Saving the video…" : "The End ✨"; try { if (me.mr) me.mr.stop(); } catch (e) { } if (!rec) { var again = document.createElement("button"); again.className = "pri"; again.textContent = "↻ Play again"; again.onclick = function () { close(); player(S, false); }; box.querySelector(".vb").appendChild(again); } return; }
         var x = parts.filter(function (y) { return now >= y.t0 && now < y.t0 + y.d; })[0] || parts[parts.length - 1], lt = now - x.t0, prog = x.buf ? Math.max(0, Math.min(1, (lt - 0.3) / x.buf.duration)) : Math.min(1, lt / (x.d - 1));
-        if (live && !spoken[x.k + (x.i || 0)]) { spoken[x.k + (x.i || 0)] = 1; say(x.text, lang); }
+        if (live && !x.buf && !spoken[x.k + (x.i || 0)]) { spoken[x.k + (x.i || 0)] = 1; say(x.text, lang, null, null, true); }
         var sc = x.k === "page" ? x.p.scene : x.k === "cover" ? (S.pages[0].scene || "garden") : "night";
         scene(g, sc, now, W, H);
         if (x.k === "page" && pics[x.i]) { var im = pics[x.i], z = 1.04 + lt * 0.012, iw = W * z, ih = im.height * iw / im.width; g.save(); rr(g, 30, 60, W - 60, H * 0.6, 28); g.clip(); g.drawImage(im, (W - iw) / 2 - lt * 4, 60 + (H * 0.6 - ih) / 2, iw, ih); g.restore(); }
