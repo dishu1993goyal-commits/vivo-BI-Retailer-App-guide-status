@@ -2032,6 +2032,235 @@ export const LINK_CATALOG = {
 ]
 ]
 },
+"aistudio.html": {
+"id": "aistudio",
+"icon": "✨",
+"name": "AI Studio (compress · improve · create files)",
+"ho": false,
+"acts": [
+"ais-img",
+"ais-poll",
+"ais-status",
+"ais-write",
+"tl-use"
+],
+"tabs": [
+[
+"compress",
+"🗜️ Compress"
+],
+[
+"fix",
+"✨ Improve"
+],
+[
+"crop",
+"✂️ Crop & resize"
+],
+[
+"aiphoto",
+"🤖 AI photo"
+],
+[
+"convert",
+"🔁 Convert"
+],
+[
+"heic",
+"ℹ️ HEIC photo"
+],
+[
+"pages",
+"📑 Pages"
+],
+[
+"scan",
+"🧽 Clean scan"
+],
+[
+"aiword",
+"🤖 AI rewrite"
+],
+[
+"clean",
+"🧹 Clean & format"
+],
+[
+"explain",
+"🤖 AI summary"
+],
+[
+"aideck",
+"🤖 AI redesign"
+],
+[
+"trim",
+"✂️ Trim & edit"
+],
+[
+"frame",
+"🖼️ Save a frame"
+],
+[
+"old",
+"ℹ️ Old Office file"
+],
+[
+"other",
+"ℹ️ Audio"
+]
+],
+"feats": [
+[
+"eback",
+"← Back"
+],
+[
+"drop",
+"📂Add a file to compress, improve or conv"
+],
+[
+"chg",
+"Change"
+],
+[
+"rl",
+"⟲ Rotate left"
+],
+[
+"rr",
+"⟳ Rotate right"
+],
+[
+"fl",
+"⇋ Flip"
+],
+[
+"go",
+"🤖 Edit with AI"
+],
+[
+"all",
+"Select all"
+],
+[
+"none",
+"Select none"
+],
+[
+"rgo",
+"Pick"
+],
+[
+"sv",
+"💾 Save selected pages"
+],
+[
+"sp",
+"✂️ Split: one PDF per page"
+],
+[
+"ad",
+"➕ Add a PDF"
+],
+[
+"cp",
+"📋 Copy"
+],
+[
+"dk",
+"📊 Make a deck from this"
+],
+[
+"wd",
+"📝 As a Word note"
+],
+[
+"zp",
+"🗜️ Zip all (no change)"
+],
+[
+"pdf",
+"📕 Photos → one PDF"
+],
+[
+"add",
+"➕ Add photos"
+],
+[
+"st",
+"⏹ Stop"
+],
+[
+"sf",
+"📎 Read a file (Excel, Word, PDF, PPT, CS"
+],
+[
+"man",
+"✍️ Start with an empty outline"
+],
+[
+"mk",
+"📥 Make the PowerPoint"
+],
+[
+"raw",
+"📋 Format my pasted table (no AI)"
+],
+[
+"csv",
+"CSV"
+],
+[
+"dx",
+"📥 Word (.docx)"
+],
+[
+"pd",
+"📕 PDF"
+],
+[
+"ai",
+"🤖 Improve wording"
+],
+[
+"ds",
+"⭐ Keep this design"
+],
+[
+"ag",
+"✨ Write the words"
+],
+[
+"pg",
+"🤖 Make the picture"
+],
+[
+"nobg",
+"No box"
+],
+[
+"nof2",
+"No gradient"
+],
+[
+"dup",
+"⧉ Duplicate"
+],
+[
+"cx",
+"↔ Centre"
+],
+[
+"del",
+"🗑 Delete"
+],
+[
+"done",
+"✓ Done"
+]
+]
+},
 "salary.html": {
 "id": "salary",
 "icon": "💰",
