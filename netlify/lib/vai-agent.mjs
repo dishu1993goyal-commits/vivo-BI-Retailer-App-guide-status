@@ -68,6 +68,7 @@ export const AGENT_TOOLS = [
   ["vwork_pull_status", "{}", "where the latest fresh reads stand (waiting / arrived / failed)"],
   ["vwork_data", "{report, day:'YYYY-MM-DD' or 'latest', cols:[…], filter:{column:value}, limit}", "raw rows of a saved report's snapshot: columns, row count, first rows — to look at the data, check columns or feed portal_push"],
   ["inventory", "{state, model, store, by:'state|model|area|channel|store|day', limit}", "HO: stock and sales of phones (in stock, sold, sold in 7 / 30 days, over 60 days without movement, activated, sold but not activated) from the 📦 inventory reports of vWork that were read in the BI app: the newest one of every state company. Use it for every question about stock, sell-out, slow models or stores. To get a fresh one: open_tool portalbot-inventory.html"],
+  ["people", "{kind:'per|usr', state}", "HO: counted figures of vWork's personnel list (people on duty, resigned, activated, joined / left in 30 days, by state company, function marker and post) and user list (enabled, disabled, user types) from the 👥 Personnel & user reports read in the BI app. No names or phone numbers. Use it for questions about field force, VBAs, VBMs, resignations, joining or vWork logins. To get a fresh one: open_tool portalbot-personnel.html"],
   ["portal_tasks", "{}", "HO: recorded portal tasks (🤖 Portal task recorder) and the Excel columns each needs"],
   ["portal_push", "{task, rows:[{column:value}], report:'saved report name', day, map:{taskColumn:'report column'}, filter:{reportColumn:value}}", "HO: PUSH data into vWork / a vivo portal — prepares a run of a recorded task with these rows (typed rows, or rows from a saved report snapshot with a column map). It does NOT run: the person checks the rows, tests one row and presses Run on their device"],
   // phone / browser
@@ -223,6 +224,7 @@ async function runTool(ctx, who, u, x, out) {
   if (n === "calc") return s(x.expr, 300) + " = " + calc(x.expr);
   if (n === "make_file") { const F = makeFile(x); if (F.size > 4.5e6) return "File too big"; out.files.push(F); return "File ready: " + F.name + " (the person gets a download button)"; }
   if (n === "inventory") { if (who.app !== "admin") return "The inventory reports are for HO admins only."; const { ivrFacts } = await import("./inv-core.mjs"); return ivrFacts(store, x, t); }
+  if (n === "people") { if (who.app !== "admin") return "The personnel and user reports are for HO admins only."; const { ivrPeople } = await import("./inv-core.mjs"); return ivrPeople(store, x); }
   if (/^(vwork_|portal_)/.test(n)) {
     const D = await import("./data-agent.mjs"), head = !!ctx.headless;
     if (n === "vwork_reports") return D.repList(store, u);

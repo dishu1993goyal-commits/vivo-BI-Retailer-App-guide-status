@@ -1012,6 +1012,129 @@
     { k: "retailer", lab: "retailer name", re: /^retailer\s*name$/i, t: "far", co: 1, w: "retailer customer dealer client" },
     { k: "store", lab: "Store name", re: /^store\s*name$/i, t: "far", co: 1, w: "store shop" }
   ], FK = {}; FD.forEach(function (f) { FK[f.k] = f; });
+  // ================= 👥 the same robot for two more reports: Personnel management → Personnel information, and System settings → User =================
+  //   job.rep = "per" | "usr" (nothing = 📦 inventory). These two show every state company whichever is chosen at the top right, so the company is never changed;
+  //   their filters stand under the column headings and act at once (no Query button). Everything after the first question (big pages side by side, packing, checks) is the same.
+  var FD_INV = FD, IR_I0 = IR.i, RPX = null, RPN = "";
+  var RPS = {
+    per: { lab: "Personnel information", ir: { lab: "Personnel information", app: /^personnel\s*manag(e|ement)?\.*…?$/i, sec: /^personnel$/i, menu: /^personnel\s*info(rmation)?\.*…?$/i }, find: "Personnel management",
+      key: /^employee\s*id$/i, also: /^(name|first[\s-]*level\s*organi[sz]ation|department|working\s*status)$/i, kf: /^(emp(loyee)?_?(id|no|code|num(ber)?)|staff_?(id|no|code)|job_?(no|num(ber)?)|person(nel)?_?(no|code)|code)$/i,
+      FD: [
+        { k: "emp", lab: "Employee ID", re: /^employee\s*id$/i, t: "text", many: 1, w: "employee emp id code staff job no number" },
+        { k: "name", lab: "Name", re: /^name$/i, t: "text", many: 1, w: "name employee staff person" },
+        { k: "org1", lab: "First-level organisation", re: /^first[\s-]*level\s*organi[sz]ation$/i, t: "tree", w: "first level organization organisation company org top" },
+        { k: "org", lab: "Organization", re: /^organi[sz]ation$/i, t: "tree", w: "organization organisation org dept unit" },
+        { k: "dept", lab: "Department", re: /^department$/i, t: "tree", w: "department dept division unit" },
+        { k: "subpost", lab: "Sub-post", re: /^sub[\s-]*post$/i, t: "text", many: 1, w: "sub post position job" },
+        { k: "store", lab: "Store", re: /^store$/i, t: "text", w: "store shop" },
+        { k: "work", lab: "Working status", re: /^working\s*status$/i, t: "list", w: "working work status state duty job" },
+        { k: "mobile", lab: "Mobile phone number", re: /^mobile\s*phone\s*number$/i, t: "text", w: "mobile phone tel number" },
+        { k: "act", lab: "Activation status", re: /^activation\s*status$/i, t: "list", w: "activation activate active status" },
+        { k: "mark", lab: "System function marker", re: /^system\s*function\s*marker$/i, t: "list", w: "system function marker role flag type" },
+        { k: "resign", lab: "Resignation date", re: /^resignation\s*date$/i, t: "date", w: "resignation resign leave quit date" },
+        { k: "post", lab: "Standard post title", re: /^standard\s*post\s*title$/i, t: "list", w: "standard post title position job" },
+        { k: "agentno", lab: "Agent job No.", re: /^agent\s*job\s*no\.?$/i, t: "text", w: "agent job no number code" },
+        { k: "svc", lab: "Service agent", re: /^service\s*agent$/i, t: "tree", w: "service agent dealer" },
+        { k: "hier", lab: "Post hierarchy", re: /^post\s*hierarchy$/i, t: "list", w: "post hierarchy level grade" },
+        { k: "region", lab: "Region", re: /^region$/i, t: "list", w: "region zone area" },
+        { k: "type", lab: "Type", re: /^type$/i, t: "list", w: "type channel kind" },
+        { k: "edu", lab: "Highest education", re: /^highest\s*education$/i, t: "list", w: "highest education degree qualification" },
+        { k: "board", lab: "Date on board", re: /^date\s*on\s*board$/i, t: "date", w: "date on board join entry hire onboard" },
+        { k: "board2", lab: "Latest date on board", re: /^latest\s*date\s*on\s*board$/i, t: "date", w: "latest date on board join entry rejoin" },
+        { k: "gender", lab: "Gender", re: /^gender$/i, t: "list", w: "gender sex" },
+        { k: "marital", lab: "Marital status", re: /^marital\s*status$/i, t: "list", w: "marital married status" },
+        { k: "etype", lab: "Employee type", re: /^employee\s*type$/i, t: "list", w: "employee type kind category" },
+        { k: "star", lab: "Star level", re: /^star\s*level$/i, t: "list", w: "star level grade rank" },
+        { k: "ext", lab: "External personnel or not?", re: /^external\s*personnel/i, t: "list", w: "external personnel outsource outside" },
+        { k: "conf", lab: "Confirmation date", re: /^confirmation\s*date$/i, t: "date", w: "confirmation confirm regular date" },
+        { k: "salary", lab: "Salary type", re: /^salary\s*type$/i, t: "list", w: "salary type pay wage" }
+      ], kd: ["work", "act", "org1", "mark", "board"], dims: ["work", "act", "org1", "mark", "post", "board", "resign", "region", "type", "gender", "etype", "hier", "org", "dept"] },
+    usr: { lab: "User (System settings)", ir: { lab: "User list in System settings", menu: /^users?$/i, grp: /^system\s*per(mission)?s?\.*…?$/i, gear: 1 }, find: "",
+      key: /^employee\s*job\s*no\.?$/i, also: /^(employee|agent|first[\s-]*level\s*organi[sz]ation|user\s*type|status)$/i, kf: /^(user_?id|uid|account(_?id)?|login(_?name)?|user_?name|user_?code|job_?(no|num(ber)?)|emp(loyee)?_?(no|code|id))$/i,
+      FD: [
+        { k: "jobno", lab: "Employee job No.", re: /^employee\s*job\s*no\.?$/i, t: "text", many: 1, w: "employee job no number code id" },
+        { k: "emp", lab: "Employee", re: /^employee$/i, t: "text", w: "employee name user person" },
+        { k: "agent", lab: "Agent", re: /^agent$/i, t: "tree", w: "agent dealer level1" },
+        { k: "org1", lab: "First-level organisation", re: /^first[\s-]*level\s*organi[sz]ation$/i, t: "tree", w: "first level organization organisation company org" },
+        { k: "dept", lab: "Department", re: /^department$/i, t: "tree", w: "department dept division" },
+        { k: "utype", lab: "User type", re: /^user\s*type$/i, t: "list", w: "user type kind category level" },
+        { k: "role", lab: "Role", re: /^roles?$/i, t: "text", w: "role roles permission" },
+        { k: "area", lab: "Sales area", re: /^sales\s*area$/i, t: "text", w: "sales area region" },
+        { k: "retailer", lab: "Retailer", re: /^retailer$/i, t: "text", w: "retailer dealer customer" },
+        { k: "store", lab: "Store", re: /^store$/i, t: "text", w: "store shop" },
+        { k: "phone", lab: "Phone number", re: /^phone\s*number$/i, t: "text", w: "phone mobile tel number" },
+        { k: "status", lab: "Status", re: /^status$/i, t: "list", w: "status state enable disable enabled" },
+        { k: "remark", lab: "Remark", re: /^remarks?$/i, t: "text", w: "remark note memo" },
+        { k: "upby", lab: "Updated by", re: /^updated\s*by$/i, t: "text", w: "updated by modifier operator update" },
+        { k: "upon", lab: "Updated on", re: /^updated\s*on$/i, t: "date", w: "updated on update modify time date" },
+        { k: "spost", lab: "Standard post", re: /^standard\s*post$/i, t: "list", w: "standard post title position job" }
+      ], kd: ["status", "utype", "org1", "upon"], dims: ["status", "utype", "org1", "upon", "spost", "agent", "dept"] }
+  };
+  function useRep(rep) { if (RPN === (rep || "") && (rep || RPX === null)) return; RPN = rep || ""; RPX = RPS[rep] || null; FD = RPX ? RPX.FD : FD_INV; FK = {}; FD.forEach(function (f) { FK[f.k] = f; }); IR.i = RPX ? RPX.ir : IR_I0; if (RPX) W.__biRep = "l"; else if (W.__biRep === "l") W.__biRep = ""; }   // "l": a row of filters stands under the headings, as in the EMI log
+  // a column heading, also when its filter box stands in the same cell
+  function hd(re) { var c = re.test.bind(re), H = headCells(); return H.filter(function (e) { return c(txt(e).replace(/\s*[▲▼↑↓⇅]\s*$/, "")); })[0] || H.filter(function (e) { return [].some.call(e.querySelectorAll("span,div,label,p,b"), function (x) { return !x.children.length && c(txt(x)); }); })[0] || null; }
+  // the table of the report: the one whose headings hold its key column
+  function tabEl() { if (!RPX) return tableEl(); var t = [].filter.call(qa(".arco-table,.vxe-table,.el-table,.ant-table"), function (x) { return vis(x) && hd(RPX.key) && x.contains(hd(RPX.key)); })[0]; if (t) return t; var th = hd(RPX.key); return th ? (th.closest(".arco-table,.vxe-table,.el-table,.ant-table") || th.closest("table")) : null; }
+  function onR() { if (!RPX) return onRep("i"); var k = hd(RPX.key), o = hd(RPX.also); return !!(k && o && o !== k); }
+  // the search box on top of the table (Name / Employee ID / Job Number …)
+  function repB() { if (!RPX) return repBox("i"); return [].filter.call(qa("input"), function (i) { var p = i.placeholder || i.getAttribute("aria-label") || ""; return vis(i) && /employee|job\s*number|phone\s*numb|name\s*\//i.test(p) && !i.closest("table,.vxe-table,.ant-table,.el-table,.arco-table"); })[0] || null; }
+  function gearBtn() { var c = [].filter.call(qa("[title],[aria-label],[class*=setting],i,svg,span,button"), function (e) { if (!vis(e)) return false; var r = e.getBoundingClientRect(); if (r.top > 90 || r.width > 60 || r.height > 60) return false; var s = (e.getAttribute("title") || "") + " " + (e.getAttribute("aria-label") || "") + " " + String(e.className && e.className.baseVal != null ? e.className.baseVal : e.className || ""); return /system\s*settings?|setting|gear|cog/i.test(s); }); return c.length ? c[0].closest("button,a,[role=button],li,span,div") || c[0] : null; }
+  async function openR(E) {
+    if (!RPX) return openRep(E, "i"); var R = RPX.ir, t0 = Date.now(), N = {}, thr = function (k, ms) { if (N[k] && Date.now() - N[k] < ms) return false; N[k] = Date.now(); return true; }, inMenu = function (e) { return e.closest(NAVX) || e.getBoundingClientRect().left < 260; };
+    for (;;) {
+      if (E.stop) throw "stop"; if (E.login) t0 = Date.now(); if (Date.now() - t0 > 60000) throw "Couldn't open " + R.lab + " in vWork (does this login have it?)"; imsHooks(); if (onR()) return "here";
+      var mn = leaf(R.menu, 40).filter(clr).filter(inMenu)[0]; if (mn) { if (thr("mn", 3500)) { E.say("Opening " + R.lab + "…"); clickEv(mn.closest("a,li,[role=menuitem],[class*=menu-item],[class*=item]") || mn); } await sleep(80); continue; }
+      if (R.grp) { var g = leaf(R.grp, 40).filter(clr).filter(inMenu)[0]; if (g) { if (thr("g", 3000)) clickEv(g.closest("[class*=submenu-title],[class*=sub-menu-title],[role=menuitem],li,a") || g); await sleep(80); continue; } }
+      if (R.gear) { var gb = gearBtn(); if (gb && thr("gear", 4500)) { E.say("Opening System settings…"); clickEv(gb); await sleep(150); continue; } }
+      if (R.app) { var tl = tileOf(R); if (tl) { if (!busy2() && thr("tl", 4500)) { E.say("Opening " + R.lab + "…"); clickEv(tl); } await sleep(80); continue; } }
+      var wb = leaf(/^workbench$/i, 20)[0], hm = leaf(/^homepage$/i, 20)[0];
+      if (!wb && hm) { if (thr("hm", 3500)) clickEv(hm); await sleep(80); continue; }
+      if ((wb || hm) && R.app) { if (Date.now() - t0 > 1500 && R.sec) { var ct = leaf(R.sec, 20).filter(clr)[0]; if (ct && thr("ct", 5000)) clickEv(ct); } if (Date.now() - t0 > 4000 && RPX.find) { var sr = [].filter.call(qa("input"), function (i) { return vis(i) && /search for an app/i.test(i.placeholder || ""); })[0]; if (sr && thr("sr", 9000)) setInput(sr, RPX.find); } }
+      await sleep(100);
+    }
+  }
+  // a column far to the right is drawn only when the table is moved sideways: move it until the heading is there
+  async function seekCol(re) {
+    if (!RPX || hd(re)) return !!hd(re); var t = tabEl(); if (!t) return false; var B = [].filter.call([t].concat([].slice.call(t.querySelectorAll("*"))), function (x) { return x.scrollWidth > x.clientWidth + 30 && x.clientWidth > 120; }), b, k, x0;
+    for (k = 0; k < B.length && k < 4; k++) { b = B[k]; x0 = b.scrollLeft; b.scrollLeft = 0; try { b.dispatchEvent(new Event("scroll", { bubbles: true })); } catch (e) { } await sleep(60); for (var s = 0; s < 80; s++) { if (hd(re)) return true; var y = b.scrollLeft; b.scrollLeft += Math.max(160, b.clientWidth * 0.7); try { b.dispatchEvent(new Event("scroll", { bubbles: true })); } catch (e) { } await sleep(90); if (b.scrollLeft === y) break; } b.scrollLeft = x0; } return !!hd(re);
+  }
+  // these filters act at once: the search box on top is pressed with Enter, else the small 🔄 of the table
+  function trigQ(again) { var sb = repB(), r; if (sb && !again) { try { sb.focus(); } catch (e) { } enter(sb); return true; } r = [].filter.call(qa("[class*=refresh],[class*=reload],[title*=efresh],[aria-label*=efresh]"), function (e) { return vis(e) && !e.closest("table"); })[0]; if (r) { clickEv(r.closest("button,[role=button],span,i") || r); return true; } if (sb) { try { sb.focus(); } catch (e) { } enter(sb); return true; } return false; }
+
+  // 👥 the column headings with the fields behind them: rows are paired by the key column (Employee ID …) instead of the IMEI
+  function learnColsX(tb, D, R, old) {   // → [[heading, field, format, { raw: shown }], …]
+    var P = tb ? compCols(tb, D.heads) : null, by = {}, nth = {}, arr = R.arr, prs = []; (P || []).forEach(function (p) { var t = nc(p[0]); (by[t] = by[t] || []).push(p[1]); if (p[2]) by[nc(p[2]) + "|" + t] = [p[1]]; });
+    D.rows.forEach(function (r, i) { var o = arr[i], ii = D.heads.findIndex(function (h) { return RPX.key.test(h); }); if (ii < 0 && !SNN) return; var sh = ii < 0 ? "" : String(r[ii] || "").trim(); if (!sh || !o || String(o[R.im]).trim() !== sh) o = (sh && arr.filter(function (x) { return String(x[R.im]).trim() === sh || (x[R.im2] && String(x[R.im2]).trim() === sh); })[0]) || (SNN ? arr.filter(function (x) { var c = String(x[R.im] == null ? "" : x[R.im]).trim(); return isNo(c) && r.some(function (z) { return String(z).trim() === c; }); })[0] : null); if (o) prs.push([r, o]); });
+    var ks = {}; arr.slice(0, 30).forEach(function (o) { Object.keys(o).forEach(function (k) { if (prim(o[k])) ks[k] = 1; else if (o[k] && !Array.isArray(o[k])) Object.keys(o[k]).forEach(function (q) { if (prim(o[k][q])) ks[k + "." + q] = 1; }); }); }); ks = Object.keys(ks);
+    var val = function (o, k) { return k in o ? o[k] : at(o, String(k).split(".")); }, used = {}, out = [], fits = function (raw, sh) { if (sh === "" || sh === "-" || sh === "--") return raw == null || raw === "" ? 1 : 0; if (sameT(raw, sh)) return 2; var F = ["d/", "d-", "t", "s", "m/", "m-", "f/", "f-"]; for (var i = 0; i < F.length; i++) { var x = dshow(raw, F[i]); if (x && x === sh) return F[i]; } return 0; };
+    D.heads.forEach(function (h, ci) {
+      if (!h || /^(#|no\.?|seq|operation|action)$/i.test(h)) return; var tk = nc(h), g = (D.groups || [])[ci] || "", n0 = nth[tk] = (nth[tk] || 0) + 1, k = (by[nc(g) + "|" + tk] || [])[0] || (by[tk] || [])[Math.min(n0, (by[tk] || []).length) - 1] || "", dup = D.heads.filter(function (x) { return nc(x) === tk; }).length > 1;
+      if (k && !prs.some(function (p) { return val(p[1], k) !== undefined; }) && prs.length) { var alt = ks.filter(function (x) { return nc(x) === nc(k); })[0]; if (alt) k = alt; }
+      var ok = ((old && old.cols || []).filter(function (c) { return nc(c[0]) === nc(dup && g ? g + h : h) || nc(c[0]) === tk; })[0] || [])[1] || ""; if (!k && ok && prs.length && prs.every(function (p) { var sh = String(p[0][ci] || "").trim(); return fits(val(p[1], ok), sh); })) k = ok;
+      if (!k) {   // by the values on the screen, then by the name
+        var sc = ks.map(function (x) { var n = 0, bad = 0; prs.forEach(function (p) { var sh = String(p[0][ci] || "").trim(), f = fits(val(p[1], x), sh); if (f && f !== 1) n++; else if (!f) bad++; }); return { k: x, n: n, bad: bad, nm: nc(x) === tk ? 4 : nc(x).indexOf(tk) >= 0 || tk.indexOf(nc(x)) >= 0 ? 2 : /(name|desc|text|label)$/i.test(x) ? 1 : 0, used: used[x] ? 1 : 0 }; }).filter(function (x) { return x.n > 0 && x.bad === 0; }).sort(function (a, b) { return b.nm - a.nm || a.used - b.used || b.n - a.n; })[0];
+        if (sc) k = sc.k; else { var words = String(h).toLowerCase().match(/[a-z0-9]+/g) || [], ini = ks.filter(function (x) { return !used[x] && (nc(x) === tk || (words.length > 1 && words.every(function (w) { return w.length < 3 || nc(x).indexOf(w.slice(0, 4)) >= 0; }))); })[0]; k = ini || ""; }
+      }
+      var fm = "", dic = {}, nd = 0; prs.forEach(function (p) { var sh = String(p[0][ci] || "").trim(); if (!k || !sh || sh === "-" || sh === "--") return; var raw = val(p[1], k), f = fits(raw, sh); if (f === 2 && STH.test(h) && STC.test(String(raw).trim())) { dic[String(raw).trim()] = sh; nd++; return; } if (f === 2 || f === 1) return; if (f) { fm = fm || f; return; } if (prim(raw) && raw != null && String(raw).length < 60) { dic[String(raw)] = sh; nd++; } });
+      if (k) used[k] = 1; out.push([dup ? (g ? g + " · " + h : n0 > 1 ? h + " " + n0 : h) : h, k, fm, nd ? dic : 0]);
+    });
+    return { cols: out, sure: !!P };
+  }
+  // the list of rows in an answer, with the field that tells one person from another (a field whose values differ on the whole page)
+  function listX(j) {
+    var best = null; (function w(o, p, d) { if (!o || typeof o !== "object" || d > 6) return; if (Array.isArray(o)) { if (o.length && o[0] && typeof o[0] === "object" && !Array.isArray(o[0]) && Object.keys(o[0]).length > 4 && (!best || o.length > best.arr.length)) best = { arr: o, p: p, im: "", im2: "" }; return; } Object.keys(o).forEach(function (k) { w(o[k], p.concat(k), d + 1); }); })(j, [], 0); if (!best) return null;
+    var A = best.arr, ks = Object.keys(A[0]).filter(function (k) { return prim(A[0][k]); }), uniq = function (k) { var S = {}, n = 0; for (var i = 0; i < A.length; i++) { var v = A[i][k]; if (v == null || v === "") return false; v = String(v); if (S[v]) return false; S[v] = 1; n++; } return n > 0; };
+    best.im = ks.filter(function (k) { return RPX.kf.test(k) && uniq(k); })[0] || ks.filter(function (k) { return /(^|_)id$|Id$/.test(k) && uniq(k); })[0] || (A.length > 1 ? ks.filter(uniq)[0] : "") || "\u0000"; return best;
+  }
+  // which wanted filters the rows don't keep (lists and days, read from the rows themselves)
+  function wrongX(E, f, get) {
+    var bad = []; FD.forEach(function (d) { var w = f[d.k], X, n = 0; if (!has(w) || (d.t !== "list" && d.t !== "date")) return; X = get(new RegExp("^" + d.lab.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*") + "$", "i")); if (!X || !X.n) return;
+      if (d.t === "list") { var L = w.map(function (x) { return nrm(typeof x === "string" ? x : x.l); }); Object.keys(X.T).forEach(function (t) { if (L.indexOf(nrm(t)) < 0) n += X.T[t]; }); }
+      else { var sp = spanOf(w); Object.keys(X.T).forEach(function (t) { var q = E.EN.dp(t), y = q && q.y + "-" + q.m + "-" + q.d; if (!y || y < sp[0] || y > sp[1]) n += X.T[t]; }); }
+      if (n > X.n * 0.01) bad.push(d.k); }); return bad;
+  }
+  // a box that takes several values (Employee ID …): to learn how vWork sends them two are typed, else all of them
+  function manyT(w, all) { var L = (w || []).map(function (x) { return String(x && x.l != null ? x.l : x).trim(); }).filter(Boolean); if (!all) { L = L.slice(0, 2); if (L.length < 2) L.push(L[0] === "0" ? "1" : "0"); } return L.join(",") || "0"; }
   // waits that also work in a hidden tab, where the browser slows its clock down: a small worker keeps the time, and every call of the robot wakes what is due
   var TKW = null, SLQ = [];
   function sleep(ms) {
@@ -1035,7 +1158,7 @@
     function dshow(v, f) { var d = dp(v), p, b, D; if (!d) return null; p = f.charAt(1) || "/"; b = f.charAt(0); D = d.y + p + d.m + p + d.d; return b === "d" ? D : b === "t" ? d.h + ":" + d.i : b === "s" ? d.h + ":" + d.i + ":" + d.s : b === "m" ? D + " " + d.h + ":" + d.i : D + " " + d.h + ":" + d.i + ":" + d.s; }
     function show(v, c) {   // one value as vWork shows it · c = [heading, field, form of the time, { code: word }]
       if (v == null) return ""; if (typeof v === "object") v = Array.isArray(v) ? v.filter(prim).join(", ") : JSON.stringify(v); var s = String(v).replace(/\s+/g, " ").trim(), d; if (c[3] && c[3][s] != null) return c[3][s]; if (s === "") return "";
-      if (c[2] && /^[dtsmf]/.test(c[2])) { d = dshow(v, c[2]); if (d) return d; } if (c[4] === "t" && (d = dshow(v, "m/"))) return d; if (/^\d{12,13}$/.test(s) && /time|date/i.test(c[0] + c[1])) return dshow(v, "m/") || s; return s;
+      if (c[2] && /^[dtsmf]/.test(c[2])) { d = dshow(v, c[2]); if (d) return d; } if (c[4] === "t" && (d = dshow(v, /^\d{4}[-\/.]\d{1,2}[-\/.]\d{1,2}$/.test(s) ? "d/" : "m/"))) return d; if (/^\d{12,13}$/.test(s) && /time|date/i.test(c[0] + c[1])) return dshow(v, "m/") || s; return s;
     }
     function page(j, sp) {
       var a = at(j, sp.lp), n, C = sp.paths, out = [], k, i, p, f, v, q, d, M, ix, lv, lq, one; if (!Array.isArray(a)) a = []; n = a.length;
@@ -1125,6 +1248,7 @@
   function setPg(o, g, n, z) { var v = g.k === "o" ? n * z : g.b + n; setP(o, g.p, g.t === "string" ? String(v) : v); setP(o, g.z, g.t === "string" ? String(z) : z); }
   // ---------- the list in an answer: the longest list of records, the one with IMEI numbers first
   function listIn(j) {
+    if (RPX) return listX(j);
     var R = rowsIn(j), best = null; if (R && R.arr.length) return { arr: R.arr, p: R.p, im: R.im, im2: R.im2 }; (function w(o, p, d) { if (!o || typeof o !== "object" || d > 6) return; if (Array.isArray(o)) { if (o.length && o[0] && typeof o[0] === "object" && Object.keys(o[0]).length > 7 && (!best || o.length > best.arr.length)) best = { arr: o, p: p, im: "", im2: "" }; return; } Object.keys(o).forEach(function (k) { w(o[k], p.concat(k), d + 1); }); })(j, [], 0);
     if (best) { var ks = Object.keys(best.arr[0]); best.im = ks.filter(function (k) { return /^imei(_?1|no|code)?$/i.test(k); })[0] || ks.filter(function (k) { return /imei|serial/i.test(k) && !/2/.test(k); })[0] || ks[0]; best.im2 = ks.filter(function (k) { return /imei_?2/i.test(k); })[0] || ""; } return best;
   }
@@ -1164,7 +1288,7 @@
     for (k = 0; k < S.length; k++) { pressIt(S[k][1].isConnected ? S[k][1] : (rowFor(p, lab) || r).el, S[k][0]); if (await until(function () { return ok() || bx(); }, k ? 420 : 520, 35)) return true; } if (await realTap(r.cb && vis(r.cb) ? r.cb : r.el)) return !!(await until(function () { return ok() || bx(); }, 900, 40)); return false;
   }
   function okBtn(p) { return [].filter.call(p.querySelectorAll("button,[role=button],a,span"), function (e) { return vis(e) && /^(confirm|ok|sure|apply|确定|确认)$/i.test(txt(e)); })[0] || null; }
-  function fBox(f) { return frameOf(typeof f === "string" ? FK[f].re : f.re); }
+  function fBox(f) { var re = typeof f === "string" ? FK[f].re : f.re; return RPX ? lgBox(re) : frameOf(re); }
   // ---------- calendar with two months, whatever kit: day numbers in a grid, year and month above them (as text or in small boxes)
   function calOf(p) {
     var C = [].filter.call(p.querySelectorAll("td,div,span,li,button,a"), function (e) { return /^\d{1,2}$/.test(String(e.textContent || "").trim()) && vis(e) && ![].some.call(e.children, function (c) { return /^\d{1,2}$/.test(String(c.textContent || "").trim()); }); }).map(function (e) { var r = e.getBoundingClientRect(); return { e: e, d: +e.textContent, x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; }), G = [], cur;
@@ -1192,15 +1316,15 @@
   function valT(f) { var b = fBox(f); if (!b) return ""; if (f.t === "date") { var I = [].filter.call(b.querySelectorAll("input"), function (i) { return !/^(checkbox|radio|hidden)$/.test(i.type); }); return I.length ? I.map(function (i) { return String(i.value || "").trim(); }).filter(function (x) { return x && !PHTXT.test(x); }).join(" ") : boxDates(b).join(" "); } return boxText(b).replace(/^demo\s*phone\s*included$/i, ""); }
   function invFilled() { var out1 = []; FD.forEach(function (f) { if (valT(f)) out1.push({ lab: f.lab, box: fBox(f), re: f.re, get: function () { return valT(f) ? fBox(f) : null; } }); }); return out1; }
   async function resetAll(E) {
-    E.say("Emptying all filters in vWork…"); var sb = repBox("i"), rb = resetBtn(sb), n, L; esc0(); if (sb && sb.value) setInput(sb, ""); if (rb) { pressIt(rb); await until(function () { return !invFilled().length; }, 900, 40); await sleep(140); } for (n = 1; n < 4; n++) { L = invFilled(); if (!L.length) break; for (var i = 0; i < L.length; i++) await clearOne(L[i], n); } sb = repBox("i"); if (sb && sb.value) setInput(sb, ""); L = invFilled(); if (L.length) E.log("not empty: " + L.map(function (x) { return x.lab; }).join(", ")); return L.map(function (x) { return x.lab; });
+    E.say("Emptying all filters in vWork…"); var sb = repB(), rb = resetBtn(sb), n, L; esc0(); if (sb && sb.value) setInput(sb, ""); if (rb) { pressIt(rb); await until(function () { return !invFilled().length; }, 900, 40); await sleep(140); } for (n = 1; n < 4; n++) { L = invFilled(); if (!L.length) break; for (var i = 0; i < L.length; i++) await clearOne(L[i], n); } sb = repB(); if (sb && sb.value) setInput(sb, ""); L = invFilled(); if (L.length) E.log("not empty: " + L.map(function (x) { return x.lab; }).join(", ")); return L.map(function (x) { return x.lab; });
   }
   async function pressQuery(E, what) {   // → { q: the question with its answer (q.j), R: its list } or { bad: message } or { D: table }
-    var sb = repBox("i"), qb = qBtn(sb), t0, seen0 = (eimToast(), (W.__biEimToast || []).length), lp = E.L.tp ? E.L.tp.p.split("?")[0] : "", tb0; if (!qb) throw "The Query button of vWork was not found"; netAll().forEach(function (r) { r.old = 1; }); tb0 = tableEl(); tb0 = tb0 ? txt(tb0).slice(0, 700) : ""; E.say(what || "vWork is searching…"); esc0(); t0 = Date.now(); pressIt(qb);
+    var sb = repB(), qb = RPX ? null : qBtn(sb), t0, seen0 = (eimToast(), (W.__biEimToast || []).length), lp = E.L.tp ? E.L.tp.p.split("?")[0] : "", tb0; if (!qb && !RPX) throw "The Query button of vWork was not found"; netAll().forEach(function (r) { r.old = 1; }); tb0 = tabEl(); tb0 = tb0 ? txt(tb0).slice(0, 700) : ""; E.say(what || "vWork is searching…"); esc0(); t0 = Date.now(); if (qb) pressIt(qb); else trigQ();
     var got = await until(function () {
-      var N = netAll().filter(function (r) { return !r.old; }), dn = N.filter(function (r) { return r.done; }), i, r, R; if (!N.length && Date.now() - t0 > 900 && !E.qp) { E.qp = 1; clickEv(qb); } eimToast();
+      var N = netAll().filter(function (r) { return !r.old; }), dn = N.filter(function (r) { return r.done; }), i, r, R; if (!N.length && Date.now() - t0 > 900 && !E.qp) { E.qp = 1; if (qb) clickEv(qb); else trigQ(1); } eimToast();
       for (i = 0; i < dn.length; i++) { r = dn[i]; if (!r.t) continue; r.j = r.j || pj(r.t); if (r.R === undefined) r.R = listIn(r.j) || null; if (r.R && r.R.arr.length && (r.R.im || (lp && r.u.indexOf(lp) > 0))) return { q: r, R: r.R }; }
       if (dn.length && dn.length === N.length && Date.now() - dn[dn.length - 1].done > 350) { var e = dn.filter(function (r) { return r.t && (lp ? r.u.indexOf(lp) > 0 : totalIn(r.j) >= 0 || emptyList(r.j)); }).pop(); if (e) { var c = codeOf(e.j), ok = E.L.sc || okCode(c ? c[0] : ""); if (totalIn(e.j) === 0 || (ok && c && String(ok[1]) === String(c[1])) || (emptyList(e.j) && !msgOf(e.j))) return { q: e, R: null }; return { bad: msgOf(e.j) || "error " + (c ? c[1] : "") }; } }
-      var T = (W.__biEimToast || []).slice(seen0); if (T.length && !N.length && Date.now() - t0 > 1200) return { bad: T[0].s }; if (Date.now() - t0 > 3500 && !busy2()) { var t = tableEl(), D = t ? tabRead(t) : null; if (D && D.rows.length && (txt(t).slice(0, 700) !== tb0 || Date.now() - t0 > 9000) && !N.some(function (r) { return !r.done; })) return { D: D, t: t }; if (Date.now() - t0 > 6000 && totalTxt() === 0) return { zero: 1 }; } return null;
+      var T = (W.__biEimToast || []).slice(seen0); if (T.length && !N.length && Date.now() - t0 > 1200) return { bad: T[0].s }; if (Date.now() - t0 > 3500 && !busy2()) { var t = tabEl(), D = t ? tabRead(t) : null; if (D && D.rows.length && (txt(t).slice(0, 700) !== tb0 || Date.now() - t0 > 9000) && !N.some(function (r) { return !r.done; })) return { D: D, t: t }; if (Date.now() - t0 > 6000 && totalTxt() === 0) return { zero: 1 }; } return null;
     }, 90000, 50); E.qp = 0; if (!got) throw "vWork didn't answer the query"; return got;
   }
   // ---------- which entry of vWork's own lists stands behind an entry on the screen
@@ -1215,8 +1339,8 @@
   function entOf(S, lab) { var w = lab.replace(/\s+/g, " ").trim().toLowerCase(), f = null; (function go(A, d) { A.some(function (x) { if (!x) return false; if (typeof x[S.lk] === "string" && x[S.lk].replace(/\s+/g, " ").trim().toLowerCase() === w) { f = x; return true; } if (S.ck && Array.isArray(x[S.ck]) && d < 8) go(x[S.ck], d + 1); return !!f; }); })(S.arr, 0); return f; }
   // sets one filter on the screen. all = 1: every wanted entry, else only one of them (enough to learn where vWork puts it) → what was set
   async function setOne(E, k, w, all) {
-    var f = FK[k], b = fBox(f), P1 = { k: k, labs: [], ents: [] }, L, p, r, i, t0 = Date.now(), dm; if (!b) { b = await until(function () { return fBox(f); }, 2500, 60); if (!b) throw "“" + f.lab + "” was not found in vWork"; } E.say("vWork: " + f.lab + "…");
-    if (f.t === "text") { var ip = b.matches("input,textarea") ? b : b.querySelector("input,textarea"); P1.text = String((w || [])[0] && ((w[0].l != null ? w[0].l : w[0])) || "1"); setInput(ip, P1.text); try { ip.blur(); } catch (e) { } await sleep(60); return P1; }
+    if (RPX) await seekCol(FK[k].re); var f = FK[k], b = fBox(f), P1 = { k: k, labs: [], ents: [] }, L, p, r, i, t0 = Date.now(), dm; if (!b) { b = await until(function () { return fBox(f); }, 2500, 60); if (!b) throw "“" + f.lab + "” was not found in vWork"; } E.say("vWork: " + f.lab + "…");
+    if (f.t === "text") { var ip = b.matches("input,textarea") ? b : b.querySelector("input,textarea"); P1.text = RPX && f.many ? manyT(w, all) : String((w || [])[0] && ((w[0].l != null ? w[0].l : w[0])) || "1"); setInput(ip, P1.text); try { ip.blur(); } catch (e) { } await sleep(60); return P1; }
     if (f.t === "date") { var R = w && w.a ? [w.a, w.b] : ["", ""]; L = await setDate(E, f, all ? R[0] : "", all ? R[1] : ""); P1.a = L[0]; P1.b = L[1]; return P1; }
     p = await openBox(E, b); if (!p) throw "The list “" + f.lab + "” of vWork didn't open"; await until(function () { return rowsOf(p).filter(function (x) { return !NOOPT.test(x.t); }).length; }, 5000, 60); var shown0 = rowsOf(p).map(function (x) { return x.t; });
     P1.src = listsWith(shown0)[0] || null; L = (w || []).map(function (x) { return typeof x === "string" ? x : x.l; }).filter(Boolean); if (!L.length) L = [""]; if (!all && P1.src) L = L.slice(0, 1);
@@ -1309,11 +1433,13 @@
   function pathOf(f, o) { return o && f in o ? [f] : String(f).split("."); }
   function topOf(T) { return Object.keys(T).sort(function (a, b) { return T[b] - T[a]; })[0] || ""; }
   function proofCo(E, arr, name) {   // 1 = rows of this company, -1 = rows of another one, 0 = can't be told
+    if (RPX) return 1;   // 👥 these reports show every state company
     if (!arr || !arr.length) return 0; var X = cellsOf(E, arr, /^level\s*(i|1)\s*agent$/i), cs = coList(E), t, k = stKey(name), Y, S; if (X && X.n > arr.length * 0.2) { t = topOf(X.T); if (coSame(t, name)) return 1; if (cs.some(function (c) { return coSame(c, t); })) return -1; if (stKey(t) && k) return stKey(t) === k ? 1 : -1; }
     Y = cellsOf(E, arr, /^(retailer|store)\s*(code|no\.?|number)$/i); if (Y && k) { S = {}; Object.keys(Y.T).forEach(function (c) { var q = preKey(c); if (q) S[q] = (S[q] || 0) + Y.T[c]; }); t = topOf(S); if (t) return t === k ? 1 : S[k] ? 0 : -1; } return 0;
   }
   // which filters are not kept by the rows. get(re) → { T: { text: number of rows }, n } or null
   function wrongF(E, f, get, all) {
+    if (RPX) return wrongX(E, f, get);
     var bad = [], rng = {}, low = function (s) { return nrm(s); }, one = function (k, re, ok, tol) { var X = get(re), n = 0; if (!X || !X.n) return; Object.keys(X.T).forEach(function (t) { if (!ok(t)) n += X.T[t]; }); if (n > X.n * (tol == null ? 0.02 : tol)) bad.push(k); }, L = function (k) { return (f[k] || []).map(function (x) { return typeof x === "string" ? x : x.l; }); }, isOne = function (W1) { var S = {}; W1.forEach(function (x) { S[low(x)] = 1; }); return function (t) { return !!S[low(t)]; }; };
     if (has(f.category)) one("category", /^category$/i, isOne(L("category"))); if (has(f.status)) one("status", /^business\s*status$/i, isOne(L("status"))); if (has(f.bg)) one("bg", /^background\s*status$/i, isOne(L("bg"))); if (has(f.atype)) one("atype", /^sales\s*area\s*type$/i, isOne(L("atype")));
     if (has(f.material)) one("material", /^material\s*code$/i, isOne(L("material").join(",").split(/[\s,;]+/))); if (has(f.remark)) one("remark", /^remarks?$/i, function (t) { return L("remark").some(function (w) { return t.toLowerCase().indexOf(String(w).toLowerCase()) >= 0; }); }); if (has(f.warehouse)) one("warehouse", /^the\s*corresponding\s*warehouse$/i, isOne(L("warehouse"))); if (has(f.retailer)) one("retailer", /^retailer\s*name$/i, isOne(L("retailer"))); if (has(f.store)) one("store", /^store\s*name$/i, isOne(L("store")));
@@ -1324,10 +1450,12 @@
   function chkArr(E, arr) { return wrongF(E, E.f, function (re) { return cellsOf(E, arr, re); }); }
   // ================= company =================
   async function goCo(E, name, again) {   // the change of company without the screen → what the questions need ({} = nothing), or null
+    if (RPX) { E.now = name; E.cxNow = null; return {}; }
     var lab = (coLabel(E.cos) || {}).name || "", now = E.apiCo || lab; if (!E.co0 && lab) E.co0 = lab; if (!again && now && coSame(now, name) && (!E.apiCo || E.cxNow)) { E.now = name; if (!E.cxNow && E.L.tp && E.L.tp.con) { E.tpl.i = E.L.tp; var F = coFields(E, E.L.tp, name); if (!F.bad) return { h: F.h, b: F.b, q: F.q }; if (!coSame(E.L.tp.con, name)) { await until(function () { return coCL(E); }, 1500, 50); F = coFields(E, E.L.tp, name); if (!F.bad) return { h: F.h, b: F.b, q: F.q }; } } return E.cxNow || {}; } if (!E.CL) await until(function () { return coCL(E); }, 1500, 50); if (!coObj(E, name)) return null; if (!E.sw) return null;
     E.say("Changing to " + name + "…"); E.tpl.i = E.L.tp; var cx = await coDirect(E, name); if (!cx) return null; E.cxNow = cx; E.now = name; E.swT = Date.now(); return cx;
   }
   async function scrCo(E, name) {   // the same on the screen, like a person
+    if (RPX) { E.now = name; E.cxNow = null; E.apiCo = ""; return; }
     if (E.apiCo) await coSync(E); var c = coLabel(E.cos); if (!E.co0 && c) E.co0 = c.name; if (!c || !coSame(c.name, name)) { await coScreen(E, name); E.swT = Date.now(); } E.now = name; E.cxNow = null; E.apiCo = "";
   }
   // ================= first question on the screen: what vWork asks, and the headings with their fields =================
@@ -1337,11 +1465,11 @@
     return Q;
   }
   async function colsFrom(E, R) {   // the headings of the table with the fields behind them, codes with their words
-    var L = E.L, D = null, t; if (!R || !R.arr.length) return false; await until(function () { t = tableEl(); if (!t) return null; D = tabRead(t); var ii = D.heads.findIndex(function (h) { return /^imei\s*1?$/i.test(h); }); return D.rows.length && (ii < 0 || D.rows.slice(0, 3).some(function (r) { return R.arr.slice(0, 60).some(function (o) { return maskEq(r[ii], String(o[R.im])); }); })) ? D : null; }, 2600, 60); if (!D || !D.rows.length) return false;
-    D.t = t; D.raw = D.rows.length; D.ix = D.rows.map(function (r, i) { return i; }); D.groups = D.groups || D.heads.map(function () { return ""; }); D = await wideRead(D); var LC = learnCols(D.t, D, { arr: R.arr, im: R.im, im2: R.im2 }, { cols: L.cols || [] }); if (LC.cols.filter(function (c) { return c[1]; }).length < 4) return false; mergeCols(E, LC.cols); extraCols(E, D, R.arr, R.im); return true;
+    var L = E.L, D = null, t; if (!R || !R.arr.length) return false; await until(function () { t = tabEl(); if (!t) return null; D = tabRead(t); var ii = D.heads.findIndex(function (h) { return (RPX ? RPX.key : /^imei\s*1?$/i).test(h); }); return D.rows.length && (ii < 0 || D.rows.slice(0, 3).some(function (r) { return R.arr.slice(0, 60).some(function (o) { return maskEq(r[ii], String(o[R.im])); }); })) ? D : null; }, 2600, 60); if (!D || !D.rows.length) return false;
+    D.t = t; D.raw = D.rows.length; D.ix = D.rows.map(function (r, i) { return i; }); D.groups = D.groups || D.heads.map(function () { return ""; }); D = await wideRead(D); var LC = (RPX ? learnColsX : learnCols)(D.t, D, { arr: R.arr, im: R.im, im2: R.im2 }, { cols: L.cols || [] }); if (LC.cols.filter(function (c) { return c[1]; }).length < 4) return false; mergeCols(E, LC.cols); extraCols(E, D, R.arr, R.im); return true;
   }
   function extraCols(E, D, arr, im) {   // headings still without a field: the field whose values always stand for the same words
-    var L = E.L, ii = D.heads.findIndex(function (h) { return /^imei\s*1?$/i.test(h); }), by = {}, prs = [], ks = {}, used = {}; if (!arr.length || !L.cols) return; var ip = pathOf(im, arr[0]); arr.forEach(function (o) { by[String(at(o, ip))] = o; }); D.rows.forEach(function (r, i) { var o = ii >= 0 ? by[String(r[ii]).trim()] : arr[i]; if (o) prs.push([r, o]); }); if (!prs.length) return;
+    var L = E.L, ii = D.heads.findIndex(function (h) { return (RPX ? RPX.key : /^imei\s*1?$/i).test(h); }), by = {}, prs = [], ks = {}, used = {}; if (!arr.length || !L.cols) return; var ip = pathOf(im, arr[0]); arr.forEach(function (o) { by[String(at(o, ip))] = o; }); D.rows.forEach(function (r, i) { var o = ii >= 0 ? by[String(r[ii]).trim()] : arr[i]; if (o) prs.push([r, o]); }); if (!prs.length) return;
     arr.slice(0, 40).forEach(function (o) { Object.keys(o).forEach(function (k) { if (prim(o[k])) ks[k] = [k]; else if (o[k] && !Array.isArray(o[k])) Object.keys(o[k]).forEach(function (q) { if (prim(o[k][q])) ks[k + "." + q] = [k, q]; }); }); }); L.cols.forEach(function (c) { if (c[1]) used[c[1]] = 1; });
     L.cols.forEach(function (c) {
       if (c[1]) return; var ci = D.heads.findIndex(function (h) { return nc(h) === nc(c[0]); }), hw = words(c[0]).filter(function (w) { return w.length > 1; }), C = []; if (ci < 0) return;
@@ -1355,11 +1483,11 @@
   }
   // Reset, and one query without any filter = the clean question; then one entry of every filter that isn't known yet = what each of them changes
   async function train(E, name, keys, all) {
-    var L = E.L, ans, PK = [], i, k, f = E.f, W0 = keys.slice(), miss; E.scr = 1; await scrCo(E, name); if ((await openRep(E, "i")) === "frame") throw "The report sits in a window of another site"; await resetAll(E);
-    if (!L.o0) { L.demo0 = /demo\s*phone\s*included/i.test(boxText(fBox("product")) || "") ? 1 : 0; ans = await pressQuery(E, "First look at the report of " + name + "…"); if (ans.D) throw "blind"; if (ans.q) { L.o0 = clone(useQ(E, ans, name).o); if (ans.R) await colsFrom(E, ans.R); E.base = { co: name, t: L.tt ? +at(ans.q.j, L.tt) : totalTxt() }; } else E.log("no query without filters: " + String(ans.bad || "").slice(0, 80)); }
+    var L = E.L, ans, PK = [], i, k, f = E.f, W0 = keys.slice(), miss; E.scr = 1; await scrCo(E, name); if ((await openR(E)) === "frame") throw "The report sits in a window of another site"; await resetAll(E);
+    if (!L.o0) { L.demo0 = RPX ? 0 : /demo\s*phone\s*included/i.test(boxText(fBox("product")) || "") ? 1 : 0; ans = await pressQuery(E, "First look at the report of " + name + "…"); if (ans.D) throw "blind"; if (ans.q) { L.o0 = clone(useQ(E, ans, name).o); if (ans.R) await colsFrom(E, ans.R); E.base = { co: name, t: L.tt ? +at(ans.q.j, L.tt) : totalTxt() }; } else E.log("no query without filters: " + String(ans.bad || "").slice(0, 80)); }
     keys = keys.filter(function (x) { return x !== "demo" && x !== "codes"; }); for (i = 0; i < keys.length; i++) { k = keys[i]; PK.push(await setOne(E, k, FK[k].t === "date" ? (all && has(f[k]) ? { a: spanOf(f[k])[0], b: spanOf(f[k])[1] } : null) : f[k], all)); }
     if (W0.indexOf("demo") >= 0) { var s0 = /demo\s*phone\s*included/i.test(boxText(fBox("product")) || ""), s1 = await setDemo(E, !s0); if (s1 === !s0) PK.push({ k: "demo", from: s0, to: s1 }); else E.log("demo tick not found"); }
-    if (W0.indexOf("codes") >= 0) { var sb = repBox("i"), cs = (f.codes || []).slice(0, 2); if (cs.length < 2) cs = cs.concat(["860000000000001", "860000000000019"]).slice(0, 2); PK.push({ k: "codes", text: cs.join(",") }); setInput(sb, cs.join(",")); }
+    if (W0.indexOf("codes") >= 0) { var sb = repB(), cs = (f.codes || []).slice(0, 2); if (cs.length < 2) cs = cs.concat(["860000000000001", "860000000000019"]).slice(0, 2); PK.push({ k: "codes", text: cs.join(",") }); setInput(sb, cs.join(",")); }
     if (!PK.length) return; ans = await pressQuery(E, "Checking how vWork takes " + (PK.length > 1 ? "these filters" : "this filter") + "…"); if (!ans.q) throw ans.bad ? "vWork says “" + String(ans.bad).slice(0, 110) + "”" : "vWork's answer couldn't be read"; if (!L.tp || !L.o0) L.o1 = clone(useQ(E, ans, name).o); if (ans.R && !(L.cols && L.cols.length)) await colsFrom(E, ans.R);
     var got = learnF(E, ans.q, PK); miss = PK.map(function (x) { return x.k; }).filter(function (x) { return got.indexOf(x) < 0; }); if (miss.length) E.log("not learned: " + miss.join(",")); E.lastAns = ans; E.dirty = 1; return got;
   }
@@ -1392,7 +1520,7 @@
       try { return await directQ(E, name); } catch (e) { if (e === "stop" || (e && e.nolab)) throw e; e1 = e; E.log("direct: " + (e && e.learn ? "learn " + e.learn.join(",") : String(e && e.message || e).slice(0, 90))); if (!(e && e.learn)) break; E.redo = e.learn; if (e.learn.indexOf("base") >= 0) { L.o0 = null; } }
     }
     // the last way: every filter is set on the screen and the question of the page itself is used
-    E.say("Setting all filters in vWork…"); await scrCo(E, name); await openRep(E, "i"); await resetAll(E); PK = []; for (k = 0; k < FD.length; k++) if (has(E.f[FD[k].k])) { var sp = FD[k].t === "date" ? spanOf(E.f[FD[k].k]) : 0; PK.push(await setOne(E, FD[k].k, sp ? { a: sp[0], b: sp[1] } : E.f[FD[k].k], 1)); } if (E.f.demo != null) await setDemo(E, !!E.f.demo); if (E.f.codes && E.f.codes.length) setInput(repBox("i"), E.f.codes.join(","));
+    E.say("Setting all filters in vWork…"); await scrCo(E, name); await openR(E); await resetAll(E); PK = []; for (k = 0; k < FD.length; k++) if (has(E.f[FD[k].k])) { var sp = FD[k].t === "date" ? spanOf(E.f[FD[k].k]) : 0; PK.push(await setOne(E, FD[k].k, sp ? { a: sp[0], b: sp[1] } : E.f[FD[k].k], 1)); } if (E.f.demo != null) await setDemo(E, !!E.f.demo); if (E.f.codes && E.f.codes.length) setInput(repB(), E.f.codes.join(","));
     ans = await pressQuery(E); E.dirty = 1; if (ans.bad) throw "vWork says “" + String(ans.bad).slice(0, 110) + "”"; if (ans.zero) return { T: 0, a: { arr: [], t: 0 }, cx: {}, o: null };
     if (ans.q) { var keep = { tp: L.tp, o0: L.o0, o1: L.o1, g: L.g, tt: L.tt, lp: L.lp }; useQ(E, ans, name); if (ans.R) await colsFrom(E, ans.R); if (!ans.R) return { T: 0, a: { arr: [], t: 0 }, cx: {}, o: null }; try { var o = qObj(L.tp).o, a = await firstPage(E, {}, o), pr = proofCo(E, a.arr, name); if (pr >= 0) { E.once = keep; return { cx: {}, o: o, w: qObj(L.tp).w, a: a, T: a.t >= 0 ? a.t : totalTxt(), scr: 1 }; } } catch (e) { E.log("replay: " + String(e && e.message || e).slice(0, 80)); } Object.assign(L, keep); }
     return { scroll: ans, T: totalTxt() };
@@ -1426,11 +1554,11 @@
   }
   // the filters a long list can be divided by have to be known first: one look at the screen teaches them
   async function knowDims(E, q) {
-    var L = E.L, f = E.f, sold = (f.status || []).some(function (x) { return /sold/i.test(x.l || x); }) || !has(f.status), A = ["status", "bg", "product", "area", "warehouse"].concat(sold ? ["sale", "act"] : []).filter(function (k) { return !L.F[k]; }); if (!A.length || E.job.slow || E.kd) return q; E.kd = 1; E.say("Learning how vWork's list can be divided…"); var F1 = E.f, keep = JSON.stringify(L.F); try { E.f = Object.assign({}, F1); A.forEach(function (k) { delete E.f[k]; }); await train(E, E.now, A, 0); } catch (e) { if (e === "stop") throw e; E.log("dims: " + String(e && e.nolab || e && e.message || e).slice(0, 80)); if (!L.tp) L.F = JSON.parse(keep); } E.f = F1; return await directQ(E, E.now);
+    var L = E.L, f = E.f, sold = (f.status || []).some(function (x) { return /sold/i.test(x.l || x); }) || !has(f.status), A = (RPX ? RPX.kd.slice() : ["status", "bg", "product", "area", "warehouse"].concat(sold ? ["sale", "act"] : [])).filter(function (k) { return !L.F[k]; }); if (!A.length || E.job.slow || E.kd) return q; E.kd = 1; E.say("Learning how vWork's list can be divided…"); var F1 = E.f, keep = JSON.stringify(L.F); try { E.f = Object.assign({}, F1); A.forEach(function (k) { delete E.f[k]; }); await train(E, E.now, A, 0); } catch (e) { if (e === "stop") throw e; E.log("dims: " + String(e && e.nolab || e && e.message || e).slice(0, 80)); if (!L.tp) L.F = JSON.parse(keep); } E.f = F1; return await directQ(E, E.now);
   }
   // a list that can't be read to its end is cut into smaller questions (days, products, areas …), each of them short enough, together all rows
   async function split(E, q, W0, whole) {
-    var L = E.L, f = E.f, cx = q.cx, S = SEM(8), out1 = [], done = 0, D = ["status", "bg", "sale", "act", "product", "area", "warehouse", "brand", "store", "retailer", "category", "atype"], vals = {}, rest = 0, tq = async function (o) { await S.take(); try { if (E.stop) throw "stop"; return await totalQ(E, cx, o); } finally { S.free(); } }, say = function () { E.say(E.now + " · " + nf(q.T) + " rows: dividing them into parts vWork can hand out · " + nf(done) + " placed"); };
+    var L = E.L, f = E.f, cx = q.cx, S = SEM(8), out1 = [], done = 0, D = RPX ? RPX.dims : ["status", "bg", "sale", "act", "product", "area", "warehouse", "brand", "store", "retailer", "category", "atype"], vals = {}, rest = 0, tq = async function (o) { await S.take(); try { if (E.stop) throw "stop"; return await totalQ(E, cx, o); } finally { S.free(); } }, say = function () { E.say(E.now + " · " + nf(q.T) + " rows: dividing them into parts vWork can hand out · " + nf(done) + " placed"); };
     var valsOf1 = async function (k) { if (vals[k]) return vals[k]; var F = L.F[k], A, X = []; if (!F) return null; if (FK[k].t === "date") return (vals[k] = has(f[k]) ? { d: spanOf(f[k]) } : { d: ["2015-01-01", ymdOf(dayAdd(1))] }); if (has(f[k])) { A = codes(E, k, f[k], F); return A && (vals[k] = { v: A, one: F.one }); } if (!L.opt[k] && L.src[k] && !(E.lists[E.now] || {})[k]) await fetchList(E, k, cx); A = L.opt[k] || (E.lists[E.now] || {})[k]; if (!A) return null; (function go(B) { B.forEach(function (x) { if (x.c) go(x.c); else if (x.v != null) X.push(x.v); }); })(A); X = X.filter(function (x, i) { return X.indexOf(x) === i; }).map(function (v) { return F.n && isFinite(+v) ? +v : F.b ? v : String(v); }); return (vals[k] = { v: X, one: F.one }); };
     var put = function (o, k, v) { var x = clone(o), F = L.F[k]; F.k = k; putF(x, F, v); delete x.__c; return x; }, strip = function (o, k) { if (!has(f[k])) return o; var x = clone(o), F = L.F[k]; if (F.c) { var A = at(x, F.c.ap); if (Array.isArray(A)) setP(x, F.c.ap, A.filter(function (y) { var a = clone(y), b = clone(F.c.el); setP(a, F.c.vp, 0); setP(b, F.c.vp, 0); return !eqv(a, b); })); } return x; };
     var leaf1 = function (o, T) { if (T > 0) { out1.push({ o: o, T: T }); done += T; say(); } };
@@ -1505,7 +1633,7 @@
   }
   // the list has no page numbers: every answer names the start of the next one. Read as chains; long lists are cut into parts first so that several chains run at the same time
   async function learnCur(E, q) {
-    var L = E.L, j = q.a.j, g = L.g, o1 = qObj(L.tp).o, R0, t, sc, r2, t0; if (L.cp) return 1; E.say("Learning how vWork hands out the next rows…"); if (!onRep("i") || E.apiCo) { await scrCo(E, E.now); await openRep(E, "i"); } var ans = await pressQuery(E); if (!ans.q || !ans.R) return 0; o1 = qObj({ b: ans.q.b, p: ans.q.u.replace(/^https?:\/\/[^\/]+/, "") }).o; j = ans.q.j; t = tableEl(); netAll().forEach(function (r) { r.old = 1; });
+    var L = E.L, j = q.a.j, g = L.g, o1 = qObj(L.tp).o, R0, t, sc, r2, t0; if (L.cp) return 1; E.say("Learning how vWork hands out the next rows…"); if (!onR() || E.apiCo) { await scrCo(E, E.now); await openR(E); } var ans = await pressQuery(E); if (!ans.q || !ans.R) return 0; o1 = qObj({ b: ans.q.b, p: ans.q.u.replace(/^https?:\/\/[^\/]+/, "") }).o; j = ans.q.j; t = tabEl(); netAll().forEach(function (r) { r.old = 1; });
     var B = scBoxes(t); for (var i = 0; i < B.length && !r2; i++) { for (var k = 0; k < 3 && !r2; k++) { B[i].scrollTop = B[i].scrollHeight; try { B[i].dispatchEvent(new Event("scroll", { bubbles: true })); } catch (e) { } r2 = await until(function () { return netAll().filter(function (r) { return !r.old && r.done && r.t && r.u.split("?")[0] === ans.q.u.split("?")[0]; })[0]; }, 1500, 60); } } if (!r2) return 0;
     var o2 = qObj({ b: r2.b, p: r2.u.replace(/^https?:\/\/[^\/]+/, "") }).o, ch = nodes(o2).filter(function (n) { return !blank(n.v) && !eqv(at(o1, n.p), n.v) && !(g && n.p.join() === g.p.join()); }), rw = at(j, L.lp), last = rw[rw.length - 1], C = []; ch.forEach(function (n) { var s = JSON.stringify(n.v), hit = null; (function w(o, p, d) { if (hit || o == null || d > 5) return; if (JSON.stringify(o) === s || (prim(o) && String(o) === String(n.v))) { hit = p; return; } if (typeof o === "object" && !Array.isArray(o)) Object.keys(o).forEach(function (k) { if (o[k] !== rw) w(o[k], p.concat(k), d + 1); }); })(j, [], 0); if (hit && !eqv(hit, L.lp)) C.push({ to: n.p, cu: hit }); else { hit = null; Object.keys(last).forEach(function (k) { if (!hit && prim(last[k]) && last[k] != null && String(last[k]) === String(n.v)) hit = [k]; }); if (hit) C.push({ to: n.p, cl: hit }); } });
     if (!C.length) return 0; L.cp = C[0]; L.cu = C[0].cu || null; L.cl = C[0].cl || null; mkSpec(E, q.a.arr); await E.setSpec(); return 1;
@@ -1519,8 +1647,8 @@
   function scBoxes(t) { var L = [], e = t, k; if (!t) return L; [].forEach.call(t.querySelectorAll("*"), function (x) { if (x.scrollHeight > x.clientHeight + 24 && x.clientHeight > 80 && /auto|scroll|overlay/.test(getComputedStyle(x).overflowY)) L.push(x); }); for (k = 0; e && k < 7; k++, e = e.parentElement) if (e.scrollHeight > e.clientHeight + 24 && e.clientHeight > 80 && /auto|scroll|overlay/.test(getComputedStyle(e).overflowY)) L.push(e); return L.sort(function (a, b) { return (b.querySelector("tbody") ? 1 : 0) - (a.querySelector("tbody") ? 1 : 0) || b.scrollHeight - a.scrollHeight; }); }
   // the slow way that always works: the list on the screen is moved down until no more rows come
   async function scrollRead(E, q, R) {
-    var ans = q.scroll, t = tableEl(), T = q.T, A = [], seen = {}, heads = null, L = E.L, quiet = Date.now(), raw = ans.q && ans.R, B, x, im, t0 = Date.now(), max = E.job.max || 25e5; if (raw) { needCols(E, ans.R.arr); if (!(L.cols || []).length) await colsFrom(E, ans.R); A = ans.R.arr.slice(); netAll().forEach(function (r) { r.old = 1; }); } R.T = T >= 0 ? T : 0; R.slow = 1;
-    var dom = async function () { var D = tabRead(t); D.raw = D.rows.length; D.ix = D.rows.map(function (r, i) { return i; }); D.t = t; if (!heads) { D = await wideRead(D); heads = D.heads; im = heads.findIndex(function (h) { return /^imei\s*1?$/i.test(h); }); L.cols = heads.map(function (h, i) { return h ? [h, "c" + i, "", 0] : null; }).filter(Boolean); L.im = "c" + im; } D.rows.forEach(function (r) { var k = String(r[im] || r.join("|")); if (seen[k]) return; seen[k] = 1; var o = {}; r.forEach(function (v, i) { o["c" + i] = v === "-" ? "" : v; }); A.push(o); }); }; if (!raw) await dom();
+    var ans = q.scroll, t = tabEl(), T = q.T, A = [], seen = {}, heads = null, L = E.L, quiet = Date.now(), raw = ans.q && ans.R, B, x, im, t0 = Date.now(), max = E.job.max || 25e5; if (raw) { needCols(E, ans.R.arr); if (!(L.cols || []).length) await colsFrom(E, ans.R); A = ans.R.arr.slice(); netAll().forEach(function (r) { r.old = 1; }); } R.T = T >= 0 ? T : 0; R.slow = 1;
+    var dom = async function () { var D = tabRead(t); D.raw = D.rows.length; D.ix = D.rows.map(function (r, i) { return i; }); D.t = t; if (!heads) { D = await wideRead(D); heads = D.heads; im = heads.findIndex(function (h) { return (RPX ? RPX.key : /^imei\s*1?$/i).test(h); }); L.cols = heads.map(function (h, i) { return h ? [h, "c" + i, "", 0] : null; }).filter(Boolean); L.im = "c" + im; } D.rows.forEach(function (r) { var k = String(r[im] || r.join("|")); if (seen[k]) return; seen[k] = 1; var o = {}; r.forEach(function (v, i) { o["c" + i] = v === "-" ? "" : v; }); A.push(o); }); }; if (!raw) await dom();
     B = scBoxes(t); for (;;) { if (E.stop) throw "stop"; if (A.length >= max || (T >= 0 && A.length >= T) || Date.now() - quiet > 15000) break; var n0 = A.length; B.slice(0, 2).forEach(function (b) { b.scrollTop = Math.min(b.scrollHeight, b.scrollTop + Math.max(200, b.clientHeight * (raw ? 40 : 0.8))); try { b.dispatchEvent(new Event("scroll", { bubbles: true })); } catch (e) { } }); if (raw) { await until(function () { return netAll().some(function (r) { return !r.old && r.done; }); }, 1500, 30); netAll().forEach(function (r) { if (r.old || !r.done) return; r.old = 1; var Y = r.t && listIn(pj(r.t)); if (Y && Y.arr.length && at(Y.arr[0], pathOf(L.im, Y.arr[0])) != null) A = A.concat(Y.arr); }); } else { await sleep(120); await until(function () { return !busy2(); }, 4000, 60); await dom(); } if (A.length > n0) quiet = Date.now(); E.pct = Math.min(94, E.p0 + E.p1 * A.length / Math.max(1, T)); E.say(E.now + " · " + nf(A.length) + " of " + nf(T) + " rows, read from the screen · " + nf(A.length / ((Date.now() - t0) / 1000)) + " rows/s"); }
     if (!A.length) return; E.L.lp = ["x"]; mkSpec(E, A); await E.setSpec(); for (x = 0; x < A.length; x += 20000) { E.EN.keep("s" + x, { x: A.slice(x, x + 20000) }); addBlk(E, await E.EN.pack(["s" + x], { co: E.ci }), R); } var C = countIt(E, R.b); R.n = C.n; R.goal = T; R.short = Math.max(0, T - C.n); E.twice = E.twice.concat(C.twice);
   }
@@ -1531,9 +1659,10 @@
   }
   // codes whose words were not known, headings whose field was not known: a few of these phones are looked at on the screen once
   async function wordsRun(E, name, R, arr) {
+    if (RPX) return;
     var L = E.L, want = {}, k, s, n = 0, hid, noF, unkN = 0; Object.keys(E.unk).forEach(function (c) { Object.keys(E.unk[c]).forEach(function (s) { if ((L.cols[c] || [])[3] && L.cols[c][3][s] != null) return; var u = E.unk[c][s], im = E.KY[u[0]] && E.KY[u[0]][u[1]]; if (im && R.b.indexOf(u[0]) >= 0 && n < 40) { want[im] = 1; n++; unkN++; } }); });
     if (arr && arr.length) { var st = L.cols.map(function (c, i) { return i; }).filter(function (i) { return STH.test(L.cols[i][0]) && !L.cols[i][3] && L.cols[i][1]; }); st.forEach(function (i) { var D = {}, p = pathOf(L.cols[i][1], arr[0]); arr.forEach(function (o) { var v = at(o, p), im = at(o, pathOf(L.im, o)); s = String(v == null ? "" : v).trim(); if (s && STC.test(s) && !D[s] && n < 40) { D[s] = 1; want[im] = 1; n++; } }); }); noF = L.cols.filter(function (c) { return !c[1]; }); if (noF.length && !L.seekF) { hid = E.SP.cols.filter(function (c) { return c[5]; }); hid.forEach(function (h) { var hw = words(h[1]), p = pathOf(h[1], arr[0]), o; if (n > 45 || !noF.some(function (c) { return words(c[0]).some(function (w) { return w.length > 1 && hw.some(function (x) { return x === w || (w.length > 3 && x.indexOf(w.slice(0, 4)) === 0); }); }); })) return; o = arr.filter(function (r) { var v = at(r, p); return v != null && v !== "" && v !== 0 && v !== false; })[0]; if (o) { want[at(o, pathOf(L.im, o))] = 1; n++; } }); L.seekF = 1; } }
-    var ims = Object.keys(want).filter(function (x) { return IM15.test(x); }).slice(0, 60); if (!ims.length || (E.wr || 0) > 2) return; E.wr = (E.wr || 0) + 1; E.say("Looking up " + ims.length + " phones on vWork's page to learn its words…"); try { await scrCo(E, name); if ((await openRep(E, "i")) === "frame") return; E.dirty = 1; await resetAll(E); await setDemo(E, true); setInput(repBox("i"), ims.join(",")); var S = await pressQuery(E, "Learning vWork's words…"); if (S.R) await colsFrom(E, S.R); else E.log("words: no rows"); } catch (e) { if (e === "stop") throw e; E.log("words: " + String(e && e.message || e).slice(0, 80)); }
+    var ims = Object.keys(want).filter(function (x) { return IM15.test(x); }).slice(0, 60); if (!ims.length || (E.wr || 0) > 2) return; E.wr = (E.wr || 0) + 1; E.say("Looking up " + ims.length + " phones on vWork's page to learn its words…"); try { await scrCo(E, name); if ((await openR(E)) === "frame") return; E.dirty = 1; await resetAll(E); await setDemo(E, true); setInput(repB(), ims.join(",")); var S = await pressQuery(E, "Learning vWork's words…"); if (S.R) await colsFrom(E, S.R); else E.log("words: no rows"); } catch (e) { if (e === "stop") throw e; E.log("words: " + String(e && e.message || e).slice(0, 80)); }
   }
   async function readCo(E, name, R) {
     var L = E.L, J = E.job, q = null, t0 = Date.now(), arr, n; R.how = "direct"; if (!J.slow && L.tp && L.cols && L.cols.length) { try { q = await directQ(E, name); } catch (e) { if (e === "stop" || (e && e.nolab)) throw e; if (e && e.noco) throw e; E.log("direct: " + (e && e.learn ? "learn " + e.learn.join(",") : String(e && e.message || e).slice(0, 90))); E.redo = e && e.learn && e.learn[0] !== "base" ? e.learn : []; if (e && e.learn && e.learn.indexOf("base") >= 0) L.o0 = null; } } if (!q) { R.how = "screen"; q = await screenQ(E, name); }
@@ -1541,23 +1670,24 @@
   }
   // ================= the run =================
   async function companies(E, cos) {   // the wanted companies with vWork's own names; "*" = all of them
+    if (RPX) return ["All India"];   // 👥 one list for the whole country
     cos = (cos || []).filter(Boolean); if (!E.CL) await until(function () { return coCL(E); }, cos.indexOf("*") >= 0 ? 5000 : 900, 50); var lab = (coLabel(E.cos) || {}).name; if (!E.co0 && lab) E.co0 = lab; if (!cos.length) { if (!lab) throw "No state company is chosen"; return [lab]; }
     if (cos.indexOf("*") >= 0) { if (!E.full) { try { var cur = coLabel(E.cos), was = coTexts(E), p = cur && await coOpen(E, function () { var c = coLabel(E.cos) || cur, x = coPop(c) || coNew(E, c, was); return x && x.items.length > 2 ? x : null; }); if (p) { var sb = scrollBox(p.box), y = -1; E.seen = (E.seen || []).concat(p.items.map(function (x) { return x.name; }).filter(isCo)); while (sb && sb.scrollTop !== y) { y = sb.scrollTop; sb.scrollTop += Math.max(60, sb.clientHeight * 0.8); await sleep(60); var q = coPop(coLabel(E.cos) || cur); if (q) E.seen = E.seen.concat(q.items.map(function (x) { return x.name; }).filter(isCo)); } esc0(); if (cur) pressIt(cur.el); await sleep(150); esc0(); } } catch (e) { E.log("companies: " + e); } } cos = coList(E).filter(function (c) { return !/^all$/i.test(c); }); if (!cos.length) throw "vWork's list of state companies couldn't be read"; var kn = lab; cos.sort(function (a, b) { return (coSame(b, kn) ? 1 : 0) - (coSame(a, kn) ? 1 : 0); }); return cos; }
     return cos.map(function (c) { return realCo(E, c); }).filter(function (c, i, a) { return a.indexOf(c) === i; });
   }
   async function invMain(E) {
-    var J = E.job, list, i, R, m; imsHooks(); E.step(3, "Opening vWork…"); if (!(await until(function () { return atTop(E); }, 60000, 40))) throw "vWork didn't open. Please check the login"; mkEng(E); list = E.list || await companies(E, J.cos); E.list = list; invSave(E); if (J.op === "cos") { E.CO = coList(E); return; } if (J.op === "opts") return optsMain(E, list);
+    var J = E.job, list, i, R, m; imsHooks(); E.step(3, "Opening vWork…"); if (!(await until(function () { return atTop(E) || (RPX && onR()); }, 60000, 40))) throw "vWork didn't open. Please check the login"; mkEng(E); list = E.list || await companies(E, J.cos); E.list = list; invSave(E); if (J.op === "cos") { E.CO = coList(E); return; } if (J.op === "opts") return optsMain(E, list);
     for (i = E.RR.length; i < list.length; i++) {
       E.ci = i; E.p0 = 6 + 88 * i / list.length; E.p1 = 88 / list.length; E.pct = Math.round(E.p0); R = { co: list[i], T: -1, n: 0, n0: 0, b: [], ms: 0 }; E.R = R; E.say(list[i] + (list.length > 1 ? " · " + (i + 1) + " of " + list.length + " state companies" : "") + "…");
       try { await readCo(E, list[i], R); } catch (e) { if (e === "stop") { E.RR.push(R); throw e; } m = e && e.noco ? "not in vWork's company list" : e && e.nolab ? "“" + e.nolab[1] + "” is not in vWork's list “" + e.nolab[0] + "”" : String(e && e.message || e || "?").slice(0, 200); R.err = m; if (list.length === 1 || /login/.test(m)) { E.RR.push(R); throw m; } E.log(list[i] + ": " + m); } R.co = E.now || R.co; E.prog = null; E.RR.push(R); invSave(E);
     }
-    if (E.dirty && onRep("i") && !J.app) try { await resetAll(E); } catch (e) { } await coBack(E);
+    if (E.dirty && onR() && !J.app) try { await resetAll(E); } catch (e) { } await coBack(E);
   }
   // the entries of vWork's lists for the BI app: { company: { field: [{ l, v, c }] } }
   async function optsMain(E, list) {
     var J = E.job, L = E.L, K = (J.keys || FD.filter(function (f) { return f.t !== "text" && f.t !== "date"; }).map(function (f) { return f.k; })), nm = list[0], cx = null, need, i, k; E.ci = 0; E.step(10, "Lists of " + nm + "…"); need = K.filter(function (x) { return !L.opt[x] && !(L.src[x] && L.src[x].vk); });
     if (!need.length && L.tp) { cx = await goCo(E, nm); if (cx) { E.now = nm; } } if (need.length || !cx) { E.f = {}; if (need.length) { for (i = 0; i < need.length; i += 6) { E.step(12 + 40 * i / need.length, "Learning vWork's lists…"); try { await train(E, nm, need.slice(i, i + 6)); } catch (e) { if (e === "stop") throw e; E.log("lists: " + (e && e.nolab || e)); } } } else await scrCo(E, nm); cx = {}; E.now = nm; }
-    for (i = 0; i < K.length; i++) { k = K[i]; if (L.opt[k]) continue; E.step(55 + 40 * i / K.length, "Reading vWork's list “" + FK[k].lab + "”…"); try { await fetchList(E, k, cx); } catch (e) { if (e === "stop") throw e; E.log(k + ": " + String(e && e.message || e).slice(0, 60)); } } if (E.dirty && onRep("i")) try { await resetAll(E); } catch (e) { } await coBack(E);
+    for (i = 0; i < K.length; i++) { k = K[i]; if (L.opt[k]) continue; E.step(55 + 40 * i / K.length, "Reading vWork's list “" + FK[k].lab + "”…"); try { await fetchList(E, k, cx); } catch (e) { if (e === "stop") throw e; E.log(k + ": " + String(e && e.message || e).slice(0, 60)); } } if (E.dirty && onR()) try { await resetAll(E); } catch (e) { } await coBack(E);
   }
   function invSave(E) { try { sessionStorage.setItem("__biinv", JSON.stringify({ id: E.id, list: E.list, RR: E.RR, co0: E.co0, born: E.born, nB: E.B.length + (E.b0 || 0), SP: E.SP || null, twice: E.twice, L: E.L, t1: E.t1, fix: E.fix, prog: E.prog || null, restarts: E.restarts })); } catch (e) { } }
   function b64(u) { var s = "", i; for (i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); }
@@ -1578,6 +1708,7 @@
   }
   W.__biInvRun = function (job) {
     try {
+      useRep(job.rep);
       slWake();       var E = W.__biInvE, D1 = W.__biInvDone, S; if (job.op === "keep") { if (!E || !E.B || E.id !== job.of) return out({ s: "err", msg: "The rows are no longer kept in vWork's window" }); if (!E.kp || E.kp !== job.id) { E.kp = job.id; E.out = (job.L || []).map(function (i) { return i - (E.b0 || 0); }).filter(function (i) { return E.B[i] && E.B[i].u; }); E.kpN = E.out.length; } S = partOut(E, { stream: 1 }); return out(S || { s: "done", mode: "inv", op: "keep", id: job.id, n: E.kpN, msg: "✓" }); }
       if (D1 && D1.id === job.id) return out((E && E.id === job.id && partOut(E, job)) || D1); W.__biImsOn = 1; imsHooks();
       if (!E || E.id !== job.id) {

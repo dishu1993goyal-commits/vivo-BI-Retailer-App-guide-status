@@ -11,7 +11,7 @@
     function dshow(v, f) { var d = dp(v), p, b, D; if (!d) return null; p = f.charAt(1) || "/"; b = f.charAt(0); D = d.y + p + d.m + p + d.d; return b === "d" ? D : b === "t" ? d.h + ":" + d.i : b === "s" ? d.h + ":" + d.i + ":" + d.s : b === "m" ? D + " " + d.h + ":" + d.i : D + " " + d.h + ":" + d.i + ":" + d.s; }
     function show(v, c) {   // one value as vWork shows it · c = [heading, field, form of the time, { code: word }]
       if (v == null) return ""; if (typeof v === "object") v = Array.isArray(v) ? v.filter(prim).join(", ") : JSON.stringify(v); var s = String(v).replace(/\s+/g, " ").trim(), d; if (c[3] && c[3][s] != null) return c[3][s]; if (s === "") return "";
-      if (c[2] && /^[dtsmf]/.test(c[2])) { d = dshow(v, c[2]); if (d) return d; } if (c[4] === "t" && (d = dshow(v, "m/"))) return d; if (/^\d{12,13}$/.test(s) && /time|date/i.test(c[0] + c[1])) return dshow(v, "m/") || s; return s;
+      if (c[2] && /^[dtsmf]/.test(c[2])) { d = dshow(v, c[2]); if (d) return d; } if (c[4] === "t" && (d = dshow(v, /^\d{4}[-\/.]\d{1,2}[-\/.]\d{1,2}$/.test(s) ? "d/" : "m/"))) return d; if (/^\d{12,13}$/.test(s) && /time|date/i.test(c[0] + c[1])) return dshow(v, "m/") || s; return s;
     }
     function page(j, sp) {
       var a = at(j, sp.lp), n, C = sp.paths, out = [], k, i, p, f, v, q, d, M, ix, lv, lq, one; if (!Array.isArray(a)) a = []; n = a.length;

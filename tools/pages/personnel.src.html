@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Personnel & user report</title>
+<script src="/bihelper.js?v=15"></script>
+<style>
+/*@@CSS@@*/
+/*@@INC:ims.css@@*/
+/*@@INC:inv.css@@*/
+</style>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">👥</span></div>
+<h1>Personnel information</h1><p>vWork's Personnel information and User list with the same filters, every row and every column. Then summary tables, matrix, dashboard with AI, files and automatic fetches.</p></div>
+<div class="wrap"><div class="sub2" id="rsw" hidden style="margin:0 0 10px"></div><div class="seg" id="seg"></div><div id="view"><div class="loading"><div class="spin"></div>Loading…</div></div></div>
+<div id="bar"></div>
+<script>window.__IVR_REP = /(?:^|[#~&])rep=usr/.test(location.hash) ? "usr" : /(?:^|[#~&])rep=per/.test(location.hash) ? "per" : (function () { try { return JSON.parse(localStorage.getItem("ivr-prep") || "null") === "usr" ? "usr" : "per"; } catch (e) { return "per"; } })();</script>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+/*@@INC:imslib.js@@*/
+/*@@INC:xw.js@@*/
+/*@@INC:inv-base.js@@*/
+/*@@INC:inv-rep.js@@*/
+/*@@INC:inv-form.js@@*/
+/*@@INC:inv-data.js@@*/
+/*@@INC:inv-mx.js@@*/
+/*@@INC:inv-dash.js@@*/
+/*@@INC:per-dash.js@@*/
+/*@@PPVAR:VW_AGENTS,VW_EMIS@@*/
+/*@@INC:inv-api.js@@*/
+/*@@INC:inv-sch.js@@*/
+/*@@INC:inv-use.js@@*/
+/*@@INC:inv-old.js@@*/
+  boot();
+})();
+</script>
+</body>
+</html>
