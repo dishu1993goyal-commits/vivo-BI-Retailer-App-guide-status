@@ -142,7 +142,7 @@ public class MainActivity extends FragmentActivity {
             else if (STATE_APP && profile().optString("state", "").isEmpty()) showPickState();
             else openDashboard();
             refreshProfile();
-            NotifyWorker.schedule(this); if (!STATE_APP) WatchWorker.schedule(this);
+            NotifyWorker.schedule(this); if (!STATE_APP) { WatchWorker.schedule(this); new Thread(() -> InvSched.sync(getApplicationContext(), true)).start(); }   // 📦 automatic fetches
             ui.postDelayed(() -> checkForUpdate(false), 2500);
         } else {
             showLoginScreen(null);
@@ -2764,7 +2764,7 @@ public class MainActivity extends FragmentActivity {
     private static String agentTitle(String pg) {   // 🎛 pages the agents' pop-ups open
         switch (pg) {
             case "agents.html": return "Agent Control Room"; case "relay.html": return "Relay"; case "requestdesk.html": return "Request Desk"; case "portalbot-rescue.html": return "Counter Rescue";
-            case "transferready.html": return "Transfer Ready-Check"; case "interpreter.html": return "Live Interpreter"; case "partnerdev.html": return "Partner Developer Agent"; default: return "BI";
+            case "transferready.html": return "Transfer Ready-Check"; case "interpreter.html": return "Live Interpreter"; case "partnerdev.html": return "Partner Developer Agent"; case "portalbot-inventory.html": return "Inventory report"; case "portalbot-imei.html": return "IMEI search engine"; default: return "BI";
         }
     }
     // The screen stays on while a page needs it (Live Interpreter, the watch station of Counter Rescue), also across its short portal runs
@@ -3462,6 +3462,7 @@ public class MainActivity extends FragmentActivity {
     // vivo portal · Set Product Permission for many partner roles × many models (HO). HO logs in (types the captcha);
     // the app then presses the same buttons a person would. The steps live in assets/vivo_perm.js.
     private boolean inPerm = false, pDone, pStop;
+    static volatile boolean robotBusy;   // 📦 the background fetch waits while the app's own vWork window is open
     private JSONObject pJob;
     private android.widget.FrameLayout pCoverBox; private TextView pCoverTxt; private boolean pQuiet, pShowPortal;   // 🔎 quiet runs: the portal works behind a progress card
     private void pCoverSet(boolean on) { if (pCoverBox != null) pCoverBox.setVisibility(pQuiet && on && !pShowPortal ? View.VISIBLE : View.GONE); }
@@ -3555,6 +3556,7 @@ public class MainActivity extends FragmentActivity {
                 ui.post(page);
                 if (!page.get(2, java.util.concurrent.TimeUnit.SECONDS)) return "blocked";
                 if (inPerm || inUnblock) return "busy";
+                if (InvService.reading && !InvService.waits) return "auto";   // 📦 an automatic fetch reads vWork right now
                 if (job == null || job.length() > 3_000_000) return "bad";
                 JSONObject j = new JSONObject(job);
                 String m = j.optString("mode");
@@ -3588,6 +3590,40 @@ public class MainActivity extends FragmentActivity {
                 ui.post(() -> { pKind = "bot"; showPerm(w, j); });
                 return "ok";
             } catch (Throwable e) { return "bad"; }
+        }
+        /** 📦 rows of the inventory report arrive in portions while vWork is still being read (window.__biBotPart) */
+        @JavascriptInterface public boolean stream() { return true; }
+        @JavascriptInterface public void stop(String id) { ui.post(() -> { if (inPerm && pJob != null && pJob.optString("id").equals(id)) pStop = true; }); }
+        /** ⏰ automatic fetches: is this phone ready for them, and when is the next one? */
+        @JavascriptInterface public String sched() {
+            try {
+                if (STATE_APP) return "{}"; Context c = MainActivity.this; JSONObject n = InvSched.first(c), o = new JSONObject(); boolean vivo = String.valueOf(Build.MANUFACTURER).toLowerCase().matches(".*(vivo|iqoo|bbk).*");
+                o.put("ver", BuildConfig.VERSION_NAME).put("exact", AutoReply.exactOk(c)).put("battery", ((android.os.PowerManager) getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(getPackageName())).put("note", androidx.core.app.NotificationManagerCompat.from(c).areNotificationsEnabled()).put("login", InvService.vault(c, "vwork_login") != null).put("captcha", true).put("vivo", vivo).put("running", InvService.running);
+                if (n != null) o.put("next", n.optLong("at")).put("name", n.optString("name")); return o.toString();
+            } catch (Throwable e) { return "{}"; }
+        }
+        @JavascriptInterface public void schedSync() { if (!STATE_APP) new Thread(() -> InvSched.sync(getApplicationContext(), true)).start(); }
+        @JavascriptInterface public String schedNow(String id) {
+            try {
+                java.util.concurrent.FutureTask<Boolean> page = new java.util.concurrent.FutureTask<>(() -> botPageOk(w)); ui.post(page);
+                if (!page.get(2, java.util.concurrent.TimeUnit.SECONDS) || id == null || !id.matches("[A-Za-z0-9]{4,24}")) return "bad"; InvService.start(getApplicationContext(), id); return "ok";
+            } catch (Throwable e) { return "bad"; }
+        }
+        @JavascriptInterface public void schedFix(String what) {
+            ui.post(() -> {
+                try {
+                    switch (String.valueOf(what)) {
+                        case "battery": startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); break;
+                        case "exact": if (Build.VERSION.SDK_INT >= 31) startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName()))); break;
+                        case "note": if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 7791); else startActivity(new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE", getPackageName())); break;
+                        case "auto": {   // vivo / iQOO: the list of apps that may start by themselves
+                            String[][] L = {{"com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"}, {"com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"}, {"com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"}}; boolean ok = false;
+                            for (String[] x : L) try { startActivity(new Intent().setComponent(new android.content.ComponentName(x[0], x[1])).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); ok = true; break; } catch (Throwable ignored) { }
+                            if (!ok) startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); break;
+                        }
+                    }
+                } catch (Throwable e) { try { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } catch (Throwable ignored) { } }
+            });
         }
         @JavascriptInterface public String pending() {
             try {
@@ -3775,11 +3811,11 @@ public class MainActivity extends FragmentActivity {
     }
     private void showPerm(WebView from, JSONObject job) {
         if (inPerm || inUnblock) return;
-        inPerm = true; pDone = false; pStop = false; pTick = 0; pLast = ""; pPull = false; pTapN = 0;
+        inPerm = true; robotBusy = true; pDone = false; pStop = false; pTick = 0; pLast = ""; pPull = false; pTapN = 0;
         pJob = job; unblockFrom = from;
         uHost = String.valueOf(Uri.parse(job.optString("url")).getHost()).toLowerCase();
         String bmd = job.optString("mode");
-        uVw = "bot".equals(pKind) && ("vw".equals(bmd) || "ai".equals(bmd) || "elog".equals(bmd) || "evd".equals(bmd));   // ✨ vWork AI and 📜 EMI log use the same remembered vWork login
+        uVw = "bot".equals(pKind) && ("vw".equals(bmd) || "ai".equals(bmd) || "elog".equals(bmd) || "evd".equals(bmd) || "inv".equals(bmd));   // ✨ vWork AI, 📜 EMI log and 📦 inventory report use the same remembered vWork login
         uIlog = "bot".equals(pKind) && "ilog".equals(bmd);   // 📜 IMEI Opera Logs: the same remembered vivo-portal login as permissions / unblock
         uCred = "bot".equals(pKind) && !uVw && !uIlog ? null : portalLoad(uCredId()); uTypedU = ""; uTypedP = ""; uTypedH = ""; uOnLogin = false; uAsked = "bot".equals(pKind) && !uVw && !uIlog;
         ViewGroup content = findViewById(android.R.id.content);
@@ -3820,7 +3856,7 @@ public class MainActivity extends FragmentActivity {
                 if (!hjs.isEmpty()) {
                     java.util.Set<String> rules = new java.util.HashSet<>(java.util.Arrays.asList("https://*.vivo.xyz", "https://*.vivo.com", "https://*.vivo.in"));
                     String guard = "vw".equals(bmode) || "ai".equals(bmode) ? "__biVwRun" : extFn(bmode);
-                    androidx.webkit.WebViewCompat.addDocumentStartJavaScript(vivoWeb, "(function(){if(window." + guard + ")return;" + hjs + "})();", rules);
+                    androidx.webkit.WebViewCompat.addDocumentStartJavaScript(vivoWeb, "(function(){if(window." + guard + ")return;" + hjs + ("inv".equals(bmode) ? "\n;window.__biHv='h" + Integer.toHexString(hjs.hashCode()) + "';" : "") + "})();", rules);
                 }
             }
         } catch (Throwable ignored) { }
@@ -3879,7 +3915,14 @@ public class MainActivity extends FragmentActivity {
             String fn = !bot ? "__biPermRun" : extMode(bm) ? extFn(bm) : "__biBotRun";
             String src = !bot ? permScript() : extMode(bm) ? assetJs(extName(bm)) : botScript();
             String hv = "h" + Integer.toHexString(src.hashCode());   // a newer reader replaces an older copy still loaded in the page
-            String js = "(function(){try{if(!window." + fn + "||window.__biH_" + fn + "!=='" + hv + "'){" + src + "\n;window.__biH_" + fn + "='" + hv + "';}return window." + fn + "(" + c + ");}catch(e){return JSON.stringify({s:'wait',msg:String(e&&e.message||e)});}})()";
+            boolean fast = "inv".equals(bm);   // 📦 inventory report: script and job go over once, then only short questions
+            if (fast) {
+                JSONObject o = new JSONObject(); if (pStop) o.put("stop", true); if (c.has("fill")) o.put("fill", c.get("fill")); c.remove("fill"); c.remove("stop");
+                final String full = "window.__biJob=" + c + ";if(!window." + fn + "||window.__biHv!=='" + hv + "'){" + src + "\n;window.__biHv='" + hv + "';}";
+                vivoWeb.evaluateJavascript("(function(){return window." + fn + "&&window.__biHv==='" + hv + "'&&window.__biJob&&window.__biJob.id===" + JSONObject.quote(pJob.optString("id")) + "?1:0})()", v -> { if ("0".equals(v) && vivoWeb != null && inPerm && !pDone) vivoWeb.evaluateJavascript("(function(){try{" + full + "}catch(e){}})()", null); });
+                src = ""; pFast = "(function(){try{if(!window." + fn + "||!window.__biJob)return '{\"s\":\"need\"}';return window." + fn + "(Object.assign(window.__biJob," + o + "));}catch(e){return JSON.stringify({s:'wait',msg:String(e&&e.message||e)});}})()";
+            }
+            String js = fast ? pFast : "(function(){try{if(!window." + fn + "||window.__biH_" + fn + "!=='" + hv + "'){" + src + "\n;window.__biH_" + fn + "='" + hv + "';}return window." + fn + "(" + c + ");}catch(e){return JSON.stringify({s:'wait',msg:String(e&&e.message||e)});}})()";
             vivoWeb.evaluateJavascript(js, v -> {
                 try {
                     if (v == null || "null".equals(v) || pDone || !inPerm || pPull) return;
@@ -3899,8 +3942,13 @@ public class MainActivity extends FragmentActivity {
                         else unblockBanner("🔑 Log in to the vivo portal: type the user ID, password and the captcha, then tap Log In. The app can remember the user ID and password for next time.", "#FFF4E5");
                         return;
                     }
-                    if (uOnLogin) { uOnLogin = false; unblockKeepCookies(); if (!"bot".equals(pKind) || uVw || uIlog) unblockAskSave(); }
-                    if ("wait".equals(s)) return;
+                    if (uOnLogin) { uOnLogin = false; if (uVw) InvService.loginAt = System.currentTimeMillis(); unblockKeepCookies(); if (!"bot".equals(pKind) || uVw || uIlog) unblockAskSave(); }
+                    if ("wait".equals(s) || "need".equals(s)) return;
+                    if ("part".equals(s)) {   // 📦 rows arrive while the reader still works: straight to the BI page
+                        if (unblockFrom != null) unblockFrom.evaluateJavascript("window.__biBotPart&&window.__biBotPart(" + JSONObject.quote(pJob.optString("id")) + "," + JSONObject.quote(msg) + ")", null);
+                        try { unblockBanner("⏳ " + r.optInt("pct") + "%  ·  " + new JSONObject(msg).optString("say", "Taking over the rows…") + "\nKeep the app open.", "#E8F0FE"); } catch (Throwable ignored) { }
+                        return;
+                    }
                     if ("grab".equals(s)) { botGrab(r.optString("url"), r.optString("fname")); return; }
                     if (pGrab) return;
                     pLast = raw;
@@ -3918,8 +3966,9 @@ public class MainActivity extends FragmentActivity {
                 } catch (Throwable ignored) { }
             });
         } catch (Throwable ignored) { }
-        ui.postDelayed(this::permTick, 1500);
+        ui.postDelayed(this::permTick, "bot".equals(pKind) && pJob != null && "inv".equals(pJob.optString("mode")) ? 500 : 1500);
     }
+    private String pFast = "";
     private int pTapN = 0;
     /** One tap inside the portal window, where the tool's own script asks for it because the page doesn't react to scripted presses. Both are measured in widths of the visible page, so a banner that grows meanwhile doesn't move the spot. */
     private void webTap(double x, double yw, int n) {
@@ -3962,7 +4011,7 @@ public class MainActivity extends FragmentActivity {
     }
     private void permClose() {
         if (!inPerm) return;
-        inPerm = false;
+        inPerm = false; robotBusy = false;
         keepScreenNow();
         if (!uOnLogin) unblockKeepCookies();
         CookieManager.getInstance().flush();
@@ -5940,6 +5989,12 @@ public class MainActivity extends FragmentActivity {
             runOnUiThread(() -> Toast.makeText(MainActivity.this,
                     "Download failed, please try again", Toast.LENGTH_LONG).show());
         }
+
+        /** Large files piece by piece (Excel with lakhs of rows): begin → number of the file, add …, end. endQuiet = one of several files, no question afterwards */
+        @JavascriptInterface public String begin(String rawName, String mime) { return BigSave.begin(MainActivity.this, rawName, mimeFor(rawName == null ? "" : rawName, mime)); }
+        @JavascriptInterface public boolean add(String id, String b64) { return BigSave.add(id, b64); }
+        @JavascriptInterface public void end(String id, boolean ok) { BigSave b = BigSave.end(id, ok); if (b != null) runOnUiThread(() -> afterSave(b.uri, b.name, b.type)); }
+        @JavascriptInterface public void endQuiet(String id) { BigSave.end(id, true); }
 
         /** Shop Khata: send a bill (PDF / image) with its message straight to a WhatsApp chat. "1" = this app version can do it. */
         @JavascriptInterface

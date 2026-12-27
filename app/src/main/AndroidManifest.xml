@@ -18,6 +18,10 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- 📦 Automatic fetches of the inventory report: go on while the screen is off or another app is open -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- In-app update: install the newer APK -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Scan the web login QR code -->
@@ -107,6 +111,14 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <!-- 📦 Automatic fetches of the inventory report: exact alarm, then a service with a small notification reads vWork -->
+        <receiver android:name=".InvSched" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <service android:name=".InvService" android:exported="false" android:foregroundServiceType="dataSync" />
         <!-- 🆘 Counter Rescue: quick looks for alerts while the EMI log is being watched -->
         <receiver android:name=".FastCheck" android:exported="false" />
         <receiver android:name=".AgentReminder" android:exported="false">

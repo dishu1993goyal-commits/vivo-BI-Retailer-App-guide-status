@@ -185,12 +185,12 @@ public class NotifyWorker extends Worker {
                         .put("username", user).put("token", token).put("device", (Build.MANUFACTURER + " " + Build.MODEL).trim())
                         .put("ver", BuildConfig.VERSION_NAME);
                 JSONObject res = Net.postAuth(body);
-                if (res != null && res.optBoolean("ok")) { handle(c, n, auth, res); FastCheck.set(c, res.optInt("fast")); return true; }
-                if (res != null) { FastCheck.set(c, 0); return true; }   // logged out: no more quick looks
+                if (res != null && res.optBoolean("ok")) { handle(c, n, auth, res); FastCheck.set(c, res.optInt("fast")); if (!BuildConfig.STATE_APP && res.has("ivr")) InvSched.keep(c, res.optJSONArray("ivr")); return true; }   // 📦 automatic fetches planned on the web portal
+                if (res != null) { FastCheck.set(c, 0); if (!BuildConfig.STATE_APP) InvSched.keep(c, null); return true; }   // logged out: no more quick looks
             } catch (Exception ignored) { }
             return false;
         }
-        FastCheck.set(c, 0);
+        FastCheck.set(c, 0); if (!BuildConfig.STATE_APP) InvSched.keep(c, null);
         return true;
     }
 
