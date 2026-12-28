@@ -8,7 +8,7 @@
   function dashSrc() {
     if (isP()) return pDashSrc();   // 👥 people reports: their own cards (per-dash.js)
     if (isE()) return eDashSrc();   // 💳 EMI validations: their own cards (emi-dash.js)
-    var m = ds(), id = m.id, S0 = Object.assign({ title: dTitle(m), sub: (m.comb ? pl(m.comb.length, "report") + " of " + pl(m.per.length, "state") + " together" + (m.ft.indexOf("different filters") > 0 ? "" : ": " + m.ft.replace(/^.*? together · /, "").replace(/^No filter: everything$/, "all phones")) : ftext(m.f, m.xf).replace(/^No filter: everything$/, "All " + RNS() + " of the report")) + (flt().length ? " · " + flt().map(condT).join(" · ") : "") + ". Read from vWork " + dt(m.at), at: m.at, n: m.n, k: m.K, f: flt(), foot: "Inventory report from vWork, " + dt(m.at), stateOf: mapSt, cmp: CUR.cmp || null,
+    var m = ds(), id = m.id, S0 = Object.assign({ title: dTitle(m), sub: (m.comb ? pl(m.comb.length, "report") + " of " + pl(m.per.length, "state") + " together" + (m.ft.indexOf("different filters") > 0 ? "" : ": " + m.ft.replace(/^.*? together · /, "").replace(/^No filter: everything$/, "all phones")) : ftext(fOf(m), m.xf).replace(/^No filter: everything$/, "All " + RNS() + " of the report")) + (fNow().length ? " · " + fNow().join(" · ") : "") + ". Read from vWork " + dt(m.at), at: m.at, n: m.n, k: m.K, f: flt(), foot: "Inventory report from vWork, " + dt(m.at), stateOf: mapSt, cmp: CUR.cmp || null,
       batch: function (L) { return wk("batch", { id: id, L: L.map(trS) }); }, ai: function (o) { return api(Object.assign({ action: "ivr-ai" }, o)); }, filterText: function (f) { return f.map(condT).join(" · "); },
       qm: qmOf(), rows: function (f, label, card) { dRows(id, f, label, card); } }, srcCo(m)); return m.jn ? jSrc(S0, m) : S0;
   }

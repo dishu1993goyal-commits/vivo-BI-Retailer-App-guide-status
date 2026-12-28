@@ -43,7 +43,19 @@
   function learnOf(k) { if (LRN[k] !== undefined) return Promise.resolve(LRN[k]); if (LRN["~" + k]) return LRN["~" + k]; return (LRN["~" + k] = api({ action: "ivr-learned", rep: k === "inv" ? "" : k }).then(function (r) { if (r.ok) { LRN[k] = r.learn || null; if (REP === k && !G.learn) G.learn = LRN[k]; } delete LRN["~" + k]; return LRN[k]; }, function () { delete LRN["~" + k]; return null; })); }
   function lco() { return REP !== "inv" ? "rep:" + REP : IN.cos.length === 1 && IN.cos[0] !== "*" ? IN.cos[0] : ""; }   // whose lists: one state company, or the whole report
   // 👥 a day span that vWork's screen didn't take: the robot read every row, and the report keeps only these days, as a filter after reading
-  function aftX(a) {
+  // 💳 the same for the EMI report: under which heading its rows hold what the filter asks for. lost = the rows don't show it at all
+  var AFC = { period: /^(system\s*)?(verification|validation)\s*date$/i, channel: /^(retailer\s*)?channel\s*type$/i, product: /^product\s*name$/i };
+  function aftE(a, cols) {
+    return Object.keys(a).filter(function (k) { return a[k]; }).map(function (k) {
+      var w = a[k], n = FN[k] ? FN[k][1] : k, re = AFC[k], c = (cols || []).filter(function (x) { return !x.x && (re ? re.test(x.h) : x.h.toLowerCase() === n.toLowerCase()); })[0], L; if (!c) return { h: n, aft: 1, lost: 1 }; if (!Array.isArray(w)) return Object.assign({ h: c.h, fl: n, aft: 1 }, w);
+      L = w.map(function (x) { return String(typeof x === "string" ? x : x && x.l || "").trim(); }).filter(Boolean); if (!L.length) return null; if (k === "product") return { h: c.h, fl: n, md: L, aft: 1 }; if (/^(late|pre)$/.test(k)) L.slice().forEach(function (l) { if (/^yes$/i.test(l)) L.push("1", "true"); if (/^no$/i.test(l)) L.push("0", "false"); }); return { h: c.h, fl: n, in: L, aft: 1 };
+    }).filter(Boolean);
+  }
+  async function aftMd(m) {   // “X300 Ultra” → the product names of the rows that belong to it
+    for (var i = 0; i < (m.xf || []).length; i++) { var c = m.xf[i], k, r, N, S = {}; if (!c.md || c.in) continue; k = resolveC(c, m, m.at); if (!k) continue; r = await wk("facet", { id: m.id, k: k.k, f: [], top: 20000 }); N = r.L.map(function (x) { return x[0]; }).filter(Boolean); c.md.forEach(function (w) { mdPick(N, w).L.forEach(function (n) { S[n] = 1; }); }); c.in = Object.keys(S); if (!c.in.length) c.in = ["—"]; }
+  }
+  function aftX(a, cols) {
+    if (a && isE()) return aftE(a, cols);
     return a ? Object.keys(a).filter(function (k) { return a[k]; }).map(function (k) { var w = a[k], h = FN[k] ? FN[k][1] : k; if (!Array.isArray(w)) return Object.assign({ h: h, aft: 1 }, w);
       var L = []; w.forEach(function (x) { var l = String(typeof x === "string" ? x : x && x.l || "").trim(), b = l.replace(/\s*[(（].*[)）]\s*$/, ""); if (l) L.push(l); if (b && b !== l) L.push(b); }); return L.length ? (FN[k] && FN[k][2] === "text" && L.length === 1 ? { h: h, q: L[0], aft: 1 } : { h: h, in: L, aft: 1 }) : null; }).filter(Boolean) : [];
   }

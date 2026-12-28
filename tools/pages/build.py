@@ -230,11 +230,16 @@ _ims = open(_R + 'tools/robots/ims.js', encoding='utf-8').read()   # 🔎 IMEI s
 for _k, _v in (('/*@@IMSLIB@@*/', open(_R + 'tools/pages/inc/imslib.js', encoding='utf-8').read().rstrip() + '\n' + open(_R + 'tools/pages/inc/imtlib.js', encoding='utf-8').read().rstrip()), ('/*@@IMT@@*/', open(_R + 'tools/robots/imt.js', encoding='utf-8').read().rstrip() + '\n  // ---------- the site\'s own Excel reader (netlify/lib/xlsx-stream.mjs)\n' + _xs.split('\n', 1)[1].replace('window.XLSXS = ', 'W.__biXL = ').rstrip())):
     if _ims.count(_k) != 1: raise SystemExit('ims.js: ' + _k + ' not found')
     _ims = _ims.replace(_k, _v)
+_nc = lambda x: re.sub(r'(?m)^[ \t]*//.*\n', '', x)   # the parts put into vivo_evd.js go in without their comment lines: the app takes at most 400,000 bytes
 _t = open(_R + 'vivo_evd.js', encoding='utf-8').read()
 if _t.count('/*@@SEL*/') != 1: raise SystemExit('vivo_evd.js: /*@@SEL*/ … /*@@SELEND*/ not found')
-_sel = open(_R + 'tools/robots/sel.js', encoding='utf-8').read().replace('  /*@@MDLIB@@*/', open(_R + 'tools/pages/inc/mdlib.js', encoding='utf-8').read().rstrip()); _t = re.sub(r'/\*@@SEL\*/[\s\S]*?/\*@@SELEND\*/', lambda m: '/*@@SEL*/\n' + _sel.rstrip() + '\n  /*@@SELEND*/', _t, count=1)   # ☑ lists of the filters: open, search, tick
+_sel = open(_R + 'tools/robots/sel.js', encoding='utf-8').read().replace('  /*@@MDLIB@@*/', open(_R + 'tools/pages/inc/mdlib.js', encoding='utf-8').read().rstrip()); _t = re.sub(r'/\*@@SEL\*/[\s\S]*?/\*@@SELEND\*/', lambda m: '/*@@SEL*/\n' + _nc(_sel).rstrip() + '\n  /*@@SELEND*/', _t, count=1)   # ☑ lists of the filters: open, search, tick
+if _t.count('/*@@HEADS*/') != 1: raise SystemExit('vivo_evd.js: /*@@HEADS*/ … /*@@HEADSEND*/ not found')
+_hd = open(_R + 'tools/pages/inc/inv-heads.js', encoding='utf-8').read(); _hd = _hd[:_hd.index('  // the same with IC')]; _hd = re.sub(r'(?m)^  var IHEADS = .*$', '  var IHEADS = [];', _hd, count=1); _hd = _nc(_hd)   # 🏷 which field stands under which heading (only the EMI report's headings are needed here)
+_t = re.sub(r'/\*@@HEADS\*/[\s\S]*?/\*@@HEADSEND\*/', lambda m: '/*@@HEADS*/\n' + _hd.rstrip() + '\n  /*@@HEADSEND*/', _t, count=1)
 if _t.count('/*@@IMS*/') != 1: raise SystemExit('vivo_evd.js: /*@@IMS*/ … /*@@IMSEND*/ not found')
-_t = re.sub(r'/\*@@IMS\*/[\s\S]*?/\*@@IMSEND\*/', lambda m: '/*@@IMS*/\n' + _ims.rstrip() + '\n  /*@@IMSEND*/', _t, count=1); open(_R + 'vivo_evd.js', 'w', encoding='utf-8').write(_t)
+_t = re.sub(r'/\*@@IMS\*/[\s\S]*?/\*@@IMSEND\*/', lambda m: '/*@@IMS*/\n' + _nc(_ims).rstrip() + '\n  /*@@IMSEND*/', _t, count=1); open(_R + 'vivo_evd.js', 'w', encoding='utf-8').write(_t)
+if len(_t.encode('utf-8')) > 398000: raise SystemExit('vivo_evd.js is too big for the app: ' + str(len(_t.encode('utf-8'))))
 for _f in ['vivo_ai.js', 'vivo_vw.js', 'vivo_bot.js', 'vivo_imq.js', 'vivo_mail.js', 'vivo_perm.js', 'vivo_ubl.js', 'vivo_ilog.js', 'vivo_elog.js', 'vivo_evd.js', 'vivo_mcfg.js', 'pc_capture.js']:
     _sh.copyfile(_R + _f, _R + 'ext/vwork/' + _f)
 for _zn in ['vivo-bi-helper.zip', 'vivo-bi-vwork-helper.zip']:

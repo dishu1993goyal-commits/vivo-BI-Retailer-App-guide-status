@@ -137,7 +137,6 @@
   function scrollBox(dd) { if (!dd.querySelectorAll) return null; var c = [dd].concat([].slice.call(dd.querySelectorAll(".rc-virtual-list-holder,.el-scrollbar__wrap,.el-select-dropdown__wrap,.vxe-select-option--wrapper,ul,div"))); return c.filter(function (e) { return e.scrollHeight > e.clientHeight + 8; })[0] || null; }
   function closeDrop() { esc0(); }
   /*@@SEL*/
-  // ================= ☑ lists of vWork's filters: open, search, tick (tools/robots/sel.js — put into vivo_evd.js by tools/pages/build.py; vivo_inv.js takes it from there) =================
   function flo(e) { var s; try { s = (e.ownerDocument.defaultView || W).getComputedStyle(e).position; } catch (x) { return false; } return s === "absolute" || s === "fixed"; }
   function floats() { var L = []; docs().forEach(function (d) { [].forEach.call(d.querySelectorAll("body > *,body > * > *,[class*=pop],[class*=dropdown],[class*=overlay],[class*=trigger],[class*=picker],[class*=panel],[class*=select],[class*=menu],[role=listbox],[role=tree],[role=dialog]"), function (e) { if (L.indexOf(e) < 0 && vis(e) && flo(e)) L.push(e); }); }); return L; }
   async function openBox(E, b, need) {   // presses a filter box until its list (or calendar) is open → the floating frame
@@ -175,13 +174,10 @@
     for (k = 0; k < S.length; k++) { pressIt(S[k][1].isConnected ? S[k][1] : (rowFor(p, lab) || r).el, S[k][0]); if (await until(function () { return ok() || bx(); }, k ? 420 : 520, 35)) return true; } if (await realTap(r.cb && vis(r.cb) ? r.cb : r.el)) return !!(await until(function () { return ok() || bx(); }, 900, 40)); return false;
   }
   function okBtn(p) { return [].filter.call(p.querySelectorAll("button,[role=button],a,span"), function (e) { return vis(e) && /^(confirm|ok|sure|apply|确定|确认)$/i.test(txt(e)); })[0] || null; }
-  // ---------- 📱 Select product: “X300 Ultra, X200 FE” → one model after the other, every entry of the model is ticked, as a person does it
-  // a model's name in one form: small letters, one space, normal brackets, without “vivo” in front
   function mdT(s) { return String(s == null ? "" : s).toLowerCase().replace(/[（［]/g, "(").replace(/[）］]/g, ")").replace(/[\s\u00a0]+/g, " ").replace(/\s*([(+)_])\s*/g, "$1").trim().replace(/^vivo (?=\S)/, ""); }
   function mdSplit(v) {   // “X300 Ultra, X200 FE” (also with ; or new lines) → the single models, each once. A comma inside brackets stays
     var out = [], seen = {}; (Array.isArray(v) ? v : [v]).forEach(function (x) { var l = String(x && x.l != null ? x.l : x == null ? "" : x), cur = "", d = 0; l.split("").concat(",").forEach(function (c) { if (/[(（]/.test(c)) d++; else if (/[)）]/.test(c)) d = Math.max(0, d - 1); if (/[\n;；]/.test(c) || (/[,，、]/.test(c) && !d)) { cur = cur.replace(/\s+/g, " ").trim(); if (cur && !seen[mdT(cur)]) { seen[mdT(cur)] = 1; out.push(cur); } cur = ""; } else cur += c; }); }); return out;
   }
-  // how well an entry belongs to the wanted model: 0 the same text · 1 this model (then only a bracket, “_” or the end: X200 is not X200 Pro) · 2 the same with 5G behind it · 3 the text as whole words · 4 all its words in this order · 9 no
   function mdFit(name, want) {
     var a = mdT(name), w = mdT(want), i, c, A, B, k = 0; if (!a || !w) return 9; if (a === w) return 0; var end = function (s) { return s === "" || /^[(_\[\/]/.test(s) || /[)\]]$/.test(w) || (/_/.test(w) && /^\W/.test(s)); };
     if (a.indexOf(w) === 0) { c = a.slice(w.length); if (end(c)) return 1; if (/^ ?[45]g\b/.test(c) && end(c.replace(/^ ?[45]g/, ""))) return 2; }
@@ -194,7 +190,6 @@
   function mdAsk(want) { var w = String(want).replace(/\s+/g, " ").trim(), v = w.replace(/^vivo\s+(?=\S)/i, ""), m = v.split(/\s*[(（_]/)[0].trim(), br = /^[^)）]*[)）]/.exec(v), L = [v, w, br ? br[0] : "", m, m.split(" ").slice(0, 2).join(" "), m.split(" ")[0]]; return L.filter(function (x, i) { return x.length > 1 && L.indexOf(x) === i; }); }   // the texts to search with, the exact one first
   function cntOf(p) { var m = /select\s*all\s*[(（]?\s*(\d+)\s*\/\s*(\d+)/i.exec(txt(p)), e; if (m) return [+m[1], +m[2]]; e = [].filter.call(p.querySelectorAll("span,div,label,em,b"), function (x) { return !x.childElementCount && /^\(?\s*\d+\s*\/\s*\d+\s*\)?$/.test(String(x.textContent || "")) && vis(x); })[0]; m = e && /(\d+)\s*\/\s*(\d+)/.exec(e.textContent); return m ? [+m[1], +m[2]] : null; }   // “Select all(3/18)” → [3, 18]
   function spinIn(p) { return [].some.call(p.querySelectorAll("[class*=spin],[class*=loading],[class*=loader]"), function (e) { return vis(e) && !/icon-hover/.test(cls(e)); }); }
-  // types a text into the search box of an open list and waits for the answer to exactly this text (vWork asks its server after every key press: the list on the screen can still be the one of the text before)
   async function askList(E, p, b, text, tree) {
     var sk = seekIn(p, b), low = text.toLowerCase(), t0, sig, sig0, since = 0, R, sigOf = function () { R = rowsOf(p).filter(function (x) { return !NOOPT.test(x.t); }); return R.map(function (x) { return x.t; }).join("|") + "#" + cntOf(p); }, asked = function () { return netAll().filter(function (r) { var s = (r.b || "") + " " + r.u; return r.at >= t0 - 3 && (s + " " + dec(s)).toLowerCase().indexOf(low) >= 0; }); };
     if (!sk) return false; if (sk.value === text) { setInput(sk, ""); await sleep(60); } sig = sig0 = sigOf(); t0 = Date.now(); setInput(sk, text);
@@ -227,7 +222,6 @@
     for (i = 0; i < W2.length; i++) { if (!p.isConnected || !vis(p)) { b = boxOf() || b; p = await openBox(E, b); if (!p) break; } if (say) say(W2[i], i, out); out.push(await oneMod(E, p, b, W2[i], H)); }
     if (p && p.isConnected && vis(p)) { ok = okBtn(p); if (ok) pressIt(ok); await closeBox(p, b); } return out;
   }
-  // other lists (Company, Finance Company, Yes/No …): every value searched by its name and ticked → the values that vWork's list doesn't have, or null when the list doesn't open
   async function pickVals(E, boxOf, W2, say) {
     var b = boxOf(), p = null, k, i, r, t, miss = [], H = {}, w, find = function (x) { var R = rowsOf(p).filter(function (y) { return !y.dis && !NOOPT.test(y.t); }), l = x.toLowerCase(); return R.filter(function (y) { return y.t.toLowerCase() === l; })[0] || rowFor(p, x) || R.filter(function (y) { return y.t.toLowerCase().indexOf(l) >= 0; })[0] || null; }, open1 = async function () { for (var q = 0; q < 3; q++) { b = boxOf() || b; p = b && await openBox(E, b); if (p) { await until(function () { return rowsOf(p).filter(function (y) { return !NOOPT.test(y.t); }).length; }, 5000, 50); return p; } await sleep(300); } return null; };
     if (!(await open1())) return null; for (i = 0; i < W2.length; i++) {
@@ -237,6 +231,72 @@
     if (p && p.isConnected && vis(p)) { k = okBtn(p); if (k) pressIt(k); await closeBox(p, b); } return miss;
   }
   /*@@SELEND*/
+  /*@@HEADS*/
+  var IHEADS = [];
+  var IHEAD0 = IHEADS, EHEADS = "Company=company name;state company;branch company name;agent company name;agency name=tx|IMEI=imei;imei 1;serial code;serial=im|IMEI2=imei 2=im2|Product Series=product series;product series name;series name=tx|Model=model name;model;phone model=tx|Model Series=model series;model series name;model version=tx|Product name=product name;product sku name;product full name=sku|Colors=color;colour;colors;color name=tx|Store code=store code=sc|Store name=store name=sn|Business status=business status;stock status;imei status=st|Area=area name;area;sale area name=tx|Channel type=channel type;retailer channel type=ch|Recommended Retail Price=recommended retail price;retail price;rrp;price=tx|Price Band B=price band b;price band=tx|Cellphone Type=cellphone type;phone type;mobile type=tx|RetailerName=retailer name=rn|RetailerCode=retailer code;retailer number=rc|Retailer status=retailer status=tx|Retailer address=retailer address=tx|Retailer GST=retailer gst;gst number;gstin=tx|Store address=store address=tx|EMI partner code=emi partner code=tx|EMI partner name=emi partner name=tx|Activation Date=activation date;active date=t|Upload date=upload date;sale upload date=t|Upload time=upload time;sale upload time=tx|Finance Company=finance company;finance company name;financial company=tx|Partner=partner;partner name=tx|Partner Category=partner category;partner type=tx|Scheme=scheme;scheme name;scheme code=tx|Confidential File_Scheme=confidential file scheme;confidential scheme=tx|Scheme Type=scheme type=tx|Tenure=tenure;emi tenure=tx|Invoice Amount=invoice amount;invoice value=tx|Finance amount=finance amount;loan amount=tx|MBD% (with GST)=mbd gst;mbd rate;mbd=tx|Machine Fee=machine fee=tx|Cashback Rs. (vivo)=cashback vivo;cashback amount;cashback=tx|Subvention Amount with GST=subvention amount gst;subvention amount;subvention=tx|Total Cost=total cost=tx|System verification date=system verification date;verification date;validation date;verify date=t|Validation Time=validation time;verification time;verify time=tx|Upgrade Partner Name=upgrade partner name=tx|Registration Date(Upgrade)=upgrade registration date;upgrade register date=t|Old Phone Brand=old phone brand;old brand=tx|Old Phone Model=old phone model;old model=tx|V-shield Partner Name=v shield partner name;vshield partner name=tx|Registration Date(vshield)=v shield registration date;vshield registration date=t|Plan Value=plan value=tx|Model1=model 1;bundle model 1=tx|Model2=model 2;bundle model 2=tx|Late Activation Ageing=late activation ageing;late activation aging;activation ageing=tx|Late Activation=late activation;late activation flag=yn|Pre Activation=pre activation;pre activation flag=yn|Agent code=agent code=tx".split("|").map(function (s) { s = s.split("="); return [s[0], s[1].split(";"), s[2]]; });
+  function IHSET(k) { IHEADS = k === "emi" ? EHEADS : IHEAD0; }   // which report's headings are the known ones now
+  var IHW = {
+    st: ["In stock", "Sold", "Returned to factory", "Replaced", "Inventory loss completed", "Frozen", "In transit", "Swap out"], bg: ["Activated", "Not activated"], at: ["Market", "State", "Zone", "District", "Sub District", "Town & Village", "Area"],
+    cat: ["Mobile Phone", "Self-produced goods", "Smart terminal", "Gifts"], br: ["vivo", "iQOO", "The third party"]
+  };
+  function likeW(s, kd) {   // a code that nearly spells one of the known words: IN_STOCK → In stock, RETURN_FACTORY → Returned to factory
+    s = String(s).toLowerCase(); if (!/^[a-z]{2,}([_\- ][a-z]+)*$/.test(s) || s.length < 4) return ""; var eq = (IHW[kd] || []).filter(function (w) { return w.toLowerCase().replace(/[^a-z]/g, "") === s.replace(/[^a-z]/g, ""); })[0]; if (eq) return eq; if (kd === "st" && /^(sale|saled|sales|sold|selled|has_sold|already_sold)$/.test(s)) return "Sold"; if (kd === "bg") return /^(not|un|in|no|non)[_\- ]?activ/.test(s) ? "Not activated" : /^(has_|is_|already_)?activ/.test(s) ? "Activated" : ""; var T = s.split(/[_\- ]/), C = (IHW[kd] || []).filter(function (w) { var W = w.toLowerCase().split(/[^a-z]+/); return T.every(function (t) { return W.some(function (x) { return x === t || (t.length > 3 && x.indexOf(t.slice(0, Math.max(4, t.length - 2))) === 0); }); }); }); return C.length === 1 ? C[0] : "";
+  }
+  function niceF(k) { var s = String(k).replace(/b2b/ig, "B2b").replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").replace(/[._\-]+/g, " ").toLowerCase().trim().replace(/\b(id|imei|sku|md|b2b|meid|sn)(\d?)\b/g, function (x) { return x.toUpperCase(); }); return s.charAt(0).toUpperCase() + s.slice(1); }   // salesAreaType → Sales area type
+  function invHeads(K, V, o) {
+    o = o || {}; var SY = {}, W1 = {}, F, out = [], used = {}, done = {}, N = (V[0] || []).length, low = function (s) { return String(s).toLowerCase().replace(/[^a-z0-9]/g, ""); };
+    ("name:name nm desc description title label names cn en fullname|code:code no num number cd nos codes|id:id ids uuid pk guid|time:time date dt datetime at times ts|type:type kind attr attribute nature types property|status:status stat sts|flag:flag mark yn is whether tag has|1:1 i first one primary top fst yi|2:2 ii second two secondary snd er|user:user person people staff employee emp worker man operator usr|" +
+     "category:category categories cate class classify|product:product products prod sku goods good item commodity spu|model:model models|warehouse:warehouse wh whs depot depository repository house|stock:stock inventory inv subinv|organization:organization org organisation|sale:sale sales sell sold selling|active:active activate activated activation act|background:background backend bg back|business:business biz busi|upload:upload uploader uploaded|reporter:reporter report reported promoter seller salesman saler guide vba|" +
+     "area:area areas|region:region regions|agent:agent agents agency|retailer:retailer retailers dealer dealers customer customers cust client rtl|store:store stores shop shops terminal outlet|machine:machine phone mobile device handset equipment|demo:demo prototype sample|md:md mds distributor distributors|sub:sub|imei:imei imeis|serial:serial sn|meid:meid|remark:remark remarks memo note notes comment comments|material:material materiel mat|box:box carton case|ship:ship shipment shipping delivery|factory:factory|" +
+     "account:account acct acc|post:post position|job:job|last:last latest recent newest|operate:operate operation oper opt update updated modify modified change changed|brand:brand brands|system:system sys os rom|version:version ver|btob:btob|refurbish:refurbish refurbished refurb renew renewed renovate renovated reconditioned|channel:channel chan channels|key account:ka|key:key|quality:quality qualified|company:company corp|registration:registration reg register registered|full:full|smd:smd").split("|").forEach(function (x) { x = x.split(":"); x[1].split(" ").forEach(function (w) { SY[w] = x[0]; }); });
+    SY.smd = "sub md"; "level lv lvl lev l the corresponding current cur for of by belong belongs to from in info vo dto str txt text show real vivo my own record and".split(" ").forEach(function (w) { SY[w] = ""; }); "name code time type status flag user id job ship full version factory machine".split(" ").forEach(function (w) { W1[w] = 1; });
+    function seg(w, d) { if (SY[w] !== undefined) return SY[w]; if (w.length < 4 || d > 3) return null; for (var i = w.length - 2; i > 1; i--) { var a = SY[w.slice(0, i)], b; if (a === undefined || (i < 3 && !/^(wh|md|ka)$/.test(w.slice(0, i)))) continue; b = seg(w.slice(i), d + 1); if (b !== null) return (a + " " + b).trim(); } return null; }
+    function wd(s) { var T = {}; String(s).replace(/b2b/ig, " btob ").replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").replace(/([A-Za-z])(\d)/g, "$1 $2").replace(/(\d)([A-Za-z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/).forEach(function (w) { if (!w) return; var c = seg(w, 0); (c === null ? w : c).split(" ").forEach(function (x) { if (x) T[x] = 1; }); }); return T; }
+    function wsum(T) { return Object.keys(T).reduce(function (s, w) { return s + (W1[w] ? 1 : 2); }, 0); }
+    var LS = {}, last = function (k) { return String(k).split(".").pop(); }; K.forEach(function (k) { LS[last(k)] = (LS[last(k)] || 0) + 1; });
+    F = K.map(function (k, i) {   // what a field looks like. emi.partner = a field in a group: its own name counts, unless that says nothing by itself (store.name)
+      var D = {}, L = [], n = 0, c, T = wd(/\./.test(k) && LS[last(k)] === 1 && !/^(name|code|id|no|num|number|type|time|date|status|value|label|desc|key|title|text|flag)$/i.test(last(k)) ? last(k) : k), p = function (re) { return L.length ? L.filter(function (s) { return re.test(s); }).length / L.length : 0; }; (V[i] || []).forEach(function (v) { v = String(v == null ? "" : v).trim(); if (v === "" || v === "-") return; n++; if (!D[v]) { D[v] = 0; L.push(v); } D[v]++; });
+      c = { i: i, k: k, T: T, L: L, D: D, n: n, p: p, dt: p(/^\d{4}[-\/.]\d{1,2}[-\/.]\d{1,2}|^1[5-9]\d{8}(\d{3})?$/), dg: p(/^\d+$/), sp: p(/\s|[()（]/), co: p(/\b(pvt|private|ltd|limited|llp)\b|[(（]national[)）]/i) }; if (T.name && (T.type || T.status || T.flag || T.time || T.code)) { delete T.name; c.nm = 1; } if (!(T.name || T.code || T.id || T.time || T.type || T.status || T.flag)) c.im = 1; return c;
+    });
+    var few = function (f, n) { return f.L.length <= n && f.L.every(function (s) { return s.length < 26; }); }, inW = function (f, k) { return f.p(new RegExp("^(" + IHW[k].map(function (w) { return w.replace(/[&]/g, "."); }).join("|") + ")", "i")); }, cd = function (f) { return f.sp > 0.2 || f.dt > 0.5 ? -1 : 0.1; };
+    var KIND = {
+      im: function (f) { return f.i === o.im ? 1 : -1; }, im2: function (f) { return f.i === o.im ? -1 : f.p(/^\d{15}$/) > 0.8 ? 1 : f.n ? -1 : 0; }, t: function (f) { return !f.n ? 0 : f.dt > 0.9 ? 0.4 : -1; }, sku: function (f) { return !f.n ? 0 : f.p(/[(（]\s*\d+\s*\+\s*\d+\s*[GT]|_EX\s/i) > 0.4 ? 1 : f.dg > 0.5 || f.dt > 0.5 ? -1 : 0; },
+      wh: function (f) { return !f.n ? 0 : f.p(/warehouse|inventory|location/i) > 0.4 ? 1 : f.dg > 0.5 || f.sp < 0.2 ? -1 : 0; }, rn: function (f) { return !f.n ? 0 : f.p(/\(retailer\)$/i) > 0.4 ? 1 : f.p(/\((store|account)\)$|warehouse$/i) > 0.4 || f.sp < 0.2 ? -1 : 0; }, sn: function (f) { return !f.n ? 0 : f.p(/\(store\)$/i) > 0.4 ? 1 : f.p(/\((retailer|account)\)$|warehouse$/i) > 0.4 || f.sp < 0.2 ? -1 : 0; },
+      rc: function (f) { return !f.n ? 0 : f.p(/^[A-Z&]{2,5}R\d{3,}$/) > 0.6 ? 1 : cd(f); }, sc: function (f) { return !f.n ? 0 : f.p(/^[A-Z&]{2,5}D\d{3,}$/) > 0.6 ? 1 : cd(f); }, md: function (f) { return !f.n ? 0 : f.p(/^[A-Z&]{2,5}MD\d{2,}$/) > 0.6 ? 1 : cd(f); }, pc: function (f) { return !f.n ? 0 : f.p(/^\d{6,10}$/) > 0.8 ? 0.5 : cd(f); },
+      cd: function (f) { return f.n ? cd(f) : 0; }, num: function (f) { return !f.n ? 0 : f.p(/^\d{5,12}$/) > 0.8 ? 0.4 : cd(f); }, box: function (f) { return !f.n ? 0 : f.i === o.im || f.p(/^\d{15}$/) > 0.8 ? -1 : f.p(/^\d{16,24}$/) > 0.8 ? 1 : cd(f); }, ac: function (f) { return !f.n ? 0 : f.p(/^ACT/i) > 0.6 ? 1 : cd(f); }, wn: function (f) { return !f.n ? 0 : f.p(/^WH/i) > 0.6 ? 1 : cd(f); },
+      co: function (f) { return !f.n ? 0 : f.co > 0.6 || (o.co && f.L.some(function (s) { return low(s) === low(o.co); })) ? 1 : f.dg > 0.5 || f.dt > 0.5 ? -1 : -0.2; }, nm: function (f) { return !f.n ? 0 : f.dg > 0.6 || f.dt > 0.5 ? -1 : f.p(/^[A-Z]{1,3}$/) > 0.9 ? -0.3 : 0.1; }, tx: function (f) { return f.n && f.dt > 0.5 ? -1 : 0; },
+      cat: function (f) { return !f.n ? 0 : inW(f, "cat") > 0.6 ? 1 : f.L.length > 25 ? -1 : f.dg > 0.5 || f.sp === 0 ? -0.5 : 0; }, st: function (f) { return !f.n ? 0 : inW(f, "st") > 0.7 ? 1 : few(f, 14) ? 0 : -1; }, bg: function (f) { return !f.n ? 0 : f.p(/^(not\s*|un)?activated$/i) > 0.9 ? 1 : few(f, 4) ? 0.1 : -1; }, yn: function (f) { return !f.n ? 0 : f.p(/^(0|1|true|false|y|n|yes|no|是|否)$/i) === 1 ? 0.4 : -1; },
+      mt: function (f) { return !f.n ? 0 : f.p(/^\w+ (phone|device|machine)$/i) > 0.6 && f.p(/^(good|bad)/i) === 0 ? 1 : few(f, 20) ? 0 : -1; }, ps: function (f) { return !f.n ? 0 : f.p(/^(good|bad|defective|scrap)\b/i) > 0.6 ? 1 : few(f, 20) ? 0 : -1; }, br: function (f) { return !f.n ? 0 : inW(f, "br") > 0.7 && f.sp < 0.3 ? 1 : few(f, 20) && f.dg < 0.5 ? 0 : -0.8; }, os: function (f) { return !f.n ? 0 : f.p(/\bos\b|android|funtouch|origin/i) > 0.6 ? 1 : f.L.length > 40 ? -1 : 0; },
+      at: function (f) { return !f.n ? 0 : inW(f, "at") === 1 ? 1 : few(f, 14) ? (f.p(/^[A-Z]{1,2}$|^\d+$/) > 0.9 ? -0.3 : 0) : -1; }, ch: function (f) { return !f.n ? 0 : f.p(/trade|\b[A-Z]?KA\b|\bEKA|online|e-?com/i) > 0.6 ? 1 : few(f, 30) ? (f.dg > 0.5 ? -0.3 : 0) : -1; }, me: function (f) { return !f.n ? 0 : f.p(/^[A-F0-9]{14}$/i) > 0.8 ? 1 : -1; }
+    }, ONLY = { sku: 1, rn: 1, rc: 1, sc: 1, md: 1, box: 1, ac: 1, wn: 1, br: 1, os: 1, ch: 1, cat: 1, mt: 1, ps: 1, at: 1, st: 1, bg: 1, wh: 1, im2: 1, me: 1 };
+    var HL = IHEADS.slice(), n0 = low; if (o.heads && o.heads.length) HL = o.heads.map(function (h) { return IHEADS.filter(function (x) { return n0(x[0]) === n0(h); })[0] || [h, null, "tx"]; });
+    HL = HL.map(function (h, q) { return { q: q, h: h[0], k: h[2], A: h[1] ? h[1].map(function (a) { return wd(a); }) : [wd(h[0])] }; });
+    function nameP(f, A, q) {   // how well the words of the name fit, 0 … 1
+      var T = f.T, a = Object.keys(A), m = 0, lost = 0, s, g = function (w) { return !!T[w]; }; if (T.id) return 0; if (!!A.time !== !!T.time) return 0; if ((A.name && T.code) || (A.code && (T.name || T.type || T.status))) return 0; if ((T["1"] && A["2"]) || (T["2"] && !A["2"]) || (A["2"] && !T["2"])) return 0; if (!!A.sub !== !!T.sub) return 0;
+      a.forEach(function (w) { if (g(w) || (w === "name" && f.im)) m += W1[w] ? 1 : 2; else if (!W1[w]) lost++; }); s = m / (wsum(A) + Object.keys(T).reduce(function (n, w) { return n + (A[w] ? 0 : W1[w] ? 0.6 : 1.6); }, 0)); if (lost) s *= 0.6; if (A.code && !T.code) s *= 0.85; return s - q * 0.02;
+    }
+    Object.keys(o.have || {}).forEach(function (i) { var h = HL.filter(function (x) { return n0(x.h) === n0(o.have[i]); })[0]; used[i] = 1; if (h) { done[h.q] = 1; out.push([+i, h.h, 1, 0, h.q, h.k]); } else out.push([+i, o.have[i], 1, 0, 900 + out.length, ""]); });
+    var P = []; HL.forEach(function (h) { if (done[h.q]) return; F.forEach(function (f) { if (used[f.i]) return; var v = KIND[h.k](f), m = 0; if (v <= -0.8) return; h.A.forEach(function (A, q) { m = Math.max(m, nameP(f, A, q)); }); if (h.k === "im") m = 1; if (h.k === "st" && v < 1 && Object.keys(f.T).length < 2 && f.L.length < 2) m *= 0.6; if (m >= 0.72 || (m >= 0.5 && v >= 0.4) || (v === 1 && m >= 0.3)) P.push({ h: h, f: f, m: m, v: v, s: m + (v > 0 ? 0.35 * v : 0.8 * v) + (f.nm && v === 1 ? 0.03 : 0) + (f.n ? 0.02 : 0) }); }); });
+    P.sort(function (a, b) { return b.s - a.s || a.h.q - b.h.q; }); P.forEach(function (x) { if (done[x.h.q] || used[x.f.i]) return; done[x.h.q] = used[x.f.i] = 1; out.push([x.f.i, x.h.h, Math.max(0.3, Math.min(1, x.m >= 0.9 ? 1 : x.m + (x.v === 1 ? 0.3 : 0))), 0, x.h.q, x.h.k]); });
+    HL.forEach(function (h) {   // by the values alone: only where they can't be anything else, the fullest field first
+      if (done[h.q] || !(ONLY[h.k] || h.h === "Store name" || h.h === "Level I agent")) return; var C = F.filter(function (f) { return !used[f.i] && !f.T.id && KIND[h.k](f) === 1; }).sort(function (a, b) { return (h.k === "sku" ? b.L.length - a.L.length : 0) || b.n - a.n; })[0]; if (C) { done[h.q] = used[C.i] = 1; out.push([C.i, h.h, 0.6, 0, h.q, h.k]); }
+    });
+    ["act:Background activation time", "sale:First sales time"].forEach(function (x) { var k = x.split(":")[0], h = HL.filter(function (y) { return y.h === x.split(":")[1]; })[0], r = o[k], C; if (!h || done[h.q] || !r || !r[0]) return; C = F.filter(function (f) { return !used[f.i] && f.n === N && f.dt > 0.95 && f.L.every(function (s) { var d = /^\d{13}$/.test(s) ? new Date(+s + 198e5).toISOString().slice(0, 10) : s.slice(0, 10).replace(/[\/.]/g, "-"); return d >= r[0] && d <= r[1]; }); }); if (C.length === 1) { done[h.q] = used[C[0].i] = 1; out.push([C[0].i, h.h, 0.7, 0, h.q, h.k]); } });
+    var by = function (h) { var x = out.filter(function (y) { return n0(y[1]) === n0(h); })[0]; return x ? x[0] : -1; }, A1 = by("Background activation time"), S1 = by("First sales time"), full = function (i, r) { var v = V[i][r]; return v != null && v !== "" && v !== "-"; };
+    out.forEach(function (c) {
+      var f = F[c[0]], M = {}, n = 0; if (!f || !f.L.length) return; if (c[5] === "yn") [["0", "1"], ["false", "true"], ["N", "Y"], ["n", "y"], ["否", "是"]].forEach(function (z) { if (f.L.some(function (s) { return s === z[0] || s === z[1]; })) { M[z[0]] = "No"; M[z[1]] = "Yes"; n++; } });
+      if ((c[5] === "bg" && KIND.bg(f) !== 1) || (c[5] === "st" && KIND.st(f) !== 1)) {
+        var S = {}; (V[c[0]] || []).forEach(function (s, r) { s = String(s == null ? "" : s).trim(); if (!s) return; var x = S[s] = S[s] || [0, 0, 0]; x[0]++; if (A1 >= 0 && full(A1, r)) x[1]++; if (S1 >= 0 && full(S1, r)) x[2]++; });
+        if (c[5] === "bg" && A1 >= 0) f.L.forEach(function (s) { var x = S[s]; if (!x) return; if (x[1] >= x[0] * 0.97) M[s] = "Activated"; else if (x[1] <= x[0] * 0.03) M[s] = "Not activated"; else return; n++; }); var w = Object.keys(M).map(function (s) { return M[s]; }); if (w.length > 1 && w[0] === w[1]) { M = {}; n = 0; }
+        if (c[5] === "st") { if (o.st && o.st.length === 1 && f.L.length === 1) { M[f.L[0]] = o.st[0]; n++; } else if (S1 >= 0 && N > 20) { var so = f.L.filter(function (s) { return S[s][2] >= S[s][0] * 0.97; }); if (so.length === 1 && S[so[0]][0] > 5 && f.L.length > 1) { M[so[0]] = "Sold"; n++; } } }
+      } if (IHW[c[5]] && c[5] !== "br") f.L.slice(0, 40).forEach(function (s) { if (M[s] != null || IHW[c[5]].some(function (w) { return low(w) === low(s) && /[a-z]/.test(s); })) return; var w = likeW(s, c[5]); if (w && w !== s) { M[s] = w; n++; } }); if (n) c[3] = M;
+    });
+    out.sort(function (a, b) { return a[4] - b[4]; });
+    var hv = {}; out.forEach(function (c) { hv[low(c[1])] = 1; }); var nice = niceF, uniq = function (k) { var s = nice(k); if (hv[low(s)]) s += " (" + k + ")"; hv[low(s)] = 1; return s; };
+    var rest = F.filter(function (f) { return !used[f.i]; }).map(function (f) { return [f.i, uniq(f.k), f.n > 0 && !f.T.id && !/(^|\s)(tenant|version|deleted|del|sort|seq|index|create|created|creator|operator)(\s|$)/.test(nice(f.k).toLowerCase()) ? 1 : 0]; });
+    return { c: out.map(function (c) { return c.slice(0, 4); }), rest: rest, miss: HL.filter(function (h) { return !done[h.q]; }).map(function (h) { return h.h; }) };
+  }
+  /*@@HEADSEND*/
 
   // ---------- vWork's date-range calendar: “2026 Year Dec” · “2027 Year Jan” panels, day cells, ‹ › arrows, Start time / End time, Confirm ----------
   var MONS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -467,7 +527,7 @@
   function primV(v) { if (v == null) return ""; if (typeof v === "object") { var s = JSON.stringify(v); return s.length > 400 ? s.slice(0, 400) + "…" : s; } return String(v); }
   var SDIM = [["Company", /^(company|company\s*name|companyname|state\s*company)$/i], ["Finance company", /^(finance\s*company|financecompany|finance\s*name|financename|finance)$/i], ["Retailer channel type", /channel\s*type|channeltype/i], ["Channel", /^(channel|channel\s*name|channelname)$/i],
     ["Model", /^(model|model\s*name|modelname)$/i], ["Product series", /product\s*series|^series$/i], ["Business status", /business\s*status|^status$/i], ["Late Activation Ageing", /ageing|aging/i], ["Late Activation", /^(late\s*activation|lateactivation|is\s*late|lateflag)$/i], ["Pre Activation", /^(pre\s*activation|preactivation|is\s*pre|preflag)$/i],
-    ["Price Band", /price\s*band|priceband/i], ["Scheme Type", /scheme\s*type|schemetype/i], ["Area", /^(area|area\s*name|areaname)$/i], ["Validation time", /validation\s*(time|date)|validat\w*time|^create\s*time$|^createtime$/i], ["Activation Date", /^activation\s*(date|time)$|^activationdate$|^activat\w*time$/i], ["State", /^(retailer\s*(number|no|code|id)|retailernumber|retailerno|retailercode|retailerid|store\s*code|storecode|dealer\s*code|dealercode|shop\s*code|shopcode)$/i]];
+    ["Price Band", /price\s*band|priceband/i], ["Scheme Type", /scheme\s*type|schemetype/i], ["Area", /^(area|area\s*name|areaname)$/i], ["Validation time", /(verification|validation)\s*date|(verif|valid)\w*date|validation\s*time|validat\w*time|^create\s*time$|^createtime$/i, /(verification|validation)\s*date|(verif|valid)\w*date$/i], ["Activation Date", /^activation\s*(date|time)$|^activationdate$|^activat\w*time$/i], ["State", /^(retailer\s*(number|no|code|id)|retailernumber|retailerno|retailercode|retailerid|store\s*code|storecode|dealer\s*code|dealercode|shop\s*code|shopcode)$/i]];
   // 🗺 state of a row from the retailer number: first 2 letters = state (Maharashtra: first 3 — MHA Aurangabad, MHN Nagpur, MHM Mumbai, MHP Pune)
   var RETST_M = { BR: "Bihar", GJ: "Gujarat", AP: "Telangana (AP & TS)", TS: "Telangana (AP & TS)", TG: "Telangana (AP & TS)", NE: "North East", DL: "Delhi", UP: "Uttar Pradesh", RJ: "Rajasthan", PB: "Punjab", HR: "Haryana", HP: "Himachal Pradesh", JK: "Jammu & Kashmir", UK: "Uttarakhand", UT: "Uttarakhand", MP: "Madhya Pradesh", CG: "Chhattisgarh", CT: "Chhattisgarh", OD: "Odisha", OR: "Odisha", WB: "West Bengal", JH: "Jharkhand", KA: "Karnataka", KL: "Kerala", TN: "Tamil Nadu", GA: "Goa", AS: "Assam", CH: "Chandigarh" };
   var RETST_MH = { MHA: "Maharashtra - Aurangabad", MHN: "Maharashtra - Nagpur", MHM: "Maharashtra - Mumbai", MHP: "Maharashtra - Pune" };
@@ -486,7 +546,7 @@
     var S = rows.slice(0, 400), rate = function (i, fn) { var n = 0, k = 0; S.forEach(function (r) { var v = String(r[i] == null ? "" : r[i]).trim(); if (!v) return; n++; if (fn(v)) k++; }); return n ? k / n : 0; };
     var best = function (fn, okH, min) { var bi = -1, bs = min; H.forEach(function (h, i) { if (okH && !okH(String(h))) return; var s = rate(i, fn); if (s > bs) { bs = s; bi = i; } }); return bi; };
     var isD = function (v) { return !!ymdAny(v); };
-    if (C.date < 0 || rate(C.date, isD) < 0.5) { var i1 = best(isD, function (h) { return /valid|creat|submit|apply|order|request/i.test(h) && !/activ/i.test(h); }, 0.5); if (i1 < 0) i1 = best(isD, function (h) { return /time|date/i.test(h) && !/activ|update|modif/i.test(h); }, 0.5); if (i1 >= 0) C.date = i1; }
+    if (C.date < 0 || rate(C.date, isD) < 0.5) { var i1 = best(isD, function (h) { return /valid|verif|creat|submit|apply|order|request/i.test(h) && !/activ/i.test(h); }, 0.5); if (i1 < 0) i1 = best(isD, function (h) { return /time|date/i.test(h) && !/activ|update|modif/i.test(h); }, 0.5); if (i1 >= 0) C.date = i1; }
     if (C.act < 0 || rate(C.act, isD) < 0.05) { var i2 = best(isD, function (h) { return /activ/i.test(h) && !/late|pre|ageing|aging|flag/i.test(h); }, 0.05); if (i2 >= 0) C.act = i2; }
     if (C.company < 0) C.company = best(function (v) { return /^\([A-Z]{2,3}\)\s*\S/.test(v); }, function (h) { return !/finance|partner|bank/i.test(h); }, 0.5);
     if (C.company < 0) C.company = best(function () { return true; }, function (h) { return /compan|state|branch/i.test(h) && !/finance|partner|code|id$/i.test(h); }, 0.5);
@@ -495,8 +555,8 @@
   }
   function sumNew(H, sample) {
     var fi = function (re, not) { for (var i = 0; i < H.length; i++) { var h = String(H[i]).trim(); if (re.test(h) && !(not && not.test(h))) return i; } return -1; };
-    var D = SDIM.map(function (d) { return { name: d[0], i: fi(d[1], /code|id$/i), day: /time|date/i.test(d[0]) }; });
-    if (sample && sample.length) { var K = { Company: "company", "Finance company": "finance", "Validation time": "date", "Activation Date": "act" }, C0 = {}; D.forEach(function (d) { if (K[d.name]) C0[K[d.name]] = d.i; }); sniffCols(H, sample, C0); D.forEach(function (d) { if (K[d.name] && d.i < 0 && C0[K[d.name]] >= 0 && !D.some(function (e) { return e.i === C0[K[d.name]]; })) d.i = C0[K[d.name]]; }); }
+    var D = SDIM.map(function (d) { var i0 = d[2] ? fi(d[2]) : -1; return { name: d[0], i: i0 >= 0 ? i0 : fi(d[1], /code|id$/i), day: /time|date/i.test(d[0]) }; });
+    if (sample && sample.length) { var K = { Company: "company", "Finance company": "finance", "Validation time": "date", "Activation Date": "act" }, C0 = {}; D.forEach(function (d) { if (K[d.name]) C0[K[d.name]] = d.i; }); sniffCols(H, sample, C0); D.forEach(function (d) { if (d.name === "Validation time" && C0.date >= 0) d.i = C0.date; if (K[d.name] && d.i < 0 && C0[K[d.name]] >= 0 && !D.some(function (e) { return e.i === C0[K[d.name]]; })) d.i = C0[K[d.name]]; }); }
     D = D.filter(function (d) { return d.i >= 0; });
     return { D: D, M: {}, n: 0, amt: fi(/invoice\s*amount|invoiceamount|invoice\s*value/i), sub: fi(/subvention/i), st: fi(/store\s*name|retailer\s*name|storename|dealer\s*name/i), ag: fi(/agent\s*name|agentname/i), im: fi(/^imei1?$/i),
       stat: fi(/business\s*status|^status$/i), lt: fi(/^(late\s*activation|lateactivation|is\s*late|lateflag)$/i), pr: fi(/^(pre\s*activation|preactivation|is\s*pre|preflag)$/i), ag2: fi(/ageing|aging/i), S: {}, A: {}, I: new Set() };
@@ -518,24 +578,40 @@
     var top = function (O) { return Object.keys(O).map(function (k) { return [k].concat(O[k].map(Math.round)); }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 5000); };
     return { heads: G.D.map(function (d) { return d.name; }), dict: dict, rows: rows, stores: top(G.S), agents: top(G.A), imeis: G.I.size, total: G.n };
   }
+  // which field of vWork's answer stands under which heading of the EMI report: by the words of the field's name first (tools/pages/inc/inv-heads.js, as in the Inventory
+  // report tool), proven by the rows on the screen. A field that the screen contradicts is never taken, nothing is guessed, and vWork's 1 and 0 of the two flags become Yes and No
+  function evMap(heads, screen, arr) {
+    var PT = {}, keys = [], A = arr.slice(0, 500), H = heads.map(function (h) { return String(h || "").trim(); }), dg = function (v) { return String(v == null ? "" : typeof v === "object" ? JSON.stringify(v) : v).replace(/\s+/g, " ").trim(); }, blank = function (s) { return /^-{1,2}$/.test(s) ? "" : s; }, get = function (o, k) { var p = PT[k], i; if (!p) return o ? o[k] : null; for (i = 0; i < p.length && o != null; i++) o = o[p[i]]; return o; };
+    arr.slice(0, 80).forEach(function (o) { (function w(x, p, d) { Object.keys(x || {}).forEach(function (k) { var v = x[k], q = p.concat(k), n = q.join("."); if (v && typeof v === "object" && !Array.isArray(v) && d < 3) return w(v, q, d + 1); if (PT[n] === undefined) { PT[n] = q.length > 1 ? q : 0; keys.push(n); } }); })(o, [], 0); }); keys = keys.filter(function (k) { return !keys.some(function (z) { return z.indexOf(k + ".") === 0; }); });
+    var is15 = function (k) { var n = 0, y = 0; A.forEach(function (o) { var s = dg(get(o, k)); if (s) { n++; if (/^\d{14,16}$/.test(s)) y++; } }); return n && y / n > 0.8; }, kI = keys.filter(function (k) { return /(^|\.)imei(_?1|_?no|_?code|_?num(ber)?)?$/i.test(k) && is15(k); })[0] || keys.filter(function (k) { return /imei/i.test(k) && !/2/.test(k) && is15(k); })[0] || keys.filter(is15)[0], iI = H.findIndex(function (h) { return /^imei\s*1?$/i.test(h); }), by = {}, PR = [];
+    if (kI) arr.forEach(function (o) { var s = dg(get(o, kI)); if (s) (by[s] = by[s] || []).push(o); });
+    var SR = screen.slice(0, 60).filter(function (r) { return r.length === H.length; }), n15 = SR.filter(function (r) { return /^\d{14,16}$/.test(dg(r[iI]).replace(/\s/g, "")); }).length; if (iI >= 0 && n15 > SR.length * 0.8) SR.forEach(function (r) { var L = by[dg(r[iI]).replace(/\D/g, "")] || [], b = null, bs = -1, tie = 0; if (L.length > 1) L.slice(0, 12).forEach(function (o) { var S = {}, n; keys.forEach(function (k) { S[dg(get(o, k))] = 1; }); n = r.filter(function (c) { return dg(c) && S[dg(c)]; }).length; if (n === bs) tie = 1; if (n > bs) { bs = n; b = o; tie = 0; } }); else b = L[0]; if (b && !tie) PR.push([r, b]); });   // a row of the screen and its row of the answer
+    var nums = function (x) { return (x.match(/\d+/g) || []).map(Number); }, same = function (s, v) { if (s === v) return true; var a = s.replace(/,/g, ""), b = v.replace(/,/g, ""); if (/^-?\d+(\.\d+)?$/.test(a) && /^-?\d+(\.\d+)?$/.test(b)) return +a === +b; if (/(…|\.\.\.)$/.test(s)) { a = s.replace(/(…|\.\.\.)$/, "").trim(); return a.length > 3 && v.indexOf(a) === 0; } if (/^\d{4}[-\/.]\d{1,2}[-\/.]\d{1,2}/.test(s)) { a = nums(s); b = nums(/^\d{12,13}$/.test(v) ? fmtT(+v) : v); return b.length >= 3 && a.slice(0, b.length).join() === b.slice(0, a.length).join(); } return false; };
+    var near = function (s, v) { var a = s.replace(/[^\d.]/g, ""), b = v.replace(/[^\d.]/g, ""); return (a && b && !/[a-z]{3}/i.test(v) && +a === +b) || (Math.min(s.length, v.length) > 3 && (s.toLowerCase().indexOf(v.toLowerCase()) >= 0 || v.toLowerCase().indexOf(s.toLowerCase()) >= 0)); }, code = function (v) { return /^(\d{1,3}|true|false|[A-Z][A-Z_0-9]{0,24}|[a-z]{1,3})$/.test(v); };
+    var fit = function (i, k) {   // n rows agree, c contradict, x differ in a way that no code explains
+      var M = {}, F1 = { n: 0, c: 0, x: 0, u: 0 }, U = {}, dif = 0; PR.forEach(function (p) { var s = blank(dg(p[0][i])), v = blank(dg(get(p[1], k))); if (!s && (!v || /^(0(\.0+)?|false|null)$/.test(v))) return; if (!s || !v) { F1.c++; return; } if (M[v] !== undefined) { if (M[v] === s) F1.n++; else F1.c++; return; } M[v] = s; F1.n++; U[s] = 1; if (!same(s, v)) { dif++; if (!near(s, v) && !code(v)) F1.x++; } }); F1.u = Object.keys(U).length; F1.m = Object.keys(M).length; F1.M = dif && F1.m <= 40 ? M : null; return F1;
+    }, seen = function (i) { return PR.some(function (p) { return blank(dg(p[0][i])); }); }, bad = function (f) { return f.c > 0.1 * (f.n + f.c) || f.x > 0.1 * Math.max(1, f.m); }, like = function (h, k) { var a = h.toLowerCase().split(/[^a-z0-9]+/), b = String(k).replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/); return a.filter(function (x) { return x && b.indexOf(x) >= 0; }).length; };
+    var B = {}, km = H.map(function () { return null; }), wm = {}, used = {}, no = [], N, C = [], take = function (i, k, w, f) { km[i] = k; used[k] = 1; if (f && f.M) w = Object.assign({}, w || {}, f.M); if (w && Object.keys(w).some(function (v) { return w[v] !== v; }) && Object.keys(w).every(function (v) { return code(v) || w[v] === v; })) wm[k] = w; };
+    IHSET("emi"); N = invHeads(keys, keys.map(function (k) { return A.map(function (o) { return dg(get(o, k)); }); }), { im: keys.indexOf(kI), heads: H.filter(function (h) { return h && h !== "#"; }) }); N.c.forEach(function (x) { B[nc(x[1])] = [keys[x[0]], x[3]]; });
+    H.forEach(function (h, i) { var b = B[nc(h)], f; if (!h || h === "#" || !b || used[b[0]]) return; f = seen(i) ? fit(i, b[0]) : null; if (f && bad(f)) { no.push(h + " ≠ " + b[0]); return; } take(i, b[0], b[1], f); });
+    if (PR.length > 1) { H.forEach(function (h, i) { if (!h || h === "#" || km[i] || !seen(i)) return; keys.forEach(function (k) { if (used[k]) return; var f = fit(i, k); if (f.n && !f.c && !f.x && (!f.M || f.n > f.m)) C.push({ i: i, k: k, f: f, s: f.u * 3 + f.n + like(h, k) * 2 }); }); }); C.sort(function (a, b) { return b.s - a.s; }).forEach(function (x) { if (!km[x.i] && !used[x.k]) take(x.i, x.k, null, x.f); }); }
+    var hv = {}, on = {}, more = []; H.forEach(function (h, i) { on[nc(h)] = 1; if (km[i]) hv[keys.indexOf(km[i])] = h; }); invHeads(keys, keys.map(function (k) { return A.map(function (o) { return dg(get(o, k)); }); }), { im: keys.indexOf(kI), have: hv }).c.forEach(function (x) { var k = keys[x[0]], t = nc(x[1]); if (used[k] || on[t]) return; on[t] = used[k] = 1; more.push([k, x[1]]); if (x[3]) wm[k] = x[3]; });
+    var kn = {}; IHEADS.forEach(function (h, i) { kn[nc(h[0])] = i + 1; }); var left = keys.filter(function (k) { return !used[k] && !/(^|\.)(id|uuid|tenant\w*|version|deleted|sort|seq|creat\w*|updat\w*|modif\w*)$/i.test(k) && A.some(function (o) { return dg(get(o, k)); }); });
+    return { km: km, wm: wm, PT: PT, keys: keys, get: get, pairs: PR.length, no: no, left: left, more: more, pos: function (h) { return kn[nc(h)] || 0; }, empty: function (i) { return !left.length && !!kn[nc(H[i])]; } };   // empty = a heading without a field, because vWork has nothing in it
+  }
   function startFast(heads, screen, f, scrTot, cf, pk) {
     var rq0 = W.__biEvdReq, rq = !f.from && !f.to && (f.imeis || []).length ? noDates(rq0) : fixDates(rq0, f.from, f.to), chg = rq !== rq0 && (rq.body !== rq0.body || rq.url !== rq0.url); if (!chg) rq = rq0; var F = W.__biEvdFast = { on: 1, done: 0, err: "", rows: [], heads: heads, total: chg ? -1 : rq0.total, got: 0, dateFix: chg };
     var SZ = 1000, PAR = ROWMAX > FULLMAX ? 10 : 8, pages = {}, size = 0, km = null, cols = null;
-    var toRows = function (arr) { return arr.map(function (o) { return cols.map(function (k) { var v = o ? o[k] : ""; if (/time|date/i.test(k) && /^\d{12,13}$/.test(String(v))) v = fmtT(+v); return primV(v); }); }); };
+    var MP = null, tmK = {}, toRows = function (arr) { return arr.map(function (o) { return cols.map(function (k) { if (!k) return ""; var v = MP.PT[k] ? MP.get(o, k) : o ? o[k] : "", w = MP.wm[k]; if (w && v != null && w[v] !== undefined) return w[v]; if (tmK[k] === undefined) tmK[k] = /time|date/i.test(k); if (tmK[k] && /^\d{12,13}$/.test(String(v))) v = fmtT(+v); return primV(v); }); }); };
     callList(rq, 1, SZ).then(function (a) {
       if (!a.arr.length) { F.err = "empty"; return; }
       var tot = a.total > 0 ? a.total : rq0.total > 0 ? rq0.total : -1; if (a.arr.length < SZ && (tot > a.arr.length || (tot < 0 && scrTot > a.arr.length))) SZ = a.arr.length;
       if (tot < 0 && scrTot > 0 && !chg) tot = scrTot;   // “In total 27809 items” on the screen
-      km = keyMap(heads, screen, a.arr);
-      var ks0 = Object.keys(a.arr[0] || {}), taken = {}; km.forEach(function (k) { if (k) taken[k] = 1; });
-      heads.forEach(function (h, i) { if (km[i] || !h || h === "#") return; var hn = nrm(h), w1 = (String(h).toLowerCase().match(/[a-z]{4,}/) || [""])[0];   // same name (Model ↔ modelName, Agent code ↔ agentCode)
-        var k = ks0.filter(function (k) { var kn = nrm(k); return !taken[k] && (kn === hn || kn.indexOf(hn) >= 0 || (hn.length > 3 && hn.indexOf(kn) >= 0 && kn.length > 3)); })[0] || (w1 ? ks0.filter(function (k) { return !taken[k] && nrm(k).indexOf(w1) >= 0; })[0] : null);
-        if (k) { km[i] = k; taken[k] = 1; } });
-      var allK = {}; a.arr.slice(0, 80).forEach(function (o) { Object.keys(o || {}).forEach(function (k) { allK[k] = 1; }); }); F.keys = Object.keys(allK);
+      MP = evMap(heads, screen, a.arr); km = MP.km; F.keys = MP.keys; F.map = { pairs: MP.pairs, no: MP.no, left: MP.left.slice(0, 12) };
       // the screen's columns first (with their vWork titles), then every other field vWork sent
       cols = []; var hd = [], used = {};
-      km.forEach(function (k, i) { if (k && !used[k] && heads[i] && heads[i] !== "#") { used[k] = 1; cols.push(k); hd.push(heads[i]); } });
-      F.keys.forEach(function (k) { if (!used[k] && cols.length < 90 && a.arr.slice(0, 40).some(function (o) { return o[k] != null && o[k] !== ""; })) { used[k] = 1; cols.push(k); hd.push(k); } });
+      heads.forEach(function (h, i) { var k = km[i]; if (!h || h === "#" || (k && used[k])) return; if (!k && !MP.empty(i)) return; if (k) used[k] = 1; cols.push(k || ""); hd.push(h); }); if (MP.more.length) { MP.more.forEach(function (x) { used[x[0]] = 1; cols.push(x[0]); hd.push(x[1]); }); if (hd.every(MP.pos)) { var OR = hd.map(function (h, i) { return [MP.pos(h), cols[i], h]; }).sort(function (x, y) { return x[0] - y[0]; }); cols = OR.map(function (x) { return x[1]; }); hd = OR.map(function (x) { return x[2]; }); } }
+      F.keys.forEach(function (k) { if (!used[k] && cols.length < 90 && a.arr.slice(0, 40).some(function (o) { var v = MP.get(o, k); return v != null && v !== ""; })) { used[k] = 1; cols.push(k); hd.push(k); } });
       F.heads = hd; F.total = tot; var KP = keepOf(hd, f, cf, pk), G = ROWMAX > FULLMAX ? sumNew(hd, toRows(a.arr)) : null, kept = 0; F.kn = 0; if (KP) F.kp = KP.names; var KR = function (arr) { var R1 = toRows(arr); if (KP) R1 = R1.filter(KP.fn); F.kn += R1.length; return R1; };
       var take = function (pg, arr) { var R0 = KR(arr); if (G) sumAdd(G, R0); if (kept < FULLMAX) { pages[pg] = R0; kept += R0.length; size += JSON.stringify(R0).length; } };
       take(1, a.arr); F.got = a.arr.length;
@@ -795,18 +871,6 @@
   function eimLoad() { try { return JSON.parse(sessionStorage.getItem("__bieim") || "null"); } catch (e) { return null; } }
   function eimSave(E) { try { sessionStorage.setItem("__bieim", JSON.stringify(E)); } catch (e) { } }
   /*@@IMS*/
-  // ================= 🔎 IMEI search engine (tools/robots/ims.js, put into vivo_evd.js by tools/pages/build.py) =================
-  //   job = { id, mode: "evd", op: "ims", imeis: ["15 digits" or the serial number of an accessory, …], co: "" | company | [companies], want: { f, i, v, l }, know: { imei: company }, cos: [company, …],
-  //           al: { platform text: company }, tpl: { f, i, v, sw }, all: 1 (look in every company), slow: 1 (screen only),
-  //           only: 1 = 📦 inventory management only: the companies of “co”, or every state company one after the other; lv: [more statuses like “Returned to factory”],
-  //           near: { imei: company of a neighbour }, fq: { company: how often it was right }, skip: [companies already looked through], hint: { imei: [state keys from its transfer order] } }
-  //   f = Report → Factory → Indian IMEI…            : Platform/State of every IMEI (the state company)
-  //   i = Warehouse → Inventory Management → String Query, with that state company chosen at the top right
-  //   v = EMI Mgmt → Affordability Mgmt → EMI validation detail (only when asked for)
-  //   l = EMI Mgmt → EMI configuration → EMI log: every call of the new APIs for these IMEIs, with all request and response parameters (only when asked for; passwords never leave this page)
-  //   First time it works on the screen like a person: every filter emptied, IMEIs typed into the search box, answer read. It remembers which question
-  //   the page asked vWork, and from then on asks the same question directly for all IMEIs at once. When that fails, it goes back to the screen.
-  //   It only looks: nothing is changed, saved or exported; the company chosen in vWork is put back at the end.
   var IR = {
     f: { lab: "Factory report", app: /^factory$/i, sec: /^report$/i, menu: /^indian\s*imei/i },
     i: { lab: "Inventory management", app: /^inventory\s*management$/i, sec: /^warehouse$/i, menu: /^string\s*query$/i },
@@ -815,7 +879,6 @@
     t: { lab: "Agent Level 1 transfer", app: /^agent\s*level\s*(1|i)\s*tran/i, sec: /^distribution$/i, menu: /^(generation|first|1st)\b/i, auto: 1 }   // 🚚 its first list opens by itself
   };
   var IM15 = /^\d{15}$/, IMMASK = /^\d{3,9}\*{2,9}\d{2,8}$/, COKEY = /comp|org|tenant|corp|agency|agent|branch|platf|belong|subsid|cid$/i, SECRETH = /token|auth|cookie|sign|ticket|session|passw|secret|nonce|timestamp|trace|csrf|xsrf/i;
-  // ---------- network: every question of the page with its answer (kept in this page only)
   function imsHook(w) {
     if (!w || w.__biImsNet) return; var N; try { N = w.__biImsNet = []; } catch (e) { return; } var n = 0;
     var start = function (r) { r.at = Date.now(); r.done = 0; r.w = w; r.no = ++n; N.push(r); if (N.length > 120) N.shift(); return r; };
@@ -842,7 +905,6 @@
   function dec(s) { s = String(s || ""); try { return decodeURIComponent(s.replace(/\+/g, " ")); } catch (e) { return s; } }
   function askedFor(r, part) { var s = (r.b || "") + " " + r.u; if (/%/.test(s)) s += " " + dec(s); return part.some(function (x) { return s.indexOf(x) >= 0; }); }
   try { if (/(^|\.)vivo\.(xyz|com|in|com\.cn)$/i.test(location.hostname) || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) imsHook(W); } catch (e) { }
-  // ---------- waiting: quick on screen events and answers, not slowed down in a background tab
   var TKW = null, WK = []; W.__biImsWake = function () { WK.splice(0).forEach(function (f) { f(); }); };
   function sleep(ms) {
     if (!D0.hidden) return new Promise(function (r) { setTimeout(r, ms); });
@@ -852,21 +914,18 @@
   async function until(fn, ms, step) {   // the first true answer of fn, or null after ms
     var t0 = Date.now(), v; for (;;) { try { v = fn(); } catch (e) { v = null; } if (v) return v; if (W.__biImsE && W.__biImsE.login) t0 = Date.now(); if (Date.now() - t0 >= ms) return null; if (W.__biImsE && W.__biImsE.stop) throw "stop"; await new Promise(function (r) { var d = 0, go = function () { if (!d) { d = 1; r(); } }; WK.push(go); sleep(step || 70).then(go); }); }
   }
-  // ---------- small tools
   function nc(s) { return String(s == null ? "" : s).toLowerCase().replace(/[^a-z0-9]/g, ""); }
   function pj(t) { try { return JSON.parse(t); } catch (e) { return null; } }
   function prim(v) { return v == null || typeof v !== "object"; }
   function at(o, p) { return (p || []).reduce(function (x, k) { return x == null ? undefined : x[k]; }, o); }
   function setAt(o, p, v) { var x = o; for (var i = 0; i < p.length - 1; i++) { if (x[p[i]] == null || typeof x[p[i]] !== "object") return false; x = x[p[i]]; } x[p[p.length - 1]] = v; return true; }
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
-  // numbers of the list: IMEIs, and serial numbers of accessories (watch, charger, extender …). vWork keeps both in the same field
   var SNX = {}, SNN = 0;
   function snAdd(L) { (L || []).forEach(function (x) { if (isSN(x) && !SNX[x]) { SNX[x] = 1; SNN++; } }); }
   function codeX(s) { return String(s == null ? "" : s).replace(/[^A-Za-z0-9]/g, "").toUpperCase(); }
   function isCode(x) { return IM15.test(x || "") || isSN(x); }
   function isNo(v) { v = String(v == null ? "" : v).trim(); if (IM15.test(v) || IMMASK.test(v)) return true; if (!SNN || v.length < 6 || v.length > 30) return false; v = v.toUpperCase(); return SNX[v] === 1 || (v.indexOf("*") > 2 && Object.keys(SNX).some(function (x) { return maskEq(v, x); })); }
   function nW(L) { var s = L.filter(isSN).length, n = L.length; return n + " " + (!s ? "IMEI" : s === n ? "serial number" : "number") + (n === 1 ? "" : "s"); }
-  // the list of rows in an answer: the longest list of objects that carries such numbers (whole or as 86746*****18595)
   function rowsIn(j) {
     var best = null; (function walk(o, p, d) {
       if (o == null || typeof o !== "object" || d > 7) return;
@@ -879,7 +938,6 @@
   function msgOf(j) { var m = ""; (function w(o, d) { if (m || !o || typeof o !== "object" || d > 3) return; ["msg", "message", "errorMsg", "errMsg", "errorMessage", "desc"].forEach(function (k) { if (!m && typeof o[k] === "string" && o[k].length > 1 && o[k].length < 300) m = o[k]; }); Object.keys(o).forEach(function (k) { if (o[k] && typeof o[k] === "object" && !Array.isArray(o[k])) w(o[k], d + 1); }); })(j, 0); return m; }
   function codeOf(j) { if (!j || typeof j !== "object") return null; var k = ["code", "status", "retCode", "resultCode", "errno", "errorCode", "success"].filter(function (x) { return x in j && prim(j[x]); })[0]; return k ? [k, j[k]] : null; }
   function limitOf(s) { s = String(s || ""); if (!/(max|most|exceed|up\s*to|more\s*than|limit|at\s*a\s*time|最多|超过|不能超)/i.test(s)) return 0; var m = (s.match(/\d{1,5}/g) || []).map(Number).filter(function (x) { return x > 0 && x < 20000; }); return m.length ? Math.min.apply(null, m) : 0; }
-  // ---------- the same question again, for other IMEIs
   var TOKX = /[A-Za-z0-9]{6,30}/g;
   function isIn(x, F) { x = String(x).trim(); return IM15.test(x) || !!F[x.toUpperCase()]; }
   function imFill(v, F, to, C) {
@@ -917,7 +975,6 @@
   function sizeOf(rq) { var z = 0; try { var w = function (x, d) { if (!x || typeof x !== "object" || d > 3) return; Object.keys(x).forEach(function (k) { if (SZ_RX.test(k) && +x[k] > 0) z = z || +x[k]; else if (x[k] && typeof x[k] === "object") w(x[k], d + 1); }); }; if (/^\s*[{\[]/.test(rq.body || "")) w(JSON.parse(rq.body), 0); else (rq.body || "").replace(/^\u0001/, "").split("&").concat((rq.url.split("?")[1] || "").split("&")).forEach(function (p) { var i = p.indexOf("="); if (i > 0 && SZ_RX.test(dec(p.slice(0, i))) && +p.slice(i + 1) > 0) z = z || +p.slice(i + 1); }); } catch (e) { } return z || 20; }
   var GATE = { n: 0, max: 6, q: [] };   // never more than six questions on their way
   async function gate(fn) { while (GATE.n >= GATE.max) await new Promise(function (r) { GATE.q.push(r); }); GATE.n++; try { return await fn(); } finally { GATE.n--; var f = GATE.q.shift(); if (f) f(); } }
-  // asks for up to 200 IMEIs at a time, four questions side by side, every page of the answer. tail = a number that is surely there, put at the end of every list (→ .tl: did it come back?) · cx.ech = numbers that go along in every list
   async function askDirect(tp, imeis, cx, tail) {
     var Q = [], out = [], tl = [], i, hk = Object.keys((cx && cx.h) || {}).map(function (k) { return k.toLowerCase(); }), LH = function () { var x = liveHdrs(tp, cx && cx.since); x.miss = x.miss.filter(function (n) { return hk.indexOf(n.toLowerCase()) < 0; }); return x; }, H = LH(); if (H.miss.length) H = await until(function () { var x = LH(); return x.miss.length ? null : x; }, 2500, 40) || LH();
     if (H.miss.length) throw "headers: " + H.miss.join(","); if (cx && cx.h) Object.keys(cx.h).forEach(function (k) { var kk = Object.keys(H.h).filter(function (x) { return x.toLowerCase() === k.toLowerCase(); })[0] || k; H.h[kk] = cx.h[k]; });
@@ -936,8 +993,6 @@
     var nx = 0, dn = 0, work = async function () { while (nx < Q.length) { var k = nx++; out[k] = await one(Q[k]); if (tail) tl[k] = out[k].some(function (o) { return whose(o, tp, FT, 1).length > 0; }); dn += Q[k].length; if (cx && cx.say) cx.say(dn); } }; await Promise.all((cx && cx.once ? Q : [1, 1, 1, 1]).map(work));
     var A = [].concat.apply([], out); if (tail) { A.tl = size > 1 ? tl : [tl[0]]; if (size > 1 && tl.some(Boolean) && !tl.every(Boolean)) { A = [].concat.apply([], out.filter(function (x, k) { return tl[k]; })); A.tl = tl; } } return A;   // a list without its sure number is not proven (cut off, or answered for the company before): it is asked again
   }
-  // the same, and proven to be complete: a number that is surely there stands at the end of the list. When it comes back, vWork has read the list to its end (a service that quietly cuts long lists is found out this way).
-  // tp.okN = so many numbers in one list were read to the end; from then on nothing is asked twice
   async function askSure(tp, imeis, cx, tail) {
     var A = await askDirect(tp, imeis, cx, tail), FI = finder(imeis), h = {}, see = function (B) { B.forEach(function (o) { whose(o, tp, FI, 1).forEach(function (x) { h[x] = 1; }); }); }, z = Math.max(1, Math.min(200, tp.max || 200)), len = Math.min(z, imeis.length + (tail ? 1 : 0)), okN = function (k) { if (k > (tp.okN || 0)) tp.okN = k; }, M, n, B, x0, cut, end, alone = 0, OL = W.__biOkL = W.__biOkL || {};
     see(A); if (A.tl && A.tl.every(Boolean)) { okN(len); OL[tp.p] = Math.max(OL[tp.p] || 0, len); return A; } cut = !!A.tl && A.tl.some(Boolean);   // in one list it came back, in another it didn't
@@ -950,17 +1005,14 @@
     }
     return A;
   }
-  // IMEI or 86746*****18595 → the IMEIs of the list it can be
   function finder(L) {
     var S = {}, by = {}; L.forEach(function (x) { S[x] = 1; });
     return function (m) { m = String(m == null ? "" : m).replace(/\s/g, "").toUpperCase(); if (S[m]) return [m]; var a = m.indexOf("*"); if (a < 3) return []; var b = m.length - 1 - m.lastIndexOf("*"), k = a + "," + b + "," + m.length; if (!by[k]) { by[k] = {}; L.forEach(function (x) { if (x.length !== m.length) return; var q = x.slice(0, a) + "|" + x.slice(x.length - b); (by[k][q] = by[k][q] || []).push(x); }); } return (by[k][m.slice(0, a) + "|" + m.slice(m.length - b)] || []).filter(function (x) { return maskEq(m, x); }); };
   }
-  // the numbers of the list that a row of the answer belongs to; the serial number of an accessory can stand in a field of its own
   function whose(o, tp, FI, both) {
     var a = FI(at(o, String(tp.im).split("."))), b = tp.im2 && (both || !a.length) ? FI(at(o, String(tp.im2).split("."))) : []; if (a.length || b.length) return both ? a.concat(b) : a.length ? a : b;
     if (!SNN || !o || typeof o !== "object") return []; var r = []; Object.keys(o).some(function (k) { var v = o[k]; if (!prim(v) || v == null || String(v).length < 6) return false; r = FI(v).filter(isSN); return r.length > 0; }); return r;
   }
-  // ---------- columns: which field of the answer stands under which heading (asked from the table itself, else compared by the values on the screen)
   function colPairs(L) { var out = [], tx = function (t) { return typeof t === "string" ? t : typeof t === "number" ? String(t) : ""; }; (function w(A, g) { (A || []).forEach(function (c) { if (!c || typeof c !== "object") return; var gt = tx(c.title) || tx(c.label); if (Array.isArray(c.children) && c.children.length) return w(c.children, gt); var k = c.dataIndex != null ? c.dataIndex : c.field != null ? c.field : c.property != null ? c.property : c.prop != null ? c.prop : c.key != null ? c.key : c.colKey, t = tx(c.title) || tx(c.label) || tx(c.headerName) || tx(c.name) || tx(c.columnName); if (Array.isArray(k)) k = k.join("."); if (typeof k === "string" && k && t) out.push([t.trim(), k, String(g || "").trim()]); }); })(L, ""); return out; }
   function compCols(el, heads) {
     var want = {}; heads.forEach(function (h) { if (h) want[nc(h)] = 1; }); var good = function (L) { var P = colPairs(L), n = P.filter(function (p) { return want[nc(p[0])]; }).length; return n >= Math.max(3, Object.keys(want).length * 0.5) ? P : null; };
@@ -1000,7 +1052,6 @@
     });
     return { cols: out, sure: !!P };
   }
-  // 📜 the log: Request / Response Parameters always whole and as vWork has them, the time as on the screen, and the time of the answer (vWork sends it without showing it)
   function logCols(C, arr, D) {
     var K = {}, ks, f = function (re, no) { return ks.filter(function (k) { return re.test(k) && !(no && no.test(k)); })[0] || ""; }, kq, kr, kt, ka, off = null, si, c; arr.slice(0, 60).forEach(function (o) { Object.keys(o || {}).forEach(function (k) { K[k] = 1; }); }); ks = Object.keys(K);
     kq = f(/^req(uest)?_?(param|body|data|content|json|info|msg|message)/i) || f(/req.*param|^request$/i); kr = f(/^res(p|ponse)?_?(param|body|data|content|json|info|msg|message)/i) || f(/res.*param|^response$/i); kt = f(/^req(uest)?_?(time|date)$/i) || f(/^create[d_]*(time|date)$/i); ka = f(/^res(p|ponse)?_?(time|date)$|^rsp_?time$/i);
@@ -1010,7 +1061,6 @@
     var s0 = String((arr[0] || {})[c[1]] || ""); if (off == null) off = /^(z-?\d+)$/.test(c[2] || "") ? +c[2].slice(1) : /^\d{10,13}$|(z|[+-]00:?00)$/i.test(s0) ? 330 : 0; c[2] = "z" + off; c[3] = 0;
     if (ka && ka !== c[1] && !C.some(function (x) { return x[1] === ka; })) C.push(["Answer after (s)", ka, "w" + c[1], 0]);
   }
-  // passwords in a request stay in vWork: they are covered before anything is kept or handed over
   var PWX = "(?:pass_?word|passwd|pwd|str_?pwd|secret|secret_?key|client_?secret|access_?token|app_?key)", PWA = new RegExp('("' + PWX + '"\\s*:\\s*")((?:[^"\\\\]|\\\\.)*)(")', "gi"), PWB = new RegExp('(\\\\+"' + PWX + '\\\\+"\\s*:\\s*\\\\+")(.*?)(\\\\+")(?=\\s*[,}\\]])', "gi"), PWC = new RegExp("(\\b" + PWX + "=)[^&\\s\"',}]+", "gi");
   function hideP(s) { return s.length > 10 && /pass|pwd|secret|token|app_?key/i.test(s) ? s.replace(PWA, function (m, a, b, c) { return b ? a + "••••••" + c : m; }).replace(PWB, function (m, a, b, c) { return b ? a + "••••••" + c : m; }).replace(PWC, "$1••••••") : s; }
   function shown(o, c, U) { return hideP(shown0(o, c, U)); }
@@ -1020,7 +1070,6 @@
     if (c[3]) { if (c[3][s] != null) return c[3][s]; if (s && U && /^[A-Z0-9_]{1,24}$/i.test(s) && !/\s/.test(s)) { U.n++; U.k = (U.k || "") + c[0] + "=" + s + ";"; } return s; } if (U && U.st && STH.test(c[0]) && STC.test(s)) { U.n++; U.k = (U.k || "") + c[0] + "=" + s + ";"; return s; }
     if (c[2]) { var d = dshow(v, c[2]); if (d) return d; } if (/^\d{12,13}$/.test(s) && /time|date/i.test(c[0] + c[1])) return dshow(v, /time/i.test(c[0]) ? "m/" : "d/") || s; return s;
   }
-  // ---------- the report on the screen
   function phBox(re, no) { return [].filter.call(qa("input,textarea"), function (i) { var p = i.placeholder || i.getAttribute("aria-label") || ""; return vis(i) && re.test(p) && !(no && no.test(p)) && !i.closest("table,.vxe-table,.ant-table,.el-table,.arco-table"); })[0] || null; }
   function repBox(rep) {
     if (rep === "v") { var b = [].filter.call(qa("input,textarea"), function (i) { return vis(i) && /imei/i.test(i.placeholder || "") && !i.closest("table"); })[0] || boxFor(/^input\s*imei$/i, "input,textarea"); if (b && !/^(INPUT|TEXTAREA)$/.test(b.tagName)) b = b.querySelector("input,textarea"); return b; }
@@ -1091,7 +1140,6 @@
     if (rep === "v" && !(await emptyDate())) left.push("Validation Period");
     esc0(); L = filled(rep).map(function (f) { return f.lab; }); L.forEach(function (l) { KEPT[rep + l] = 1; }); return left.concat(L);
   }
-  // Validation Period: with the mouse over the box the ✕ takes the place of the calendar sign. A press there empties both dates
   async function emptyDate() {
     var full = function () { var P = periodBox(); return P && P.ins.some(function (i) { return String(i.value || "").trim(); }) ? P : null; }, gone = function () { return !full(); }, P = full(), n, k, ic, sg, had, T;
     for (n = 0; n < 6 && P; n++) {
@@ -1102,14 +1150,12 @@
     }
     esc0(); if (!n) return gone(); await sleep(120); return gone();
   }
-  // the app taps a spot of the page like a finger does (app 11.8 and newer); used where vWork doesn't react to the page's own presses
   async function realTap(el) {
     var E = W.__biImsE, d = el && el.ownerDocument, r, v = W.visualViewport, x, y, w, n; if (!E || !E.tapOk || !d) return false; r = el.getBoundingClientRect(); var p = midOf(el), hit = d.elementFromPoint(p.x, p.y); x = p.x; y = p.y; if (!hit || !(el.contains(hit) || smallFrame(el).contains(hit))) return false;   // never anywhere else
     try { for (w = d.defaultView; w && w !== W; w = w.parent) { var f = w.frameElement.getBoundingClientRect(); x += f.left; y += f.top; } } catch (e) { return false; }
     var vw = v ? v.width : W.innerWidth, vh = v ? v.height : W.innerHeight; x = (x - (v ? v.offsetLeft : 0)) / vw; y -= v ? v.offsetTop : 0; if (!(r.width > 0 && x > 0.002 && x < 0.998 && y > 1 && y < vh - 1)) return false;
     n = E.tapN = (E.tapN || 0) + 1; E.tap = { n: n, x: +x.toFixed(5), yw: +(y / vw).toFixed(5) }; var ok = await until(function () { return (W.__biTapped || 0) >= n; }, 6000, 40); E.tap = null; return !!ok;
   }
-  // types the IMEIs, waits for vWork's own question and its answer
   function totalTxt() { var L = [].filter.call(qa("[class*=pagination],[class*=pager],[class*=total],[class*=pgn],span,div,p"), function (e) { if (e.childElementCount > 3) return false; var t = String(e.textContent || ""); return t.length < 60 && /\d/.test(t) && /(entries|items|records|rows|total|共|条)/i.test(t) && vis(e); }), m = null; L.some(function (e) { var t = txt(e); m = /(\d[\d,]*)\s*(entries|items|records|rows|条)/i.exec(t) || /(?:total|共)\s*:?\s*(\d[\d,]*)/i.exec(t); return !!m; }); return m ? +m[1].replace(/,/g, "") : -1; }   // “12 entries in total” under the table
   async function screenAsk(rep, part, say) {
     var b = await until(function () { return repBox(rep); }, 12000); if (!b) throw "No search box in the " + IR[rep].lab; var v = part.join(","), t0 = Date.now(), Q = null, seen0 = (W.__biEimToast || []).length, all0 = netAll(), blind = all0.length > 0 && !all0.some(function (r) { return r.done && r.t; }) ? 1 : 0, sg = function () { var t = tableEl(); return t ? txt(t).slice(0, 900) : ""; }, sig0 = blind ? sg() : "", steady = 0, lookAt = 0;
@@ -1137,7 +1183,6 @@
     var D = flatRead(t); if (W.__biRep !== "l") return D; D.heads = D.heads.map(function (h, i) { return String(D.groups[i] || h || "").replace(/\s+(pls\.?\s*(select|enter|input)|please\s*(select|enter)|start\b|\d{4}[-\/]).*$/i, "").replace(/[\s\-–—~:]+$/, "").trim(); }); D.groups = D.heads.map(function () { return ""; }); return D;
   }
   function seeTable(part) { var t = tableEl(); if (!t) return null; var D = tabRead(t), ii = D.heads.findIndex(function (h) { return /^imei\s*1?$/i.test(h); }), SP = part.filter(isSN), cs = ii < 0 ? [] : [ii]; if (SP.length) D.heads.forEach(function (h, c) { if (c !== ii && D.rows.some(function (r) { return SP.some(function (p) { return maskEq(r[c], p); }); })) cs.push(c); }); if (!cs.length) return null; D.ix = []; D.raw = D.rows.length; D.rows = D.rows.filter(function (r, i) { var ok = part.some(function (p) { return cs.some(function (c) { return maskEq(r[c], p); }); }); if (ok) D.ix.push(i); return ok; }); D.t = t; return D.rows.length ? D : null; }
-  // a wide table draws only the columns in view: it is moved to the right step by step (once, when the headings are learned) until every column was seen
   async function wideRead(D) {
     var t = D && D.t; if (!t) return D; var sc = [t].concat([].slice.call(t.querySelectorAll("div"))).filter(function (e) { return e.scrollWidth > e.clientWidth + 24 && e.clientWidth > 200 && /auto|scroll|hidden/.test(getComputedStyle(e).overflowX); }).sort(function (a, b) { return (b.querySelector("tbody tr") ? 1 : 0) - (a.querySelector("tbody tr") ? 1 : 0) || b.scrollWidth - a.scrollWidth; })[0]; if (!sc) return D;
     var W0 = sc.scrollWidth, drawn = [].reduce.call(t.querySelectorAll("thead tr:first-child th"), function (n, h) { return n + h.getBoundingClientRect().width; }, 0); if (drawn >= W0 - 40) return D;
@@ -1164,7 +1209,6 @@
     if (!nw || !old || !old.cols) return nw; nw.cols.forEach(function (c) { var o = old.cols.filter(function (x) { return nc(x[0]) === nc(c[0]); })[0]; if (!o) return; if (!c[1]) c[1] = o[1]; if (c[1] !== o[1]) return; if (!c[2] && o[2]) c[2] = o[2]; if (o[3]) c[3] = Object.assign({}, o[3], c[3] || {}); }); if (old.max && !nw.max) nw.max = old.max; if (old.ps && !nw.ps) nw.ps = old.ps; if (old.okN > (nw.okN || 0)) nw.okN = old.okN; return nw;
   }
   async function pool(L, n, fn) { var i = 0, w = async function () { while (i < L.length) { var k = i++; await fn(L[k], k); } }, P = []; for (var q = 0; q < Math.min(n, L.length); q++) P.push(w()); await Promise.all(P); }
-  // rows that came back under another number (a second IMEI was typed), and 86746*****18595 that fits two IMEIs of the list: those are asked alone
   async function settle(tp, P, L, cx) {
     var miss = P.odd ? L.filter(function (x) { return !P.hit[x]; }) : [], alone = P.amb.slice(0, 400), od = {}, nOd = (P.od || []).length; if (!miss.length && !alone.length) return P;
     if (miss.length > 1) { var D8 = P.od.filter(function (x) { return IM15.test(x); }), far = function (x) { return IM15.test(x) ? D8.reduce(function (m, y) { return y.slice(0, 8) === x.slice(0, 8) ? Math.min(m, Math.abs(y.slice(8, 14) - x.slice(8, 14))) : m; }, 1e7) : 1e7; }; miss = miss.map(function (x) { return [x, far(x)]; }).sort(function (p, q) { return p[1] - q[1]; }).slice(0, 40).map(function (p) { return p[0]; }); }   // the two numbers of a phone lie side by side: the nearest are asked first, and it ends when every such row has found its number
@@ -1174,11 +1218,9 @@
   }
   function vowTp(tp) { var bad = false; leafs(/^\s*[\[{]/.test(tp.b || "") ? pj(tp.b) : {}).forEach(function (x) { if (SECRETH.test(String(x[0][x[0].length - 1])) && x[1].length >= 16) bad = true; }); (tp.b + "&" + (tp.p.split("?")[1] || "")).split("&").forEach(function (p) { var i = p.indexOf("="); if (i > 0 && i < 40 && SECRETH.test(p.slice(0, i)) && p.length - i > 16) bad = true; }); return bad ? null : tp; }   // a question that carries a login token is never kept
   function isDL(l) { return /date|period|time$/i.test(l); }   // a filter that holds a date
-  // one report, all IMEIs of the task → { heads, rows: [{ im, v: [...] }], tpl, left, how, proof }
   async function repWork(T, say) {
     imsHooks(); W.__biCut = null; snAdd(T.imeis); if (T.ctl) snAdd([T.ctl]); if (!T.direct) W.__biRep = T.rep; var rep = T.rep, L = T.imeis, tp = T.tpl && T.tpl.v === 3 && T.tpl.cols ? T.tpl : null, keep = null, left = [], lab = IR[rep].lab;
     if (tp && !T.slow && tp.o === location.origin) {
-      // ctl = a number known from this company: it has to come back · neg = one of the company before (key = its record as vWork answered it there): when it comes back just the same, the company was not changed yet
       var hc = isCode(T.ctl), LA = hc ? L.filter(function (x) { return x !== T.ctl; }) : L, tail = hc && LA.length ? T.ctl : "", ng = T.neg && isCode(T.neg.im) && T.neg.im !== T.ctl ? T.neg : null, ngo = ng && L.indexOf(ng.im) < 0 ? [ng.im] : [], KL = ngo.concat(tail || []), A = null, P, cx9 = ngo.length ? Object.assign({}, T.cx, { ech: ngo }) : T.cx; if (ng) snAdd([ng.im]);
       if (!LA.length) LA = L; try { A = await askSure(tp, Math.min(200, tp.max || 200) > 8 ? LA : LA.concat(ngo), cx9, tail); P = pack(tp, A, L, KL.length ? finder(KL) : null); var FC = hc && finder([T.ctl]), FN = ng && finder([ng.im]), cf = hc && A.some(function (o) { return whose(o, tp, FC, 1).length > 0; }), nb = ng && A.some(function (o) { return whose(o, tp, FN, 1).length > 0 && (ng.key ? JSON.stringify(o) === ng.key : realSt(tp, o, ng.im, T.lv)); });
         if (nb && !cf) throw "same"; P.cf = cf ? 1 : 0; P.tl = A.tl && A.tl.every(Boolean) ? 1 : 0; P.one = oneRaw(tp, A, cf ? [T.ctl] : L); P.proof = cf || (ng && !hc && (P.rows.length > 0 || T.mech)) || (P.rows.length > 0 && !T.strict && (rep !== "i" || !hc)); if (T.walk && hc && !cf) { P.nocf = 1; P.proof = true; } if (P.proof) { await settle(tp, P, L, T.cx); P.A = A; P.how = "direct"; P.left = []; if (T.direct || !P.unkIm.length) return P; keep = P; } else T.why = "empty"; } catch (e) { if (e === "stop") throw e; T.why = String(e && e.message || e).slice(0, 80); }
@@ -1217,14 +1259,11 @@
   }
   function realSt(tp, o, im, lv) { var K = pack(tp, [o], [im]), i = ixH(K.heads, /^business\s*status$/i); return K.rows.some(function (r) { return i < 0 || !goneT(r.v[i], lv); }); }   // does this record show the number with a real status (not “Returned to factory”)? That is so in one company only
   function oneRaw(tp, A, L) { var FI = finder(L), r = null; A.some(function (o) { var m = o && typeof o === "object" ? whose(o, tp, FI, 1) : []; if (m.length) r = [m[0], JSON.stringify(o)]; return !!r; }); return r; }   // one number of this answer with its record, just as vWork sent it
-  // the report can sit in a window of another vivo site: this part then runs inside that window (called again and again with the same task)
   function imwRun(T) {
     var S = W.__biImw; if (!S || S.id !== T.id) { W.__biImsOn = 1; imsHooks(); if (!onRep(T.rep)) return out({ s: "none" }); S = W.__biImw = { id: T.id, s: "run", msg: "Starting…" }; repWork(T, function (m) { S.msg = m; }).then(function (r) { delete r.A; S.s = "done"; S.r = r; }, function (e) { S.s = "err"; S.msg = String(e && e.message || e); }); }
     return out(S.s === "done" ? { s: "done", r: S.r } : { s: S.s, msg: S.msg });
   }
-  // shared by the vWork engine (tools/robots/ims.js) and the tool page (tools/pages/inc/ims-*.js): which state a text means, which state company belongs to it
   var STL = [["MHA", "Maharashtra (Aurangabad)", /aurangabad|sambhaji/], ["MHN", "Maharashtra (Nagpur)", /nagpur/], ["MHM", "Maharashtra (Mumbai)", /mumbai/], ["MHP", "Maharashtra (Pune)", /pune/], ["RJ", "Rajasthan", /rajasthan|^rj$/], ["TS", "Telangana", /tel[ae]ngana|^t[sg]$/], ["KA", "Karnataka", /karnataka|^ka$/], ["MP", "Madhya Pradesh", /madhyapradesh|^mp$/], ["HR", "Haryana", /haryana|^hr$/], ["DL", "Delhi", /delhi|^dl$|^ncr$/], ["WB", "West Bengal", /westbengal|^wb$|kolkata/], ["GJ", "Gujarat", /guj[ae]?rat|^gj$/], ["PB", "Punjab", /punjab|^pb$/], ["OD", "Odisha", /odisha|orissa|^o[dr]$/], ["AP", "Andhra Pradesh", /andhra|^ap$/], ["TN", "Tamil Nadu", /tamilnadu|^tn$/], ["JH", "Jharkhand", /jharkhand|^jh$/], ["HP", "Himachal Pradesh", /himachal|^hp$/], ["JK", "Jammu & Kashmir", /jammu|kashmir|^jk$/], ["KL", "Kerala", /kerala|^kl$/], ["NE", "North East", /northeast|^ne$|assam|guwahati/], ["UP", "Uttar Pradesh", /uttarpradesh|^up[ew]?$/], ["CG", "Chhattisgarh", /chh?att?isgarh|^cg$/], ["BR", "Bihar", /bihar|^br$|patna/], ["UK", "Uttarakhand", /uttarakhand|uttaranchal|^uk$/], ["GA", "Goa", /^goa$/]];
-  // vWork keeps two kinds of numbers in its IMEI field: IMEIs (15 digits), and the serial numbers of accessories (watch, charger, extender, earphones …: digits and letters)
   function isSN(x) { x = String(x == null ? "" : x); return x.length > 5 && x.length < 31 && /^[A-Z0-9]+$/.test(x) && /\d/.test(x) && !/^\d{15}$/.test(x); }
   function ncs(s) { return String(s == null ? "" : s).toLowerCase().replace(/[^a-z0-9]/g, ""); }
   function stKey(s) {   // "(MH)Aurangabad - Junwei Electronic" → MHA · "HR-Vigour Mobile India" → HR · "" when no state is named
@@ -1232,13 +1271,10 @@
     for (i = 0; i < STL.length; i++) if (STL[i][2].test(a)) return STL[i][0]; for (i = 0; i < STL.length; i++) if (STL[i][2].source.indexOf("^") !== 0 && new RegExp(STL[i][2].source.split("|").filter(function (x) { return x.indexOf("^") < 0; }).join("|") || "(?!)").test(b)) return STL[i][0]; return "";
   }
   function stName(k) { for (var i = 0; i < STL.length; i++) if (STL[i][0] === k) return STL[i][1]; return ""; }
-  // the state in a retailer or store code: HRAR00… → HR, MHAR00… → MHA
   function preKey(c) { c = String(c || "").trim().toUpperCase(); if (!/^[A-Z]{3,}/.test(c)) return ""; var a = c.slice(0, 3), b = c.slice(0, 2); if (/^MH[ANMP]$/.test(a)) return a; if (b === "GA") return "GA"; return ({ BR: 1, RJ: 1, TS: 1, KA: 1, MP: 1, HR: 1, DL: 1, WB: 1, GJ: 1, PB: 1, OD: 1, AP: 1, TN: 1, JH: 1, HP: 1, JK: 1, KL: 1, NE: 1, UP: 1, CG: 1, UK: 1 })[b] ? b : ""; }
-  // a business status that says the phone has left this state company (“Returned to factory”): another company can have it now. lv = more such words, added by HO
   function goneT(s, lv) { s = String(s == null ? "" : s).replace(/[_\s]+/g, " ").trim(); if (!s) return false; var n = ncs(s); if (n && (lv || []).some(function (v) { return ncs(v) === n; })) return true; return (!/\bfrom\b/i.test(s) && (/\b(return(ed|ing|s)?|sent|send|back|recall(ed)?)\b.{0,30}\b(factory|vivo|hq|head ?(office|quarters?)|manufacturer|plant)\b/i.test(s) || /\b(factory|plant) ?-? ?(return|refund)/i.test(s))) || /退\s*回?\s*(工\s*)?厂|返\s*厂/.test(s); }
   function coSame(a, b) { a = String(a || ""); b = String(b || ""); var x = ncs(a.replace(/(…|\.\.\.)$/, "")), y = ncs(b.replace(/(…|\.\.\.)$/, "")); if (!x || !y) return false; if (x === y) return true; return (Math.min(x.length, y.length) >= 8) && (x.indexOf(y) === 0 || y.indexOf(x) === 0); }
   function coFirm(c) { return ncs(String(c || "").replace(/^[^-–]{1,24}\s*[-–]\s*/, "").replace(/(…|\.\.\.)$/, "")); }
-  // platform text + shipping customer name of the factory report → the company of the drop-down
   function coOf(pf, cust, cos, al) {
     var k = ncs(pf), i, L; if (al) for (i in al) if (ncs(i) === k && k) { L = cos.filter(function (c) { return coSame(c, al[i]); })[0]; return L || al[i]; }
     var st = stKey(pf); if (st) { L = cos.filter(function (c) { return stKey(c) === st; }); if (L.length) return L[0]; }
@@ -1246,14 +1282,9 @@
     var cu = ncs(cust); if (cu.length > 5) { L = cos.filter(function (c) { var f = coFirm(c), g = ncs(c); return (f.length > 5 && (cu.indexOf(f) === 0 || f.indexOf(cu) === 0)) || g.indexOf(cu) === 0 || cu.indexOf(g) === 0; }); if (L.length === 1 && (!st || !stKey(L[0]) || stKey(L[0]) === st)) return L[0]; }
     return "";
   }
-  // (an accessory stands in the IMEI column with its serial number and is treated like an IMEI)
-  // 🚚 transfer orders — shared by the vWork engine (tools/robots/imt.js) and the tool page (tools/pages/inc/ims-tr.js)
-  // vWork's file “Export all details” (Distribution → Agent Level 1 transfer) has one line per IMEI → orders with their IMEIs, state and models
   var TRST = ["Draft Doc.", "To be reviewed", "Reviewed", "Completed", "Rejected", "Recall"];
   var TRC = [["no", /^transfer\s*order\s*(number|no\.?)$/i], ["q", /^total\s*transfer+ed\s*quantity$/i], ["u", /^transfer+ed\s*from$|^transfer[\s-]*out\s*unit$/i], ["w", /^transfer[\s-]*out\s*warehouse$/i], ["ad", /^transfer[\s-]*out\s*warehouse\s*address$/i], ["to", /^transfer+ed\s*to$|^transfer[\s-]*in\s*unit$/i], ["r", /^remarks?$/i], ["t", /^application\s*(date|time)$|^create\s*time$/i], ["by", /^created\s*by$|^applicant$/i], ["k", /^product\s*\(sku\)$|^product(\s*name)?$/i], ["im", /^imei\s*1?$/i], ["s", /^application\s*status$/i]];
-  // towns with a warehouse → state (Croma, Reliance and Vijay Sales orders name the town, not the state)
   var TRCT = [["GJ", /ahmedabad|surat\b|vadodara|baroda|rajkot|sanand|bavla|aslali/], ["KA", /bengaluru|bangalore|hubl?li|mysuru|mysore|mangal(uru|ore)|nelamangala|hos[ak]ote/], ["MHM", /bhiwandi|\bthane\b|panvel|kalyan|vasai|andheri/], ["MHP", /chakan|wagholi|talegaon|kolhapur|solapur/], ["DL", /okhla|alipur\b/], ["HR", /gurgaon|gurugram|faridabad|farr?uk?h\s*nagar|jhajjar|panipat|karnal|ambala|sonipat|kundli|palwal|rohtak|hisar/], ["UP", /noida|ghaziabad|lucknow|kanpur|\bagra\b|varanasi|prayagraj|allahabad|meerut|bareilly|gorakhpur/], ["RJ", /jaipur|jodhpur|udaipur|\bkota\b|bhiwadi|ajmer/], ["MP", /indore|bhopal|jabalpur|gwalior/], ["TS", /hyderabad|secunderabad|medchal|shamshabad|devara?\s*yamzal|devaryamjal|warangal/], ["AP", /vijayawada|visakhapatnam|\bvizag\b|guntur|tirupati/], ["TN", /chennai|coimbatore|madurai|tiruch|trichy|hosur|sriperumbudur|\bsalem\b/], ["KL", /\bkochi\b|cochin|ernakulam|trivandrum|thiruvananthapuram|kozhikode|calicut/], ["WB", /howrah|dankuni|siliguri|durgapur/], ["OD", /bhubanes[hw]+ar|cuttack/], ["BR", /muzaffarpur|bhagalpur/], ["JH", /ranchi|jamshedpur|dhanbad/], ["CG", /raipur|bhilai/], ["PB", /ludhiana|mohali|zirakpur|jalandhar|amritsar|rajpura|chandigarh/], ["HP", /shimla|\bbaddi\b|solan/], ["JK", /srinagar/], ["NE", /agartala|dibrugarh|shillong|imphal|dimapur/], ["UK", /dehradun|haridwar|rudrapur|haldwani/], ["GA", /panaji|\bverna\b/]];
-  // short forms people type in the remark: “Rel IMEI transfer from HR to DL”
   var TRCD = { MH: "MH", MAH: "MH", MUM: "MHM", PUN: "MHP", NAG: "MHN", NGP: "MHN", AUR: "MHA", BLR: "KA", BNG: "KA", KAR: "KA", KTK: "KA", HYD: "TS", TEL: "TS", TL: "TS", CHN: "TN", KOL: "WB", CAL: "WB", GUJ: "GJ", RAJ: "RJ", OR: "OD", ORI: "OD", ODI: "OD", JHK: "JH", CT: "CG", CH: "CG", CHG: "CG", KER: "KL", AS: "NE", ASM: "NE", UPE: "UP", UPW: "UP", DEL: "DL", NCR: "DL", HAR: "HR", MPR: "MP", BIH: "BR", PUNJ: "PB", JNK: "JK", UTK: "UK" };
   function trSt(k) { return k === "MH" ? "Maharashtra" : stName(k); }
   function trCity(s) { s = String(s || "").toLowerCase(); if (s) for (var i = 0; i < TRCT.length; i++) if (TRCT[i][1].test(s)) return TRCT[i][0]; return ""; }
@@ -1286,11 +1317,6 @@
     if (max && n > max) { var tk = P.map(function () { return 0; }), left = max, k = 0, more = 1; while (left > 0 && more) { more = 0; for (var i = 0; i < P.length && left > 0; i++) if (P[i].length > k) { tk[i]++; left--; more = 1; } k++; } P = P.map(function (D, i) { return D.slice(0, tk[i]); }); }
     P.forEach(function (D) { D.forEach(function (x) { out.push(x); }); }); return out;
   }
-  // ================= 🚚 transfer orders: Distribution → Agent Level 1 transfer → Export ▾ → Export all details =================
-  //   job = { …, op: "imt", from: "2026-12-24", to: "2026-12-26", st: ["Completed", …] ([] = every status), per: 2 (0 = all IMEIs), want: { f, i, v, l } }
-  //   Every filter of the list is emptied, application date and application status are set, all details are exported. vWork's Excel file is caught
-  //   here and read (one line per IMEI), `per` random IMEIs of every order are drawn, and – when wanted – looked up right away like in a normal search.
-  //   It only looks and exports: New, Delete, tick boxes and the orders themselves are never touched.
   var TRH = { no: /^transfer\s*order\s*(no\.?|number)$/i, out: /^transfer[\s-]*out\s*unit$/i, date: /^application\s*(date|time)$/i, st: /^application\s*status$/i };
   var TRX = [["Transfer order No.", TRH.no], ["Transfer-out unit", TRH.out], ["Transfer-in unit", /^transfer[\s-]*in\s*unit$/i], ["Applicant", /^applicant$/i], ["Outbound status", /^outbound\s*status$/i], ["Inbound status", /^inbound\s*status$/i], ["Remark", /^remarks?$/i]];
   function bare(e) { return String(e && e.textContent || "").replace(/\s+/g, " ").replace(/\s*[▲▼↑↓⇅▾▴]+\s*$/, "").trim(); }
@@ -1299,8 +1325,6 @@
     return A.filter(function (e) { return !A.some(function (o) { return o !== e && e.contains(o); }); });
   }
   function tapE(e) { if (!e) return; hover(e); ["pointerdown", "mousedown", "pointerup", "mouseup"].forEach(function (t) { try { e.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: e.ownerDocument.defaultView })); } catch (x) { } }); try { if (typeof e.click === "function") e.click(); else e.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: e.ownerDocument.defaultView })); } catch (x) { } }   // a tap without moving the page (open lists and calendars close when it moves)
-  // one press after the other, each in another way, until the page answers (ok); then the app's own finger; at last the person is asked for this one tap.
-  // The way that worked is used first from then on.
   async function trPress(e, how) { inView(e); if (how === "tap") return await realTap(e); if (how === "click") tapE(e); else pressIt(e, how || "mouse"); return true; }
   async function trDo(E, get, ok, o) {
     var w = (o.ways || ["mouse", "click", "touch", "self"]).concat(E.tapOk ? ["tap", "tap"] : []), k, e, r = ok(); if (r) return r; if (E.way && w.indexOf(E.way) > 0) w = [E.way].concat(w.filter(function (x) { return x !== E.way; }));
@@ -1312,7 +1336,6 @@
   async function trHand(E, tag, e, msg, ok) { E.log(tag + ": " + (e ? chain(e, 6) : "not there")); var was = E.last; E.last = { s: "you", pct: E.pct || 20, msg: msg + " The tool goes on by itself." }; var r = await until(ok, 5 * 60000, 110); E.last = was; if (r) E.hand = 1; return r; }
   function flBox(e, ok) { for (var p = e, k = 0; p && p.nodeType === 1 && k < 16 && p !== p.ownerDocument.body; p = p.parentElement, k++) { var s = (p.ownerDocument.defaultView || W).getComputedStyle(p).position; if ((s === "absolute" || s === "fixed") && (!ok || ok(p))) return p; } return null; }
   function trBusy() { return busy2() || lfs(/^loading\s*(\.{1,6}|…)?$/i, 12).length > 0; }
-  // ---------- the list: its headings, the filter box under a heading
   function trTop(re) { var L = lfs(re, 40).map(function (e) { return { el: e, r: e.getBoundingClientRect() }; }).filter(function (x) { return x.r.width > 8 && !flBox(x.el, function (p) { return p.getBoundingClientRect().height < 420 && p.getBoundingClientRect().width < 620 && !p.querySelector("table"); }); }).sort(function (a, b) { return a.r.top - b.r.top; }); return L[0] || null; }
   function menuOn(e) { for (var p = e, k = 0; p && k < 4; p = p.parentElement, k++) if (/(^|[\s_-])(active|selected|current|checked|is-on)([\s_-]|$)/i.test(String(p.className && p.className.baseVal != null ? p.className.baseVal : p.className || "")) || p.getAttribute("aria-selected") === "true") return 1; var c = (/rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(getComputedStyle(e).color) || []).map(Number); return c.length && c[3] > c[1] + 60 ? 1 : 0; }   // the chosen entry on the left (by its class, else because it is blue)
   function trOn() { var g = leaf(IR.t.menu, 60)[0], k = leaf(/^ka\s*transfer/i, 60)[0]; if (g && k && menuOn(k) && !menuOn(g)) return false; return !!(trTop(TRH.no) && (trTop(TRH.out) || trTop(TRH.date)) && trExpBtn()); }
@@ -1341,7 +1364,6 @@
   function insOf(b) { return !b ? [] : b.matches("input") ? [b] : [].filter.call(b.querySelectorAll("input"), function (i) { return !/^(checkbox|radio|hidden)$/.test(i.type); }); }
   function boxDays(b) { var v = insOf(b).map(function (i) { return i.value || ""; }).join(" ~ "); return ymds(/\d{4}/.test(v) ? v : b ? bare(b) : ""); }
   function isDays(re, a, z) { var d = boxDays(trBox(re)); return d.length >= 2 && d[0] === a && d[d.length - 1] === z; }
-  // ---------- the question vWork sends for the list, and its answer
   function trArr(j) { var best = null; (function w(o, d) { if (best || !o || typeof o !== "object" || d > 6) return; if (Array.isArray(o)) { if (o.length && o[0] && typeof o[0] === "object") { var k = Object.keys(o[0]).filter(function (x) { return /^[A-Z]{1,4}\d{10,}$/.test(String(o[0][x])); })[0]; if (k) { best = { arr: o, k: k }; return; } } o.slice(0, 3).forEach(function (x) { w(x, d + 1); }); return; } Object.keys(o).forEach(function (x) { w(o[x], d + 1); }); })(j, 0); return best; }
   function trLast(E, t0) {   // newest list answer since t0
     var L = netAll().filter(function (r) { return r.at >= t0 - 5 && r.done; }); for (var i = L.length - 1; i >= 0; i--) { var r = L[i]; if (!r.t || r.t.length > 6e6) continue; var j = r.j = r.j || pj(r.t); if (!j) continue; var x = trArr(j), p = r.u.split("?")[0]; if (x) { E.trU = p; return { r: r, arr: x.arr, total: totalIn(j) }; } if (E.trU === p && totalIn(j) === 0) return { r: r, arr: [], total: 0 }; } return null;
@@ -1354,7 +1376,6 @@
   async function trWait(E, t0, ms) {   // the list after a change of a filter: answered, drawn, quiet
     var got = null; await until(function () { got = trLast(E, t0); if (got && Date.now() - got.r.done > 60 && !trBusy()) return 1; return !got && Date.now() - t0 > 900 && !netAll().some(function (r) { return r.at >= t0 - 5 && !r.done; }) && !trBusy() ? 1 : null; }, ms || 45000, 40); return got;
   }
-  // ---------- calendar of any kind: month headings like “2026 Year Dec”, “Dec 2026”, “2026-12” or “2026年12月”
   var MON3 = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
   function calMon(t) { t = String(t).toLowerCase(); var m = /^(\d{4})\s*(?:year|年|[-\/.,])?\s*(?:([a-z]{3})[a-z]*|(\d{1,2}))\s*(?:月|month)?$/.exec(t) || null, y, k; if (m) { y = +m[1]; k = m[2] ? MON3.indexOf(m[2]) : +m[3] - 1; } else { m = /^([a-z]{3})[a-z]*\.?,?\s*(\d{4})$/.exec(t) || /^(\d{1,2})\s*[-\/.]\s*(\d{4})$/.exec(t); if (!m) return -1; y = +m[2]; k = /\d/.test(m[1]) ? +m[1] - 1 : MON3.indexOf(m[1]); } return k < 0 || k > 11 || y < 2015 || y > 2045 ? -1 : y * 12 + k; }
   function calSee() {   // the open calendar: [{ el, r, k, pop }] from left to right
@@ -1391,7 +1412,6 @@
     t0 = Date.now(); var dm = function (d) { return d.split("-").reverse().join("/"); }; if (await trHand(E, "date", trBox(re), "Set the application date in vWork's list to " + dm(a) + " – " + dm(z) + ".", function () { return isDays(re, a, z); })) { await trAsk(E, t0); return t0; }
     throw "The application date " + dm(a) + " – " + dm(z) + " couldn't be set in vWork";
   }
-  // ---------- Application status
   function trPop(b, name) {   // the open list of a filter box: the entry with this name
     var r = b.getBoundingClientRect(); return lfs(new RegExp("^" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", "i"), 40).filter(function (e) { var f = flBox(e, function (p) { var t = String(p.textContent || ""); return t.length < 900 && TRST.filter(function (s) { return t.indexOf(s) >= 0; }).length >= 3; }); return !!f && f.getBoundingClientRect().left < r.right + 260 && !f.querySelector("table"); })[0] || null;
   }
@@ -1412,7 +1432,6 @@
     var sb = phBox(TRH.no), t0 = Date.now(), did = 0; if (sb && String(sb.value || "").trim()) { setInput(sb, ""); enter(sb); did++; }
     for (var i = 0; i < TRX.length; i++) { var x = TRX[i], b = trBox(x[1]); if (!b || !boxText(b)) continue; (function (re) { x.get = function () { return trBox(re); }; })(x[1]); for (var n = 1; n < 4 && b && boxText(b); n++) { await clearOne({ lab: x[0], box: b, get: x.get }, n); b = trBox(x[1]); } if (b && boxText(b) && !(await trHand(E, "filter", b, "Empty the filter “" + x[0] + "” in vWork's list.", function () { var q = trBox(x[1]); return q && !boxText(q); }))) throw "The filter “" + x[0] + "” couldn't be emptied in vWork"; did++; } if (did) await trWait(E, t0);
   }
-  // ---------- the file: caught in the page instead of being saved on the phone
   W.__biImtGot = function (x, name) {   // only a real Excel file counts (its first bytes tell)
     try { var n = x && (x.size != null ? x.size : x.byteLength); if (!W.__biImtWant || W.__biImtFile || !(n > 300)) return; var take = function (b) { var u = new Uint8Array(b); if (W.__biImtFile || !((u[0] === 0x50 && u[1] === 0x4B) || (u[0] === 0xD0 && u[1] === 0xCF))) return; W.__biImtFile = { data: x, name: name || "" }; if (W.__biImsWake) W.__biImsWake(); }; if (x.slice && x.size != null) new Response(x.slice(0, 4)).arrayBuffer().then(take, function () { }); else take(x.slice(0, 4)); } catch (e) { }
   };
@@ -1436,7 +1455,6 @@
   async function trRead(buf, B, st, say) {   // vWork's Excel → orders
     var X = W.__biXL; if (!X || !isZip(buf) || !W.DecompressionStream || !W.TextDecoderStream) throw { old: 1 }; var hit = 0; await X.streamBook(new Blob([buf]), { onSheet: function () { var H = null, k = 0; return { row: function (c) { if (!H) { if (++k > 12) return false; H = trHeadRow(c); if (H) hit++; return true; } trAdd(B, H, c, st); if (say && B.rows % 4000 === 0) say(B.n); return true; }, end: function () { } }; } }); if (!hit) throw "The exported file has no columns “Transfer Order number” and “IMEI”"; return B;
   }
-  // ---------- Export ▾ → Export all details → Export fields → file
   function trDlg() {
     var t = lfs(/^export\s*fields$/i, 20)[0]; for (var p = t, k = 0; p && k < 12; p = p.parentElement, k++) { var L = [].filter.call(p.querySelectorAll("button,[role=button],a,span,div"), function (e) { return e.childElementCount < 4 && /^export$/i.test(bare(e)) && vis(e); }); if (L.length) { var go = L[0].closest("button,[role=button]") || L[0], m = /selected\s*:?\s*(\d+)\s*\/\s*(\d+)/i.exec(String(p.textContent || "")); return { root: p, go: go, on: m ? +m[1] : -1, all: m ? +m[2] : -1 }; } } return null;
   }
@@ -1457,7 +1475,6 @@
     var buf = await dlRead(F); return buf ? { buf: buf } : { url: F.url, name: F.name };
   }
   async function trGrab(E, f) { E.grab = { url: f.url, name: f.name || "transfer-orders.xlsx" }; E.grabbed = 0; await until(function () { return E.grabbed; }, 12000, 60); if (E.job.app) { await sleep(15000); throw "The Excel file is ready in vWork, but the app couldn't fetch it. Download it in vWork and add it here with “📄 Excel from vWork”"; } await sleep(400); throw { file: 1 }; }   // the app fetches it and closes the window itself; the helper on a computer hands it to the page
-  // one application status over a period → orders; when the file has fewer orders than the list, the period is split in halves
   async function trPart(E, a, z, st, say, dep) {
     E.say("Application date " + a.slice(8) + "/" + a.slice(5, 7) + " – " + z.slice(8) + "/" + z.slice(5, 7) + "…"); await trDays(E, a, z); if (st !== null) { E.say("Application status: " + (st || "all") + "…"); await trStat(E, st); }
     var g = trLast(E, 0), tot = g && g.total >= 0 ? g.total : trTotal(), wrong = st ? trSeen().filter(function (s) { return nc(s) !== nc(st); }) : []; if (wrong.length) { await sleep(700); if (trSeen().some(function (s) { return nc(s) !== nc(st); })) throw "vWork's list still shows other statuses (" + wrong.join(", ") + ")"; }
@@ -1481,13 +1498,7 @@
   async function imtMain(E) {
     if (!E.T) { try { var O = JSON.parse(sessionStorage.getItem("__biimt") || "null"); if (O && O.id === E.id) { E.T = O.T; E.imeis = O.p; } } catch (e) { } } if (!E.T) await trFlow(E); var w = E.job.want || {}; if (E.imeis.length && (w.f || w.i || w.v || w.l)) { E.step(46, E.T.O.length + " transfer orders · looking up " + E.imeis.length + " IMEIs…"); try { await imsMain(E); } catch (e) { if (e === "stop") throw e; E.serr = e && e.noco ? "“" + e.noco + "” is not in vWork's company list" : String(e && e.message || e || "").slice(0, 200) || "Something went wrong"; E.stop = 0; await coBack(E); } }
   }
-  // ---------- the site's own Excel reader (netlify/lib/xlsx-stream.mjs)
 (function () {
-// Streaming Excel / CSV reader for very big vWork exports (works in the browser and in Node 18+).
-// It unzips the .xlsx with the built-in DecompressionStream and reads the sheet XML piece by piece, sending one row at a
-// time — a 2-million-row sales report never has to fit in memory (SheetJS needs the whole sheet at once).
-//   await streamBook(file /* Blob or File */, { onSheet(name) → { row(cells), end() }, onProgress(done, total) })
-//   cells: array of values (numbers for numeric cells, text otherwise), by column position.
 
 const te = typeof TextDecoder !== "undefined" ? new TextDecoder("utf-8") : null;
 const u16 = (b, o) => b[o] | (b[o + 1] << 8), u32 = (b, o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
@@ -1568,7 +1579,6 @@ async function streamSheet(buf, en, ss, sink, prog) {
     }
     if (done || stop) { if (stop) try { r.cancel(); } catch (e) { /* ignore */ } break; }
   }
-  // self-closing rows (<row r="5"/>) carry no cells — nothing to send
   if (sink.end) sink.end();
   return rowNo;
 }
@@ -1596,7 +1606,6 @@ async function streamBook(file, opts) {
 
 W.__biXL = { streamBook: streamBook };
 })();
-  // ---------- the state company at the top right of vWork
   var COW = /electron|\bpvt|\bltd\b|\blimited\b|\bprivate\b|communic|\btrading\b|technolog|\benterprise\s*[(（]|\(mh\)/i;
   function isCo(t) { return COW.test(t) || (!!stKey(t) && /[-–]/.test(t)); }
   function coLabel(cos) {
@@ -1641,7 +1650,6 @@ W.__biXL = { streamBook: streamBook };
   function chain(e, n) {   // what an element is, for support: names of the frames around it and what they listen to
     var o = []; for (; e && e.nodeType === 1 && n-- > 0; e = e.parentElement) { var v = e._vei, h = ""; try { if (!v) Object.getOwnPropertySymbols(e).forEach(function (s) { if (/_vei/.test(String(s))) v = e[s]; }); h = v ? Object.keys(v).join("+") : ""; if (!h) Object.keys(e).forEach(function (k) { if (/^__reactProps/.test(k)) h = Object.keys(e[k]).filter(function (q) { return /^on[A-Z]/.test(q); }).join("+"); }); } catch (x) { } o.push(e.tagName.toLowerCase() + "." + String(e.className && e.className.baseVal != null ? e.className.baseVal : e.className || "").trim().split(/\s+/).slice(0, 4).join(".") + (h ? "[" + h + "]" : "")); } return o.join(" < ").slice(0, 700);
   }
-  // opens the list: the mouse comes over the name, presses it, its arrow, a finger touches it, the frames around it, the keyboard; then the app's own finger
   async function coOpen(E, here) {
     var cur = coLabel(E.cos), fr = smallFrame(cur.el), S = [["over", cur.el, 420], ["mouse", cur.el, 850]], arrow = [].filter.call(fr.querySelectorAll("svg,i,img,span,b,em,div"), function (x) { var r = x.getBoundingClientRect(); return !x.contains(cur.el) && !cur.el.contains(x) && r.width > 3 && r.width < 42 && r.left >= cur.r.right - 8 && vis(x); })[0], k, e, p, h0, look = function (ms) { return until(here, ms, 45); };
     if (arrow) S.push(["mouse", arrow, 650]); S.push(["touch", cur.el, 650]); for (k = 0, e = cur.el.parentElement; e && k < 5 && e !== D0.body; k++, e = e.parentElement) { var q = e.getBoundingClientRect(); if (q.height > 110 || q.width > 520) break; S.push(["self", e, 380]); }
@@ -1653,7 +1661,6 @@ W.__biXL = { streamBook: streamBook };
     for (k = 0; k < 2; k++) { cur = coLabel(E.cos) || cur; if (await realTap(k ? arrow && arrow.isConnected ? arrow : cur.el : cur.el)) { p = await look(2200); if (p) { E.how = "tap" + k; return p; } } }
     return null;
   }
-  // the page didn't react to any of that: the person taps the name once, the tool goes on from there
   async function coHand(E, name, here, from) {
     var see, tOld = Date.now(), spy = function (ev) { if (ev.isTrusted && ev.clientY < 140) { E.log("hand: " + chain(ev.target, 7)); D0.removeEventListener("click", spy, true); } }; D0.addEventListener("click", spy, true);
     E.hand = 1; E.handN = (E.handN || 0) + 1; E.last = { s: "you", pct: E.pct || 20, msg: "Tap the company name at the top right of vWork once. The tool then chooses “" + name + "” and goes on." };
@@ -1685,7 +1692,6 @@ W.__biXL = { streamBook: streamBook };
     if (E.sw && E.sw.lag) { var rs = E.sw.lag + 350 - (Date.now() - t0); if (rs > 0) await sleep(rs); }
     try { if (!E.sw) E.sw = learnSw(E, from, name, t0); } catch (e) { E.log("sw: " + e); } return { since: t0, via: "screen" };
   }
-  // what vWork does when the company changes: a call, another header, another field in the question — learned once, then done directly for every company
   function leafs(o) { var L = []; (function w(x, p) { if (x == null) return; if (typeof x !== "object") { L.push([p, String(x)]); return; } Object.keys(x).forEach(function (k) { w(x[k], p.concat(Array.isArray(x) ? +k : k)); }); })(o, []); return L; }
   function valsOf(r) { var L = []; var j = /^\s*[\[{]/.test(r.b || "") ? pj(r.b) : null; if (j) L = leafs(j).map(function (x) { return x[1]; }); else (r.b || "").split("&").forEach(function (p) { var i = p.indexOf("="); if (i > 0) L.push(dec(p.slice(i + 1))); }); var q = r.u.indexOf("?"); if (q > 0) r.u.slice(q + 1).split("&").forEach(function (p) { var i = p.indexOf("="); if (i > 0) L.push(dec(p.slice(i + 1))); }); L.push.apply(L, r.u.split("?")[0].split("/").slice(3).map(dec)); return L; }
   function hdrSpan(o, a, b) { var h = {}, vol = {}; netAll().forEach(function (r) { if (r.at < a || r.at > b || r.u.indexOf(o) !== 0) return; Object.keys(r.h || {}).forEach(function (k) { var l = k.toLowerCase(), v = String(r.h[k]); if (h[l] != null && h[l] !== v) vol[l] = 1; h[l] = v; }); }); return { h: h, vol: vol }; }
@@ -1700,7 +1706,6 @@ W.__biXL = { streamBook: streamBook };
   }
   function askedRep(r) { return !!reqWith({ url: r.u, body: r.b }, 1, 20); }   // a question with a page number = a list, not a change of company
   function swapV(v, M) { if (Array.isArray(v)) return v.map(function (x) { return swapV(x, M); }); if (v && typeof v === "object") { Object.keys(v).forEach(function (k) { v[k] = swapV(v[k], M); }); return v; } return v != null && M[String(v)] !== undefined ? (typeof v === "number" ? +M[String(v)] : M[String(v)]) : v; }
-  // where the report's question carries the company (header, body, address) → the values for another company, taken from vWork's own company list
   function coFields(E, tp, name) {
     var same = coSame(tp.con, name), a = coObj(E, tp.con), b = coObj(E, name), F = { h: {}, b: [], q: [], n: 0, bad: 0 }, idv = function (v) { return v && v.length > 1 && !/^(true|false|null|undefined|all|web|pc|\d{15})$/i.test(v); };
     var nk = function (k) { return String(k || "").toLowerCase().replace(/[^a-z0-9]/g, ""); }, one = function (o, k) { return !!(o && E.CL && E.CL.arr) && E.CL.arr.filter(function (x) { return x && String(x[k]) === String(o[k]); }).length === 1; };   // a value only one company has
@@ -1724,7 +1729,6 @@ W.__biXL = { streamBook: streamBook };
     }
     if (E.tpl.i || E.half) { var F = coFields(E, E.tpl.i || E.half, name); if (F.bad || !(F.n || (sw && sw.u))) return null; Object.keys(F.h).forEach(function (k) { cx.h[k] = F.h[k]; }); cx.b = F.b; cx.q = F.q; } return cx;
   }
-  // ---------- opening a report
   function clr(e) { return !e.closest("table,.arco-table,.el-table,.ant-table,.vxe-table"); }
   function tileOf(R) {   // the app on the workbench; of two with nearly the same name the one of the right section
     var L = leaf(R.app, 40).filter(clr).filter(function (e) { return e.getBoundingClientRect().top > 60; }); if (L.length < 2 || !R.sec) return L[0] || null;
@@ -1753,7 +1757,6 @@ W.__biXL = { streamBook: streamBook };
   async function frameWork(E, T) { var fr = foreignFrame(), t0 = Date.now(), miss = 0; T = Object.assign({ mode: "evd", op: "imw" }, T); for (;;) { if (E.stop) throw "stop"; fr = foreignFrame() || fr; var a = await frameTick(fr, T); if (!a || a.s === "none") { if (++miss > 25) throw "The report window of vWork didn't answer"; await sleep(200); continue; } if (a.s === "done") return a.r; if (a.s === "err") throw a.msg; if (a.msg) E.say(a.msg); if (Date.now() - t0 > 12 * 60000) throw "The report window of vWork took too long"; await sleep(120); } }
   function can(E, k) { var t = E.tpl[k]; return !!(t && t.v === 3 && t.cols && !E.job.slow && (E.bad[k] || 0) < 2 && t.o === location.origin); }
   function atTop(E) { return coLabel(E.cos) || onRep("f") || onRep("i") || onRep("v") || onRep("l") || leaf(/^workbench$/i, 20)[0]; }
-  // one report for a list of IMEIs: directly when the question is known, else on the screen.  o = { direct, screen, cx, ctl }
   async function ask(E, rep, list, o) {
     o = o || {}; var tp = E.tpl[rep], R = null, S; if (rep !== "i" && tp && !o.cx) { var F0 = coFields(E, tp, (coLabel(E.cos) || {}).name || tp.con); if (F0.bad) F0 = coFields(E, tp, tp.con); o = Object.assign({}, o, { cx: { h: F0.h, b: F0.b, q: F0.q } }); }   // these two reports show every state, whichever company is chosen
     for (var n = 0; n < 2 && !R && !o.screen && can(E, rep); n++) {
@@ -1769,7 +1772,6 @@ W.__biXL = { streamBook: streamBook };
     return X;
   }
   function again(tp, R, list) { var P = pack(tp, R.A, list); P.proof = true; P.how = R.how; return P; }   // the same answer once more, now with the new codes known
-  // ---------- the run
   function imsLoad() { try { return JSON.parse(sessionStorage.getItem("__biims") || "null"); } catch (e) { return null; } }
   function imsSave(E) { try { var o = {}; ["id", "F", "I", "V", "HF", "HI", "HV", "co", "cand", "co0", "cos", "tpl", "sw", "left", "logs", "born", "t1", "tried", "ms", "restarts", "nomap", "vdone", "alt", "own", "swOk", "swBad", "soft", "drop", "ren", "rk", "how", "dnc", "unr", "gn", "G", "raw", "half", "pos", "ord", "hx", "ownQ", "lq", "mxs", "tk1", "np", "rq", "lagOk", "lagLo", "lagFix", "lastQ"].forEach(function (k) { o[k] = E[k]; }); sessionStorage.setItem("__biims", JSON.stringify(o)); } catch (e) { try { sessionStorage.removeItem("__biims"); } catch (x) { } } }
   function ixH(H, re) { return (H || []).findIndex(function (h) { return re.test(String(h).trim()); }); }
@@ -1783,7 +1785,6 @@ W.__biXL = { streamBook: streamBook };
   function other(E, x) {   // the second number of the same phone, when one of the reports shows it
     if (E.alt[x]) return E.alt[x]; var y = ""; [["I", "HI"], ["V", "HV"], ["F", "HF"]].some(function (b) { var i = ixH(E[b[1]], /^imei\s*\(?2\)?$|^second\s*imei$/i), v = i >= 0 && E[b[0]][x] ? String(E[b[0]][x][0][i] || "").trim() : ""; if (IM15.test(v) && v !== x) y = v; return !!y; }); return y;
   }
-  // 📜 EMI API log: every call for these IMEIs. A phone without one is also looked up with its second IMEI (partners send the wrong one now and then)
   async function logs(E, LX, pL) {
     var ctl = (E.job.ctl || {}).l, R = pL ? await pL : null, S2 = {}, Q2 = [], n = 0; if (!R || R.unkIm.length) R = await ask(E, "l", LX, { ctl: ctl }); if (!R.rows.length && !E.HL.length && E.tpl.l) E.HL = E.tpl.l.cols.map(function (c) { return c[0]; }); put(E, "L", "HL", R);
     LX.forEach(function (x) { if ((E.L[x] || []).length) return; var y = other(E, x); if (y && E.imeis.indexOf(y) < 0 && !S2[y]) { S2[y] = x; Q2.push(y); } }); if (Q2.length && can(E, "l")) try { var R2 = await ask(E, "l", Q2, { direct: 1, ctl: ctl }); if (R2 && !R2.unkIm.length) { R2.rows.forEach(function (r) { r.im = S2[r.im]; }); put(E, "L", "HL", R2); } } catch (e) { if (e === "stop") throw e; }
@@ -1823,7 +1824,6 @@ W.__biXL = { streamBook: streamBook };
           var SF = {}, nS = 0; L.forEach(function (x) { if (!E.I[x] && E.soft[x]) (SF[E.soft[x]] = SF[E.soft[x]] || []).push(x); }); var SN = Object.keys(SF).sort(function (a, b) { return SF[b].length - SF[a].length; });
           for (var si = 0; si < SN.length && (nS < 3 || E.fast0); si++) { E.step(86, "Checking the missing ones in " + SN[si] + "…"); try { var RS = await onScr(E, SN[si], SF[SN[si]], null); nS++; if (RS.rows.length) { E.fast0 = 1; E.swOk = 0; E.swBad = 3; putI(E, realCo(E, SN[si]), RS, SF[SN[si]]); } SF[SN[si]].forEach(function (x) { delete E.soft[x]; }); } catch (e) { if (e === "stop") throw e; E.log("check " + SN[si] + ": " + String(e && (e.noco || e.message) || e).slice(0, 60)); } } imsSave(E); lap("check");
         }
-        // the ones still missing or “Returned to factory”: every state company. Accessories whose state the factory report doesn't know: the same, without being told
         var lost = {}; if (!picks.length && !J.all) L.forEach(function (x) { if (isSN(x) && !E.I[x] && !E.co[x] && !E.F[x]) lost[x] = 1; });
         if (J.all || Object.keys(lost).length) { var rest = L.filter(function (x) { return J.all ? !E.I[x] || (E.gn || {})[x] : lost[x]; }), kp = {}; rest.forEach(function (x) { kp[x] = E.co[x]; }); if (rest.length) await walk(E, rest, { base: 60, span: 26, tried: 1, taps: J.all ? 2 : 0 }); rest.forEach(function (x) { if (!E.co[x] && kp[x]) E.co[x] = kp[x]; }); lap("all"); }
       }
@@ -1891,10 +1891,6 @@ W.__biXL = { streamBook: streamBook };
       A = await askDirect(tp, list, cx); A = A.some(function (o) { return Object.keys(o || {}).some(function (k) { return prim(o[k]) && FI(o[k]).length > 0; }); }); if (A && cx.via === "direct") E.hq = name; return A;
     } catch (e) { if (e === "stop" || (e && e.noco)) throw e; E.hfBad = (E.hfBad || 0) + 1; E.log("half: " + String(e && (e.bad || e.message) || e).slice(0, 80)); return true; }
   }
-  // ---------- 📦 company by company: the chosen ones, or every state company of vWork's list
-  //   A number is finished when a company shows it with a real status. Only the others go on to the next company: the ones that are not there, and the ones that are “Returned to factory”.
-  //   First comes the company that is open in vWork (nothing to change), then those where most of the open numbers are expected (earlier searches, target state of the transfer order, neighbours), then the rest.
-  //   When the company travels with the question, six companies are asked at a time.   o = { C: [companies] or null = all, base, span, tried: 1 }
   async function walk(E, L, o) {
     var J = E.job, dn = E.dnc = E.dnc || [], bad = E.unr = E.unr || {}, sv = Date.now(), SK = {}, err = 0, rounds = 0; E.G = E.G || {}; E.gn = E.gn || {}; E.ord = E.ord || {}; E.sfc = []; E.walk = 1; E.once = 1;
     var isAll = function (c) { return /^\s*all\s*$/i.test(c); }, sk = function (c) { return SK[c] == null ? (SK[c] = stKey(c)) : SK[c]; }, open = function () { return L.filter(function (x) { return !E.I[x] || E.gn[x]; }); }, inL = function (A, c) { return A.some(function (d) { return d === c || coSame(d, c); }); };
@@ -1927,7 +1923,6 @@ W.__biXL = { streamBook: streamBook };
         try { await inCo(E, c, O, null, names().length - 1); done(c); err = 0; if (E.redo && E.redo[c] === 1 && !E.drop[c] && ctlOf(E, c) && ++E.redoN > 3 && E.sw && E.sw.u && !(E.sw.pipe < 0)) { E.sw.pipe = E.sw.pipe > 1 ? -1 : 220; E.sw.slow = Date.now(); E.redoN = -99; } if (o.tried) O.forEach(function (x) { E.tried[c + x] = 1; }); } catch (e) { if (e === "stop") throw e; bad[c] = e && e.noco ? "not in vWork's list" : String(e && e.message || e).slice(0, 90); E.log(c + ": " + bad[c]); if (++err > 3) { E.werr = bad[c]; break; } }
         save(); if (E.sw && E.sw.u && E.sw.free == null && E.swOk && names().length > 2 && !coSame(prev, E.apiCo || "")) await freeTry(E, prev);
       }
-      // not one answer of this run is proven: the three likeliest companies are looked at on vWork's own page
       if (!J.nocheck && !E.pos && E.sfc.length && open().length) for (var q = 0, SF = E.sfc.slice(); q < Math.min(3, SF.length) && open().length; q++) {
         E.step(o.base + o.span, "Checking the missing ones in " + SF[q] + "…"); var RS = await onScr(E, SF[q], open(), null); if (!RS.rows.length) continue; putI(E, realCo(E, SF[q]), RS, open()); E.log("quick way wrong"); E.swOk = 0; E.swBad = 3; if (E.half) E.hfBad = 9; E.pos = 1; E.dnc = dn = dn.filter(function (d) { return d === SF[q] || !inL(SF, d); }); return await walk(E, L, o);
       }
@@ -1935,8 +1930,6 @@ W.__biXL = { streamBook: streamBook };
     } finally { E.walk = 0; E.once = 0; save(1); }
     if (E.werr && !dn.length) throw E.werr;
   }
-  // vWork changes the company with a call of its own: while it still answers for one company, the next one is already being chosen. A question reads its company when it arrives, and every answer has to prove it:
-  // the number known from this company comes back in every list, those known from the next two don't. What isn't proven is asked again afterwards, one company at a time
   async function pipe(E, Pl, H) {
     var tp = E.tpl.i, fly = [], n = 0, gap = E.sw.pipe > 1 ? E.sw.pipe : 60, i, cap = Math.max(1, Math.min(200, tp.max || 200)), redo = E.redo = E.redo || {}, hold = [];
     var one = function (c, O, cx, own, nx, pp) {   // sent at once, looked at when the answer is there. own = known here · nx = known from the companies before and after · pp = known from the ones before that
@@ -1988,7 +1981,6 @@ W.__biXL = { streamBook: streamBook };
     var A = Object.keys(E.own || {}).filter(function (n) { return !coSame(n, now); }).sort(function (x, y) { return (coSame(x, E.tpl.i.con) ? 1 : 0) - (coSame(y, E.tpl.i.con) ? 1 : 0); })[0]; if (!A) return;
     try { var cx = await coDirect(E, A); if (!cx) return; E.swTry = (E.swTry || 0) + 1; var R = await ask(E, "i", [E.own[A]], { direct: 1, cx: cx, strict: 0 }); if (!(R && R.rows.length)) { await sleep(420); R = await ask(E, "i", [E.own[A]], { direct: 1, cx: cx, strict: 0 }); if (R && R.rows.length) lagged(E, "prove"); } if (R && R.rows.length && (!(E.raw || {})[A] || E.raw[A][0] !== E.own[A] || (R.one && R.one[1] === E.raw[A][1])) && !coSame((coLabel(E.cos) || {}).name, A)) { E.swOk = 1; } else E.swBad = (E.swBad || 0) + 1; } catch (e) { if (e === "stop") throw e; E.log("prove: " + String(e && e.message || e).slice(0, 80)); }
   }
-  // vWork can give a new login token with every change of company. The page itself doesn't know the one that came with a direct change, so its own questions are sent with the newest (→ imsHook)
   function tokMap(E, old, nw) {
     var M = W.__biTok = W.__biTok || {}; E.tkN = E.tkN || {}; if (!E.apiCo0) E.tkP = {}; Object.keys(nw).forEach(function (k) { var l = k.toLowerCase(), n = Object.keys(old).filter(function (x) { return x.toLowerCase() === l; })[0], a = n ? String(old[n]) : "", b = String(nw[k]); if (b.length < 12) return; Object.keys(E.tkN).forEach(function (o) { if (E.tkN[o] === l) M[o] = b; }); if (a.length > 11 && a !== b) { M[a] = b; E.tkN[a] = l; if (!E.tkP[k]) E.tkP[k] = a; } delete M[b]; }); E.apiCo0 = 1;
   }
