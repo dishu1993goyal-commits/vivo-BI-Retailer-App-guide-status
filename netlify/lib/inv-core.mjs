@@ -97,6 +97,8 @@ export async function ivrPeople(store, x) {
   return out.length ? out.join("\n\n") : "No personnel or user report was fetched yet. The person can fetch one in 👥 Personnel & user report (portalbot-personnel.html).";
 }
 
+// the headings of String Query with their fields, as the IMEI search engine read them from vWork's table (entries where only the field's own name was known are left out)
+function icolsOf(iu) { const i = iu && iu.tpl && iu.tpl.i; if (!i || !Array.isArray(i.cols)) return null; const c = i.cols.filter((x) => Array.isArray(x) && x[0] && x[1] && x[0] !== x[1]).slice(0, 120).map((x) => [s(x[0], 80), s(x[1], 80), s(x[2], 12), x[3] && typeof x[3] === "object" && JSON.stringify(x[3]).length < 4000 ? x[3] : 0]); return c.length ? { im: s(i.im, 60), c } : null; }
 export async function ivrAction(b, ctx) {
   const { store, t, app, rec, env, askAI, aiFetch } = ctx, a = b.action; if (app !== "admin" || rec.linkOnly) return J(403, { ok: false, error: "The inventory report tool is for HO admins only." });
   const rp = rpOf(b), LK = "ivrlearn" + (rp ? ":" + rp : ""), by = s(rec.fullName || rec.username, 60), me = String(ctx.key || rec.username || "").toLowerCase(), idx = async () => ((await store.get("ivrx")) || []), L0 = async (k) => ((await store.get(k)) || []);
@@ -104,7 +106,7 @@ export async function ivrAction(b, ctx) {
 
   if (a === "ivr-state") {
     const [ln, co, x, q, d, sc, iu] = await Promise.all([store.get(LK), store.get("ivrcos"), idx(), L0("ivrq"), L0("ivrd"), L0("ivrs"), store.get("imsu:" + me)]), mine = (L) => L.filter((y) => rpIs(y, rp));   // 👥 each report has its own reports, queries, layouts and plans
-    return J(200, { ok: true, rep: rp, learn: ln || null, cos: (co && co.L) || [], list: mine(x).slice(0, 120), q: mine(q), d: mine(d), s: view(mine(sc)), sw: (iu && iu.tpl && iu.tpl.sw) || null, me: by, u: me, now: t });   // sw = how the IMEI search engine changes the company
+    return J(200, { ok: true, rep: rp, learn: ln || null, cos: (co && co.L) || [], list: mine(x).slice(0, 120), q: mine(q), d: mine(d), s: view(mine(sc)), sw: (iu && iu.tpl && iu.tpl.sw) || null, icols: rp ? null : icolsOf(iu), me: by, u: me, now: t });   // sw = how the IMEI search engine changes the company
   }
   if (a === "ivr-list") return J(200, { ok: true, list: (await idx()).filter((y) => rpIs(y, rp)).slice(0, 80) });   // for the other tools: which reports are there?
   if (a === "ivr-learn") {   // what the robot learned: nothing secret, headers only when harmless
@@ -121,6 +123,11 @@ export async function ivrAction(b, ctx) {
     const X = await idx(), old = X.find((x) => x.id === id), row = { id, name: s(b.name, 90) || (old && old.name) || "", by: (old && old.by) || by, at: num(m.at) || t, upd: t, f: json1(m.f || {}, 60000) || {}, ft: s(b.ft, 500), cos: (Array.isArray(m.per) ? m.per : []).slice(0, 60).map((p) => [s(p.co, 90), num(p.n), num(p.T)]), n: num(m.n), T: num(m.T), nv: num(m.nv), nb: num(b.nb), sz: num(b.sz), got: old ? old.got : 0, src: s(b.src, 10), sid: s(b.sid, 24), pin: old ? old.pin : 0, k: json1(b.k || null, 6000) }; if (rp) row.rep = rp;
     let L = [row].concat(X.filter((x) => x.id !== id)).sort((p, q) => q.at - p.at); const drop = L.filter((x) => !x.pin && !x.lite).slice(FULL), gone = L.slice(IDX); drop.forEach((x) => { x.lite = 1; x.got = 0; }); L = L.slice(0, IDX); await store.set("ivrx", L);
     await pmap(drop.concat(gone).slice(0, 6), 2, async (x) => { const ks = await store.list("ivrb:" + x.id + ":"); await pmap(ks, 10, (k) => store.delete(k)); if (gone.includes(x)) await store.delete("ivrm:" + x.id); }); const have = old && !old.lite && old.got < num(b.nb) ? (await store.list("ivrb:" + id + ":")).map((k) => +String(k).split(":").pop()).filter((x) => x >= 0) : []; return J(200, { ok: true, list: L.filter((y) => rpIs(y, rp)).slice(0, 120), have });   // have = blocks that came before the sending was interrupted
+  }
+  if (a === "ivr-heads") {   // a report that was saved without headings gets them; its rows stay as they are
+    const id = idOk(b.id), M = id && (await store.get("ivrm:" + id)); if (!M) return J(404, { ok: false, error: "This report is not on the server" }); const c = Array.isArray(b.cols) ? b.cols : [], n = (M.cols || []).length; if (!n || c.length !== n || !c.every((x, i) => x && String(x.f || "") === String(M.cols[i].f || ""))) return J(400, { ok: false, error: "The columns don't belong to this report" });
+    M.cols = c.map((x) => { const y = { h: s(x.h, 80), f: s(x.f, 80), x: x.x ? 1 : 0 }; if (x.al != null) y.al = num(x.al); return y; }); const o = (Array.isArray(b.ord) ? b.ord : []).map(num); if (o.length === n && new Set(o).size === n && o.every((x) => x >= 0 && x < n)) M.ord = o; M.fix = json1(b.fix || {}, 400000) || M.fix; M.key = num(b.key); M.nv = num(b.nv); M.hb = s(b.hb, 60); await store.set("ivrm:" + id, M);
+    const X = await idx(), r = X.find((x) => x.id === id); if (r) { r.nv = M.nv; r.k = null; r.upd = t; await store.set("ivrx", X); } return J(200, { ok: true });
   }
   if (a === "ivr-blk-put") { const id = idOk(b.id); if (!id) return J(400, { ok: false, error: "Bad report id" }); const L = (Array.isArray(b.L) ? b.L : []).slice(0, 40); await pmap(L, 6, async (x) => { const u = Buffer.from(String(x.b || ""), "base64"); if (u.length > 8 && u.length < 6000000 && u[0] === 73 && u[1] === 78 && u[2] === 86) await store.set("ivrb:" + id + ":" + Math.round(num(x.i)), { b: u.toString("base64") }); }); if (b.last) { const X = await idx(), r = X.find((x) => x.id === id); if (r) { r.got = num(b.got); r.upd = t; delete r.lite; await store.set("ivrx", X); } } return J(200, { ok: true, n: L.length }); }
   if (a === "ivr-get") { const id = idOk(b.id), [m, X] = await Promise.all([store.get("ivrm:" + id), idx()]); return m ? J(200, { ok: true, meta: m, row: X.find((x) => x.id === id) || null }) : J(404, { ok: false, error: "This report was deleted." }); }

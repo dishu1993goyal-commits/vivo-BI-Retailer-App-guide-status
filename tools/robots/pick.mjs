@@ -12,10 +12,17 @@ for (const n of body) {
   else ALL.push({ n, names: [], st: 1 });
 }
 const ownAst = acorn.parse("(function(){" + own + "\n})()", opt), mine = new Set(); ownAst.body[0].expression.callee.body.body.forEach(n => { if (n.type === "FunctionDeclaration") mine.add(n.id.name); else if (n.type === "VariableDeclaration") n.declarations.forEach(d => ids(d.id, mine)); });
+// "@@LIB a b@@" in the own part: the library's function a under the name b, next to the own function a
+const REN = [...own.matchAll(/@@LIB (\w+) (\w+)@@/g)].map(m => [m[1], m[2]]);
 const want = new Set(), todo = [...ids(ownAst, new Set())].filter(x => D[x] && !mine.has(x));
+REN.forEach(([a]) => ids(D[a].n, new Set()).forEach(y => { if (D[y] && !mine.has(y)) todo.push(y); }));
 while (todo.length) { const x = todo.pop(), o = D[x]; if (!o || want.has(o)) continue; want.add(o); ids(o.n, new Set()).forEach(y => { if (D[y] && !mine.has(y) && !want.has(D[y])) todo.push(y); }); }
 // single statements that belong to a picked variable (the page's questions are listened to from the very start)
 ALL.forEach(o => { if (o.st) { const t = src.slice(o.n.start, o.n.end); if (/imsHook\(W\)/.test(t)) { want.add(o); } } });
 let lib = ALL.filter(o => want.has(o)).map(o => { let e = o.n.end; const nl = src.indexOf("\n", e), rest = src.slice(e, nl); return "  " + src.slice(o.n.start, e) + (/^\s*;?\s*\/\//.test(rest) ? rest : ""); }).join("\n");
-const out = fs.readFileSync(HEAD, "utf8").trimEnd() + "\n(function () {\n" + lib + "\n" + own.trimEnd() + "\n})();\n"; acorn.parse(out, opt); fs.writeFileSync(OUT, out);
+REN.forEach(([a, b]) => { lib += "\n  " + src.slice(D[a].n.start, D[a].n.end).replace("function " + a + "(", "function " + b + "("); });
+const hd = fs.readFileSync(HEAD, "utf8").trimEnd() + "\n"; let out = hd + "(function () {\n" + lib + "\n" + own.trimEnd() + "\n})();\n";
+// the file for the phone is without comments and indents (the sources in tools/robots keep them): the app takes at most 400,000 bytes
+{ const C = [], tpl = []; for (const t of acorn.tokenizer(out, { ...opt, onComment: (b, x, s, e) => { if (s >= hd.length) C.push([s, e]); } })) if (t.type.label === "template") tpl.push(1); let r = "", i = 0; C.forEach(([s, e]) => { r += out.slice(i, s); i = e; }); r += out.slice(i); if (!tpl.length) r = r.split("\n").map((l, k) => l.trim()).filter(Boolean).join("\n") + "\n"; out = r; }
+acorn.parse(out, opt); fs.writeFileSync(OUT, out);
 console.log("helpers", want.size, "· library", Buffer.byteLength(lib), "· own", Buffer.byteLength(own), "· file", Buffer.byteLength(out)); if (Buffer.byteLength(out) > 398000) { console.log("TOO BIG"); process.exit(1); }
