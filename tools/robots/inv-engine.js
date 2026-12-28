@@ -51,10 +51,16 @@
       var Z = await Promise.all(J.map(function (u) { return u ? gz(u) : null; })), sum = 0; Z.forEach(function (u, k) { H.c[k].z = u ? u.length : 0; if (u) sum += u.length; }); H.g = CS ? 1 : 0; for (k in meta) H[k] = meta[k]; H.rng = rng; var hj = await gz(TE.encode(JSON.stringify(H))), out = new Uint8Array(8 + hj.length + sum), x = 8 + hj.length; out[0] = 73; out[1] = 78; out[2] = 86; out[3] = CS ? 49 : 48; new DataView(out.buffer).setUint32(4, hj.length, true); out.set(hj, 8); Z.forEach(function (u) { if (u) { out.set(u, x); x += u.length; } });
       return { buf: out, n: n, keys: keys, f: H.f, rng: rng, unk: unk };
     }
+    // the report's window can have its data on yet another vivo address. Some of these answer only without cookies: tried once in the other way, as long as this address has never answered
+    var CK = {};
     function ask(rq) {
+      var o = ""; try { o = new URL(rq.u).origin; } catch (e) { } if (!o || o === String(self.location && self.location.origin)) return ask0(rq, true); var c = CK[o] = CK[o] || { on: true, ok: 0, n: 0 };
+      return ask0(rq, c.on).then(function (a) { if (a.st > 0) c.ok = 1; if (a.st !== 0 || c.ok || c.n > 5) return a; c.n++; var w = !c.on; return ask0(rq, w).then(function (b) { if (b.st === 200 && !c.ok) { c.ok = 1; c.on = w; } return b.st > 0 ? b : a; }); });
+    }
+    function ask0(rq, cred) {
       return new Promise(function (ok) {
         try {
-          var x = new XMLHttpRequest(), b = rq.b, t0 = Date.now(); x.__biOwn = 1; x.open(rq.m || "GET", rq.u, true); x.withCredentials = true; Object.keys(rq.h || {}).forEach(function (k) { if (rq.fd && /^content-type$/i.test(k)) return; try { x.setRequestHeader(k, rq.h[k]); } catch (e) { } });
+          var x = new XMLHttpRequest(), b = rq.b, t0 = Date.now(); x.__biOwn = 1; x.open(rq.m || "GET", rq.u, true); x.withCredentials = cred; Object.keys(rq.h || {}).forEach(function (k) { if (rq.fd && /^content-type$/i.test(k)) return; try { x.setRequestHeader(k, rq.h[k]); } catch (e) { } });
           x.timeout = rq.to || 90000; x.onload = function () { ok({ st: x.status, t: x.responseText, ms: Date.now() - t0 }); }; x.onerror = function () { ok({ st: 0, t: "", ms: Date.now() - t0 }); }; x.ontimeout = function () { ok({ st: -1, t: "", ms: Date.now() - t0 }); };
           if (rq.fd) { var fd = new FormData(); rq.fd.forEach(function (p) { fd.append(p[0], p[1]); }); b = fd; } x.send(/^(GET|HEAD)$/i.test(rq.m || "GET") ? null : b);
         } catch (e) { ok({ st: -2, t: "", ms: 0 }); }

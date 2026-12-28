@@ -1,6 +1,8 @@
 /* vivo BI · 📦 the calculating part of the inventory report tool. Runs in a background worker, so the page stays quick with millions of rows
    (and in Node for tests). It opens the packed blocks that vivo_inv.js made, filters, counts, builds matrices, sorts, searches, compares and writes Excel / CSV.
-   Columns are named "#0", "#1" … (as in the report), everything derived from them: model, variant, colour, series, co, age, ageb, gap, gapb, preact, live, "#5:day|week|month|wday|hour|year" */
+   Columns are named "#0", "#1" … (as in the report), everything derived from them: model, variant, colour, series, co, st, age, ageb, gap, gapb, preact, "#5:day|week|month|wday|hour|year", "#5@" (names that stand in two state
+   companies get the state behind them), sago / aago (days from the sale / activation to the last day of the report), rw (1 / number of days with sales), multi (the same IMEI in
+   several states). A combined report (meta.comb) has no rows of its own: it opens the blocks of its parts, and every part keeps its columns, corrected spellings, filters and reading time */
 (function (S) {
   "use strict";
   var NUL = -2147483648, E2K = 946684800, TD = new TextDecoder(), TE = new TextEncoder(), DS = {}, DB = null;
@@ -24,7 +26,9 @@
     else if (c.t === "E") { var P2 = await raw(B, c.p), e4 = unsh(u, 4), e = new Int32Array(e4.buffer, 0, e4.length / 4), a = new Float64Array(B.n), i; for (i = 0; i < B.n; i++) a[i] = e[i] === NUL ? NaN : P2.a[i] + e[i]; r = { t: "N", a: a }; } else if (c.t === "T") { var t4 = unsh(u, 4); r = { t: "T", a: new Int32Array(t4.buffer, 0, t4.length / 4), f: c.f || 0 }; } else r = { t: "S", L: TD.decode(u).split("\n") };
     r.sz = (r.ix ? r.ix.byteLength : 0) + (r.a ? r.a.byteLength : 0) + ((r.d || r.L || "").length) * 48; return (B.col[k] = r);
   }
+  var NONE = { t: "C", v: "" };   // a column that this part of a combined report doesn't have
   async function rawf(D, B, k) {   // the same with the corrected spellings of this report
+    if (B.pd) { D = B.pd; k = B.mp[k]; if (k == null || k < 0) return NONE; }
     var ck = D.ci(k), r = await raw(B, ck), F = D.m.fix || {}, fx = Object.assign({}, F[ck], ck !== k ? F[k] : null); if (r.fx || !Object.keys(fx).length) return r;
     if (r.t === "D") { r.d = Array.prototype.map.call(r.d, function (s) { return fx[s] != null ? fx[s] : s; }); r.fx = 1; } else if (r.t === "C") { if (fx[r.v] != null) r.v = fx[r.v]; r.fx = 1; } return r;
   }
@@ -35,6 +39,7 @@
   // ---------- a report with all its blocks. Accessors: { kind: "d", list, B: [{ ix, g } | { c }] } · { kind: "t" | "n", B: [array] }
   function Data(meta) { this.max = 5e8; this.m = meta; this.B = []; this.A = {}; this.F = {}; this.n = 0; this.use = []; }
   Data.prototype.ci = function (k) { var c = this.m.cols[k]; return c && c.al != null ? c.al : k; };
+  Data.prototype.rx = function (B, k) { if (B.pd) { k = B.mp[k]; return k == null || k < 0 ? -1 : B.pd.ci(k); } return this.ci(k); };   // where a column stands in a block
   Data.prototype.find = function (re) { var L = this.m.cols, i; for (i = 0; i < L.length; i++) if (!L[i].x && re.test(L[i].h)) return "#" + i; return null; };
   function dictAcc(D, per) {   // per block: { d: [texts], ix } or { c: text } → one list of texts for all blocks
     var M = new Map(), list = [], code = function (s) { var q = M.get(s); if (q === undefined) { q = list.length; list.push(s); M.set(s, q); } return q; }; return { kind: "d", list: list, B: per.map(function (p) { return p.c !== undefined ? { c: code(p.c) } : { ix: p.ix, g: Uint32Array.from(p.d, code) }; }) };
@@ -52,16 +57,41 @@
   var AGEB = ["0–7 days", "8–15 days", "16–30 days", "31–45 days", "46–60 days", "61–90 days", "Over 90 days"], AGEL = [7, 15, 30, 45, 60, 90], GAPB = ["Activated before the sale", "Same day", "1–3 days later", "4–7 days later", "8–15 days later", "16–30 days later", "Over 30 days later", "Sold, not activated"], WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   // everything a report can be grouped by
   Data.prototype.acc = async function (key) {
-    var self = this, A = self.A[key], m, k, X, Y; if (A) { A.at = Date.now(); return A; } if (key.charAt(0) === "#") { m = /^#(\d+)(?::(\w+))?$/.exec(key); k = +m[1]; if (!m[2]) A = await self.base(k); else { X = await self.acc("#" + k); A = self.parts(X, m[2]); } }
+    var self = this, A = self.A[key], m, k, X, Y; if (A) { A.at = Date.now(); return A; } if (key.charAt(0) === "#" && key.slice(-1) !== "@") { m = /^#(\d+)(?::(\w+))?$/.exec(key); k = +m[1]; if (!m[2]) A = await self.base(k); else { X = await self.acc("#" + k); A = self.parts(X, m[2]); } }
     else if (key === "co") { var nm = self.m.per || []; A = dictAcc(self, self.B.map(function (b) { return { c: (nm[b.co] || {}).co || self.m.co || "" }; })); }
     else if (key === "st") { X = await self.acc("co"); var sn = self.m.stn || {}; A = self.remap(X, function (s) { return sn[s] || s; }); }   // the state of the state company (Maharashtra has four)
     else if (key === "model" || key === "variant" || key === "colour" || key === "series" || key === "modelv") { X = await self.acc(self.find(/^product\s*\(sku\)$|^model$|^product$/i) || "#0"); A = self.remap(X, function (s) { var q = sku(s); return key === "model" ? q.m : key === "modelv" ? (q.v ? q.m + " (" + q.v + ")" : q.m) : key === "variant" ? q.v : key === "colour" ? q.c : series(q.m); }); }
-    else if (key === "age" || key === "ageb") { X = await self.acc(self.find(/^latest\s*operation\s*time$/i)); var t0 = Math.floor(now2k(self.m.at) / 86400); if (key === "age") A = { kind: "n", int: 1, B: X.B.map(function (a) { var o = new Float64Array(a.length), i; for (i = 0; i < a.length; i++) o[i] = a[i] === NUL ? NaN : Math.max(0, t0 - Math.floor(a[i] / 86400)); return o; }) }; else { Y = await self.acc("age"); A = self.bins(Y, AGEB.concat(""), function (v) { if (v !== v) return 7; for (var i = 0; i < 6; i++) if (v <= AGEL[i]) return i; return 6; }); } }
+    else if (key === "age" || key === "ageb") { X = await self.acc(self.find(/^latest\s*operation\s*time$/i)); if (key === "age") A = { kind: "n", int: 1, B: X.B.map(function (a, b) { var o = new Float64Array(a.length), t0 = Math.floor(now2k(self.B[b].rd || self.m.at) / 86400), i; for (i = 0; i < a.length; i++) o[i] = a[i] === NUL ? NaN : Math.max(0, t0 - Math.floor(a[i] / 86400)); return o; }) }; else { Y = await self.acc("age"); A = self.bins(Y, AGEB.concat(""), function (v) { if (v !== v) return 7; for (var i = 0; i < 6; i++) if (v <= AGEL[i]) return i; return 6; }); } }
     else if (key === "gap" || key === "gapb") { X = await self.acc(self.find(/^first\s*sales?\s*time$/i)); Y = await self.acc(self.find(/^background\s*activation\s*time$/i)); if (key === "gap") A = { kind: "n", int: 1, B: X.B.map(function (a, b) { var c = Y.B[b], o = new Float64Array(a.length), i; for (i = 0; i < a.length; i++) o[i] = a[i] === NUL || c[i] === NUL ? NaN : Math.floor(c[i] / 86400) - Math.floor(a[i] / 86400); return o; }) }; else A = { kind: "d", list: GAPB.concat(""), fix: 1, B: X.B.map(function (a, b) { var c = Y.B[b], o = new Uint8Array(a.length), i, d; for (i = 0; i < a.length; i++) { if (a[i] === NUL) { o[i] = 8; continue; } if (c[i] === NUL) { o[i] = 7; continue; } d = Math.floor(c[i] / 86400) - Math.floor(a[i] / 86400); o[i] = d < 0 ? 0 : d === 0 ? 1 : d <= 3 ? 2 : d <= 7 ? 3 : d <= 15 ? 4 : d <= 30 ? 5 : 6; } return { ix: o, g: ident(9) }; }) }; }
     else if (key === "preact") { X = await self.acc(self.find(/^business\s*status$/i)); Y = await self.acc(self.find(/^background\s*status$/i)); var st = X.list.indexOf("In stock"), ac = Y.list.indexOf("Activated"); A = { kind: "d", list: ["In stock but activated", "In stock, not activated", "Not in stock"], fix: 1, B: X.B.map(function (p, b) { var q = Y.B[b], n = self.B[b].n, o = new Uint8Array(n), i, s, c; for (i = 0; i < n; i++) { s = p.c !== undefined ? p.c : p.g[p.ix[i]]; c = q.c !== undefined ? q.c : q.g[q.ix[i]]; o[i] = s === st ? (c === ac ? 0 : 1) : 2; } return { ix: o, g: ident(3) }; }) }; }
+    else if (key === "sago" || key === "aago") { k = self.find(key === "sago" ? /^first\s*sales?\s*time$/i : /^background\s*activation\s*time$/i); X = k ? await self.acc(k) : { kind: "" }; A = { kind: "n", int: 1, B: self.B.map(function (B, b) { var o = new Float64Array(B.n).fill(NaN), a = X.kind === "t" ? X.B[b] : [], r = self.last(B), i; for (i = 0; i < a.length; i++) if (a[i] !== NUL) o[i] = r - Math.floor(a[i] / 86400); return o; }) }; }
+    else if (key === "rw") A = { kind: "n", B: self.B.map(function (B) { var p = (self.m.per || [])[B.co] || {}, d = p.cv ? p.cv.sd : 30; return new Float64Array(B.n).fill(d > 0 ? 1 / d : 0); }) };
+    else if (key === "multi") A = await self.multi();
+    else if (/^#\d+@$/.test(key)) A = self.quali(await self.acc(key.slice(0, -1)));
     else if (key === "all") A = { kind: "d", list: ["All"], B: self.B.map(function () { return { c: 0 }; }) }; else throw new Error("Unknown field " + key); A.at = Date.now(); A.sz = self.size(A); self.A[key] = A; return A;
   };
   function ident(n) { var a = new Uint32Array(n), i; for (i = 0; i < n; i++) a[i] = i; return a; }
+  Data.prototype.last = function (B) { var p = (this.m.per || [])[B.co], r = p && p.cv && p.cv.ref; return r ? Math.floor((Date.parse(r + "T00:00:00Z") / 1000 - E2K) / 86400) : Math.floor(now2k(B.rd || this.m.at) / 86400); };   // the last day with sales in the report of a state, as a day number
+  Data.prototype.lab = function (c) { var s = ((this.m.per || [])[c] || {}).co || ""; return (this.m.stn || {})[s] || s; };
+  // the same shop or area name in two state companies means two of them: such names get their state behind them, all others stay as they are
+  Data.prototype.quali = function (X) {
+    var self = this; if (X.kind !== "d") return X; var own = new Int32Array(X.list.length).fill(-1), two = 0, list, M = new Map(); X.B.forEach(function (p, b) { var c = self.B[b].co || 0, f = function (x) { if (own[x] === -1) own[x] = c; else if (own[x] !== c && own[x] !== -2 && X.list[x] !== "") { own[x] = -2; two++; } }; if (p.c !== undefined) f(p.c); else p.g.forEach(f); });
+    if (!two) return X; list = X.list.slice(); var code = function (x, c) { var k = x * 1000 + c, q = M.get(k); if (q === undefined) { q = list.length; list.push(X.list[x] + " (" + self.lab(c) + ")"); M.set(k, q); } return q; };
+    return { kind: "d", list: list, B: X.B.map(function (p, b) { var c = self.B[b].co || 0; return p.c !== undefined ? { c: own[p.c] === -2 ? code(p.c, c) : p.c } : { ix: p.ix, g: Uint32Array.from(p.g, function (x) { return own[x] === -2 ? code(x, c) : x; }) }; }) };
+  };
+  // the same IMEI in the lists of more than one state company
+  var MUL = ["In stock in more than one state", "Sold in more than one state", "In stock here, sold in another state", "Sold here, in stock in another state", "Also in another state", "In one state only"];
+  Data.prototype.multi = async function () {
+    var self = this, k = self.find(/^business\s*status$/i), S = k ? await self.acc(k) : null, is = S && S.kind === "d" ? S.list.map(function (s) { return /^in stock$/i.test(s) ? 1 : /^sold$/i.test(s) ? 2 : 0; }) : null, O = self.B.map(function (B) { return new Uint8Array(B.n).fill(5); }), K = await self.keys(), i = 0, j, q, v, x, b, G, C, st, so, h;
+    var stat = function (b, r) { if (!is) return 0; var p = S.B[b]; return is[p.c !== undefined ? p.c : p.g[p.ix[r]]]; };
+    while (i < K.n) {
+      v = K.K[K.I[i]]; j = i + 1; while (j < K.n && K.K[K.I[j]] === v) j++; if (v && j - i > 1) {
+        G = []; C = {}; st = {}; so = {}; for (q = i; q < j; q++) { x = K.I[q]; b = where(K.st, x); x -= K.st[b]; if (self.B[b].skip && self.B[b].skip[x]) continue; h = stat(b, x); G.push([b, x, h]); C[self.B[b].co] = 1; if (h === 1) st[self.B[b].co] = 1; if (h === 2) so[self.B[b].co] = 1; }
+        if (Object.keys(C).length > 1) { st = Object.keys(st).length; so = Object.keys(so).length; G.forEach(function (g) { O[g[0]][g[1]] = g[2] === 1 && st > 1 ? 0 : g[2] === 2 && so > 1 ? 1 : g[2] === 1 && so ? 2 : g[2] === 2 && st ? 3 : 4; }); }
+      } i = j;
+    }
+    return { kind: "d", list: MUL, fix: 1, B: O.map(function (o) { return { ix: o, g: ident(6) }; }) };
+  };
   Data.prototype.remap = function (X, fn) { var M = new Map(), list = [], to = X.list.map(function (s) { var t = fn(s), q = M.get(t); if (q === undefined) { q = list.length; list.push(t); M.set(t, q); } return q; }); return { kind: "d", list: list, B: X.B.map(function (p) { return p.c !== undefined ? { c: to[p.c] } : { ix: p.ix, g: Uint32Array.from(p.g, function (x) { return to[x]; }) }; }) }; };
   Data.prototype.bins = function (X, list, fn) { return { kind: "d", list: list, fix: 1, B: X.B.map(function (a) { var o = new Uint8Array(a.length), i; for (i = 0; i < a.length; i++) o[i] = fn(a[i]); return { ix: o, g: ident(list.length) }; }) }; };
   Data.prototype.parts = function (X, w) {   // day, week, month … of a time
@@ -100,7 +130,7 @@
   Data.prototype.cells = async function (ks, b) {
     var self = this, B = self.B[b], R = [], i, j, m, A, r, p, ck, F, any, sure; B.at = Date.now(); for (i = 0; i < ks.length; i++) {
       m = /^#(\d+)$/.exec(ks[i]); r = null; if (m && !B.rows) {
-        ck = self.ci(+m[1]); any = false; sure = true; F = 0; for (j = 0; j < self.B.length; j++) { p = self.B[j].H.c[ck]; if (!p) continue; if (p.t === "T") { any = true; F = Math.max(F, p.f || 0); } else if (p.t !== "C" || p.v) sure = false; }
+        any = false; sure = true; F = 0; for (j = 0; j < self.B.length; j++) { ck = self.rx(self.B[j], +m[1]); p = ck < 0 ? null : self.B[j].H.c[ck]; if (!p) continue; if (p.t === "T") { any = true; F = Math.max(F, p.f || 0); } else if (p.t !== "C" || p.v) sure = false; }
         if (any || sure || !/time|date/i.test((self.m.cols[+m[1]] || {}).h || "")) { r = await rawf(self, B, +m[1]); if (r.t === "T") r = { t: "T", a: r.a, f: F }; else if (any && !(r.t === "C" && !r.v)) { p = new Int32Array(B.n); for (j = 0; j < B.n; j++) p[j] = tnum(cellT(r, j)); r = { t: "T", a: p, f: F }; } }
       }
       if (!r) { A = await self.acc(ks[i]); p = A.B[b]; r = A.kind === "t" ? { t: "T", a: p, f: A.f } : A.kind === "n" ? { t: "N", a: p } : p.c !== undefined ? { t: "C", v: A.list[p.c] } : { t: "D", d: Array.prototype.map.call(p.g, function (x) { return A.list[x]; }), ix: p.ix }; } R.push({ t: r.t, v: r.v, d: r.d, ix: r.ix, a: r.a, L: r.L, f: r.f || 0 });   // a copy: the files note their own things in it
@@ -111,9 +141,9 @@
   // memory: what was not used for a while is dropped when it gets tight
   Data.prototype.size = function (A) { var s = 0; if (!A) return 0; A.B.forEach(function (p) { if (p.ix) s += p.ix.byteLength + (p.g ? p.g.byteLength : 0); else if (p.byteLength) s += p.byteLength; }); return s + (A.list ? A.list.length * 60 : 0); };
   Data.prototype.mem = function () { var self = this, s = 0; Object.keys(self.A).forEach(function (k) { s += self.A[k].sz || 0; }); return s; };
-  Data.prototype.free = function (key) { var self = this, m = /^#(\d+)/.exec(key); delete self.A[key]; if (m && key.indexOf(":") < 0) { var ck = self.ci(+m[1]); self.B.forEach(function (B) { delete B.col[ck]; }); } };
+  Data.prototype.free = function (key) { var self = this, m = /^#(\d+)/.exec(key); delete self.A[key]; if (m && !/[:@~]/.test(key)) self.B.forEach(function (B) { delete B.col[self.rx(B, +m[1])]; }); };
   Data.prototype.trim = function () {
-    var self = this, K = Object.keys(self.A), s = self.mem(), rw = self.B.map(function (B, b) { var z = 0; Object.keys(B.col).forEach(function (c) { z += B.col[c].sz || 0; }); return [B.at || 0, b, z]; }), rs = rw.reduce(function (x, y) { return x + y[2]; }, 0); if (rs > self.max * 0.6) { rw.sort(function (x, y) { return x[0] - y[0]; }); while (rw.length > 1 && rs > self.max * 0.3) { var y = rw.shift(); rs -= y[2]; self.drop(y[1]); } } if (s < self.max) return; K.sort(function (a, b) { return (self.A[a].at || 0) - (self.A[b].at || 0); }); while (K.length > 3 && s > self.max * 0.6) { var k = K.shift(); s -= self.A[k].sz || 0; self.free(k); } self.B.forEach(function (B) { Object.keys(B.col).forEach(function (c) { if (!self.A["#" + c]) delete B.col[c]; }); }); var F = Object.keys(self.F); if (F.length > 8) F.sort(function (a, b) { return self.F[a].at - self.F[b].at; }).slice(0, F.length - 8).forEach(function (k) { delete self.F[k]; }); };
+    var self = this, K = Object.keys(self.A), s = self.mem(), rw = self.B.map(function (B, b) { var z = 0; Object.keys(B.col).forEach(function (c) { z += B.col[c].sz || 0; }); return [B.at || 0, b, z]; }), rs = rw.reduce(function (x, y) { return x + y[2]; }, 0); if (rs > self.max * 0.6) { rw.sort(function (x, y) { return x[0] - y[0]; }); while (rw.length > 1 && rs > self.max * 0.3) { var y = rw.shift(); rs -= y[2]; self.drop(y[1]); } } if (s < self.max) return; K.sort(function (a, b) { return (self.A[a].at || 0) - (self.A[b].at || 0); }); while (K.length > 3 && s > self.max * 0.6) { var k = K.shift(); s -= self.A[k].sz || 0; self.free(k); } var inA = Object.keys(self.A).map(function (k) { return /^#\d+$/.test(k) ? +k.slice(1) : -1; }).filter(function (k) { return k >= 0; }); self.B.forEach(function (B) { var U = {}; inA.forEach(function (k) { U[self.rx(B, k)] = 1; }); Object.keys(B.col).forEach(function (c) { if (!U[c]) delete B.col[c]; }); }); var F = Object.keys(self.F); if (F.length > 8) F.sort(function (a, b) { return self.F[a].at - self.F[b].at; }).slice(0, F.length - 8).forEach(function (k) { delete self.F[k]; }); };
   // ---------- counting
   function Dist(g, card) { this.c = new Float64Array(g); this.k = card; var bits = g * card; if (bits <= 8e8) this.b = new Uint8Array(Math.ceil(bits / 8) + 1); else this.s = new Set(); }
   Dist.prototype.add = function (g, v) { var x = g * this.k + v; if (this.b) { var y = Math.floor(x / 8), z = 1 << (x % 8); if (!(this.b[y] & z)) { this.b[y] |= z; this.c[g]++; } } else if (!this.s.has(x)) { this.s.add(x); this.c[g]++; } };
@@ -223,11 +253,36 @@
   function b64(u) { var s = "", i; for (i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); }
   function bkey(id, i) { return id + "|" + ("0000" + i).slice(-5); }
   async function open(id, prog) {
-    if (DS[id]) return DS[id]; var m = await tx("ds", "readonly", function (s) { return s.get(id); }); if (!m) throw new Error("This report is not on this device"); var D = new Data(m), want = []; if (S.INVMAX) D.max = S.INVMAX; (m.per || []).forEach(function (p, c) { (p.b || []).forEach(function (i) { want.push([i, c]); }); }); var lost = [];
-    for (var k = 0; k < want.length; k += 6) { var part = want.slice(k, k + 6), U = await Promise.all(part.map(function (w) { return tx("bl", "readonly", function (s) { return s.get(bkey(id, w[0])); }); })); for (var q = 0; q < part.length; q++) { if (!U[q]) { lost.push(part[q][0]); continue; } var B = await openBlock(U[q], part[q][0]); B.co = part[q][1]; D.B.push(B); D.n += B.n; } if (prog) prog(Math.min(1, (k + 6) / want.length)); }
-    if (lost.length) { D.lost = lost; } var by = {}; D.B.forEach(function (B) { by[B.i] = B; }); (m.twice || []).forEach(function (t) { var B = by[t[0]]; if (!B) return; (B.skip = B.skip || new Uint8Array(B.n))[t[1]] = 1; });
-    if ((m.per || []).some(function (p) { return p.re; })) { var K = await D.keys(), i, x, y, b; for (i = 1; i < K.n; i++) { x = K.I[i]; y = K.I[i - 1]; if (K.K[x] && K.K[x] === K.K[y]) { b = where(K.st, x); B = D.B[b]; (B.skip = B.skip || new Uint8Array(B.n))[x - K.st[b]] = 1; } } }
-    D.n = D.B.reduce(function (s, B) { var z = B.n, i; if (B.skip) for (i = 0; i < B.n; i++) z -= B.skip[i]; return s + z; }, 0); DS[id] = D; return D;
+    if (DS[id]) return DS[id]; var m = await tx("ds", "readonly", function (s) { return s.get(id); }); if (!m) throw new Error("This report is not on this device"); if (m.comb) return (DS[id] = await openComb(m, prog)); var D = new Data(m), want = []; if (S.INVMAX) D.max = S.INVMAX; (m.per || []).forEach(function (p, c) { (p.b || []).forEach(function (i) { want.push([i, c]); }); }); var lost = [];
+    lost = await blocks(D, id, want, prog); if (lost.length) D.lost = lost; await doubles(D); size(D); DS[id] = D; return D;
+  }
+  async function blocks(D, id, want, prog) {   // want: [[block, state company]] → the packets that are missing
+    var lost = []; for (var k = 0; k < want.length; k += 6) { var part = want.slice(k, k + 6), U = await Promise.all(part.map(function (w) { return tx("bl", "readonly", function (s) { return s.get(bkey(id, w[0])); }); })); for (var q = 0; q < part.length; q++) { if (!U[q]) { lost.push(part[q][0]); continue; } var B = await openBlock(U[q], part[q][0]); B.co = part[q][1]; D.B.push(B); D.n += B.n; } if (prog) prog(Math.min(1, (k + 6) / want.length)); } return lost;
+  }
+  async function doubles(D) {   // rows that vWork handed out twice while the report was read
+    var m = D.m, by = {}; D.B.forEach(function (B) { by[B.i] = B; }); (m.twice || []).forEach(function (t) { var B = by[t[0]]; if (!B) return; (B.skip = B.skip || new Uint8Array(B.n))[t[1]] = 1; });
+    if ((m.per || []).some(function (p) { return p.re; })) { var K = await D.keys(), i, x, y, b, B; for (i = 1; i < K.n; i++) { x = K.I[i]; y = K.I[i - 1]; if (K.K[x] && K.K[x] === K.K[y]) { b = where(K.st, x); B = D.B[b]; if (D.B[where(K.st, y)].co === B.co) (B.skip = B.skip || new Uint8Array(B.n))[x - K.st[b]] = 1; } } }
+  }
+  function size(D) { D.pn = []; D.n = D.B.reduce(function (s, B) { var z = B.n, i; if (B.skip) for (i = 0; i < B.n; i++) z -= B.skip[i]; D.pn[B.co] = (D.pn[B.co] || 0) + z; return s + z; }, 0); }
+  // ---------- several reports as one. meta.comb = [{ id, at, mp: [column of the part for every column of the whole, -1 = none], pc: [place in meta.per for every state company of the part, -1 = not used], xf: [its conditions after reading],
+  // cut: [[place in meta.per, [conditions]]] = rows that a newer report of the same state would hold too, so that only the newer one counts }]
+  async function openComb(m, prog) {
+    var D = new Data(m), lost = [], i, j, L = [], tot = 0, done = 0; if (S.INVMAX) D.max = S.INVMAX; D.dup = 0;
+    for (i = 0; i < m.comb.length; i++) { var pm = DS[m.comb[i].id] ? DS[m.comb[i].id].m : await tx("ds", "readonly", (function (x) { return function (s) { return s.get(x); }; })(m.comb[i].id)); if (!pm) throw new Error("One of the combined reports is not on this device: " + (m.comb[i].name || "a report")); var want = []; (pm.per || []).forEach(function (p, c) { if (m.comb[i].pc[c] >= 0) (p.b || []).forEach(function (b) { want.push([b, c]); }); }); L.push([pm, want]); tot += want.length; }
+    for (i = 0; i < L.length; i++) {
+      var q = m.comb[i], P = new Data(L[i][0]), at0 = done; P.max = D.max; lost = lost.concat(await blocks(P, q.id, L[i][1], function (x) { if (prog) prog((at0 + x * L[i][1].length) / Math.max(1, tot)); })); done += L[i][1].length; await doubles(P);
+      if (q.xf && q.xf.length) { var X = await P.mask(q.xf); P.B.forEach(function (B, b) { if (X.M[b]) B.skip = Uint8Array.from(X.M[b], function (x) { return x ? 0 : 1; }); }); }
+      for (j = 0; j < (q.cut || []).length; j++) { var Z = await P.mask(q.cut[j][1]); P.B.forEach(function (B, b) { if (q.pc[B.co] !== q.cut[j][0]) return; var M = Z.M[b], s = B.skip, x; if (!M) { B.skip = new Uint8Array(B.n).fill(1); return; } if (!s) s = B.skip = new Uint8Array(B.n); for (x = 0; x < B.n; x++) if (M[x]) s[x] = 1; }); }
+      P.A = {}; P.F = {}; P.o = null; P.B.forEach(function (B) { B.co = q.pc[B.co]; B.pd = P; B.mp = q.mp; B.rd = q.at; D.B.push(B); }); P.B = [];
+    }
+    D.B = D.B.map(function (B, x) { return [B, x]; }).sort(function (a, b) { return a[0].co - b[0].co || a[1] - b[1]; }).map(function (x) { return x[0]; }); if (lost.length) D.lost = lost;
+    if (m.per.some(function (p) { return p.mix; })) {   // the same phone of a state in two reports: the newer reading counts
+      var T = new Data(m), K = null, x, y, b, v, w, nw; T.B = D.B.filter(function (B) { return m.per[B.co].mix; }); if (T.B.length) K = await T.keys(); for (i = 0; K && i < K.n; i = j) {
+        v = K.K[K.I[i]]; j = i + 1; while (j < K.n && K.K[K.I[j]] === v) j++; if (!v || j - i < 2) continue; nw = {}; for (x = i; x < j; x++) { y = K.I[x]; w = T.B[b = where(K.st, y)]; if (w.skip && w.skip[y - K.st[b]]) continue; if (!nw[w.co] || w.rd > nw[w.co].rd) nw[w.co] = w; }
+        for (x = i; x < j; x++) { y = K.I[x]; w = T.B[b = where(K.st, y)]; y -= K.st[b]; if (w.skip && w.skip[y]) continue; if (nw[w.co].pd !== w.pd) { (w.skip = w.skip || new Uint8Array(w.n))[y] = 1; D.dup++; } }
+      }
+    }
+    size(D); return D;
   }
   var OP = {
     put: async function (m) { var L = m.L.map(function (x) { return [bkey(m.id, x.i), unb64(x.b)]; }); await tx("bl", "readwrite", function (s) { L.forEach(function (x) { s.put(x[1], x[0]); }); }); return L.reduce(function (s, x) { return s + x[1].length; }, 0); },
@@ -237,8 +292,8 @@
     del: async function (m) { delete DS[m.id]; await tx("ds", "readwrite", function (s) { s.delete(m.id); }); await tx("bl", "readwrite", function (s) { s.delete(IDBKeyRange.bound(m.id + "|", m.id + "|~")); }); return 1; },
     blk: async function (m) { var u = await tx("bl", "readonly", function (s) { return s.get(bkey(m.id, m.i)); }); return u ? b64(u) : ""; },
     mem: async function (m) { var D = new Data(m.meta); m.G.forEach(function (R, c) { D.B.push({ i: c, n: R.length, co: c, H: { c: [] }, off: [], col: {}, rows: R }); D.n += R.length; }); DS[m.id] = D; return { n: D.n }; },   // plain rows as a report (only in memory): G = rows per state company
-    names: async function (m) { var D = await open(m.id); D.m.stn = m.stn; delete D.A.st; return 1; },
-    open: async function (m, pr) { var D = await open(m.id, pr); return { n: D.n, lost: D.lost || null, cols: D.m.cols }; }, close: async function (m) { delete DS[m.id]; return 1; }, max: async function (m) { S.INVMAX = m.max; return 1; },
+    names: async function (m) { var D = await open(m.id); D.m.stn = m.stn; Object.keys(D.A).forEach(function (k) { if (k === "st" || /@/.test(k)) delete D.A[k]; }); return 1; },
+    open: async function (m, pr) { var D = await open(m.id, pr); return { n: D.n, lost: D.lost || null, cols: D.m.cols, per: D.pn || null, dup: D.dup || 0 }; }, close: async function (m) { delete DS[m.id]; return 1; }, max: async function (m) { S.INVMAX = m.max; return 1; },
     pivot: async function (m) { var D = await open(m.id); D.trim(); return D.pivot(m.sp); }, batch: async function (m) { var D = await open(m.id), R = [], i; for (i = 0; i < m.L.length; i++) { D.trim(); try { R.push(m.L[i].stat ? await D.stat(m.L[i].stat, m.L[i].f, m.L[i].bins) : await D.pivot(m.L[i])); } catch (e) { R.push({ err: String(e && e.message || e) }); } } return R; },
     facet: async function (m) { var D = await open(m.id); D.trim(); return D.facet(m.k, m.f, m.top, m.q); }, stat: async function (m) { return (await open(m.id)).stat(m.k, m.f, m.bins); }, rows: async function (m) { var D = await open(m.id); D.trim(); return D.rows(m.sp); }, pick: async function (m) { return (await open(m.id)).pickRows(m.sp); }, count: async function (m) { return (await (await open(m.id)).mask(m.f)).n; },
     xlsx: async function (m, pr) { var D = await open(m.id); D.trim(); return D.xlsx(m.sp, pr); }, csv: async function (m, pr) { var D = await open(m.id); D.trim(); return D.csv(m.sp, pr); }, compare: async function (m) { return compare(await open(m.old), await open(m.id)); },
