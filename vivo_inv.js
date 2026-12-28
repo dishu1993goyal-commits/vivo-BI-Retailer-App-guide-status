@@ -1061,7 +1061,7 @@
         { k: "mentor", lab: "Mentor name", re: /^mentor\s*name$/i, t: "text", w: "mentor name" },
         { k: "rarea", lab: "Responsible for sales area", re: /^responsible\s*for\s*sales\s*area$/i, t: "text", w: "responsible sales area region" },
         { k: "retailer", lab: "Retailer", re: /^retailer$/i, t: "text", w: "retailer dealer" },
-        { k: "wloc", lab: "Work Location", re: /^work\s*location$/i, t: "text", w: "work location place city" },
+        { k: "wloc", lab: "Work Location", re: /^work\s*location$/i, t: "list", w: "work location place city" },
         { k: "conc", lab: "Concurrent post name", re: /^concurrent\s*post\s*name$/i, t: "text", w: "concurrent post name" }
       ], kd: ["work", "act", "org1", "mark", "board"], dims: ["work", "act", "org1", "mark", "post", "board", "resign", "region", "type", "gender", "etype", "hier", "org", "dept"] },
     usr: { lab: "User (System settings)", ir: { lab: "User list in System settings", menu: /^users?$/i, grp: /^system\s*per(mission)?s?\.*…?$/i, gear: 1 }, find: "",
@@ -1085,6 +1085,18 @@
         { k: "spost", lab: "Standard post", re: /^standard\s*post$/i, t: "list", w: "standard post title position job" }
       ], kd: ["status", "utype", "org1", "upon"], dims: ["status", "utype", "org1", "upon", "spost", "agent", "dept"] }
   };
+  // 👥 vWork drawn as on a computer: in the app's portal view vWork draws its phone layout, which hides the settings icon, the filter boxes and
+  // most columns. A wide page gives the same screen as Chrome's desktop site, so the headings, filter boxes and icons are where they are on a PC
+  function wideView() { if (!RPX) return; try { var d = document, m = d.querySelector('meta[name="viewport"]'), want = "width=1440"; if (!d.head) return; if (!m) { m = d.createElement("meta"); m.setAttribute("name", "viewport"); d.head.appendChild(m); } if (m.getAttribute("content") !== want) m.setAttribute("content", want); } catch (e) { } }
+  function dsc(e) { try { var r = e.getBoundingClientRect(); return e.tagName.toLowerCase() + "." + String(e.className && e.className.baseVal != null ? e.className.baseVal : e.className || "").replace(/\s+/g, ".").slice(0, 70) + " @" + Math.round(r.left) + "," + Math.round(r.top) + " " + Math.round(r.width) + "x" + Math.round(r.height) + " “" + txt(e).slice(0, 30) + "”"; } catch (x) { return "?"; } }
+  function urlKey() { return "__biurl:" + RPN; }
+  // the System settings icon: by its name, else by holding the mouse over the small icons of the top bar until one says "System settings"
+  async function gearHunt(E) {
+    var g = gearBtn(); if (g) return g; var C = [].filter.call(qa("svg,i,img,span,button,a,div,li"), function (e) { if (!vis(e) || txt(e).length) return false; var r = e.getBoundingClientRect(); return r.top >= 0 && r.top < 110 && r.width >= 10 && r.width <= 56 && r.height >= 10 && r.height <= 56 && r.left > innerWidth * 0.3; });
+    C = C.filter(function (e) { return !C.some(function (o) { return o !== e && o.contains(e); }); }).slice(0, 20); E.log("top icons: " + C.length);
+    var B0 = leaf(/^system\s*settings?$/i, 30); for (var i = 0; i < C.length; i++) { var c = C[i]; pressIt(c, "over"); try { c.dispatchEvent(new MouseEvent("mouseenter", { bubbles: false })); } catch (e) { } var hit = await until(function () { return leaf(/^system\s*settings?$/i, 30).filter(function (x) { return !c.contains(x) && B0.indexOf(x) < 0; })[0]; }, 450, 40); try { c.dispatchEvent(new MouseEvent("mouseleave", { bubbles: false })); c.dispatchEvent(new MouseEvent("mouseout", { bubbles: true })); } catch (e) { } if (hit) { E.log("gear: " + dsc(c)); return c; } }
+    return null;
+  }
   function useRep(rep) { if (RPN === (rep || "") && (rep || RPX === null)) return; RPN = rep || ""; RPX = RPS[rep] || null; FD = RPX ? RPX.FD : FD_INV; FK = {}; FD.forEach(function (f) { FK[f.k] = f; }); IR.i = RPX ? RPX.ir : IR_I0; if (RPX) W.__biRep = "l"; else if (W.__biRep === "l") W.__biRep = ""; }   // "l": a row of filters stands under the headings, as in the EMI log
   // a column heading, also when its filter box stands in the same cell
   function hd(re) { var c = re.test.bind(re), H = headCells(); return H.filter(function (e) { return c(txt(e).replace(/\s*[▲▼↑↓⇅]\s*$/, "")); })[0] || H.filter(function (e) { return [].some.call(e.querySelectorAll("span,div,label,p,b"), function (x) { return !x.children.length && c(txt(x)); }); })[0] || null; }
@@ -1093,14 +1105,16 @@
   function onR() { if (!RPX) return onRep("i"); var k = hd(RPX.key), o = hd(RPX.also); return !!(k && o && o !== k); }
   // the search box on top of the table (Name / Employee ID / Job Number …)
   function repB() { if (!RPX) return repBox("i"); return [].filter.call(qa("input"), function (i) { var p = i.placeholder || i.getAttribute("aria-label") || ""; return vis(i) && /employee|job\s*number|phone\s*numb|name\s*\//i.test(p) && !i.closest("table,.vxe-table,.ant-table,.el-table,.arco-table"); })[0] || null; }
-  function gearBtn() { var c = [].filter.call(qa("[title],[aria-label],[class*=setting],i,svg,span,button"), function (e) { if (!vis(e)) return false; var r = e.getBoundingClientRect(); if (r.top > 90 || r.width > 60 || r.height > 60) return false; var s = (e.getAttribute("title") || "") + " " + (e.getAttribute("aria-label") || "") + " " + String(e.className && e.className.baseVal != null ? e.className.baseVal : e.className || ""); return /system\s*settings?|setting|gear|cog/i.test(s); }); return c.length ? c[0].closest("button,a,[role=button],li,span,div") || c[0] : null; }
+  function gearBtn() { var c = [].filter.call(qa("[title],[aria-label],[class*=setting],i,svg,span,button"), function (e) { if (!vis(e)) return false; var r = e.getBoundingClientRect(); if (r.top > 90 || r.width > 60 || r.height > 60) return false; var s = (e.getAttribute("title") || "") + " " + (e.getAttribute("aria-label") || "") + " " + String(e.className && e.className.baseVal != null ? e.className.baseVal : e.className || ""); return /system\s*settings?|setting|gear|cog|shezhi|xitong|config/i.test(s); }); return c.length ? c[0].closest("button,a,[role=button],li,span,div") || c[0] : null; }
   async function openR(E) {
     if (!RPX) return openRep(E, "i"); var R = RPX.ir, t0 = Date.now(), N = {}, thr = function (k, ms) { if (N[k] && Date.now() - N[k] < ms) return false; N[k] = Date.now(); return true; }, inMenu = function (e) { return e.closest(NAVX) || e.getBoundingClientRect().left < 260; };
     for (;;) {
-      if (E.stop) throw "stop"; if (E.login) t0 = Date.now(); if (Date.now() - t0 > 60000) throw "Couldn't open " + R.lab + " in vWork (does this login have it?)"; imsHooks(); if (onR()) return "here";
+      if (E.stop) throw "stop"; if (E.login) t0 = Date.now(); wideView(); if (Date.now() - t0 > 60000) { E.log("not found: " + R.lab + " · top: " + leaf(/./, 30).filter(function (e) { return e.getBoundingClientRect().top < 110; }).slice(0, 14).map(function (e) { return txt(e); }).join(" | ")); throw "Couldn't open " + R.lab + " in vWork (does this login have it?)"; } imsHooks(); if (onR()) { try { localStorage.setItem(urlKey(), location.href); } catch (e) { } return "here"; }
       var mn = leaf(R.menu, 40).filter(clr).filter(inMenu)[0]; if (mn) { if (thr("mn", 3500)) { E.say("Opening " + R.lab + "…"); clickEv(mn.closest("a,li,[role=menuitem],[class*=menu-item],[class*=item]") || mn); } await sleep(80); continue; }
       if (R.grp) { var g = leaf(R.grp, 40).filter(clr).filter(inMenu)[0]; if (g) { if (thr("g", 3000)) clickEv(g.closest("[class*=submenu-title],[class*=sub-menu-title],[role=menuitem],li,a") || g); await sleep(80); continue; } }
-      if (R.gear) { var gb = gearBtn(); if (gb && thr("gear", 4500)) { E.say("Opening System settings…"); clickEv(gb); await sleep(150); continue; } }
+      if (R.gear) { var gb = gearBtn() || (Date.now() - t0 > 2500 && thr("hunt", 9000) ? await gearHunt(E) : null); if (gb && thr("gear", 4500)) { E.say("Opening System settings…"); clickEv(gb.closest("button,a,[role=button],li,span,div") || gb); await sleep(150); continue; } }
+      var U0 = null; try { U0 = localStorage.getItem(urlKey()); } catch (e) { }   // the address of the report from an earlier run in this window
+      if (U0 && Date.now() - t0 > 12000 && location.href !== U0 && thr("url", 20000)) { E.say("Opening " + R.lab + " by its address…"); E.log("by address"); try { history.pushState(null, "", U0); W.dispatchEvent(new PopStateEvent("popstate", { state: null })); } catch (e) { } if (!(await until(function () { return onR(); }, 4000, 60))) { invSave(E); location.assign(U0); } continue; }
       if (R.app) { var tl = tileOf(R); if (tl) { if (!busy2() && thr("tl", 4500)) { E.say("Opening " + R.lab + "…"); clickEv(tl); } await sleep(80); continue; } }
       var wb = leaf(/^workbench$/i, 20)[0], hm = leaf(/^homepage$/i, 20)[0];
       if (!wb && hm) { if (thr("hm", 3500)) clickEv(hm); await sleep(80); continue; }
@@ -1143,10 +1157,11 @@
   }
   // which wanted filters the rows don't keep (lists and days, read from the rows themselves)
   function wrongX(E, f, get) {
-    var bad = []; FD.forEach(function (d) { var w = f[d.k], X, n = 0; if (!has(w) || (d.t !== "list" && d.t !== "date")) return; X = get(new RegExp("^" + d.lab.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*") + "$", "i")); if (!X || !X.n) return;
+    var bad = []; FD.forEach(function (d) { var w = f[d.k], re = new RegExp("^" + d.lab.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*") + "(\\s\\d)?$", "i"), ok = 0, seen = 0; if (!has(w) || (d.t !== "list" && d.t !== "date")) return;
+      for (var j = 0; j < 3 && !ok; j++) { var X = get(re, j), n = 0; if (!X) break; if (!X.n) { ok = 1; break; } seen = 1;   // 👥 two columns may share the name (Working status): one of them holds the wanted values
       if (d.t === "list") { var L = w.map(function (x) { return nrm(typeof x === "string" ? x : x.l); }); Object.keys(X.T).forEach(function (t) { if (L.indexOf(nrm(t)) < 0) n += X.T[t]; }); }
       else { var sp = spanOf(w); Object.keys(X.T).forEach(function (t) { var q = E.EN.dp(t), y = q && q.y + "-" + q.m + "-" + q.d; if (!y || y < sp[0] || y > sp[1]) n += X.T[t]; }); }
-      if (n > X.n * 0.01) bad.push(d.k); }); return bad;
+      if (n <= X.n * 0.01) ok = 1; } if (seen && !ok) bad.push(d.k); }); return bad;
   }
   // a box that takes several values (Employee ID …): to learn how vWork sends them two are typed, else all of them
   function manyT(w, all) { var L = (w || []).map(function (x) { return String(x && x.l != null ? x.l : x).trim(); }).filter(Boolean); if (!all) { L = L.slice(0, 2); if (L.length < 2) L.push(L[0] === "0" ? "1" : "0"); } return L.join(",") || "0"; }
@@ -1362,21 +1377,27 @@
       if (!r.t || !r.done || r.t.length > 6e6 || (since && r.done < since)) return; if (!w0.slice(0, 6).some(function (t) { return r.t.indexOf(JSON.stringify(t).slice(1, -1)) >= 0 || r.t.indexOf(t) >= 0; })) return; var j = r.j = r.j || pj(r.t), best = null; if (!j) return;
       (function w(o, p, d) { if (!o || typeof o !== "object" || d > 7) return; if (Array.isArray(o)) { if (o.length && o[0] && typeof o[0] === "object" && !Array.isArray(o[0])) { Object.keys(o[0]).forEach(function (k) { if (typeof o[0][k] !== "string") return; var hit = {}, n = 0, ck = "", go = function (A, dd) { A.forEach(function (x) { if (!x) return; var s = typeof x[k] === "string" ? x[k].replace(/\s+/g, " ").trim().toLowerCase() : ""; if (s && W1[s] && !hit[s]) { hit[s] = 1; n++; } if (dd < 7) { var c = ck || Object.keys(x).filter(function (q) { return Array.isArray(x[q]) && x[q].length && x[q][0] && typeof x[q][0] === "object" && typeof x[q][0][k] === "string"; })[0]; if (c && Array.isArray(x[c])) { ck = c; go(x[c], dd + 1); } } }); }; go(o, 0); if (n && (!best || n > best.n)) best = { r: r, p: p, lk: k, ck: ck, arr: o, n: n }; }); } o.slice(0, 40).forEach(function (x, i) { w(x, p.concat(i), d + 1); }); return; } Object.keys(o).forEach(function (k) { w(o[k], p.concat(k), d + 1); }); })(j, [], 0); if (best) out1.push(best);
     });
+    if (RPX) out1 = out1.filter(notRows);   // 👥 the rows of the report itself (where "VBA" is a cell) are no list of choices
     return out1.sort(function (a, b) { return b.n - a.n || b.r.at - a.r.at; });
   }
+  function notRows(x) { var A = x.arr, o = A[0] || {}, K = Object.keys(o), u = {}, m = Math.min(A.length, 2000), i; if (RPX.kf && K.some(function (k) { return RPX.kf.test(k); }) && K.length > 8) return false; if (x.ck) return true; for (i = 0; i < m; i++) u[String(A[i] && A[i][x.lk])] = 1; return Object.keys(u).length >= m * 0.9; }
   function entOf(S, lab) { var w = lab.replace(/\s+/g, " ").trim().toLowerCase(), f = null; (function go(A, d) { A.some(function (x) { if (!x) return false; if (typeof x[S.lk] === "string" && x[S.lk].replace(/\s+/g, " ").trim().toLowerCase() === w) { f = x; return true; } if (S.ck && Array.isArray(x[S.ck]) && d < 8) go(x[S.ck], d + 1); return !!f; }); })(S.arr, 0); return f; }
   // sets one filter on the screen. all = 1: every wanted entry, else only one of them (enough to learn where vWork puts it) → what was set
+  // 👥 vWork's Personnel page has two columns named "Working status" (the second one holds the kinds of leave): the box under the other one
+  function twin(f, b) { var H = lfs(f.re, 40).filter(function (h) { return clr(h) === false || h.closest("th,thead,[class*=header]"); }); for (var i = 0; i < H.length; i++) { var x = under(H[i], "input," + SELR, 60); x = x && (x.closest(".ant-select,.el-select,.arco-select,.vxe-select") || x); if (x && x !== b && !x.contains(b) && !b.contains(x)) return x; } return null; }
   async function setOne(E, k, w, all) {
     if (RPX) await seekCol(FK[k].re); var f = FK[k], b = fBox(f), P1 = { k: k, labs: [], ents: [] }, L, p, r, i, t0 = Date.now(), dm; if (!b) { b = await until(function () { return fBox(f); }, 2500, 60); if (!b) throw "“" + f.lab + "” was not found in vWork"; } E.say("vWork: " + f.lab + "…");
+    if (RPX) { try { b.scrollIntoView({ block: "center", inline: "center" }); } catch (e) { } await sleep(140); b = fBox(f) || b; }
     if (f.t === "text") { var ip = b.matches("input,textarea") ? b : b.querySelector("input,textarea"); P1.text = RPX && f.many ? manyT(w, all) : String((w || [])[0] && ((w[0].l != null ? w[0].l : w[0])) || "1"); setInput(ip, P1.text); try { ip.blur(); } catch (e) { } await sleep(60); return P1; }
     if (f.t === "date") { var R = w && w.a ? [w.a, w.b] : ["", ""]; L = await setDate(E, f, all ? R[0] : "", all ? R[1] : ""); P1.a = L[0]; P1.b = L[1]; return P1; }
-    p = await openBox(E, b); if (!p && RPX) { var ip2 = b.matches("input,textarea") ? b : b.querySelector("input:not([readonly]),textarea"); if (ip2 && (w || []).length <= 1) { P1.text = String((w || [])[0] && ((w[0].l != null ? w[0].l : w[0])) || "1"); setInput(ip2, P1.text); try { ip2.blur(); } catch (e) { } await sleep(60); return P1; } throw { after: k }; }   // 👥 a plain box, or a list that won't open: the BI app keeps the rows after reading
+    p = await openBox(E, b); if (!p && RPX) { E.log(k + ": list didn't open · " + dsc(b)); var ip2 = b.matches("input,textarea") ? b : b.querySelector("input:not([readonly]),textarea"); if (ip2 && (w || []).length <= 1) { P1.text = String((w || [])[0] && ((w[0].l != null ? w[0].l : w[0])) || "1"); setInput(ip2, P1.text); try { ip2.blur(); } catch (e) { } await sleep(60); return P1; } throw { after: k }; }   // 👥 a plain box, or a list that won't open: the BI app keeps the rows after reading
     if (!p) throw "The list “" + f.lab + "” of vWork didn't open"; await until(function () { return rowsOf(p).filter(function (x) { return !NOOPT.test(x.t); }).length; }, 5000, 60); var shown0 = rowsOf(p).map(function (x) { return x.t; });
     P1.src = listsWith(shown0)[0] || null; if (RPX && E.job.op === "opts" && !P1.src) { var C2 = E.lists[E.now || "*"] = E.lists[E.now || "*"] || {}; if (!C2[k]) C2[k] = (await readShown(p)).map(function (t) { return { l: t }; }); }   // 👥 a list that vWork keeps in its page: read from the screen
     L = (w || []).map(function (x) { return typeof x === "string" ? x : x.l; }).filter(Boolean); if (!L.length) L = [""]; if (!all && P1.src) L = L.slice(0, 1);
     for (i = 0; i < L.length; i++) {
-      r = L[i] ? await findRow(E, p, b, L[i]) : rowsOf(p).filter(function (x) { return !x.dis && !NOOPT.test(x.t); })[0]; if (!r) { if (all || !P1.src) { await closeBox(p, b); throw RPX ? { after: k } : { nolab: [f.lab, L[i]] }; } var sk = seekIn(p, b); if (sk) { setInput(sk, ""); await sleep(300); } r = rowsOf(p).filter(function (x) { return !x.dis && !NOOPT.test(x.t); })[0]; if (!r) { await closeBox(p, b); throw RPX ? { after: k } : { nolab: [f.lab, L[i]] }; } }
-      if (!P1.src) P1.src = listsWith([r.t])[0] || null; P1.labs.push(r.t); if (!(await tickRow(p, b, r, 1))) E.log(k + ": tick of “" + r.t.slice(0, 30) + "” not seen"); var S1 = listsWith([r.t], t0)[0] || P1.src, en = S1 && entOf(S1, r.t); if (!en && P1.src) en = entOf(P1.src, r.t); if (en) { P1.ents.push(en); if (!entOf(P1.src || S1, r.t)) P1.src = S1; } if (!p.isConnected || !vis(p)) { if (i < L.length - 1) { p = await openBox(E, b = fBox(f) || b); if (!p) break; } }
+      r = L[i] ? await findRow(E, p, b, L[i]) : rowsOf(p).filter(function (x) { return !x.dis && !NOOPT.test(x.t); })[0]; if (!r && RPX && L[i] && !i && !P1.two) { var b2 = twin(f, b); if (b2) { E.log(k + ": trying the other “" + f.lab + "”"); await closeBox(p, b); var p2 = await openBox(E, b2); if (p2) { P1.two = 1; b = b2; p = p2; await until(function () { return rowsOf(p).filter(function (x) { return !NOOPT.test(x.t); }).length; }, 5000, 60); P1.src = listsWith(rowsOf(p).map(function (x) { return x.t; }))[0] || null; r = await findRow(E, p, b, L[i]); } else p = await openBox(E, b); } }
+      if (!r) { if (RPX) E.log(k + ": “" + L[i] + "” not in the list · saw " + rowsOf(p).slice(0, 8).map(function (x) { return x.t.slice(0, 30); }).join("; ")); if (all || !P1.src) { await closeBox(p, b); throw RPX ? { after: k } : { nolab: [f.lab, L[i]] }; } var sk = seekIn(p, b); if (sk) { setInput(sk, ""); await sleep(300); } r = rowsOf(p).filter(function (x) { return !x.dis && !NOOPT.test(x.t); })[0]; if (!r) { await closeBox(p, b); throw RPX ? { after: k } : { nolab: [f.lab, L[i]] }; } }
+      if (!P1.src) P1.src = listsWith([r.t])[0] || null; P1.labs.push(r.t); if (!(await tickRow(p, b, r, 1))) E.log(k + ": tick of “" + r.t.slice(0, 30) + "” not seen"); var S1 = listsWith([r.t], t0)[0] || P1.src, en = S1 && entOf(S1, r.t); if (!en && P1.src) en = entOf(P1.src, r.t); if (en) { P1.ents.push(en); if (!entOf(P1.src || S1, r.t)) P1.src = S1; } if (!p.isConnected || !vis(p)) { if (i < L.length - 1) { p = await openBox(E, b = (P1.two ? b : fBox(f)) || b); if (!p) break; } }
     }
     if (p && p.isConnected && vis(p)) { var ok = okBtn(p); if (ok) pressIt(ok); } await closeBox(p, b); return P1;
   }
@@ -1458,8 +1479,8 @@
     var L = E.L, a, i; if (L.ct && !L.tt) { var Q = qObj(L.ct.tp), q = clone(o); if (L.g) { if (at(Q.o, L.g.p) === undefined) setP(q, L.g.p, undefined); if (at(Q.o, L.g.z) === undefined) setP(q, L.g.z, undefined); } a = await E.EN.ask(mkRq(L.ct.tp, Q.w, q, await hdrsFor(E, L.ct.tp, cx))); return +at(pj(a.t), L.ct.p); } for (i = 0; i < 4; i++) { a = await ask1(E, cx, o, 0, Math.min(20, (L.g || {}).own || 20)); if (a.ok) return a.t; await sleep(300 * (i + 1)); } throw "total: " + (a.msg || a.st);
   }
   // ================= is the answer right? company and filters are read from the rows themselves =================
-  function colIx(L, re) { return L.cols.findIndex(function (c) { return re.test(c[0]); }); }
-  function cellsOf(E, arr, re, max) { var L = E.L, i = colIx(L, re), c = L.cols[i], T = {}, n = 0, p, k; if (i < 0 || !c[1]) return null; p = pathOf(c[1], arr[0]); for (k = 0; k < Math.min(arr.length, max || 1200); k++) { var s = E.EN.show(at(arr[k], p), c); if (s !== "") { T[s] = (T[s] || 0) + 1; n++; } } return { T: T, n: n }; }
+  function colIx(L, re, nth) { var m = -1; return L.cols.findIndex(function (c) { return re.test(c[0]) && ++m === (nth || 0); }); }
+  function cellsOf(E, arr, re, max, nth) { var L = E.L, i = colIx(L, re, nth), c = L.cols[i], T = {}, n = 0, p, k; if (i < 0 || !c[1]) return null; p = pathOf(c[1], arr[0]); for (k = 0; k < Math.min(arr.length, max || 1200); k++) { var s = E.EN.show(at(arr[k], p), c); if (s !== "") { T[s] = (T[s] || 0) + 1; n++; } } return { T: T, n: n }; }
   function pathOf(f, o) { return o && f in o ? [f] : String(f).split("."); }
   function topOf(T) { return Object.keys(T).sort(function (a, b) { return T[b] - T[a]; })[0] || ""; }
   function proofCo(E, arr, name) {   // 1 = rows of this company, -1 = rows of another one, 0 = can't be told
@@ -1477,7 +1498,7 @@
     ["sale", "act"].forEach(function (k) { if (!has(f[k])) return; var sp = spanOf(f[k]); one(k, k === "sale" ? /^first\s*sales?\s*time$/i : /^background\s*activation\s*time$/i, function (t) { var d = E.EN.dp(t); return !!d && d.y + "-" + d.m + "-" + d.d >= sp[0] && d.y + "-" + d.m + "-" + d.d <= sp[1]; }); });
     return bad;
   }
-  function chkArr(E, arr) { return wrongF(E, E.f, function (re) { return cellsOf(E, arr, re); }); }
+  function chkArr(E, arr) { return wrongF(E, E.f, function (re, nth) { return cellsOf(E, arr, re, 0, nth); }); }
   // ================= company =================
   async function goCo(E, name, again) {   // the change of company without the screen → what the questions need ({} = nothing), or null
     if (RPX) { E.now = name; E.cxNow = null; return {}; }
@@ -1716,13 +1737,19 @@
       E.ci = i; E.p0 = 6 + 88 * i / list.length; E.p1 = 88 / list.length; E.pct = Math.round(E.p0); R = { co: list[i], T: -1, n: 0, n0: 0, b: [], ms: 0 }; E.R = R; E.say(list[i] + (list.length > 1 ? " · " + (i + 1) + " of " + list.length + " state companies" : "") + "…");
       try { await readCo(E, list[i], R); } catch (e) { if (e === "stop") { E.RR.push(R); throw e; } m = e && e.noco ? "not in vWork's company list" : e && e.nolab ? "“" + e.nolab[1] + "” is not in vWork's list “" + e.nolab[0] + "”" : String(e && e.message || e || "?").slice(0, 200); R.err = m; if (list.length === 1 || /login/.test(m)) { E.RR.push(R); throw m; } E.log(list[i] + ": " + m); } R.co = E.now || R.co; E.prog = null; E.RR.push(R); invSave(E);
     }
-    if (E.dirty && onR() && !J.app) try { await resetAll(E); } catch (e) { } await coBack(E);
+    harvest(E); if (E.dirty && onR() && !J.app) try { await resetAll(E); } catch (e) { } await coBack(E);
+  }
+  // 👥 vWork's own lists (dictionaries, organisation trees …) that the page loaded anyway → the drop-downs of the BI app
+  function harvest(E) {
+    var H = E.job.hint, L = E.L; if (!RPX || !H) return; var nm = E.now || (E.list || [])[0] || "*", C = E.lists[nm] = E.lists[nm] || {};
+    Object.keys(H).forEach(function (k) { if (C[k] || !FK[k] || !(H[k] || []).length) return; if (L.opt[k]) { C[k] = L.opt[k]; return; } try { var S = listsWith(H[k].slice(0, 80)).filter(function (x) { var A = x.arr, u = {}; if (!A || A.length > 4000 || x.n < 2 || x.n < Math.min(H[k].length, A.length) * 0.5) return false; A.forEach(function (o) { u[String(o && o[x.lk])] = 1; }); return Object.keys(u).length >= A.length * 0.9; }).sort(function (a, b) { return b.n - a.n; })[0]; if (S) C[k] = conv(S.arr, { lk: S.lk, ck: S.ck }); } catch (e) { } });
+    E.log("lists from the page: " + Object.keys(C).join(","));
   }
   // the entries of vWork's lists for the BI app: { company: { field: [{ l, v, c }] } }
   async function optsMain(E, list) {
     var J = E.job, L = E.L, K = (J.keys || FD.filter(function (f) { return f.t !== "text" && f.t !== "date"; }).map(function (f) { return f.k; })), nm = list[0], cx = null, need, i, k; E.ci = 0; E.step(10, "Lists of " + nm + "…"); need = K.filter(function (x) { return !L.opt[x] && !(L.src[x] && L.src[x].vk); });
     if (!need.length && L.tp) { cx = await goCo(E, nm); if (cx) { E.now = nm; } } if (need.length || !cx) { E.f = {}; if (need.length) { for (i = 0; i < need.length; i += 6) { E.step(12 + 40 * i / need.length, "Learning vWork's lists…"); try { await train(E, nm, need.slice(i, i + 6)); } catch (e) { if (e === "stop") throw e; E.log("lists: " + (e && e.nolab || e)); } } } else await scrCo(E, nm); cx = {}; E.now = nm; }
-    for (i = 0; i < K.length; i++) { k = K[i]; if (L.opt[k]) continue; E.step(55 + 40 * i / K.length, "Reading vWork's list “" + FK[k].lab + "”…"); try { await fetchList(E, k, cx); } catch (e) { if (e === "stop") throw e; E.log(k + ": " + String(e && e.message || e).slice(0, 60)); } } if (RPX) { var C1 = E.lists[nm] = E.lists[nm] || {}; K.forEach(function (x) { if (L.opt[x] && !C1[x]) C1[x] = L.opt[x]; }); }   // 👥 short lists that vWork keeps in its page go to the BI app as well
+    for (i = 0; i < K.length; i++) { k = K[i]; if (L.opt[k]) continue; E.step(55 + 40 * i / K.length, "Reading vWork's list “" + FK[k].lab + "”…"); try { await fetchList(E, k, cx); } catch (e) { if (e === "stop") throw e; E.log(k + ": " + String(e && e.message || e).slice(0, 60)); } } if (RPX) { var C1 = E.lists[nm] = E.lists[nm] || {}; K.forEach(function (x) { if (L.opt[x] && !C1[x]) C1[x] = L.opt[x]; }); harvest(E); }   // 👥 short lists that vWork keeps in its page go to the BI app as well
     if (E.dirty && onR()) try { await resetAll(E); } catch (e) { } await coBack(E);
   }
   function invSave(E) { try { sessionStorage.setItem("__biinv", JSON.stringify({ id: E.id, list: E.list, RR: E.RR, co0: E.co0, born: E.born, nB: E.B.length + (E.b0 || 0), SP: E.SP || null, twice: E.twice, L: E.L, t1: E.t1, fix: E.fix, prog: E.prog || null, restarts: E.restarts, aft: E.aft || null })); } catch (e) { } }
@@ -1744,7 +1771,7 @@
   }
   W.__biInvRun = function (job) {
     try {
-      useRep(job.rep);
+      useRep(job.rep); wideView();
       slWake();       var E = W.__biInvE, D1 = W.__biInvDone, S; if (job.op === "keep") { if (!E || !E.B || E.id !== job.of) return out({ s: "err", msg: "The rows are no longer kept in vWork's window" }); if (!E.kp || E.kp !== job.id) { E.kp = job.id; E.out = (job.L || []).map(function (i) { return i - (E.b0 || 0); }).filter(function (i) { return E.B[i] && E.B[i].u; }); E.kpN = E.out.length; } S = partOut(E, { stream: 1 }); return out(S || { s: "done", mode: "inv", op: "keep", id: job.id, n: E.kpN, msg: "✓" }); }
       if (D1 && D1.id === job.id) return out((E && E.id === job.id && partOut(E, job)) || D1); W.__biImsOn = 1; imsHooks();
       if (!E || E.id !== job.id) {
