@@ -346,7 +346,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     });
     return x + "</sheetData></worksheet>";
   }
-  function xlsx(sheets) {
+  function xlsx(sheets) { if (window.askLater && window.askLater(sheets)) return null;   // ✨ Ask AI about this Excel
     var files = [
       { name: "[Content_Types].xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
         sheets.map(function (_, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join("") + "</Types>" },
@@ -362,7 +362,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     return zip(files);
   }
 
-  function download(blob, name) {
+  function download(blob, name) { if (!blob) return; if (window.askNow) setTimeout(function () { window.askNow(name); }, 900);
     if (window.AndroidDL && window.AndroidDL.save) {
       var fr = new FileReader();
       fr.onload = function () { window.AndroidDL.save(String(fr.result).split(",")[1], name, blob.type || ""); };
@@ -483,7 +483,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     return '<div class="card"><b>🗺 State-wise EMI validation · ' + SL.length + " states · " + fmt(D.tot) + " validations · " + D.days[0] + " → " + D.days[D.days.length - 1] + "</b>" + (D.note ? '<div class="mut" style="color:#B54708">' + esc(D.note) + "</div>" : "") + (D.off.length ? '<div class="mut">Not on the map (unknown code): ' + esc(D.off.join(", ")) + "</div>" : "") +
       '<div style="overflow:auto;margin-top:8px"><table class="tb"><tr><th>#</th><th>State</th><th>Validations</th><th>Share</th>' + (D.hasAct ? "<th>Activated</th><th>Activation %</th>" : "") + "<th>Top finance partner</th><th>Best day</th></tr>" +
       SL.map(function (s, i) { var o = D.ST[s], ap = o.n ? o.act / o.n : 0, tf = Object.keys(o.fin).sort(function (a, b) { return o.fin[b] - o.fin[a]; })[0] || "—", bd = Object.keys(o.day).sort(function (a, b) { return o.day[b] - o.day[a]; })[0] || ""; return "<tr><td>" + (i + 1) + "</td><td><b>" + esc(s) + '</b></td><td class="n">' + fmt(o.n) + '</td><td class="n">' + Math.round(o.n / D.tot * 1000) / 10 + "%</td>" + (D.hasAct ? '<td class="n">' + fmt(o.act) + '</td><td class="n" style="color:' + (ap >= amx * 0.9 ? "#13693F" : ap < amx * 0.6 ? "#B42318" : "#B54708") + ';font-weight:700">' + Math.round(ap * 1000) / 10 + "%</td>" : "") + "<td>" + esc(tf) + (o.fin[tf] ? ' <span class="mut">' + Math.round(o.fin[tf] / o.n * 100) + "%</span>" : "") + "</td><td>" + esc(bd) + (bd ? ' <span class="mut">' + fmt(o.day[bd]) + "</span>" : "") + "</td></tr>"; }).join("") +
-      '</table></div><div class="bar2" style="margin-top:8px"><button class="btn sec" id="axl">⬇ Excel (states + state × day)</button></div></div>';
+      '</table></div><div class="bar2" style="margin-top:8px"><button class="btn sec" id="axl" data-ask="EMI validations of the month by state and day">⬇ Excel (states + state × day)</button></div></div>';
   }
   var PATHS = null;
   function mapPaths(sc, ox, oy) { if (!MAP) return []; return Object.keys(MAP.paths).map(function (k) { var p = new Path2D(); try { var m = new DOMMatrix([sc, 0, 0, sc, ox, oy]); p.addPath(new Path2D(MAP.paths[k]), m); } catch (e) { } return p; }); }

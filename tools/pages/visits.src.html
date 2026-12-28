@@ -321,7 +321,7 @@
     hero("Team visits", "Where state BI teams and HO are in the market, with evidence");
     $("pane").innerHTML = '<div class="card"><h3>🟢 In the market now</h3><div id="live" class="muted">Loading…</div></div>' +
       '<div class="card"><h3>🔎 All visits</h3>' + rangeBar("tr") + '<div class="row" style="margin-top:8px"><select class="tx" id="tst" style="flex:1;min-width:140px;padding:9px"><option value="">All states</option>' + STATES.map(function (s) { return "<option>" + esc(s) + "</option>"; }).join("") + '</select><input class="tx" id="tq" placeholder="Search person or store" style="flex:1;min-width:140px;padding:9px"></div>' +
-      '<div class="row" style="margin-top:8px"><button class="btn pri sm" id="tex">⬇ Export Excel</button><button class="btn sec sm" id="tai">✨ AI-score unscored visits</button><button class="btn ghost sm" id="tmap">🗺️ Map</button></div><div id="tsum"></div><div id="mapw"></div><div id="tl"></div></div>';
+      '<div class="row" style="margin-top:8px"><button class="btn pri sm" id="tex" data-ask="Market visits|one market visit|visits">⬇ Export Excel</button><button class="btn sec sm" id="tai">✨ AI-score unscored visits</button><button class="btn ghost sm" id="tmap">🗺️ Map</button></div><div id="tsum"></div><div id="mapw"></div><div id="tl"></div></div>';
     api({ action: "visit-live" }).then(function (r) {
       if (!$("live")) return;
       $("live").innerHTML = !r.ok ? esc(r.error) : r.visits.length ? r.visits.map(visitCard).join("") : "Nobody is punched in right now.";

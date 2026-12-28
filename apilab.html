@@ -388,7 +388,7 @@ svg.ln{display:block;touch-action:pan-y;overflow:visible}svg.ln .gr{stroke:var(-
     });
     return x + "</sheetData></worksheet>";
   }
-  function xlsx(sheets) {
+  function xlsx(sheets) { if (window.askLater && window.askLater(sheets)) return null;   // ✨ Ask AI about this Excel
     var files = [
       { name: "[Content_Types].xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
         sheets.map(function (_, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join("") + "</Types>" },
@@ -404,7 +404,7 @@ svg.ln{display:block;touch-action:pan-y;overflow:visible}svg.ln .gr{stroke:var(-
     return zip(files);
   }
 
-  function download(blob, name) {
+  function download(blob, name) { if (!blob) return; if (window.askNow) setTimeout(function () { window.askNow(name); }, 900);
     if (window.AndroidDL && window.AndroidDL.save) {
       var fr = new FileReader();
       fr.onload = function () { window.AndroidDL.save(String(fr.result).split(",")[1], name, blob.type || ""); };

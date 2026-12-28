@@ -362,7 +362,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     });
     return x + "</sheetData></worksheet>";
   }
-  function xlsx(sheets) {
+  function xlsx(sheets) { if (window.askLater && window.askLater(sheets)) return null;   // ✨ Ask AI about this Excel
     var files = [
       { name: "[Content_Types].xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
         sheets.map(function (_, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join("") + "</Types>" },
@@ -378,7 +378,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     return zip(files);
   }
 
-  function download(blob, name) {
+  function download(blob, name) { if (!blob) return; if (window.askNow) setTimeout(function () { window.askNow(name); }, 900);
     if (window.AndroidDL && window.AndroidDL.save) {
       var fr = new FileReader();
       fr.onload = function () { window.AndroidDL.save(String(fr.result).split(",")[1], name, blob.type || ""); };
@@ -619,7 +619,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
   function lib() { return window.XLSX ? Promise.resolve() : new Promise(function (res, rej) { var s = document.createElement("script"); s.src = "/vendor/xlsx.full.min.js"; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
   function showRes() {
     if (!$("res")) return; var st = RUN.status, R = st.res || [], ok = R.filter(function (x) { return x.ok; }).length;
-    $("res").innerHTML = '<div class="help ' + (ok === R.length ? "" : "w") + '"><b>' + esc(st.msg || "") + "</b></div>" + (R.length ? '<div style="max-height:300px;overflow:auto;margin-top:6px"><table class="tb"><tr><th>Row</th><th>Result</th><th>Portal said</th></tr>' + R.map(function (x) { return "<tr><td>" + x.row + "</td><td>" + (x.ok ? '<span class="pill g">OK</span>' : '<span class="pill r">Problem</span>') + "</td><td>" + esc(x.msg) + "</td></tr>"; }).join("") + '</table></div><div class="bar2"><button class="btn ghost sm" id="rx">⬇ Result Excel</button></div><div class="muted" style="font-size:12px">“OK” means every step ran and the portal showed no error. Check a few items on the portal to be sure.</div>' : "");
+    $("res").innerHTML = '<div class="help ' + (ok === R.length ? "" : "w") + '"><b>' + esc(st.msg || "") + "</b></div>" + (R.length ? '<div style="max-height:300px;overflow:auto;margin-top:6px"><table class="tb"><tr><th>Row</th><th>Result</th><th>Portal said</th></tr>' + R.map(function (x) { return "<tr><td>" + x.row + "</td><td>" + (x.ok ? '<span class="pill g">OK</span>' : '<span class="pill r">Problem</span>') + "</td><td>" + esc(x.msg) + "</td></tr>"; }).join("") + '</table></div><div class="bar2"><button class="btn ghost sm" id="rx" data-ask="Result of the portal run|one line of the run|lines">⬇ Result Excel</button></div><div class="muted" style="font-size:12px">“OK” means every step ran and the portal showed no error. Check a few items on the portal to be sure.</div>' : "");
     if ($("rx")) $("rx").onclick = function () { var keys = Object.keys(RUN.rows[0] || {}); download(xlsx([{ name: "Result", rows: [["Row"].concat(keys).concat(["Result", "Portal said"])].concat(RUN.rows.map(function (r, i) { var x = R.filter(function (y) { return y.row === i + 1; })[0]; return [i + 1].concat(keys.map(function (k) { return r[k]; })).concat([x ? (x.ok ? "OK" : "Problem") : "Not run", x ? x.msg : ""]); })) }]), "portal_run_result.xlsx"); };
   }
   function drawRuns() {

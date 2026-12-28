@@ -348,7 +348,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     });
     return x + "</sheetData></worksheet>";
   }
-  function xlsx(sheets) {
+  function xlsx(sheets) { if (window.askLater && window.askLater(sheets)) return null;   // ✨ Ask AI about this Excel
     var files = [
       { name: "[Content_Types].xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
         sheets.map(function (_, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join("") + "</Types>" },
@@ -364,7 +364,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     return zip(files);
   }
 
-  function download(blob, name) {
+  function download(blob, name) { if (!blob) return; if (window.askNow) setTimeout(function () { window.askNow(name); }, 900);
     if (window.AndroidDL && window.AndroidDL.save) {
       var fr = new FileReader();
       fr.onload = function () { window.AndroidDL.save(String(fr.result).split(",")[1], name, blob.type || ""); };
@@ -424,7 +424,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     V.innerHTML = '<div class="st3"><span class="n">1</span><b>Your template</b><div class="row" style="margin-top:8px"><select id="tp" style="flex:1"><option value="">— pick a saved template —</option>' + TPLS.map(function (t) { return '<option value="' + t.id + '"' + (TPL && TPL.id === t.id ? " selected" : "") + ">" + esc(t.name) + " (" + t.cols.length + " columns · " + Object.keys(t.recipes || {}).length + " formats learnt)</option>"; }).join("") + '</select><label class="btn ghost" style="cursor:pointer">📂 New from a template file<input type="file" id="tf" accept=".xlsx,.xls,.csv" style="display:none"></label>' + (TPL ? '<button class="btn ghost" id="td">🗑</button>' : "") + "</div>" + (TPL ? '<div class="fl">' + TPL.cols.map(function (c) { return "<span>" + esc(c) + "</span>"; }).join("") + "</div>" : "") + "</div>" +
       '<div class="st3"><span class="n">2</span><b>Files to convert</b> <span class="muted2">(any format; several files merge into one)</span><div class="row" style="margin-top:8px"><label class="btn" style="cursor:pointer">📂 Add files<input type="file" id="sf" accept=".xlsx,.xls,.csv" multiple style="display:none"></label>' + (SRC.length ? '<button class="btn ghost" id="sc">Clear</button>' : "") + "</div>" + SRC.map(function (s2) { return '<div class="muted2" style="margin-top:4px">📄 ' + esc(s2.file) + " › " + esc(s2.sheet) + " · " + s2.rows.length + " rows" + (s2.map ? " · ✅ known format" : "") + "</div>"; }).join("") + "</div>" +
       '<div class="st3"><span class="n">3</span><b>Match the columns</b><div class="row" style="margin-top:8px"><input id="hint" placeholder="Hint for the AI (optional) e.g. Sale Qty is units, ignore returns" style="flex:1"><button class="btn" id="ai">✨ Match with AI</button></div><div id="mp"></div></div>' +
-      '<div class="st3"><span class="n">4</span><b>Result</b><div class="row" style="margin-top:8px"><button class="btn" id="pv">👁 Preview</button><button class="btn" id="dx">⬇ Excel</button><button class="btn ghost" id="dc">⬇ CSV</button><input id="sk" placeholder="Drop rows with (e.g. Total, Grand Total)" value="' + esc(SKIP) + '" style="flex:1;min-width:160px"></div><div id="res"></div></div>';
+      '<div class="st3"><span class="n">4</span><b>Result</b><div class="row" style="margin-top:8px"><button class="btn" id="pv">👁 Preview</button><button class="btn" id="dx">⬇ Excel</button><button class="btn ghost" id="dc">⬇ CSV</button><button class="btn" id="ask">✨ Ask AI</button><input id="sk" placeholder="Drop rows with (e.g. Total, Grand Total)" value="' + esc(SKIP) + '" style="flex:1;min-width:160px"></div><div id="res"></div></div>';
     $("tp").onchange = function () { TPL = TPLS.filter(function (t) { return t.id === $("tp").value; })[0] || null; known(); draw(); };
     $("tf").onchange = function () { var f = this.files[0]; if (!f) return; readBook(f).then(function (L) { if (!L.length) return toast("That file looks empty"); var name = prompt("Name for this template:", f.name.replace(/\.\w+$/, "")); if (!name) return; api({ action: "xmap-tpl-save", name: name, cols: L[0].head.filter(Boolean) }).then(function (r) { if (!r.ok) return toast(r.error); TPLS.unshift(r.tpl); TPL = r.tpl; known(); draw(); toast("Template saved"); }); }); };
     if ($("td")) $("td").onclick = function () { if (confirm("Delete this template and the formats it learnt?")) api({ action: "xmap-tpl-del", id: TPL.id }).then(function () { TPLS = TPLS.filter(function (t) { return t.id !== TPL.id; }); TPL = null; draw(); }); };
@@ -443,6 +443,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
       });
     };
     $("pv").onclick = function () { var A = ready(); if (!A) return; $("res").innerHTML = '<div class="help g">' + (A.length - 1) + ' rows ready</div><div class="pv"><table>' + A.slice(0, 60).map(function (r, i) { return "<tr>" + r.map(function (c) { return (i ? "<td>" : "<th>") + esc(c) + (i ? "</td>" : "</th>"); }).join("") + "</tr>"; }).join("") + "</table></div>"; };
+    $("ask").onclick = function () { var A = ready(); if (A) askData({ name: TPL.name, one: "one line of the converted sheet", many: "lines", heads: A[0].map(String), rows: A.slice(1), key: "xmap" + TPL.id }); };
     $("dx").onclick = function () { var A = ready(); if (A) download(xlsx([{ name: TPL.name.slice(0, 28), rows: A }]), TPL.name.replace(/[^A-Za-z0-9]+/g, "_") + "_" + new Date().toISOString().slice(0, 10) + ".xlsx"); };
     $("dc").onclick = function () { var A = ready(); if (A) download(new Blob(["﻿" + A.map(function (r) { return r.map(function (c) { c = String(c == null ? "" : c); return /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(","); }).join("\n")], { type: "text/csv" }), TPL.name.replace(/[^A-Za-z0-9]+/g, "_") + ".csv"); };
     if (MAP && SRC[0]) editMap(SRC.filter(function (x) { return x.map === MAP; })[0] || SRC[0]);

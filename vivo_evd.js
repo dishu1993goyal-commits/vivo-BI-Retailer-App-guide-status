@@ -64,6 +64,7 @@
     if (!trs.length) trs = [].slice.call(t.querySelectorAll(".vxe-table--body-wrapper tbody > tr, tbody > tr"));
     trs = trs.filter(function (r) { return !/measure-row|placeholder/.test(r.className); });
     var rows = trs.map(function (tr) { return [].map.call(tr.querySelectorAll("td"), full); }).filter(function (r) { return r.some(function (c) { return c; }); });
+    if ([].some.call(t.querySelectorAll("thead th"), function (c) { return c.colSpan > 1; })) { var D2 = flatRead(t); if (D2.heads.length > heads.length && (!rows.length || !D2.rows.length || D2.heads.length === D2.rows[0].length)) return { heads: D2.heads, rows: D2.rows.length ? D2.rows : rows }; }   // titles in two lines (EMI › Finance Company, Partner … · Upgrade › …): the lower title belongs to the column
     return { heads: heads, rows: rows };
   }
   function scroller(t) {   // the table's own scrolling body (vxe / Element / Ant), else none
@@ -135,6 +136,107 @@
   }
   function scrollBox(dd) { if (!dd.querySelectorAll) return null; var c = [dd].concat([].slice.call(dd.querySelectorAll(".rc-virtual-list-holder,.el-scrollbar__wrap,.el-select-dropdown__wrap,.vxe-select-option--wrapper,ul,div"))); return c.filter(function (e) { return e.scrollHeight > e.clientHeight + 8; })[0] || null; }
   function closeDrop() { esc0(); }
+  /*@@SEL*/
+  // ================= ☑ lists of vWork's filters: open, search, tick (tools/robots/sel.js — put into vivo_evd.js by tools/pages/build.py; vivo_inv.js takes it from there) =================
+  function flo(e) { var s; try { s = (e.ownerDocument.defaultView || W).getComputedStyle(e).position; } catch (x) { return false; } return s === "absolute" || s === "fixed"; }
+  function floats() { var L = []; docs().forEach(function (d) { [].forEach.call(d.querySelectorAll("body > *,body > * > *,[class*=pop],[class*=dropdown],[class*=overlay],[class*=trigger],[class*=picker],[class*=panel],[class*=select],[class*=menu],[role=listbox],[role=tree],[role=dialog]"), function (e) { if (L.indexOf(e) < 0 && vis(e) && flo(e)) L.push(e); }); }); return L; }
+  async function openBox(E, b, need) {   // presses a filter box until its list (or calendar) is open → the floating frame
+    var was = floats(), B = b.getBoundingClientRect(), t = selTarget(b), S = [["mouse", t], ["touch", t], ["self", b], ["click", t]], k, see = function () {
+      var N = floats().filter(function (e) { if (was.indexOf(e) >= 0 || e.contains(b)) return false; var r = e.getBoundingClientRect(); return r.width > 60 && r.height > 24 && r.left < B.right + 420 && r.right > B.left - 420 && !/toast|message|notif|tooltip/i.test(String(e.className)); }); N = N.filter(function (e) { return !N.some(function (o) { return o !== e && o.contains(e); }); }); if (need) N = N.filter(need); return N.sort(function (x, y) { var q = function (e) { var r = e.getBoundingClientRect(); return Math.abs(r.left - B.left) + Math.min(Math.abs(r.top - B.bottom), Math.abs(r.bottom - B.top)) * 2; }; return q(x) - q(y); })[0] || null;
+    }, p;
+    for (k = 0; k < S.length; k++) { if (S[k][0] === "click") clickEv(S[k][1]); else pressIt(S[k][1], S[k][0]); p = await until(see, k ? 500 : 750, 40); if (p) { await until(function () { return rowsOf(p).length || p.querySelector("input"); }, 900, 40); return p; } }
+    for (k = 0; k < 2; k++) if (await realTap(t)) { p = await until(see, 1500, 40); if (p) return p; } return null;
+  }
+  async function closeBox(p, b) { if (!p || !p.isConnected || !vis(p)) return; esc0(); if (!(await until(function () { return !p.isConnected || !vis(p); }, 160, 30))) { var l = labRect(/^category$/i) || labRect(/^remarks?$/i) || labRect(/^validation\s*period$/i); pressIt(l ? l.el : D0.body); if (!(await until(function () { return !p.isConnected || !vis(p); }, 300, 30))) { pressIt(selTarget(b)); await until(function () { return !p.isConnected || !vis(p); }, 300, 30); } } }
+  var NOOPT = /contains\s*subordinates|^include\s*subor|^does\s*not\s*inclu|^(confirm|cancel|ok|reset|clear|select\s*all(\s*[(（].*)?|all|no\s*data|loading.*|only\s*enabled|demo\s*phone\s*included|暂无.*|确定|取消|\d+\s*\/\s*\d+)$/i;
+  function rowsOf(p) {   // the entries of an open list: [{ t, el, cb, on, dis }]
+    var L = [], seen = [], tw = p.ownerDocument.createTreeWalker(p, 4, null), n;
+    while ((n = tw.nextNode())) {
+      var s = String(n.nodeValue || "").replace(/\s+/g, " ").trim(), e = n.parentElement; if (!s || s.length > 160 || !e || !/[0-9A-Za-z\u00c0-\u024f\u0900-\u0dff\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/.test(s) || /^(STYLE|SCRIPT)$/.test(e.tagName)) continue;
+      var r = e.closest("li,label,[role=option],[role=treeitem],[class*=option],[class*=tree-node],[class*=treenode],[class*=node],[class*=item]"); if (!r || !p.contains(r) || r === p || r.getBoundingClientRect().height > 64) r = e.parentElement && e.parentElement !== p && e.parentElement.getBoundingClientRect().height < 48 ? e.parentElement : e; if (seen.indexOf(r) >= 0) { var o = L[seen.indexOf(r)]; if (o.t.indexOf(s) < 0) o.t += " " + s; continue; } if (!vis(r)) continue;
+      seen.push(r); var ti = r.getAttribute("title") || e.getAttribute("title") || "", cb = r.querySelector("input[type=checkbox],input[type=radio]") || r.querySelector("[class*=checkbox]") || null; L.push({ t: ti.length > s.length ? ti.trim() : s, el: r, cb: cb, tx: e });
+    }
+    L.forEach(function (x) { var c = x.cb, k = cls(x.el) + " " + (c ? cls(c) + " " + (c.parentElement ? cls(c.parentElement) : "") : ""); x.on = !!((c && c.checked) || x.el.getAttribute("aria-selected") === "true" || x.el.getAttribute("aria-checked") === "true" || (c && c.getAttribute && c.getAttribute("aria-checked") === "true") || /(^|[\s_-])(checked|selected|is-active)([\s_-]|$)/i.test(k)); x.dis = /disabled/i.test(k) || x.el.getAttribute("aria-disabled") === "true"; });
+    return L;
+  }
+  function rowFor(p, lab) { var L = rowsOf(p).filter(function (x) { return !x.dis; }), w = nrm(lab), k = lab.replace(/\s+/g, " ").trim().toLowerCase(); return L.filter(function (x) { return x.t.toLowerCase() === k; })[0] || L.filter(function (x) { return nrm(x.t) === w && w; })[0] || L.filter(function (x) { return /(…|\.\.\.)$/.test(x.t) && w.indexOf(nrm(x.t.replace(/(…|\.\.\.)$/, ""))) === 0; })[0] || null; }
+  function seekIn(p, b) { return [].filter.call(p.querySelectorAll("input"), function (i) { return vis(i) && !i.readOnly && !i.disabled && !/^(checkbox|radio|hidden)$/.test(i.type); })[0] || [].filter.call(b.querySelectorAll("input"), function (i) { return vis(i) && !i.readOnly && !i.disabled && !/^(checkbox|radio|hidden)$/.test(i.type); })[0] || null; }
+  async function readShown(p, m) {   // every entry of an open list, scrolled through (m = how many there are, when the list says so)
+    var seen = {}, out = [], sb = scrollBox(p), q, add = function () { rowsOf(p).forEach(function (x) { if (!NOOPT.test(x.t) && !seen[x.t]) { seen[x.t] = 1; out.push(x.t); } }); }; if (sb && sb.scrollTop) { sb.scrollTop = 0; await sleep(120); sb = scrollBox(p); } add();
+    for (q = 0; sb && q < 160 && !(m && out.length >= m); q++) { var y = sb.scrollTop; sb.scrollTop += Math.max(60, sb.clientHeight * 0.85); await sleep(q % 6 === 5 ? 240 : 80); add(); if (sb.scrollTop === y) break; } if (sb) sb.scrollTop = 0; return out.slice(0, 5000);
+  }
+  async function findRow(E, p, b, lab) {
+    var r = rowFor(p, lab), sk, sb, q, words; if (r) return r; sk = seekIn(p, b); if (sk) { words = [lab, lab.slice(0, 24), lab.split(/[(（_]/)[0]].filter(function (x, i, a) { return x.trim().length > 1 && a.indexOf(x) === i; }); for (q = 0; q < words.length; q++) { setInput(sk, words[q]); if (q) enter(sk); r = await until(function () { return rowFor(p, lab); }, q ? 1400 : 2600, 60); if (r) return r; } setInput(sk, ""); await sleep(250); }
+    sb = scrollBox(p); for (q = 0; sb && q < 60; q++) { r = rowFor(p, lab); if (r) return r; var y = sb.scrollTop; sb.scrollTop += Math.max(60, sb.clientHeight * 0.85); await sleep(q % 6 === 5 ? 260 : 70); if (sb.scrollTop === y && q > 3) break; } return rowFor(p, lab);
+  }
+  async function tickRow(p, b, r, want) {   // want = 1: ticked, 0: not ticked
+    var lab = r.t, now = function () { if (!p.isConnected || !vis(p)) return { gone: 1 }; var x = rowFor(p, lab); return x || null; }, ok = function () { var x = now(); if (!x) return null; if (x.gone) return 1; return !!x.on === !!want ? 1 : null; }, box0 = boxText(b), S = [], k, bx = function () { return boxText(b) !== box0 && !!want && nrm(boxText(b)).indexOf(nrm(lab).slice(0, 18)) >= 0 ? 1 : null; };
+    if (!!r.on === !!want) return true; if (r.cb && vis(r.cb)) S.push(["mouse", r.cb]); S.push(["mouse", r.tx || r.el], ["touch", r.cb && vis(r.cb) ? r.cb : r.el], ["self", r.el]);
+    for (k = 0; k < S.length; k++) { pressIt(S[k][1].isConnected ? S[k][1] : (rowFor(p, lab) || r).el, S[k][0]); if (await until(function () { return ok() || bx(); }, k ? 420 : 520, 35)) return true; } if (await realTap(r.cb && vis(r.cb) ? r.cb : r.el)) return !!(await until(function () { return ok() || bx(); }, 900, 40)); return false;
+  }
+  function okBtn(p) { return [].filter.call(p.querySelectorAll("button,[role=button],a,span"), function (e) { return vis(e) && /^(confirm|ok|sure|apply|确定|确认)$/i.test(txt(e)); })[0] || null; }
+  // ---------- 📱 Select product: “X300 Ultra, X200 FE” → one model after the other, every entry of the model is ticked, as a person does it
+  // a model's name in one form: small letters, one space, normal brackets, without “vivo” in front
+  function mdT(s) { return String(s == null ? "" : s).toLowerCase().replace(/[（［]/g, "(").replace(/[）］]/g, ")").replace(/[\s\u00a0]+/g, " ").replace(/\s*([(+)_])\s*/g, "$1").trim().replace(/^vivo (?=\S)/, ""); }
+  function mdSplit(v) {   // “X300 Ultra, X200 FE” (also with ; or new lines) → the single models, each once. A comma inside brackets stays
+    var out = [], seen = {}; (Array.isArray(v) ? v : [v]).forEach(function (x) { var l = String(x && x.l != null ? x.l : x == null ? "" : x), cur = "", d = 0; l.split("").concat(",").forEach(function (c) { if (/[(（]/.test(c)) d++; else if (/[)）]/.test(c)) d = Math.max(0, d - 1); if (/[\n;；]/.test(c) || (/[,，、]/.test(c) && !d)) { cur = cur.replace(/\s+/g, " ").trim(); if (cur && !seen[mdT(cur)]) { seen[mdT(cur)] = 1; out.push(cur); } cur = ""; } else cur += c; }); }); return out;
+  }
+  // how well an entry belongs to the wanted model: 0 the same text · 1 this model (then only a bracket, “_” or the end: X200 is not X200 Pro) · 2 the same with 5G behind it · 3 the text as whole words · 4 all its words in this order · 9 no
+  function mdFit(name, want) {
+    var a = mdT(name), w = mdT(want), i, c, A, B, k = 0; if (!a || !w) return 9; if (a === w) return 0; var end = function (s) { return s === "" || /^[(_\[\/]/.test(s) || /[)\]]$/.test(w) || (/_/.test(w) && /^\W/.test(s)); };
+    if (a.indexOf(w) === 0) { c = a.slice(w.length); if (end(c)) return 1; if (/^ ?[45]g\b/.test(c) && end(c.replace(/^ ?[45]g/, ""))) return 2; }
+    i = a.indexOf(w); if (i >= 0 && !/[a-z0-9]/.test(a.charAt(i - 1)) && !/[a-z0-9]/.test(a.charAt(i + w.length))) return 3;
+    A = a.split(/[^a-z0-9+]+/).filter(Boolean); B = w.split(/[^a-z0-9+]+/).filter(Boolean); A.forEach(function (x) { if (k < B.length && (x === B[k] || (k === B.length - 1 && k > 0 && x.indexOf(B[k]) === 0))) k++; }); return k === B.length ? 4 : 9;
+  }
+  function mdPick(names, want) {   // → { lv, L: the entries that belong to the model }: the closest kind of fit counts, never a mix
+    var best = 9, F = names.map(function (n) { var f = mdFit(n, want); if (f < best) best = f; return f; }); return { lv: best, L: best === 9 ? [] : names.filter(function (n, i) { return F[i] === best; }) };
+  }
+  function mdAsk(want) { var w = String(want).replace(/\s+/g, " ").trim(), v = w.replace(/^vivo\s+(?=\S)/i, ""), m = v.split(/\s*[(（_]/)[0].trim(), br = /^[^)）]*[)）]/.exec(v), L = [v, w, br ? br[0] : "", m, m.split(" ").slice(0, 2).join(" "), m.split(" ")[0]]; return L.filter(function (x, i) { return x.length > 1 && L.indexOf(x) === i; }); }   // the texts to search with, the exact one first
+  function cntOf(p) { var m = /select\s*all\s*[(（]?\s*(\d+)\s*\/\s*(\d+)/i.exec(txt(p)), e; if (m) return [+m[1], +m[2]]; e = [].filter.call(p.querySelectorAll("span,div,label,em,b"), function (x) { return !x.childElementCount && /^\(?\s*\d+\s*\/\s*\d+\s*\)?$/.test(String(x.textContent || "")) && vis(x); })[0]; m = e && /(\d+)\s*\/\s*(\d+)/.exec(e.textContent); return m ? [+m[1], +m[2]] : null; }   // “Select all(3/18)” → [3, 18]
+  function spinIn(p) { return [].some.call(p.querySelectorAll("[class*=spin],[class*=loading],[class*=loader]"), function (e) { return vis(e) && !/icon-hover/.test(cls(e)); }); }
+  // types a text into the search box of an open list and waits for the answer to exactly this text (vWork asks its server after every key press: the list on the screen can still be the one of the text before)
+  async function askList(E, p, b, text, tree) {
+    var sk = seekIn(p, b), low = text.toLowerCase(), t0, sig, sig0, since = 0, R, sigOf = function () { R = rowsOf(p).filter(function (x) { return !NOOPT.test(x.t); }); return R.map(function (x) { return x.t; }).join("|") + "#" + cntOf(p); }, asked = function () { return netAll().filter(function (r) { var s = (r.b || "") + " " + r.u; return r.at >= t0 - 3 && (s + " " + dec(s)).toLowerCase().indexOf(low) >= 0; }); };
+    if (!sk) return false; if (sk.value === text) { setInput(sk, ""); await sleep(60); } sig = sig0 = sigOf(); t0 = Date.now(); setInput(sk, text);
+    return !!(await until(function () {
+      var L = asked(), now = Date.now(), s, q = L.filter(function (r) { return r.done; }).pop(), good, chg; if (L.some(function (r) { return !r.done; })) { since = now; return null; } s = sigOf(); if (s !== sig || spinIn(p)) { sig = s; since = now; return null; } if (!since) since = now;
+      chg = sig !== sig0 || !!q; good = R.length && (tree ? R.some(function (x) { return x.t.toLowerCase().indexOf(low) >= 0; }) : R.every(function (x) { return x.t.toLowerCase().indexOf(low) >= 0; }));
+      return good ? now - since >= (chg ? 110 : 1100) : q ? now - q.done > 800 && now - since > 400 : now - t0 > 2000 && now - since > 900;
+    }, 30000, 35));
+  }
+  async function tickMod(p, b, r, H) {   // ticks one entry. Whether it worked is read from vWork's own counter, else from the tick, else from the box. H.how = the way of pressing that worked before
+    var n0 = (cntOf(p) || [-1])[0], b0 = boxText(b), S = [], k, i, ok = function () { if (!p.isConnected || !vis(p)) return 1; var c = cntOf(p), x; if (c && n0 >= 0) return c[0] > n0 ? 1 : null; x = rowFor(p, r.t); return (x && x.on) || boxText(b) !== b0 ? 1 : null; };
+    if (r.cb && vis(r.cb)) S.push(["mouse", "cb"]); S.push(["mouse", "tx"], ["touch", "cb"], ["self", "el"], ["click", "el"]); if (H.how != null && S[H.how]) S.unshift(S.splice(H.how, 1)[0]);
+    for (k = 0; k < S.length; k++) { var x = r.el.isConnected ? r : rowFor(p, r.t) || r, t = S[k][1] === "cb" && x.cb && vis(x.cb) ? x.cb : S[k][1] === "tx" ? x.tx || x.el : x.el; if (S[k][0] === "click") clickEv(t); else pressIt(t, S[k][0]); if (await until(ok, k ? 600 : 1100, 30)) { if (H.how == null) H.how = k; return true; } } return !!(await realTap(r.el)) && !!(await until(ok, 1000, 40));
+  }
+  async function tickEach(p, b, T, H) {   // every entry named in T, from the top of the list to its end → how many are ticked
+    var sb = scrollBox(p), q, y, on = {}, i, R, r, bad = 0; if (sb && sb.scrollTop) { sb.scrollTop = 0; await sleep(120); }
+    for (q = 0; q < 220 && bad < 3; q++) {
+      for (i = 0; i < 60; i++) { R = rowsOf(p).filter(function (x) { return T[x.t] && !x.dis; }); R.forEach(function (x) { if (x.on) on[x.t] = 1; }); r = R.filter(function (x) { return !x.on && !on[x.t]; })[0]; if (!r) break; if (await tickMod(p, b, r, H)) { on[r.t] = 1; bad = 0; } else if (++bad > 2) break; else on[r.t] = 0; if (!p.isConnected || !vis(p)) return Object.keys(on).length; if (bad) break; }
+      if (Object.keys(on).filter(function (k) { return on[k]; }).length >= Object.keys(T).length) break; sb = scrollBox(p); if (!sb) break; y = sb.scrollTop; sb.scrollTop += Math.max(40, sb.clientHeight * 0.7); await sleep(q % 6 === 5 ? 220 : 90); if (sb.scrollTop === y) break;
+    } return Object.keys(on).filter(function (k) { return on[k]; }).length;
+  }
+  async function oneMod(E, p, b, w, H) {   // one model: searched, all its entries found, all of them ticked → { w, n: ticked, of: entries, lv, L }
+    var R = { w: w, n: 0, of: 0, lv: 9, L: [] }, T = mdAsk(w), q, N = [], X = { L: [] }, c, sa, k, W1 = {}; for (q = 0; q < T.length && !X.L.length; q++) { await askList(E, p, b, T[q]); c = cntOf(p); N = await readShown(p, c ? c[1] : 0); X = mdPick(N, w); } if (!X.L.length) return R; R.lv = X.lv; R.L = X.L; R.of = X.L.length; X.L.forEach(function (x) { W1[x] = 1; });
+    c = cntOf(p); sa = rowsOf(p).filter(function (x) { return /^select\s*all/i.test(x.t); })[0]; var full = X.L.length === N.length && c && c[1] === N.length;
+    if (full && sa && c[0] < c[1] && N.length > 1) for (k = 0; k < 2 && c && c[0] < c[1]; k++) { pressIt(k || !sa.cb || !vis(sa.cb) ? sa.tx || sa.el : sa.cb, "mouse"); await until(function () { c = cntOf(p); return c && c[0] === c[1]; }, 900, 35); c = cntOf(p); }
+    if (full && c && c[0] === c[1]) { R.n = c[1]; return R; } for (k = 0; k < 2 && R.n < R.of; k++) { q = await tickEach(p, b, W1, H); c = cntOf(p); R.n = c ? Math.min(c[0], R.of) : q; } return R;
+  }
+  async function pickMods(E, boxOf, W2, say) {   // → one result per model, or null when the list doesn't open
+    var b = boxOf(), p = null, k, i, out = [], H = {}, ok; for (k = 0; k < 3 && !p; k++) { b = boxOf() || b; if (b) p = await openBox(E, b); if (!p) await sleep(300); } if (!p) return null; await until(function () { return seekIn(p, b) || rowsOf(p).length > 1; }, 4000, 50);
+    for (i = 0; i < W2.length; i++) { if (!p.isConnected || !vis(p)) { b = boxOf() || b; p = await openBox(E, b); if (!p) break; } if (say) say(W2[i], i, out); out.push(await oneMod(E, p, b, W2[i], H)); }
+    if (p && p.isConnected && vis(p)) { ok = okBtn(p); if (ok) pressIt(ok); await closeBox(p, b); } return out;
+  }
+  // other lists (Company, Finance Company, Yes/No …): every value searched by its name and ticked → the values that vWork's list doesn't have, or null when the list doesn't open
+  async function pickVals(E, boxOf, W2, say) {
+    var b = boxOf(), p = null, k, i, r, t, miss = [], H = {}, w, find = function (x) { var R = rowsOf(p).filter(function (y) { return !y.dis && !NOOPT.test(y.t); }), l = x.toLowerCase(); return R.filter(function (y) { return y.t.toLowerCase() === l; })[0] || rowFor(p, x) || R.filter(function (y) { return y.t.toLowerCase().indexOf(l) >= 0; })[0] || null; }, open1 = async function () { for (var q = 0; q < 3; q++) { b = boxOf() || b; p = b && await openBox(E, b); if (p) { await until(function () { return rowsOf(p).filter(function (y) { return !NOOPT.test(y.t); }).length; }, 5000, 50); return p; } await sleep(300); } return null; };
+    if (!(await open1())) return null; for (i = 0; i < W2.length; i++) {
+      w = W2[i]; if (say) say(w); if (!p.isConnected || !vis(p)) if (!(await open1())) { miss.push(w); continue; } r = seekIn(p, b) && W2.length + rowsOf(p).length > 9 ? null : find(w); if (!r) { if (seekIn(p, b)) await askList(E, p, b, w); r = find(w); } if (!r) { var sk = seekIn(p, b); if (sk) { setInput(sk, ""); await sleep(300); } r = await findRow(E, p, b, w); }
+      if (!r) { miss.push(w); continue; } t = r.on ? true : await tickMod(p, b, r, H); if (!t && !(boxText(boxOf() || b) || "").length) miss.push(w);
+    }
+    if (p && p.isConnected && vis(p)) { k = okBtn(p); if (k) pressIt(k); await closeBox(p, b); } return miss;
+  }
+  /*@@SELEND*/
 
   // ---------- vWork's date-range calendar: “2026 Year Dec” · “2027 Year Jan” panels, day cells, ‹ › arrows, Start time / End time, Confirm ----------
   var MONS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -223,7 +325,8 @@
       var aff = timeAff(h), vk = Object.keys(votes), ak = aff ? vk.filter(function (k) { return aff.test(k); }) : [];
       if (aff && !ak.length && vk.length) { var other = vk.filter(function (k) { return !/req|creat|start/i.test(k) || /res(p|ponse)|end|return|finish/i.test(k); }); if (/resp|return|end|finish|reply/.test(h) && other.length) ak = other; }
       var w3 = (h.match(/[a-z]{3}/) || [""])[0], pref = function (k) { return w3 && k.toLowerCase().indexOf(w3) >= 0 ? 0 : 1; };   // "Request Time" → requestTime before createTime
-      var best = (ak.length ? ak : vk).sort(function (a, b) { return votes[b] - votes[a] || pref(a) - pref(b) || a.length - b.length; })[0];
+      var hw = h.split(/[^a-z0-9]+/).filter(Boolean), same = function (k) { return String(k).replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/).filter(function (x) { return x && hw.indexOf(x) >= 0; }).length; };   // two fields with the same values (activation date = verification date): the one whose name fits the title
+      var best = (ak.length ? ak : vk).sort(function (a, b) { return votes[b] - votes[a] || same(b) - same(a) || pref(a) - pref(b) || a.length - b.length; })[0];
       if (best) return best;
       if (i === iI) return kI || null;
       var pick = function (re) { return ks.filter(function (k) { return re.test(k); })[0] || null; };
@@ -323,7 +426,24 @@
   }
   // the filters the BI app can set: label in vWork → key in job.f
   var FIELDS = [["company", /^company$/i], ["ageing", /^late\s*activation\s*ageing$/i], ["late", /^late\s*activation$/i], ["pre", /^pre\s*activation$/i], ["finance", /^finance\s*company$/i], ["agent", /^select\s*agent$/i], ["channel", /^retailer\s*channel\s*type$/i], ["product", /^select\s*product$/i]];
-  function wants(f, k) { var v = f[k]; if (v == null || v === "" || v === "all") return []; return (Array.isArray(v) ? v : String(v).split(/\s*[,\n;]\s*/)).map(function (x) { return String(x).trim(); }).filter(Boolean).slice(0, 40); }
+  function wants(f, k) { var v = f[k]; if (v == null || v === "" || v === "all") return []; if (k === "product") return mdSplit(v).slice(0, 60); return (Array.isArray(v) ? v : String(v).split(/\s*[,\n;]\s*/)).map(function (x) { return String(x).trim(); }).filter(Boolean).slice(0, 40); }
+  function pkTxt(L) { return L.map(function (r) { return r.w + " → " + (r.of ? r.n + (r.n < r.of ? " of " + r.of : "") + (r.of > 1 ? " products" : " product") : "not in vWork's list"); }).join(", "); }
+  // the filters of EMI validation detail, as a person sets them: what is still chosen goes away, then every list is opened, each value typed into its search box and ticked.
+  // Select product: “X300 Ultra, X200 FE” → X300 Ultra typed, all its entries ticked, then X200 FE typed, all its entries ticked, then the list is closed. P.cf = what vWork didn't take (the BI app keeps the right rows itself)
+  async function evdFilters(f, P) {
+    var i, k, W2, box, L, re, n = 0, tot = FIELDS.filter(function (d) { return wants(f, d[0]).length; }).length, at = function (m) { P.pct = Math.min(25, 12 + Math.round(13 * n / Math.max(1, tot))); P.msg = m; }; P.ok = {};
+    L = filled("v"); if (L.length) { at("Emptying the filters…"); var rb = resetBtn(null); if (rb) { pressIt(rb); await until(function () { return !filled("v").length; }, 1500, 40); await sleep(150); } L = filled("v"); for (i = 0; i < L.length; i++) await clearOne(L[i], 2); }
+    for (i = 0; i < FIELDS.length; i++) {
+      k = FIELDS[i][0]; re = FIELDS[i][1]; W2 = wants(f, k); if (!W2.length) continue; n++; box = function () { return frameOf(re) || boxFor(re); }; at("Setting " + LBL[k] + "…"); if (!(await until(box, 6000, 60))) { P.cf.push(k); P.dbg.push(k + ": no box"); continue; }
+      if (k === "product") {
+        var R = await pickMods(null, box, W2, function (w, q, O) { at("Select product: " + (O.length ? pkTxt(O) + " · " : "") + "“" + w + "” (" + (q + 1) + " of " + W2.length + ")…"); }); if (!R || !R.length) { P.cf.push(k); P.dbg.push("product: the list didn't open"); continue; }
+        P.pk = R.map(function (r) { return { w: r.w, n: r.n, of: r.of, lv: r.lv, L: r.L.slice(0, 60) }; }); if (!R.some(function (r) { return r.of; })) { P.none = "vWork's product list has no “" + W2.join("”, “") + "”. Check the model name (for example X300 Ultra)"; return; }
+        if (R.some(function (r) { return r.n < r.of; }) || !boxText(box())) { P.cf.push(k); P.dbg.push("product: " + pkTxt(R)); await clearOne({ lab: LBL[k], box: box(), re: re }, 2); } else P.ok[k] = 1; continue;   // not every entry could be ticked: read without this filter, the BI app keeps the wanted models
+      }
+      var ms = await pickVals(null, box, W2, function (w) { at(LBL[k] + ": " + w); }); if (!ms) { P.cf.push(k); P.dbg.push(k + ": the list didn't open"); } else { ms.forEach(function (x) { P.cf.push(k + ": " + x); }); if (ms.length < W2.length) P.ok[k] = 1; }
+    }
+  }
+  var LBL = { company: "Company", ageing: "Late Activation Ageing", late: "Late Activation", pre: "Pre Activation", finance: "Finance Company", agent: "Select Agent", channel: "Retailer channel type", product: "Select product" };
   function ticked(root) {
     var a = [].map.call(root.querySelectorAll(".ant-select-selection-item,.el-select__tags-text,.el-tag,.el-select__selected-item,.ivu-tag,.arco-tag,.t-tag,[class*=tag]:not([class*=tags])"), function (e) { return nrm(e.getAttribute("title") || txt(e)); }).filter(Boolean);
     var dd = dropOpen(root); if (dd && dd.querySelectorAll) optEls(dd).forEach(function (o) { var c = o.querySelector("input[type=checkbox]"); if ((c && c.checked) || /checked|selected/.test(String(o.className)) || o.getAttribute("aria-selected") === "true" || o.querySelector("[class*=checked]")) a.push(nrm(o.getAttribute("title") || txt(o))); });
@@ -398,7 +518,7 @@
     var top = function (O) { return Object.keys(O).map(function (k) { return [k].concat(O[k].map(Math.round)); }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 5000); };
     return { heads: G.D.map(function (d) { return d.name; }), dict: dict, rows: rows, stores: top(G.S), agents: top(G.A), imeis: G.I.size, total: G.n };
   }
-  function startFast(heads, screen, f, scrTot) {
+  function startFast(heads, screen, f, scrTot, cf, pk) {
     var rq0 = W.__biEvdReq, rq = !f.from && !f.to && (f.imeis || []).length ? noDates(rq0) : fixDates(rq0, f.from, f.to), chg = rq !== rq0 && (rq.body !== rq0.body || rq.url !== rq0.url); if (!chg) rq = rq0; var F = W.__biEvdFast = { on: 1, done: 0, err: "", rows: [], heads: heads, total: chg ? -1 : rq0.total, got: 0, dateFix: chg };
     var SZ = 1000, PAR = ROWMAX > FULLMAX ? 10 : 8, pages = {}, size = 0, km = null, cols = null;
     var toRows = function (arr) { return arr.map(function (o) { return cols.map(function (k) { var v = o ? o[k] : ""; if (/time|date/i.test(k) && /^\d{12,13}$/.test(String(v))) v = fmtT(+v); return primV(v); }); }); };
@@ -416,17 +536,17 @@
       cols = []; var hd = [], used = {};
       km.forEach(function (k, i) { if (k && !used[k] && heads[i] && heads[i] !== "#") { used[k] = 1; cols.push(k); hd.push(heads[i]); } });
       F.keys.forEach(function (k) { if (!used[k] && cols.length < 90 && a.arr.slice(0, 40).some(function (o) { return o[k] != null && o[k] !== ""; })) { used[k] = 1; cols.push(k); hd.push(k); } });
-      F.heads = hd; F.total = tot; var G = ROWMAX > FULLMAX ? sumNew(hd, toRows(a.arr)) : null, kept = 0;
-      var take = function (pg, arr) { var R0 = toRows(arr); if (G) sumAdd(G, R0); if (kept < FULLMAX) { pages[pg] = R0; kept += R0.length; size += JSON.stringify(R0).length; } };
+      F.heads = hd; F.total = tot; var KP = keepOf(hd, f, cf, pk), G = ROWMAX > FULLMAX ? sumNew(hd, toRows(a.arr)) : null, kept = 0; F.kn = 0; if (KP) F.kp = KP.names; var KR = function (arr) { var R1 = toRows(arr); if (KP) R1 = R1.filter(KP.fn); F.kn += R1.length; return R1; };
+      var take = function (pg, arr) { var R0 = KR(arr); if (G) sumAdd(G, R0); if (kept < FULLMAX) { pages[pg] = R0; kept += R0.length; size += JSON.stringify(R0).length; } };
       take(1, a.arr); F.got = a.arr.length;
       // vWork answers at most ~50,000 rows for one query: a long period is read one day at a time (then half-days are not needed — one day is far below that)
       var days = function (a1, b1) { var L = [], d = Date.parse(a1 + "T00:00:00Z"), e = Date.parse(b1 + "T00:00:00Z"); if (!(d <= e)) return L; for (; d <= e && L.length < 400; d += 864e5) L.push(new Date(d).toISOString().slice(0, 10)); return L; };
-      var DL = G && f.from && f.to ? days(f.from, f.to) : [], dayRq = DL.length > 1 && (tot < 0 || tot >= 45000) ? DL.map(function (d) { var r1 = fixDates(rq0, d, d); return r1 !== rq0 && (r1.body !== rq0.body || r1.url !== rq0.url) ? r1 : null; }) : [];
+      var DL = G && f.from && f.to ? days(f.from, f.to) : [], dayRq = DL.length > 1 && (tot < 0 || tot >= 45000) ? DL.map(function (d) { var r1 = fixDates(rq0, d, d); return r1 !== rq0 && String(r1.body || "").concat(" ", r1.url).replace(/%2F/gi, "/").replace(/[\/.]/g, "-").indexOf(d) >= 0 ? r1 : null; }) : [];   // the day that vWork shows by itself (yesterday) looks unchanged: it counts too
       if (dayRq.length && dayRq.every(Boolean)) {
-        F.byDay = 1; F.days = DL.length; F.dayN = 0; F.capDays = []; F.got = 0; pages = {}; kept = 0; size = 0; G = sumNew(hd, toRows(a.arr)); F.total = tot > 0 ? tot : -1; var P0 = {}, seq = 0;
-        var take2 = function (arr) { var R0 = toRows(arr); sumAdd(G, R0); if (kept < FULLMAX) { P0[seq++] = R0; kept += R0.length; } };
+        F.byDay = 1; F.days = DL.length; F.dayN = 0; F.capDays = []; F.got = 0; F.kn = 0; pages = {}; kept = 0; size = 0; G = sumNew(hd, toRows(a.arr)); F.total = tot > 0 ? tot : -1; var P0 = {}, seq = 0;
+        var take2 = function (arr) { var R0 = KR(arr); sumAdd(G, R0); if (kept < FULLMAX) { P0[seq++] = R0; kept += R0.length; } };
         var oneDay = function (di) {
-          if (di >= DL.length || F.stop || F.got >= ROWMAX) { var L = []; for (var q = 0; q < seq; q++) L = L.concat(P0[q]); if (L.length > FULLMAX) L = L.slice(0, FULLMAX); F.rows = L; if (F.got > L.length) F.sum = sumOut(G); F.total = F.got; if (F.got >= ROWMAX) F.trunc = 1; F.done = 1; return; }
+          if (di >= DL.length || F.stop || F.got >= ROWMAX) { var L = []; for (var q = 0; q < seq; q++) L = L.concat(P0[q]); if (L.length > FULLMAX) L = L.slice(0, FULLMAX); F.rows = L; if (F.kn > L.length) F.sum = sumOut(G); F.total = F.got; if (F.got >= ROWMAX) F.trunc = 1; F.done = 1; return; }
           F.dayN = di + 1; F.day = DL[di]; var rqd = dayRq[di];
           callList(rqd, 1, SZ).then(function (c) {
             var dt = c.total > 0 ? c.total : -1; if (!c.arr.length) return oneDay(di + 1);
@@ -447,7 +567,7 @@
         return oneDay(0);
       }
       var N = tot > 0 ? Math.ceil(Math.min(tot, ROWMAX) / SZ) : (a.arr.length < SZ ? 1 : Math.ceil(ROWMAX / SZ) + 1), next = 2, live = 0, first = JSON.stringify(a.arr[0] || {});   // unknown total: until a short page
-      var finish = function () { var L = []; for (var p = 1; p <= N; p++) if (pages[p]) L = L.concat(pages[p]); if (L.length > FULLMAX) L = L.slice(0, FULLMAX); F.rows = L; if (G && F.got > L.length) F.sum = sumOut(G); if (F.got >= ROWMAX && (tot < 0 || tot > F.got)) F.trunc = 1; F.done = 1; };
+      var finish = function () { var L = []; for (var p = 1; p <= N; p++) if (pages[p]) L = L.concat(pages[p]); if (L.length > FULLMAX) L = L.slice(0, FULLMAX); F.rows = L; if (G && F.kn > L.length) F.sum = sumOut(G); if (F.got >= ROWMAX && (tot < 0 || tot > F.got)) F.trunc = 1; F.done = 1; };
       if (N <= 1) return finish();
       var pump = function () {
         while (live < PAR && next <= N && !F.stop) {
@@ -463,12 +583,23 @@
       pump();
     }, function (e) { F.err = String(e); });
   }
+  var MDC = [/^product\s*name$|^sku\s*name$|^product\s*\(sku\)$/i, /^model\s*series$/i, /^model(\s*name)?$/i, /^product\s*series$/i];
+  function mdKeep(heads, W2, pk) {   // → fn(row): does the row belong to one of the wanted models?
+    var C = MDC.map(function (re) { return heads.findIndex(function (h) { return re.test(String(h).trim()); }); }).filter(function (i) { return i >= 0; }), memo = {}, lv = {}; if (!C.length) return null; (pk || []).forEach(function (r) { if (r.of) lv[r.w] = r.lv; });
+    return function (r) { var k = "", i; for (i = 0; i < C.length; i++) k += "\u0001" + (r[C[i]] == null ? "" : r[C[i]]); if (memo[k] == null) memo[k] = W2.some(function (w) { return C.some(function (c, j) { return mdFit(r[c], w) <= Math.max(j ? 1 : 2, lv[w] || 0); }); }) ? 1 : 0; return memo[k] === 1; };
+  }
+  function keepOf(heads, f, cf, pk) {   // the filters that vWork's screen didn't take, as a rule for the rows → { fn, names } or null
+    var miss = {}, F = [], names = []; (cf || []).forEach(function (c) { miss[String(c).split(":")[0].trim().toLowerCase()] = 1; }); Object.keys(LCOL).forEach(function (k) {
+      var W2 = wants(f, k), fn, ci, wn, m1 = {}; if (!miss[k] || !W2.length) return; if (k === "product") fn = mdKeep(heads, W2, pk); else { ci = heads.findIndex(function (h) { return LCOL[k].test(String(h).trim()); }); wn = W2.map(nrm); if (ci >= 0) fn = function (r) { var v = String(r[ci] == null ? "" : r[ci]); if (m1[v] == null) m1[v] = wn.some(function (w) { var x = nrm(v); return x === w || (w.length > 3 && x.indexOf(w) >= 0); }) ? 1 : 0; return m1[v] === 1; }; } if (fn) { F.push(fn); names.push(k); } });
+    return F.length ? { fn: function (r) { return F.every(function (x) { return x(r); }); }, names: names } : null;
+  }
   var LCOL = { company: /^(company|company\s*name|companyname|state\s*company)$/i, finance: /^(finance\s*company|finance|financename|financecompany|finance\s*name)$/i, ageing: /late\s*activation\s*ageing|ageing/i,
     late: /^(late\s*activation|lateactivation|lateflag|late\s*flag)$/i, pre: /^(pre\s*activation|preactivation|preflag|pre\s*flag)$/i, agent: /^(agent\s*code|agent\s*name|agentcode|agentname|agent)$/i, channel: /retailer\s*channel|channel\s*type|channeltype/i, product: /^(model|product\s*name|productname|model\s*name|modelname|product)$/i };
-  function localFilter(heads, rows, f) {
+  function localFilter(heads, rows, f, pk) {
     var notes = [];
     Object.keys(LCOL).forEach(function (k) {
       var W2 = wants(f, k); if (!W2.length) return;
+      if (k === "product") { var mk = mdKeep(heads, W2, pk), k2 = mk ? rows.filter(mk) : []; if (!mk) notes.push("product: no column"); else if (k2.length < rows.length) { notes.push("product: " + (rows.length - k2.length) + " rows of other models removed"); rows = k2; } return; }
       var ci = heads.findIndex(function (h) { return LCOL[k].test(String(h).trim()); }); if (ci < 0) { notes.push(k + ": no column"); return; }
       var wn = W2.map(nrm), keep = rows.filter(function (r) { var v = nrm(r[ci]); return wn.some(function (w) { return v === w || (w.length > 3 && v.indexOf(w) >= 0); }); });
       if (!keep.length && rows.length) { notes.push(k + ": no row matched " + W2.join("/")); return; }   // names differ: leave vWork's own result
@@ -2072,7 +2203,7 @@ W.__biXL = { streamBook: streamBook };
       if (!S) return out({ s: "err", msg: "No job" });
       if (S.done) return outDone(S.done, job);
       var X = W.__biEvdData || (W.__biEvdData = { heads: [], rows: [], seen: {}, size: 0, trunc: false });
-      var fin = function (s, msg) { var F0 = W.__biEvdFast || {}; S.done = { s: s, mode: "evd", id: S.id, msg: msg, heads: X.heads, rows: X.rows.map(function (r) { return r.map(cut); }), total: S.total || X.rows.length, trunc: X.trunc, sum: X.sum || null, f: S.f, cf: S.cf || [], diag: { dbg: S.dbg || [], lf: S.lf || [], fast: !!(F0.done && !F0.err), err: F0.err || (F0.on ? "" : "no list request seen"), keys: (F0.keys || []).slice(0, 90), dateFix: !!F0.dateFix, rv: 1 } }; W.__biEvdDone = S.done; try { sessionStorage.setItem(KEY, JSON.stringify({ id: S.id, done: { s: s, mode: "evd", id: S.id, msg: msg + " (open the tool again to see them)", heads: [], rows: [] } })); } catch (e) { } return outDone(S.done, job); };
+      var fin = function (s, msg) { var F0 = W.__biEvdFast || {}; S.done = { s: s, mode: "evd", id: S.id, msg: msg, heads: X.heads, rows: X.rows.map(function (r) { return r.map(cut); }), total: S.total || X.rows.length, trunc: X.trunc, sum: X.sum || null, f: S.f, cf: S.cf || [], pk: S.pk || [], diag: { dbg: S.dbg || [], lf: S.lf || [], fast: !!(F0.done && !F0.err), err: F0.err || (F0.on ? "" : "no list request seen"), keys: (F0.keys || []).slice(0, 90), dateFix: !!F0.dateFix, rv: 1 } }; W.__biEvdDone = S.done; try { sessionStorage.setItem(KEY, JSON.stringify({ id: S.id, done: { s: s, mode: "evd", id: S.id, msg: msg + " (open the tool again to see them)", heads: [], rows: [] } })); } catch (e) { } return outDone(S.done, job); };
       if (job && job.stop) { var FS0 = W.__biEvdFast; if (FS0) FS0.stop = 1; return fin("stopped", "Stopped — " + X.rows.length + " rows read"); }
       var lg = loginPage(job); if (lg) return out(lg);
       S.tick++; save(S);
@@ -2107,28 +2238,10 @@ W.__biXL = { streamBook: streamBook };
         return out({ s: "run", pct: 4, msg: "Looking for EMI Mgmt in vWork…" });
       }
       if (!formOn() && S.st !== "read") { if (since() > 40) return fin("err", "The EMI validation detail page closed"); return out({ s: "run", pct: 10, msg: "Waiting for EMI validation detail…" }); }
-      if (S.st === "filters") {   // each drop-down: open once → type the value in “Please enter” → tick it → next value → close
-        if (S.fi >= FIELDS.length) { closeDrop(); step("imei"); return out({ s: "run", pct: 26, msg: "Filters set" }); }
-        var FD = FIELDS[S.fi], W2 = wants(f, FD[0]);
-        var nextF = function (miss) { closeDrop(); if (miss) { S.cf = (S.cf || []).concat(miss); try { var rr = boxFor(FIELDS[S.fi][1]), dd0 = rr && dropOpen(rr); S.dbg = (S.dbg || []).concat(FIELDS[S.fi][0] + ": box " + (rr ? rr.tagName + "." + String(rr.className).slice(0, 60) : "none") + " · list " + (dd0 ? String(dd0.className).slice(0, 60) + " (" + optEls(dd0).length + " options: " + optEls(dd0).slice(0, 4).map(txt).join(" | ").slice(0, 80) + ")" : "none")).slice(-8); } catch (x) { } } S.fi++; S.t0 = S.tick; delete S.vi; delete S.typed; delete S.ow; save(S); };
-        if (!W2.length) { nextF(); return out({ s: "run", pct: 12 + S.fi * 2, msg: "…" }); }
-        var root = boxFor(FD[1]);
-        if (!root) { if (since() > 8) nextF(FD[0]); return out({ s: "run", pct: 12 + S.fi * 2, msg: "Looking for " + FD[0] + "…" }); }
-        if (since() > 60) { nextF(FD[0]); return out({ s: "run", pct: 12 + S.fi * 2, msg: "Skipping " + FD[0] }); }
-        S.vi = S.vi || 0;
-        if (S.vi >= W2.length) { nextF(); return out({ s: "run", pct: 12 + S.fi * 2, msg: FD[0] + " set" }); }
-        var want = W2[S.vi], wn = nrm(want);
-        if (ticked(root).some(function (t) { return t === wn || t.indexOf(wn) >= 0; })) { S.vi++; delete S.typed; save(S); return out({ s: "run", pct: 12 + S.fi * 2, msg: FD[0] + ": " + want + " ✓" }); }
-        var dd = dropOpen(root);
-        if (!dd) { if (!S.ow || since() - S.ow > 3) { tap(selTarget(root)); S.ow = since() || 1; save(S); } return out({ s: "run", pct: 12 + S.fi * 2, msg: "Opening " + FD[0] + "…" }); }
-        var si = searchIn(root, dd);
-        if (si && S.typed !== want) { setInput(si, want); S.typed = want; S.tw = since(); save(S); return out({ s: "run", pct: 12 + S.fi * 2, msg: "Typing " + want + "…" }); }
-        var hit = pickOpt(dd, wn);
-        if (hit) { tap(hit.querySelector("input[type=checkbox],.ant-checkbox,.el-checkbox") || hit); S.vi++; delete S.typed; save(S); if (si) setTimeout(function () { try { setInput(si, ""); } catch (e) { } }, 300); return out({ s: "run", pct: 12 + S.fi * 2, msg: FD[0] + ": " + want }); }
-        var sc = scrollBox(dd);
-        if (sc && sc.scrollTop + sc.clientHeight < sc.scrollHeight - 2 && since() - (S.tw || 0) > 1) { sc.scrollTop += Math.max(120, sc.clientHeight * 0.8); sc.dispatchEvent(new Event("scroll", { bubbles: true })); return out({ s: "run", pct: 12 + S.fi * 2, msg: "Looking for " + want + "…" }); }
-        if (since() - (S.tw || 0) > 4) { S.cf = (S.cf || []).concat(FD[0] + ": " + want); S.vi++; delete S.typed; save(S); }
-        return out({ s: "run", pct: 12 + S.fi * 2, msg: "Looking for " + want + "…" });
+      if (S.st === "filters") {   // ☑ every list of the form: opened once, each value searched and ticked, checked, closed (evdFilters works on its own, this only tells how far it is)
+        var PW = W.__biEvdPick; if (!PW || PW.id !== S.id) { PW = W.__biEvdPick = { id: S.id, pct: 12, msg: "Setting the filters…", cf: [], pk: [], dbg: [] }; evdFilters(f, PW).then(function () { PW.done = 1; }, function (e) { PW.err = String(e && e.message || e).slice(0, 120); PW.dbg.push("filters: " + PW.err); FIELDS.forEach(function (d) { if (wants(f, d[0]).length && !(PW.ok || {})[d[0]]) PW.cf.push(d[0]); }); PW.done = 1; }); }
+        if (!PW.done && since() < 260) return out({ s: "run", pct: PW.pct, msg: PW.msg }); if (!PW.done) FIELDS.forEach(function (d) { if (wants(f, d[0]).length && !(PW.ok || {})[d[0]]) PW.cf.push(d[0]); });
+        S.cf = PW.cf.slice(); S.pk = PW.pk; S.dbg = PW.dbg.slice(-8); if (PW.none) return fin("err", PW.none); closeDrop(); step("imei"); return out({ s: "run", pct: 26, msg: PW.pk.length ? "Select product: " + pkTxt(PW.pk) : "Filters set" });
       }
       if (S.st === "imei") {
         var ims = (f.imeis || []).filter(Boolean);
@@ -2164,7 +2277,8 @@ W.__biXL = { streamBook: streamBook };
       if (S.st === "size") {
         if (since() < 3 || busy()) return out({ s: "run", pct: 36, msg: "vWork is loading the report…" });
         if (!S.sized && !W.__biEvdReq) { S.sized = biggestPageSize() ? 1 : 2; save(S); return out({ s: "run", pct: 37, msg: "Loading…" }); }
-        S.total = totalNum(); step("read");
+        S.total = totalNum(); if (!f.from && !f.to || !S.cf || !S.cf.length) { var z0 = (W.__biEimNet || []).filter(function (q) { return q.at >= (W.__biEvdQAt || 0) && reqWith(q.rq, 1, 10) && /"(list|rows|records|data|items|result)"\s*:\s*\[\s*\]/i.test(q.t.slice(0, 4000)); }).pop(), dz = z0 && fixDates(z0.rq, f.from, f.to); if (z0 && !W.__biEvdReq && dz && String(dz.body) === String(z0.rq.body) && dz.url === z0.rq.url) try { if (totalIn(JSON.parse(z0.t)) === 0) return fin("err", "No rows for these filters" + (S.pk && S.pk.length ? " · Select product: " + pkTxt(S.pk) : "")); } catch (x) { } }
+        step("read");
       }
       if (S.st === "read") {
         if (busy()) { if (since() > 90) return fin(X.rows.length ? "done" : "err", "vWork stopped loading"); return out({ s: "run", pct: 40, msg: "Loading…" }); }
@@ -2176,13 +2290,13 @@ W.__biXL = { streamBook: streamBook };
         if (FS && FS.on) {
           if (FS.err) { FS.on = 0; S.slow = 1; save(S); }
           else if (!FS.done) return out({ s: "run", pct: FS.byDay ? Math.min(95, 42 + Math.round(53 * (FS.dayN - 1) / Math.max(1, FS.days))) : Math.min(95, 42 + Math.round(53 * FS.got / Math.max(1, FS.total))), msg: FS.byDay ? "⚡ Fast read day by day · day " + FS.dayN + " of " + FS.days + " (" + FS.day + ") · " + FS.got.toLocaleString("en-IN") + " rows so far" : "⚡ Fast read · " + FS.got + (FS.total > 0 ? " of " + FS.total : "") + " rows · " + (FS.heads || []).length + " columns" });
-          else { X.heads = FS.heads; X.sum = FS.sum || null; var LF = localFilter(FS.heads, FS.rows, f); X.rows = LF.rows; S.lf = LF.notes; X.trunc = !!FS.trunc; S.total = FS.sum ? FS.sum.total : LF.rows.length < FS.rows.length ? LF.rows.length : FS.total > 0 ? FS.total : FS.rows.length; save(S); var cut0 = FS.sum ? 0 : FS.rows.length - X.rows.length, nAll = FS.sum ? FS.sum.total : FS.rows.length; return fin("done", "⚡ Read all " + nAll + (FS.total > 0 && FS.total !== nAll ? " of " + FS.total : "") + " rows" + (FS.sum ? " (first " + X.rows.length + " in full detail, all in the analysis)" : "") + " · " + X.heads.length + " columns" + (cut0 > 0 ? " · " + X.rows.length + " match your filters" : "") + (FS.miss ? " (" + FS.miss + " pages didn't answer — read again)" : "") + (FS.samePage ? " (vWork sent only one page)" : "") + (FS.byDay ? " · read day by day (" + FS.days + " days)" : "") + (FS.capDays && FS.capDays.length ? " · ⚠ vWork stopped at 50,000 on " + FS.capDays.join(", ") : "") + (X.trunc ? " (limit of 1,000,000 rows — narrow the dates)" : "")); }
+          else { X.heads = FS.heads; X.sum = FS.sum || null; var LF = localFilter(FS.heads, FS.rows, f, S.pk); X.rows = LF.rows; S.lf = LF.notes; X.trunc = !!FS.trunc; S.total = FS.sum ? FS.sum.total : LF.rows.length < FS.rows.length ? LF.rows.length : FS.total > 0 ? FS.total : FS.rows.length; save(S); var nAll = FS.kp ? FS.got : FS.sum ? FS.sum.total : FS.rows.length, cut0 = FS.sum ? (FS.kp ? nAll - FS.sum.total : 0) : nAll - X.rows.length, n1 = FS.sum ? FS.sum.total : X.rows.length; if (!n1 && nAll) return fin("err", "vWork has " + nAll + " rows for this period, but none of " + (wants(f, "product").join(", ") || "your filters")); return fin("done", "⚡ Read all " + nAll + (FS.total > 0 && FS.total !== nAll ? " of " + FS.total : "") + " rows" + (FS.sum ? " (first " + X.rows.length + " in full detail, all in the analysis)" : "") + " · " + X.heads.length + " columns" + (cut0 > 0 ? " · " + n1 + " match your filters" + (FS.kp ? " (vWork didn't take " + FS.kp.map(function (k) { return LBL[k]; }).join(", ") + ": the BI app kept the right rows)" : "") : "") + (S.pk && S.pk.length ? " · Select product: " + pkTxt(S.pk) : "") + (FS.miss ? " (" + FS.miss + " pages didn't answer — read again)" : "") + (FS.samePage ? " (vWork sent only one page)" : "") + (FS.byDay ? " · read day by day (" + FS.days + " days)" : "") + (FS.capDays && FS.capDays.length ? " · ⚠ vWork stopped at 50,000 on " + FS.capDays.join(", ") : "") + (X.trunc ? " (limit of 1,000,000 rows — narrow the dates)" : "")); }
         }
         if (!S.slow && !W.__biEvdReq && since() >= 1) {   // the period on the screen had no rows: vWork's request is known all the same — the right dates are put on it
           var e0 = (W.__biEimNet || []).filter(function (q) { return q.at >= (W.__biEvdQAt || 0) && /\d{4}-\d{2}-\d{2}|\d{15}/.test(String(q.rq.body || "") + decodeURIComponent(String(q.rq.url || "").replace(/%(?![0-9a-f]{2})/gi, "%25"))) && reqWith(q.rq, 1, 10) && /"(list|rows|records|data|items|result)"\s*:/i.test(q.t.slice(0, 4000)); }).pop();
           if (e0) { try { e0.rq.total = totalIn(JSON.parse(e0.t)); } catch (x) { e0.rq.total = -1; } W.__biEvdReq = e0.rq; }
         }
-        if (!S.slow && !S.fastTry && W.__biEvdReq) { S.fastTry = 1; save(S); startFast(R.heads, R.rows, f, S.total || totalNum()); return out({ s: "run", pct: 43, msg: "⚡ Fast read starting…" }); }
+        if (!S.slow && !S.fastTry && W.__biEvdReq) { S.fastTry = 1; save(S); startFast(R.heads, R.rows, f, S.total || totalNum(), S.cf, S.pk); return out({ s: "run", pct: 43, msg: "⚡ Fast read starting…" }); }
         if (!S.slow && !W.__biEvdReq && since() < 6) return out({ s: "run", pct: 42, msg: "Waiting for vWork's list…" });
         if (!R.rows.length) { if (since() > 20) return fin(X.rows.length ? "done" : "err", X.rows.length ? "Read " + X.rows.length + " rows" : "No rows for these filters"); return out({ s: "run", pct: 42, msg: "Waiting for rows…" }); }
         if (!X.heads.length) X.heads = R.heads;

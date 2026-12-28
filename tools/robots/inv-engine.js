@@ -36,6 +36,7 @@
         if (k === sp.key) { var kv = tx.map(function (s) { return s === "" ? 0 : /^[1-9]\d{0,14}$/.test(s) ? +s : hash(s); }); for (i = 0; i < n; i++) keys[i] = kv[ix[i]]; }
         o.t = m <= 1 ? "C" : tim && m > 64 ? "T" : num && m > 255 ? "N" : m > 3000 && m > n * 0.5 ? "S" : "D"; o.sec = sec; if (tim && m > 1) { var lo = 9e9, hi = -9e9; tx.forEach(function (s) { if (!s) return; var x = tnum(s); if (x < lo) lo = x; if (x > hi) hi = x; }); rng[k] = [lo, hi]; } cols[k] = o;
       })(k);
+      if (sp.kx && sp.kx.length > 1) { var KC = sp.kx.map(function (k) { return cols[k]; }); for (i = 0; i < n; i++) { var ks = ""; for (k = 0; k < KC.length; k++) ks += KC[k].tx[KC[k].ix[i]] + "|"; keys[i] = hash(ks); } }   // rows that aren't told apart by one number
       // columns that follow from another one (the name of a store follows from its code …) are kept once per value of the other column
       var ord = cols.map(function (c, i) { return i; }).filter(function (i) { return cols[i].t === "D"; }).sort(function (a, b) { return cols[b].m - cols[a].m || a - b; }), PA = [];
       ord.forEach(function (i) { var c = cols[i], w; for (w = 0; w < PA.length && w < 9; w++) { var p = cols[PA[w]], mp = new Int32Array(p.m).fill(-1), a = p.ix, b = c.ix, x, ok = 1, r; for (r = 0; r < n; r++) { x = mp[a[r]]; if (x === -1) mp[a[r]] = b[r]; else if (x !== b[r]) { ok = 0; break; } } if (ok) { c.t = "R"; c.p = PA[w]; c.mp = mp; break; } } if (c.t === "D" && c.m > 7) PA.push(i); });

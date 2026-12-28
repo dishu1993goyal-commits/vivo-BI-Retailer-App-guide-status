@@ -377,7 +377,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     });
     return x + "</sheetData></worksheet>";
   }
-  function xlsx(sheets) {
+  function xlsx(sheets) { if (window.askLater && window.askLater(sheets)) return null;   // ✨ Ask AI about this Excel
     var files = [
       { name: "[Content_Types].xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
         sheets.map(function (_, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join("") + "</Types>" },
@@ -393,7 +393,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     return zip(files);
   }
 
-  function download(blob, name) {
+  function download(blob, name) { if (!blob) return; if (window.askNow) setTimeout(function () { window.askNow(name); }, 900);
     if (window.AndroidDL && window.AndroidDL.save) {
       var fr = new FileReader();
       fr.onload = function () { window.AndroidDL.save(String(fr.result).split(",")[1], name, blob.type || ""); };
@@ -476,10 +476,10 @@ td.n,th.n{text-align:right;white-space:nowrap}
     // admin toolbar
     if (ADMIN) {
       html += '<div class="toolbar">' + (m.frozen ? '<button class="btn sec" id="fz">🔓 Unfreeze</button>' : '<button class="btn pri" id="fz">🔒 Freeze matrix</button>') +
-        '<button class="btn ' + (EDIT ? "ok" : "ghost") + '" id="ed">' + (EDIT ? "✓ Done editing" : "✏️ Edit cells") + '</button><button class="btn sec" id="ex">⬇ Export Excel</button>' +
+        '<button class="btn ' + (EDIT ? "ok" : "ghost") + '" id="ed">' + (EDIT ? "✓ Done editing" : "✏️ Edit cells") + '</button><button class="btn sec" id="ex" data-ask="Feature usability">⬇ Export Excel</button>' +
         (!m.frozen ? '<button class="btn ghost" id="rm">🔔 Remind states</button>' : "") + "</div>";
       if (EDIT) html += '<div class="notice info">Edit mode: tap any cell to tick / untick it for that state' + (m.frozen ? " (allowed for admins even when frozen)" : "") + ".</div>";
-    } else html += '<div class="toolbar"><button class="btn sec" id="ex">⬇ Download matrix</button></div>';
+    } else html += '<div class="toolbar"><button class="btn sec" id="ex" data-ask="Feature usability">⬇ Download matrix</button></div>';
     // table
     html += '<div class="card"><h3>🧩 Matrix — all states</h3><div class="sub">' + rows.length + " states × " + F.length + ' features</div><input class="searchin" id="sq" placeholder="Filter states…"><div class="mx" id="mx"></div>' +
       '<div class="legend2"><span><i style="background:#E6F4EA;color:#1E9E61">✓</i>Using</span><span><i style="background:#F3F4F9;color:#C5C8D8">–</i>Not using</span><span><span class="ok-dot">●</span> Row confirmed</span>' + (!ADMIN ? '<span><i style="background:#FFF4CC"></i>Your state</span>' : "") + "</div></div>";
@@ -646,7 +646,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     var a = ARCH;
     hero(a.title, "History · " + dOnly(a.createdAt) + " – " + dOnly(a.archivedAt));
     var F = a.features;
-    VIEW.innerHTML = '<button class="back" id="bk">‹ Current matrix</button><div class="toolbar"><button class="btn sec" id="ex">⬇ Export Excel</button></div><div class="card"><div class="mx"><table><thead><tr><th class="sc">State</th>' + F.map(function (f) { return "<th>" + esc(f) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+    VIEW.innerHTML = '<button class="back" id="bk">‹ Current matrix</button><div class="toolbar"><button class="btn sec" id="ex" data-ask="Feature usability">⬇ Export Excel</button></div><div class="card"><div class="mx"><table><thead><tr><th class="sc">State</th>' + F.map(function (f) { return "<th>" + esc(f) + "</th>"; }).join("") + "</tr></thead><tbody>" +
       a.rows.map(function (r) { return '<tr><td class="sc">' + (r.confirmed ? '<span class="ok-dot">● </span>' : "") + esc(r.state) + "</td>" + F.map(function (f) { return '<td class="c ' + (r.cells[f] ? "y" : "n") + '"><span>' + (r.cells[f] ? "✓" : "–") + "</span></td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table></div></div>";
     $("bk").onclick = function () { ARCH = null; render(); };
     $("ex").onclick = function () { exportMatrix(a, a.rows); };

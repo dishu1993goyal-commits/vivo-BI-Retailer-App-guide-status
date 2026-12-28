@@ -368,7 +368,7 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
     });
     return x + "</sheetData></worksheet>";
   }
-  function xlsx(sheets) {
+  function xlsx(sheets) { if (window.askLater && window.askLater(sheets)) return null;   // ✨ Ask AI about this Excel
     var files = [
       { name: "[Content_Types].xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
         sheets.map(function (_, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join("") + "</Types>" },
@@ -384,7 +384,7 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
     return zip(files);
   }
 
-  function download(blob, name) {
+  function download(blob, name) { if (!blob) return; if (window.askNow) setTimeout(function () { window.askNow(name); }, 900);
     if (window.AndroidDL && window.AndroidDL.save) {
       var fr = new FileReader();
       fr.onload = function () { window.AndroidDL.save(String(fr.result).split(",")[1], name, blob.type || ""); };
@@ -916,10 +916,12 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
     if (!$("bres") || !BRES) return; var R = BRES.rows, ok = R.filter(function (x) { return x.v.ok; }).length;
     $("bres").innerHTML = '<div class="card" style="margin-top:10px"><div class="row" style="align-items:center;gap:8px"><b>▶ ' + esc(EPS[BRES.ep].name.split(" (")[0]) + " · " + envName(BRES.env) + '</b><span class="sp"></span>' + (BRES.done ? '<span class="pill g">' + ok + " ✓</span> <span class=\"pill r\">" + (R.length - ok) + " ✗</span>" : '<span class="pill m">' + R.length + " / " + BRES.total + '</span><button class="btn ghost sm" id="bstop">Stop</button>') + "</div>" +
       '<div class="tbw" style="margin-top:8px;max-height:400px;overflow:auto"><table class="tb"><tr><th>IMEI</th><th>Company · scenario</th><th>Result</th><th>Message</th></tr>' + R.map(function (x, i) { return '<tr><td class="fx">' + esc(x.row.imei) + "</td><td>" + esc([x.row.partner || CFG.envs[BRES.env].company + " (Set-up)", x.row.label].filter(Boolean).join(" · ")) + '</td><td><span class="pill ' + (x.v.ok ? "g" : "r") + '">' + esc(x.v.t) + "</span></td><td>" + esc(x.call.message || x.call.errorMessage || x.call.err || "") + (x.call.resp ? ' <a style="cursor:pointer" data-bv="' + i + '">view</a>' : "") + "</td></tr>"; }).join("") + "</table></div>" +
-      (BRES.done && R.length ? '<div class="row" style="gap:6px;margin-top:8px"><button class="btn ghost sm" id="bxr">⬇ Result Excel</button></div>' : "") + "</div>";
+      (BRES.done && R.length ? '<div class="row" style="gap:6px;margin-top:8px"><button class="btn pri sm" id="bask">✨ Ask AI about these results</button><button class="btn ghost sm" id="bxr">⬇ Result Excel</button></div>' : "") + "</div>";
     if ($("bstop")) $("bstop").onclick = function () { BRES.stop = true; };
     [].forEach.call($("bres").querySelectorAll("[data-bv]"), function (a) { a.onclick = function () { var x = R[+a.dataset.bv]; LAST = { call: x.call }; EP = x.call.ep; FORM = {}; TAB = "test"; draw(); }; });
-    if ($("bxr")) $("bxr").onclick = function () { download(xlsx([{ name: "Results", rows: [["Environment", "API", "IMEI", "IMEI2", "Model", "Dealer code", "Scenario", "Company name", "Result", "code", "errorCode", "message", "processStatus", "traceId", "HTTP", "ms"]].concat(R.map(function (x) { var c = x.call; return [envName(BRES.env), BRES.ep, x.row.imei, x.row.imei2 || "", x.row.model, x.row.dealer, x.row.label, x.row.partner || CFG.envs[BRES.env].company, x.v.t, c.code == null ? "" : String(c.code), c.errorCode || "", c.message || c.errorMessage || c.err || "", c.processStatus == null ? "" : String(c.processStatus), c.traceId || "", c.status || "", c.ms || ""]; })) }]), "EMI_API_batch_" + BRES.ep + "_" + new Date().toISOString().slice(0, 10) + ".xlsx"); };
+    var bRows = function () { return [["Environment", "API", "IMEI", "IMEI2", "Model", "Dealer code", "Scenario", "Company name", "Result", "code", "errorCode", "message", "processStatus", "traceId", "HTTP", "ms"]].concat(R.map(function (x) { var c = x.call; return [envName(BRES.env), BRES.ep, x.row.imei, x.row.imei2 || "", x.row.model, x.row.dealer, x.row.label, x.row.partner || CFG.envs[BRES.env].company, x.v.t, c.code == null ? "" : String(c.code), c.errorCode || "", c.message || c.errorMessage || c.err || "", c.processStatus == null ? "" : String(c.processStatus), c.traceId || "", c.status || "", c.ms || ""]; })); };
+    if ($("bask")) $("bask").onclick = function () { var A = bRows(), H = A.shift().map(function (h) { return { code: "Answer code", errorCode: "Error code", message: "Answer text", ms: "Answer time (ms)", HTTP: "HTTP status" }[h] || h; }); askData({ name: "Test of vivo's EMI API “" + EPS[BRES.ep].name.split(" (")[0] + "”, " + envName(BRES.env), one: "one IMEI sent to the API with vivo's answer", many: "IMEIs tested", heads: H, rows: A, key: "emib", qs: ["What went wrong, and what should be corrected first?", "Why did vivo refuse these IMEIs? Count per answer text", "Which company or scenario fails most?", "Which models are refused?"] }); };
+    if ($("bxr")) $("bxr").onclick = function () { download(xlsx([{ name: "Results", rows: bRows() }]), "EMI_API_batch_" + BRES.ep + "_" + new Date().toISOString().slice(0, 10) + ".xlsx"); };
   }
 
 

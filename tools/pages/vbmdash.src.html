@@ -191,7 +191,7 @@
       (LV === "vbm" ? '<div><label class="lb" style="margin-top:0">VBM</label><select class="tx" id="cv"><option value="">Loading…</option></select></div>' : "") +
       '<div><label class="lb" style="margin-top:0">Trend</label><select class="tx" id="ct">' + [3, 6, 12].map(function (n) { return '<option value="' + n + '"' + (TN === n ? " selected" : "") + ">Last " + n + " months</option>"; }).join("") + "</select></div></div></div>" +
       '<div class="crumb" id="crumb"></div><div id="dash"><div class="loading" style="grid-column:1/-1"><div class="spin"></div>Loading…</div></div>' +
-      '<div class="tools"><button class="btn sec" id="xl">⬇ Excel</button><button class="btn sec" id="png">🖼 Save picture</button><button class="btn sec" id="sh">📤 Share</button></div>' +
+      '<div class="tools"><button class="btn sec" id="xl" data-ask="VBM dashboard">⬇ Excel</button><button class="btn sec" id="png">🖼 Save picture</button><button class="btn sec" id="sh">📤 Share</button></div>' +
       '<div class="muted" style="font-size:11.5px;margin-top:8px" id="dinfo"></div>';
     [].forEach.call($("tp").querySelectorAll("[data-l]"), function (b) { b.onclick = function () { LV = b.dataset.l; if (LV !== "st") ZN = ""; tDash(); }; });
     $("cm").onchange = function () { MO = this.value; tDash(); };

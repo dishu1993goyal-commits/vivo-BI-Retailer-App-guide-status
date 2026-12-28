@@ -357,7 +357,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     });
     return x + "</sheetData></worksheet>";
   }
-  function xlsx(sheets) {
+  function xlsx(sheets) { if (window.askLater && window.askLater(sheets)) return null;   // ✨ Ask AI about this Excel
     var files = [
       { name: "[Content_Types].xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
         sheets.map(function (_, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join("") + "</Types>" },
@@ -373,7 +373,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     return zip(files);
   }
 
-  function download(blob, name) {
+  function download(blob, name) { if (!blob) return; if (window.askNow) setTimeout(function () { window.askNow(name); }, 900);
     if (window.AndroidDL && window.AndroidDL.save) {
       var fr = new FileReader();
       fr.onload = function () { window.AndroidDL.save(String(fr.result).split(",")[1], name, blob.type || ""); };
@@ -482,7 +482,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
       '<div class="seg" id="sv"><button data-s="pairs" class="' + (SHOW === "pairs" ? "on" : "") + '">🔗 Bundles</button><button data-s="unp" class="' + (SHOW === "unp" ? "on" : "") + '">⚠ IoT without phone</button><button data-s="amb" class="' + (SHOW === "amb" ? "on" : "") + '">❓ Need a check</button><button data-s="part" class="' + (SHOW === "part" ? "on" : "") + '">🏦 By partner</button></div>' +
       (SHOW === "pairs" ? tbl(HEADP, R.pairs.map(rowP)) : SHOW === "unp" ? tbl(HEADU, R.unp.map(rowU)) : SHOW === "amb" ? tbl(HEADA, R.amb.map(rowA)) : tbl(["Partner", "Bundles", "IoT without phone", "Bundle share"], parts.map(function (k) { var x = R.byP[k]; return [k, x.p, x.u, Math.round(x.p / Math.max(1, x.p + x.u) * 100) + "%"]; }))) +
       '<div class="help"><b>How to read it</b><br>✅ <b>High</b> — only one unpaired phone at that dealer in the window. 🟠 <b>Medium</b> — several phones, the nearest is clearly closest. 🔴 <b>Low</b> — several phones within 3 minutes of each other; listed in “Need a check”. <b>IoT without phone</b> — an IoT was financed at a dealer with no phone call in the window (possible bundle misuse, or the phone was billed elsewhere).</div>' +
-      '<div class="bar2"><button class="btn pri" id="xl">⬇ Excel (all sheets)</button><button class="btn ghost" id="sv2">💾 Save run</button></div></div>';
+      '<div class="bar2"><button class="btn pri" id="xl" data-ask="Bundle pairs|one phone and IoT pair|pairs">⬇ Excel (all sheets)</button><button class="btn ghost" id="sv2">💾 Save run</button></div></div>';
     [].forEach.call($("sv").children, function (b) { b.onclick = function () { SHOW = b.dataset.s; show(); }; });
     $("xl").onclick = function () { download(xlsx([{ name: "Bundles", rows: [HEADP].concat(R.pairs.map(rowP)) }, { name: "IoT without phone", rows: [HEADU].concat(R.unp.map(rowU)) }, { name: "Need a check", rows: [HEADA].concat(R.amb.map(rowA)) }, { name: "By partner", rows: [["Partner", "Bundles", "IoT without phone"]].concat(parts.map(function (k) { return [k, R.byP[k].p, R.byP[k].u]; })) }, { name: "Summary", rows: [["Item", "Value"], ["File", FILE], ["Calls used", R.calls], ["Phone calls", R.phones], ["IoT calls", R.iots], ["Bundles", R.pairs.length], ["Sure (High)", hi], ["IoT without phone", R.unp.length], ["Need a check", R.amb.length], ["Window (min)", CFG.win], ["Made", new Date().toLocaleString("en-IN")]] }]), "bundle_pairs_" + new Date().toISOString().slice(0, 10) + ".xlsx"); };
     $("sv2").onclick = function () { var nm = prompt("Name this run", FILE.replace(/\.\w+$/, "") + " · " + new Date().toLocaleDateString("en-IN")); if (!nm) return; api({ action: "bp-save", name: nm, cfg: CFG, stats: { calls: R.calls, phones: R.phones, iots: R.iots, bundles: R.pairs.length, sure: hi, unpaired: R.unp.length, check: R.amb.length }, pairs: R.pairs.map(rowP), unp: R.unp.map(rowU), amb: R.amb.map(rowA) }).then(function (r) { toast(r.ok ? "Saved" : r.error); }); };

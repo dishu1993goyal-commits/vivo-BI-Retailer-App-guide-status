@@ -372,7 +372,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     });
     return x + "</sheetData></worksheet>";
   }
-  function xlsx(sheets) {
+  function xlsx(sheets) { if (window.askLater && window.askLater(sheets)) return null;   // ✨ Ask AI about this Excel
     var files = [
       { name: "[Content_Types].xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
         sheets.map(function (_, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join("") + "</Types>" },
@@ -388,7 +388,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     return zip(files);
   }
 
-  function download(blob, name) {
+  function download(blob, name) { if (!blob) return; if (window.askNow) setTimeout(function () { window.askNow(name); }, 900);
     if (window.AndroidDL && window.AndroidDL.save) {
       var fr = new FileReader();
       fr.onload = function () { window.AndroidDL.save(String(fr.result).split(",")[1], name, blob.type || ""); };
@@ -540,7 +540,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
       '<div><label class="lb" style="margin-top:0">Trend</label><select class="tx" id="ct">' + [3, 6, 12].map(function (n) { return '<option value="' + n + '"' + (TN === n ? " selected" : "") + ">Last " + n + " months</option>"; }).join("") + "</select></div></div></div>" +
       '<div class="crumb">' + (HO ? '<a data-go="">🇮🇳 National</a>' : "") + (CAT && !ST ? " › " + CAT + " category" : "") + (ST ? " › " + esc(ST) : "") + '<span style="margin-left:auto;color:var(--mut);font-weight:600">VBM Dashboard · ' + mLab(MO) + "</span></div>" +
       '<div id="cards"></div><div id="charts"></div><div id="raw"></div><div id="stx"></div>' +
-      '<div class="tools"><button class="btn sec" id="xl">⬇ Excel (Final raw data + bases)</button><button class="btn sec" id="png">🖼 Save picture</button></div>';
+      '<div class="tools"><button class="btn sec" id="xl" data-ask="VBM dashboard, monthly data">⬇ Excel (Final raw data + bases)</button><button class="btn sec" id="png">🖼 Save picture</button></div>';
     $("cm").onchange = function () { MO = this.value; tDash(); };
     if ($("cc")) $("cc").onchange = function () { CAT = this.value; ST = ""; tDash(); };
     if ($("cs")) $("cs").onchange = function () { ST = this.value; tDash(); };
@@ -715,7 +715,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     $("tt").onchange = function () { TB.t = this.value; tTbl(); }; $("tm").onchange = function () { TB.mo = this.value; tTbl(); }; if ($("ts")) $("ts").onchange = function () { TB.st = this.value; tTbl(); };
     var show = function (head, rows) {
       var q = ($("tq").value || "").toLowerCase(), L = q ? rows.filter(function (r) { return r.join(" ").toLowerCase().indexOf(q) >= 0; }) : rows;
-      $("tbo").innerHTML = '<div class="cw" style="margin-top:8px"><div class="ct"><span>' + fmtN(L.length) + " rows" + (L.length > 400 ? " · first 400 shown, Excel has all" : "") + '</span><button class="btn sec sm" id="tx">⬇ Excel</button></div><div class="tbw"><table class="tb"><tr>' + head.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr>" + L.slice(0, 400).map(function (r) { return "<tr>" + r.map(function (c) { return "<td>" + esc(c == null ? "" : typeof c === "number" ? (Math.round(c * 100) / 100).toLocaleString("en-IN") : c) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div></div>";
+      $("tbo").innerHTML = '<div class="cw" style="margin-top:8px"><div class="ct"><span>' + fmtN(L.length) + " rows" + (L.length > 400 ? " · first 400 shown, Excel has all" : "") + '</span><button class="btn sec sm" id="tx" data-ask="VBM dashboard, chosen table">⬇ Excel</button></div><div class="tbw"><table class="tb"><tr>' + head.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr>" + L.slice(0, 400).map(function (r) { return "<tr>" + r.map(function (c) { return "<td>" + esc(c == null ? "" : typeof c === "number" ? (Math.round(c * 100) / 100).toLocaleString("en-IN") : c) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div></div>";
       $("tx").onclick = function () { download(xlsx([{ name: TBL.filter(function (x) { return x[0] === TB.t; })[0][1].slice(0, 30), rows: [head].concat(L) }]), "VBM_" + TB.t + "_" + (perState ? TB.st + "_" : "") + TB.mo + ".xlsx"); };
       $("tq").oninput = function () { TB.q = this.value; show(head, rows); };
     };

@@ -364,7 +364,7 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
     });
     return x + "</sheetData></worksheet>";
   }
-  function xlsx(sheets) {
+  function xlsx(sheets) { if (window.askLater && window.askLater(sheets)) return null;   // ✨ Ask AI about this Excel
     var files = [
       { name: "[Content_Types].xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
         sheets.map(function (_, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join("") + "</Types>" },
@@ -380,7 +380,7 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
     return zip(files);
   }
 
-  function download(blob, name) {
+  function download(blob, name) { if (!blob) return; if (window.askNow) setTimeout(function () { window.askNow(name); }, 900);
     if (window.AndroidDL && window.AndroidDL.save) {
       var fr = new FileReader();
       fr.onload = function () { window.AndroidDL.save(String(fr.result).split(",")[1], name, blob.type || ""); };
@@ -579,7 +579,7 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
     h += '<div class="card"><h3>State-wise</h3><div class="tbw"><table class="tb"><tr><th>State</th><th class="n">Lines</th><th class="n">Flagged</th><th class="n">At risk</th></tr>' + R.states.map(function (s) { return "<tr><td><b>" + esc(s.state) + '</b></td><td class="n">' + s.pays + '</td><td class="n">' + s.cases + '</td><td class="n' + (s.amt ? " rs" : "") + '">' + rs(s.amt) + "</td></tr>"; }).join("") + "</table></div></div>";
     if (R.dealers.length) h += '<div class="card"><h3>Dealers — most money at risk first</h3><div class="tbw"><table class="tb"><tr><th>Dealer</th><th>State</th><th class="n">Flagged</th><th class="n">At risk</th></tr>' + R.dealers.slice(0, 150).map(function (d) { return "<tr><td><b>" + esc(d.dealer || d.code) + "</b>" + (d.code && d.dealer ? '<br><span class="muted" style="font-size:11px">' + esc(d.code) + "</span>" : "") + "</td><td>" + esc(d.state) + '</td><td class="n">' + d.cases + '</td><td class="n rs">' + rs(d.amt) + "</td></tr>"; }).join("") + "</table></div></div>";
     if (R.cases.length) h += '<div class="card"><h3>Cases — biggest first</h3><div class="tbw"><table class="tb"><tr><th>IMEI</th><th>Payouts (struck = genuine)</th><th class="n">At risk</th></tr>' + R.cases.slice(0, 300).map(function (c) { return "<tr><td>" + esc(c.imei) + (c.back ? '<br><span class="pill back">rolled back</span>' : "") + '</td><td class="pay1">' + c.pays.map(function (p) { var t = esc(p.scheme) + " · " + esc(p.dealer || p.code || "—") + (p.state ? " · " + esc(p.state) : "") + (p.date ? " · " + p.date : "") + " · " + rs(p.amt); return p.risk ? "<b>" + t + "</b><br><span class=\"muted\">" + p.why.map(function (w) { return esc(w[0]) + " — " + esc(w[1]); }).join("; ") + "</span>" : "<s>" + t + "</s>"; }).join("<br>") + '</td><td class="n rs">' + rs(c.amt) + "</td></tr>"; }).join("") + "</table></div>" + (R.cases.length > 300 ? '<div class="muted" style="font-size:12px;margin-top:6px">Showing the top 300 of ' + R.cases.length + " — the Excel has all.</div>" : "") + "</div>";
-    h += '<div class="card"><div class="row"><button class="btn ok grow" id="xl">⬇ Excel (one sheet per state)</button><button class="btn pri grow" id="ai">✨ AI note for management</button></div><div id="aio"></div><div class="muted" style="font-size:12px;margin-top:6px">The AI gets only totals by reason, state and dealer — no IMEIs.</div></div>';
+    h += '<div class="card"><div class="row"><button class="btn ok grow" id="xl" data-ask="Double claims|one phone that was claimed twice|claims">⬇ Excel (one sheet per state)</button><button class="btn pri grow" id="ai">✨ AI note for management</button></div><div id="aio"></div><div class="muted" style="font-size:12px;margin-top:6px">The AI gets only totals by reason, state and dealer — no IMEIs.</div></div>';
     $("out").innerHTML = h;
     [].forEach.call($("out").querySelectorAll("[data-al]"), function (c) { c.onchange = function () { if (c.checked) ALLOW[c.dataset.al] = 1; else delete ALLOW[c.dataset.al]; ls("dc-allow", ALLOW); run(); }; });
     $("xl").onclick = exportXl; $("ai").onclick = aiNote;

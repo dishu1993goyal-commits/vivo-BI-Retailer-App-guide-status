@@ -1,5 +1,5 @@
 #!/bin/sh
-# makes vivo_inv.js: the reading engine and inv.js with the proven helpers of vivo_evd.js.   AC = a folder with "npm i acorn"
+# makes vivo_inv.js: the reading engine and inv.js with the proven helpers of vivo_evd.js.   AC = a folder with "npm i acorn terser"
 set -e; cd "$(dirname "$0")/../.."; AC="${AC:-/home/claude/tk}"; T=$(mktemp)
 python3 - "$T" <<'P'
 import sys

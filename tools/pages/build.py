@@ -231,6 +231,8 @@ for _k, _v in (('/*@@IMSLIB@@*/', open(_R + 'tools/pages/inc/imslib.js', encodin
     if _ims.count(_k) != 1: raise SystemExit('ims.js: ' + _k + ' not found')
     _ims = _ims.replace(_k, _v)
 _t = open(_R + 'vivo_evd.js', encoding='utf-8').read()
+if _t.count('/*@@SEL*/') != 1: raise SystemExit('vivo_evd.js: /*@@SEL*/ … /*@@SELEND*/ not found')
+_sel = open(_R + 'tools/robots/sel.js', encoding='utf-8').read().replace('  /*@@MDLIB@@*/', open(_R + 'tools/pages/inc/mdlib.js', encoding='utf-8').read().rstrip()); _t = re.sub(r'/\*@@SEL\*/[\s\S]*?/\*@@SELEND\*/', lambda m: '/*@@SEL*/\n' + _sel.rstrip() + '\n  /*@@SELEND*/', _t, count=1)   # ☑ lists of the filters: open, search, tick
 if _t.count('/*@@IMS*/') != 1: raise SystemExit('vivo_evd.js: /*@@IMS*/ … /*@@IMSEND*/ not found')
 _t = re.sub(r'/\*@@IMS\*/[\s\S]*?/\*@@IMSEND\*/', lambda m: '/*@@IMS*/\n' + _ims.rstrip() + '\n  /*@@IMSEND*/', _t, count=1); open(_R + 'vivo_evd.js', 'w', encoding='utf-8').write(_t)
 for _f in ['vivo_ai.js', 'vivo_vw.js', 'vivo_bot.js', 'vivo_imq.js', 'vivo_mail.js', 'vivo_perm.js', 'vivo_ubl.js', 'vivo_ilog.js', 'vivo_elog.js', 'vivo_evd.js', 'vivo_mcfg.js', 'pc_capture.js']:

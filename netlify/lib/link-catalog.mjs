@@ -6707,6 +6707,10 @@ export const LINK_CATALOG = {
 "Stop"
 ],
 [
+"bask",
+"✨ Ask AI about these results"
+],
+[
 "bxr",
 "⬇ Result Excel"
 ],
@@ -6948,6 +6952,10 @@ export const LINK_CATALOG = {
 [
 "xs",
 "⬇ Export selected"
+],
+[
+"bask",
+"✨ Ask AI"
 ],
 [
 "bx",
@@ -7990,15 +7998,15 @@ export const LINK_CATALOG = {
 ],
 [
 "evchat",
-"💬 Ask AI about this report"
+"✨ Ask AI about this report"
 ],
 [
 "evdash",
-"📊 Dashboard — after “💬 Ask AI about this report”"
+"📊 Dashboard — after “✨ Ask AI about this report”"
 ],
 [
 "evxd",
-"📗 Excel dashboard (formulas) — after “💬 Ask AI about this report”"
+"📗 Excel dashboard (formulas) — after “✨ Ask AI about this report”"
 ],
 [
 "evxl",
@@ -8046,23 +8054,23 @@ export const LINK_CATALOG = {
 ],
 [
 "cmchat",
-"💬 Ask AI"
+"✨ Ask AI"
 ],
 [
 "cmdash",
-"📊 Dashboard — after “💬 Ask AI”"
+"📊 Dashboard — after “✨ Ask AI”"
 ],
 [
 "cmx",
-"⬇ Excel — after “💬 Ask AI”"
+"⬇ Excel — after “✨ Ask AI”"
 ],
 [
 "cmp",
-"📄 PDF — after “💬 Ask AI”"
+"📄 PDF — after “✨ Ask AI”"
 ],
 [
 "cmc",
-"📋 IMEIs — after “💬 Ask AI”"
+"📋 IMEIs — after “✨ Ask AI”"
 ],
 [
 "lgai",
@@ -9842,6 +9850,10 @@ export const LINK_CATALOG = {
 "⬇ CSV"
 ],
 [
+"ask",
+"✨ Ask AI"
+],
+[
 "msv",
 "💾 Save these matches"
 ]
@@ -10217,6 +10229,10 @@ export const LINK_CATALOG = {
 "🔎 Check IMEIs"
 ],
 [
+"ask",
+"✨ Ask AI"
+],
+[
 "xl",
 "⬇ Download Excel"
 ],
@@ -10325,6 +10341,10 @@ export const LINK_CATALOG = {
 [
 "go",
 "▶ Run"
+],
+[
+"ask",
+"✨ Ask AI about the result"
 ],
 [
 "dl",

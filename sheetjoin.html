@@ -359,7 +359,7 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
     });
     return x + "</sheetData></worksheet>";
   }
-  function xlsx(sheets) {
+  function xlsx(sheets) { if (window.askLater && window.askLater(sheets)) return null;   // ✨ Ask AI about this Excel
     var files = [
       { name: "[Content_Types].xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
         sheets.map(function (_, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join("") + "</Types>" },
@@ -375,7 +375,7 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
     return zip(files);
   }
 
-  function download(blob, name) {
+  function download(blob, name) { if (!blob) return; if (window.askNow) setTimeout(function () { window.askNow(name); }, 900);
     if (window.AndroidDL && window.AndroidDL.save) {
       var fr = new FileReader();
       fr.onload = function () { window.AndroidDL.save(String(fr.result).split(",")[1], name, blob.type || ""); };
@@ -500,7 +500,8 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
   }
   function show() {
     var o = OUT;
-    $("out").innerHTML = '<div class="tiles">' + o.st.map(function (s) { return '<div class="tl"><b>' + s[0] + "</b><span>" + esc(s[1]) + "</span></div>"; }).join("") + '</div><div class="card"><h3>Result · ' + o.rows.length + ' rows</h3><div class="tbw"><table class="tb"><tr>' + o.head.map(function (x) { return "<th>" + esc(x) + "</th>"; }).join("") + "</tr>" + o.rows.slice(0, 100).map(function (r) { return "<tr>" + o.head.map(function (_, i) { return "<td>" + esc(r[i] == null ? "" : r[i]) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div>" + (o.rows.length > 100 ? '<div class="muted" style="font-size:12px;margin-top:4px">Showing 100 — download for all ' + o.rows.length + ".</div>" : "") + '<button class="btn ok block" id="dl" style="margin-top:10px">⬇ Download Excel</button></div>';
+    $("out").innerHTML = '<div class="tiles">' + o.st.map(function (s) { return '<div class="tl"><b>' + s[0] + "</b><span>" + esc(s[1]) + "</span></div>"; }).join("") + '</div><div class="card"><h3>Result · ' + o.rows.length + ' rows</h3><div class="tbw"><table class="tb"><tr>' + o.head.map(function (x) { return "<th>" + esc(x) + "</th>"; }).join("") + "</tr>" + o.rows.slice(0, 100).map(function (r) { return "<tr>" + o.head.map(function (_, i) { return "<td>" + esc(r[i] == null ? "" : r[i]) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div>" + (o.rows.length > 100 ? '<div class="muted" style="font-size:12px;margin-top:4px">Showing 100 — download for all ' + o.rows.length + ".</div>" : "") + '<div class="row" style="gap:8px;margin-top:10px"><button class="btn pri grow" id="ask">✨ Ask AI about the result</button><button class="btn ok grow" id="dl">⬇ Download Excel</button></div></div>';
+    $("ask").onclick = function () { askData({ name: "Joined sheet: " + (OPS.find(function (x) { return x[0] === O.op; })[1].replace(/[^A-Za-z ]/g, "").trim()), one: "one line of the joined sheet", many: "lines", heads: o.head, rows: o.rows, key: "join" }); };
     $("dl").onclick = function () { var sh = [{ name: "Result", rows: [o.head].concat(o.rows) }]; if (o.extra && o.extra.rows.length) sh.push({ name: o.extra.name, rows: [o.extra.head].concat(o.extra.rows) }); download(xlsx(sh), (OPS.find(function (x) { return x[0] === O.op; })[1].replace(/[^A-Za-z ]/g, "").trim().replace(/\s+/g, "_") || "Result") + ".xlsx"); };
   }
   window.__pageBack = function () { if (S.A || S.B) { S.A = S.B = null; OUT = null; draw(); return true; } return false; };

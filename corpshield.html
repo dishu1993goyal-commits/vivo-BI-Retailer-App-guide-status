@@ -361,7 +361,7 @@ textarea.tx{min-height:70px}
     });
     return x + "</sheetData></worksheet>";
   }
-  function xlsx(sheets) {
+  function xlsx(sheets) { if (window.askLater && window.askLater(sheets)) return null;   // ✨ Ask AI about this Excel
     var files = [
       { name: "[Content_Types].xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
         sheets.map(function (_, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join("") + "</Types>" },
@@ -377,7 +377,7 @@ textarea.tx{min-height:70px}
     return zip(files);
   }
 
-  function download(blob, name) {
+  function download(blob, name) { if (!blob) return; if (window.askNow) setTimeout(function () { window.askNow(name); }, 900);
     if (window.AndroidDL && window.AndroidDL.save) {
       var fr = new FileReader();
       fr.onload = function () { window.AndroidDL.save(String(fr.result).split(",")[1], name, blob.type || ""); };
@@ -526,7 +526,7 @@ textarea.tx{min-height:70px}
     var h = '<div class="tiles"><div class="tl"><b>' + R.C.length.toLocaleString("en-IN") + '</b><span>claims checked</span></div><div class="tl"><b style="color:#E05757">' + H.length + "</b><span>high risk · " + R.flagged.length + ' flagged in all</span></div><div class="tl"><b>' + (R.hasAmt ? rs(R.amt) : R.doms.filter(function (d) { return d.look; }).length) + "</b><span>" + (R.hasAmt ? "discount on flagged claims" : "look-alike domains") + '</span></div><div class="tl"><b>' + R.stores.filter(function (s) { return s.H; }).length + "</b><span>stores with high-risk claims</span></div></div>";
     h += '<div class="card"><h3>Why claims were flagged</h3>' + (Object.keys(R.reasons).length ? Object.keys(R.reasons).sort(function (a, b) { return R.reasons[b].n - R.reasons[a].n; }).map(function (k) { return '<div class="bar3"><span style="width:190px">' + esc(WHY[k][0]) + '</span><span class="tr"><i style="width:' + Math.max(2, Math.round(R.reasons[k].n / mx * 100)) + '%"></i></span><b>' + R.reasons[k].n + "</b></div>"; }).join("") : '<div class="muted">Nothing suspicious with these rules. 👍</div>') + '<div class="row" style="margin-top:10px"><button class="btn sec grow" id="mx">🌐 Check domains on the internet (MX)</button></div><div class="muted" style="font-size:11.5px;margin-top:4px">Asks Google’s public DNS whether each company domain can receive email. Only domain names are sent — no emails, names or IMEIs.</div></div>';
     h += '<div class="seg2" id="tb">' + [["claims", "Claims"], ["doms", "Domains"], ["stores", "Stores"]].map(function (t) { return '<button data-t="' + t[0] + '" class="' + (TABV === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + '</div><div id="tv"></div>';
-    h += '<div class="card"><div class="row"><button class="btn ok grow" id="xl">⬇ Excel</button><button class="btn pri grow" id="ai">✨ AI note</button></div><div id="aio"></div><div class="muted" style="font-size:12px;margin-top:6px">The AI gets totals, domain names and store names only — no emails, mobiles or IMEIs.</div></div>';
+    h += '<div class="card"><div class="row"><button class="btn ok grow" id="xl" data-ask="Corporate offer check">⬇ Excel</button><button class="btn pri grow" id="ai">✨ AI note</button></div><div id="aio"></div><div class="muted" style="font-size:12px;margin-top:6px">The AI gets totals, domain names and store names only — no emails, mobiles or IMEIs.</div></div>';
     $("out").innerHTML = h;
     [].forEach.call($("tb").children, function (b) { b.onclick = function () { TABV = b.dataset.t; [].forEach.call($("tb").children, function (x) { x.className = x === b ? "on" : ""; }); tabView(); }; });
     tabView();

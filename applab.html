@@ -357,7 +357,7 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
     });
     return x + "</sheetData></worksheet>";
   }
-  function xlsx(sheets) {
+  function xlsx(sheets) { if (window.askLater && window.askLater(sheets)) return null;   // ✨ Ask AI about this Excel
     var files = [
       { name: "[Content_Types].xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
         sheets.map(function (_, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join("") + "</Types>" },
@@ -373,7 +373,7 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
     return zip(files);
   }
 
-  function download(blob, name) {
+  function download(blob, name) { if (!blob) return; if (window.askNow) setTimeout(function () { window.askNow(name); }, 900);
     if (window.AndroidDL && window.AndroidDL.save) {
       var fr = new FileReader();
       fr.onload = function () { window.AndroidDL.save(String(fr.result).split(",")[1], name, blob.type || ""); };
@@ -535,7 +535,7 @@ label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:1
       '<div class="card"><h3 style="margin:0 0 6px">Fairness at a glance</h3><div class="tscroll"><table class="rt"><thead><tr><th>Formula</th><th>PAN avg</th><th>Spread</th><th>Size bias</th><th>Gaming effect</th><th>Rank moves</th></tr></thead><tbody>' + OPTS.map(function (o) { var d = D[o.id]; return '<tr><td><b style="color:' + o.c + '">●</b> ' + esc(o.n) + (o === fair ? ' <span class="chipb">fairest by numbers</span>' : "") + "</td><td>" + d.avg + "</td><td>" + d.sd + '</td><td class="' + (Math.abs(d.bias) > 0.35 ? "dn" : "up") + '">' + d.bias + '</td><td class="' + (d.game > 3 ? "dn" : "up") + '">' + d.game + "%</td><td>" + d.moves + "</td></tr>"; }).join("") + '</tbody></table></div><div class="muted" style="font-size:11.5px;margin-top:6px">Size bias: correlation between a state’s score and its size (−1…1, near 0 = small and big states treated alike). Gaming effect: average change in score when a state reports 25% fewer eligible retailers or disables 30% of its idle IDs (0% = can’t be gamed).</div></div>' +
       '<div class="card"><h3 style="margin:0 0 6px">State scores and ranks</h3><div class="muted" style="font-size:12px">Largest states first. Small number = rank; green/red = rank move vs the current method.</div><div class="tscroll" style="margin-top:6px"><table class="rt"><thead><tr><th>State</th><th>Retailers</th><th>Base</th>' + OPTS.map(function (o) { return '<th style="color:' + o.c + '">' + o.id + "</th>"; }).join("") + "</tr></thead><tbody>" +
       S.map(function (s) { return "<tr><td>" + esc(s.st) + "</td><td>" + s.total.toLocaleString("en-IN") + "</td><td>" + s.base.toLocaleString("en-IN") + "</td>" + OPTS.map(function (o) { var mv = s.rCUR - s["r" + o.id]; return "<td>" + r1(s[o.id]) + "<small>#" + s["r" + o.id] + "</small>" + (o.id !== "CUR" && mv ? '<small class="' + (mv > 0 ? "up" : "dn") + '">' + (mv > 0 ? "▲" : "▼") + Math.abs(mv) + "</small>" : "") + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table></div>" +
-      '<div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn sec sm" id="ex">⬇ Export comparison (Excel)</button><button class="btn pri sm" id="ga">✨ Ask AI which is best</button></div></div>' +
+      '<div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn sec sm" id="ex" data-ask="App usability comparison">⬇ Export comparison (Excel)</button><button class="btn pri sm" id="ga">✨ Ask AI which is best</button></div></div>' +
       '<div class="card"><h3 style="margin:0 0 6px">Small vs big states</h3><div id="ch"></div></div>';
     $("pane").innerHTML = h;
     var groups = [["Small", S.slice(-Math.ceil(S.length / 3))], ["Medium", S.slice(Math.ceil(S.length / 3), S.length - Math.ceil(S.length / 3))], ["Large", S.slice(0, Math.ceil(S.length / 3))]];

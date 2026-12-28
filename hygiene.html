@@ -356,7 +356,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     });
     return x + "</sheetData></worksheet>";
   }
-  function xlsx(sheets) {
+  function xlsx(sheets) { if (window.askLater && window.askLater(sheets)) return null;   // ✨ Ask AI about this Excel
     var files = [
       { name: "[Content_Types].xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
         sheets.map(function (_, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join("") + "</Types>" },
@@ -372,7 +372,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     return zip(files);
   }
 
-  function download(blob, name) {
+  function download(blob, name) { if (!blob) return; if (window.askNow) setTimeout(function () { window.askNow(name); }, 900);
     if (window.AndroidDL && window.AndroidDL.save) {
       var fr = new FileReader();
       fr.onload = function () { window.AndroidDL.save(String(fr.result).split(",")[1], name, blob.type || ""); };
@@ -429,7 +429,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
       rows.slice(0, 400).map(function (x) { return '<div class="ir"><input type="checkbox" data-k="' + x.state + "|" + x.i + '"' + (SELR[x.state + "|" + x.i] ? " checked" : "") + '><div class="mid"><b>' + esc(x.imei) + "</b> <span class=\"muted\" style=\"font-size:12px\">" + esc(x.model || "") + '</span><div class="m">' + esc(x.dealer || x.dealerCode || "") + (x.dealerCode && x.dealer ? " (" + esc(x.dealerCode) + ")" : "") + (x.city ? " · " + esc(x.city) : "") + (ADMIN ? " · " + esc(x.state) : "") + (x.activatedOn ? " · activated " + esc(x.activatedOn) : "") + (x.reason ? " · " + esc(x.reason) : "") + "</div>" + (x.remark ? '<div class="m">💬 ' + esc(x.remark) + (x.by ? " — " + esc(x.by.fullName) + ", " + dOnly(x.at) : "") + (x.photo ? ' · <a href="javascript:void 0" data-ph="' + x.state + "|" + x.i + '">📷 photo</a>' : "") + "</div>" : "") + '</div><span class="st ' + SC(x.status) + '">' + esc(x.status) + "</span></div>"; }).join("") +
       (rows.length > 400 ? '<div class="muted" style="font-size:12px;margin-top:6px">Showing 400 — search or filter to find others.</div>' : "") +
       (!rows.length ? '<div class="card empty">Nothing in this filter.</div>' : "") +
-      '<div class="bar2"><button class="btn pri grow" id="hact" style="padding:13px">✍️ Record action (<span id="hn">0</span>)</button>' + (ADMIN ? '<button class="btn sec" id="hx">⬇</button><button class="btn danger" id="hdel">🗑️</button>' : "") + "</div>";
+      '<div class="bar2"><button class="btn pri grow" id="hact" style="padding:13px">✍️ Record action (<span id="hn">0</span>)</button>' + (ADMIN ? '<button class="btn sec" id="hx" data-ask="Market hygiene, flagged IMEIs|one flagged IMEI|IMEIs">⬇</button><button class="btn danger" id="hdel">🗑️</button>' : "") + "</div>";
     var upd = function () { $("hn").textContent = Object.keys(SELR).filter(function (k) { return SELR[k]; }).length; };
     $("hb").onchange = function () { showList(this.value); };
     if ($("hs")) $("hs").onchange = function () { STF = this.value; showList(b.id); };
@@ -474,7 +474,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
         '<div class="tscroll"><table><thead><tr><th>State</th><th class="n">IMEIs</th><th class="n">Actioned</th><th class="n">On time</th><th class="n">Misuse</th><th class="n">Cleared</th><th class="n">Pending</th></tr></thead><tbody>' + r.states.map(function (s) { return "<tr><td><b>" + esc(s.state) + '</b></td><td class="n">' + s.total + '</td><td class="n">' + s.actionPct + '%</td><td class="n">' + s.onTimePct + '%</td><td class="n">' + s.misuse + '</td><td class="n">' + s.cleared + '</td><td class="n">' + s.pending + "</td></tr>"; }).join("") + "</tbody></table></div></div>";
       html += '<div class="card"><h3>🏪 Dealer hygiene score</h3><div class="sub">Starts at 100 · −10 per confirmed misuse · −5 per IMEI pending over 7 days · −2 per IMEI under review. A ≥ 90 · B ≥ 75 · C ≥ 50 · D below 50</div>' +
         (r.dealers.length ? '<div class="tscroll"><table><thead><tr><th>Grade</th><th>Dealer</th>' + (ADMIN ? "<th>State</th>" : "") + '<th class="n">Score</th><th class="n">IMEIs</th><th class="n">Misuse</th><th class="n">Pending</th></tr></thead><tbody>' + r.dealers.slice(0, 300).map(function (d) { return '<tr><td><span class="gr g' + d.grade + '">' + d.grade + "</span></td><td><b>" + esc(d.dealer) + "</b>" + (d.dealerCode ? '<div class="muted" style="font-size:11.5px">' + esc(d.dealerCode) + (d.city ? " · " + esc(d.city) : "") + "</div>" : "") + "</td>" + (ADMIN ? "<td>" + esc(d.state) + "</td>" : "") + '<td class="n"><b>' + d.score + '</b></td><td class="n">' + d.imeis + '</td><td class="n">' + d.misuse + '</td><td class="n">' + d.pending + "</td></tr>"; }).join("") + "</tbody></table></div>" : '<div class="empty">No dealers yet.</div>') + "</div>" +
-        (r.dealers.length ? '<button class="btn sec sm" id="sx">⬇ Export dealer scores</button>' : "");
+        (r.dealers.length ? '<button class="btn sec sm" id="sx" data-ask="Dealer hygiene scores|one dealer|dealers">⬇ Export dealer scores</button>' : "");
       $("pane").innerHTML = html;
       if ($("sx")) $("sx").onclick = function () { download(xlsx([{ name: "Dealer hygiene", rows: [["Grade", "Score", "Dealer", "Dealer code", "City", "State", "IMEIs", "Misuse", "Pending", "Cleared"]].concat(r.dealers.map(function (d) { return [d.grade, d.score, d.dealer, d.dealerCode, d.city, d.state, d.imeis, d.misuse, d.pending, d.cleared]; })) }]), "Dealer_hygiene_" + istDay(Date.now()) + ".xlsx"); };
     });

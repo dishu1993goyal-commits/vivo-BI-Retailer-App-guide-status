@@ -373,7 +373,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     });
     return x + "</sheetData></worksheet>";
   }
-  function xlsx(sheets) {
+  function xlsx(sheets) { if (window.askLater && window.askLater(sheets)) return null;   // ✨ Ask AI about this Excel
     var files = [
       { name: "[Content_Types].xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
         sheets.map(function (_, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join("") + "</Types>" },
@@ -389,7 +389,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     return zip(files);
   }
 
-  function download(blob, name) {
+  function download(blob, name) { if (!blob) return; if (window.askNow) setTimeout(function () { window.askNow(name); }, 900);
     if (window.AndroidDL && window.AndroidDL.save) {
       var fr = new FileReader();
       fr.onload = function () { window.AndroidDL.save(String(fr.result).split(",")[1], name, blob.type || ""); };
@@ -935,7 +935,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
       '<div class="card"><b>Achievement</b>' + hBars(S.buckets, "#4D5BF9", { lw: 90 }) + "</div>" +
       '<div class="card"><b>Payout by slab</b>' + hBars(slabs.map(function (x) { return [x[0], x[1]]; }), "#1E9E61", { lw: 150, rw: 80 }) + "</div>" +
       (push.length ? '<div class="sec2" style="font-weight:800;margin:14px 2px 4px">🚀 Push list — closest to the next slab</div>' + push.map(function (r) { return '<div class="push"><span class="bd">Sell ' + r.next.need + " more" + (r.next.model ? " " + esc(r.next.model) : "") + "</span><div style=\"flex:1\"><b>" + esc(r.rid) + "</b>" + (r.name ? " · " + esc(r.name) : "") + '<div class="muted" style="font-size:12px">' + pc(r.ach) + " now · +" + rs(r.next.gain) + " → " + rs(r.next.newTotal) + (r.next.slab ? " (" + esc(r.next.slab) + ")" : "") + "</div></div></div>"; }).join("") : "") +
-      '<div class="row" style="margin-top:14px"><button class="btn sec" id="xx">⬇ Excel</button><button class="btn sec" id="xp">⬇ PDF</button><button class="btn ghost" id="rb">← Change rules</button></div>' +
+      '<div class="row" style="margin-top:14px"><button class="btn sec" id="xx" data-ask="Scheme payout|one retailer with target, sales and payout|retailers">⬇ Excel</button><button class="btn sec" id="xp">⬇ PDF</button><button class="btn ghost" id="rb">← Change rules</button></div>' +
       '<div class="tbw"><table class="dt"><tr><th>Retailer</th><th>Target</th><th>Units</th><th>Ach</th><th>Slab</th>' + (mNames().length ? "<th>Models (sold / target)</th>" : "") + "<th>Payout</th><th>Negative</th><th>Total</th><th>Status</th></tr>" + rows.map(function (r) { return '<tr class="clk" data-r="' + esc(r.rid) + '"><td><b>' + esc(r.rid) + "</b>" + (r.name ? '<div class="muted" style="font-size:11px">' + esc(r.name) + "</div>" : "") + '</td><td class="n">' + r.target + '</td><td class="n">' + r.units + '</td><td class="n">' + pc(r.ach) + "</td><td>" + esc(r.slab) + "</td>" + (mNames().length ? "<td>" + (r.models || []).map(function (m) { return esc(m.name) + " " + m.sold + (m.target ? "/" + m.target : ""); }).join(" · ") + "</td>" : "") + '<td class="n">' + rs(r.positive) + '</td><td class="n">' + (r.penalty ? "−" + rs(r.penalty) : "") + '</td><td class="n"><b>' + rs(r.total) + "</b>" + ((r.gifts || []).length ? '<div style="font-size:11px">🎁 ' + r.gifts.map(function (g) { return g.qty + " × " + esc(g.item); }).join(", ") + "</div>" : "") + "</td><td>" + (r.eligible || (r.gifts || []).length ? '<span class="ok2">✓</span>' : '<span class="no2">' + esc((r.reasons[0] || "Not eligible").slice(0, 40)) + "</span>") + "</td></tr>"; }).join("") + "</table></div>";
     [].forEach.call($("pane").querySelectorAll("tr[data-r]"), function (tr) { tr.onclick = function () { detail(RES.rows.find(function (x) { return x.rid === tr.dataset.r; })); }; });
     $("xx").onclick = exportXlsx; $("xp").onclick = exportPdf; $("rb").onclick = function () { go(2); };

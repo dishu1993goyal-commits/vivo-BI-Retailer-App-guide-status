@@ -356,7 +356,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     });
     return x + "</sheetData></worksheet>";
   }
-  function xlsx(sheets) {
+  function xlsx(sheets) { if (window.askLater && window.askLater(sheets)) return null;   // ✨ Ask AI about this Excel
     var files = [
       { name: "[Content_Types].xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
         sheets.map(function (_, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join("") + "</Types>" },
@@ -372,7 +372,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     return zip(files);
   }
 
-  function download(blob, name) {
+  function download(blob, name) { if (!blob) return; if (window.askNow) setTimeout(function () { window.askNow(name); }, 900);
     if (window.AndroidDL && window.AndroidDL.save) {
       var fr = new FileReader();
       fr.onload = function () { window.AndroidDL.save(String(fr.result).split(",")[1], name, blob.type || ""); };
@@ -426,7 +426,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
         '<div class="sh"><span>➕ Add a second promoter — overloaded counters</span></div>' + (r.overload.length ? T(["Store", "State", "Promoters", "Units", "Per promoter", "Extra units est.", "Net gain", "Payback"], r.overload.slice(0, 30).map(function (x) { return [esc(x.store), esc(x.state), x.hc, fmtN(x.units), x.perHead, "+" + x.extra, inr(x.gain), pay(x)]; })) : '<div class="help">No counter is far above the normal load.</div>') +
         '<div class="sh"><span>⚠️ Low productivity (worked 10+ days)</span></div>' + (r.low.length ? T(["Promoter", "Store", "State", "Units", "Days", "Per month"], r.low.slice(0, 40).map(function (x) { return [esc(x.name), esc(x.store), esc(x.state), x.units, x.days, x.rate]; })) + '<div class="help">Coach, move to a better counter, or review. Check stock and footfall at the store before judging the person.</div>' : '<div class="help">Nobody is far below the rest.</div>') +
         '<div class="sh"><span>🏆 Top promoters</span></div>' + T(["Promoter", "Store", "State", "Units", "Days", "Per month"], r.top.map(function (x) { return [esc(x.name), esc(x.store), esc(x.state), x.units, x.days, x.rate]; })) +
-        '<button class="btn sec block" id="xl" style="margin-top:12px">⬇ Download Excel</button><div class="muted" style="font-size:11.5px;margin-top:8px">Uploaded by ' + esc(r.by) + ", " + dt(r.at) + "</div>";
+        '<button class="btn sec block" id="xl" data-ask="Promoter productivity" style="margin-top:12px">⬇ Download Excel</button><div class="muted" style="font-size:11.5px;margin-top:8px">Uploaded by ' + esc(r.by) + ", " + dt(r.at) + "</div>";
       $("xl").onclick = function () { var sh = function (name, head, L, f) { return { name: name, rows: [head].concat(L.map(f)) }; };
         download(xlsx([sh("States", ["State", "Promoters", "Units", "Units per promoter", "Median", "Zero-sale", "Attrition %"], r.byState, function (s) { return [s.name, s.hc, s.units, s.perHead, s.median, s.zero, s.attr]; }), sh("Add promoter - uncovered", ["Store", "City", "State", "Units/month", "Extra units est.", "Net gain/month", "Payback months"], r.uncovered, function (x) { return [x.store, x.city, x.state, x.units, x.extra, x.gain, x.payback]; }), sh("Add promoter - overloaded", ["Store", "City", "State", "Promoters", "Units", "Per promoter", "Extra units est.", "Net gain", "Payback months"], r.overload, function (x) { return [x.store, x.city, x.state, x.hc, x.units, x.perHead, x.extra, x.gain, x.payback]; }), sh("Low productivity", ["Promoter", "Code", "Store", "State", "Units", "Days", "Per month"], r.low, function (x) { return [x.name, x.code, x.store, x.state, x.units, x.days, x.rate]; }), sh("Top promoters", ["Promoter", "Code", "Store", "State", "Units", "Days", "Per month"], r.top, function (x) { return [x.name, x.code, x.store, x.state, x.units, x.days, x.rate]; })]), "Promoter_productivity_" + r.month + ".xlsx"); };
     });

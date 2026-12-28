@@ -371,7 +371,7 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
     });
     return x + "</sheetData></worksheet>";
   }
-  function xlsx(sheets) {
+  function xlsx(sheets) { if (window.askLater && window.askLater(sheets)) return null;   // ✨ Ask AI about this Excel
     var files = [
       { name: "[Content_Types].xml", data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
         sheets.map(function (_, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join("") + "</Types>" },
@@ -387,7 +387,7 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
     return zip(files);
   }
 
-  function download(blob, name) {
+  function download(blob, name) { if (!blob) return; if (window.askNow) setTimeout(function () { window.askNow(name); }, 900);
     if (window.AndroidDL && window.AndroidDL.save) {
       var fr = new FileReader();
       fr.onload = function () { window.AndroidDL.save(String(fr.result).split(",")[1], name, blob.type || ""); };
@@ -616,7 +616,8 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
   }
   function runBulk(op, co, fixed, L) {
     var out = [], i = 0, box = $("bres");
-    var paint = function () { box.innerHTML = '<div class="card" style="margin-top:10px"><b>🧪 ' + esc(op) + " · " + esc(co) + " · " + out.length + " / " + L.length + '</b><div class="tbw"><table class="tb"><tr><th>IMEI</th><th>Result</th><th>Message</th></tr>' + out.map(function (x) { return '<tr><td class="fx">' + esc(x.imei) + '</td><td><span class="pill ' + (x.ok ? "g" : "r") + '">' + esc(x.t) + "</span></td><td>" + esc(x.why || "") + "</td></tr>"; }).join("") + "</table></div>" + (out.length === L.length ? '<div class="row" style="gap:6px;margin-top:8px"><button class="btn ghost sm" id="bx">⬇ Export results</button><button class="btn ghost sm" id="bcpy">📋 Copy</button></div>' : "") + "</div>";
+    var paint = function () { box.innerHTML = '<div class="card" style="margin-top:10px"><b>🧪 ' + esc(op) + " · " + esc(co) + " · " + out.length + " / " + L.length + '</b><div class="tbw"><table class="tb"><tr><th>IMEI</th><th>Result</th><th>Message</th></tr>' + out.map(function (x) { return '<tr><td class="fx">' + esc(x.imei) + '</td><td><span class="pill ' + (x.ok ? "g" : "r") + '">' + esc(x.t) + "</span></td><td>" + esc(x.why || "") + "</td></tr>"; }).join("") + "</table></div>" + (out.length === L.length ? '<div class="row" style="gap:6px;margin-top:8px"><button class="btn pri sm" id="bask">✨ Ask AI</button><button class="btn ghost sm" id="bx">⬇ Export results</button><button class="btn ghost sm" id="bcpy">📋 Copy</button></div>' : "") + "</div>";
+      if ($("bask")) $("bask").onclick = function () { askData({ name: "Test of the old EMI API “" + op + "” with the login of " + co, one: "one IMEI sent to the old API with vivo's answer", many: "IMEIs tested", heads: ["IMEI", "Model", "State", "Dealer code", "Result", "Answer code", "Answer text"], rows: out.map(function (x) { return [x.imei, x.model, x.state, x.dealer, x.t, x.code, x.why]; }), key: "soapb", qs: ["What went wrong, and what should be corrected first?", "Why were these IMEIs refused? Count per answer", "Which state has the most refusals?", "Which models are refused?"] }); };
       if ($("bx")) { $("bx").onclick = function () { download(xlsx([{ name: "Results", rows: [["IMEI", "Model", "State", "Dealer", "API", "Company", "Result", "Code", "Message"]].concat(out.map(function (x) { return [x.imei, x.model, x.state, x.dealer, op, co, x.t, x.code, x.why]; })) }]), "Old_API_" + op + "_" + today() + ".xlsx"); }; $("bcpy").onclick = function () { copy(["IMEI\tResult\tCode\tMessage"].concat(out.map(function (x) { return [x.imei, x.t, x.code, x.why].join("\t"); })).join("\n"), "Results copied"); }; } };
     (function next() {
       if (i >= L.length) { paint(); tImeiSoft(); return; }
