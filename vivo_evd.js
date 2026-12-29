@@ -23,6 +23,7 @@
   var CAP = 4500000, ROWMAX = 1e9, FULLMAX = 1e9;   // normal: ~4.5 MB. Big reads (new app / helper): up to 1,000,000 rows — 50,000 in full detail, every row in the summary
   // 📦 big reads: the app pulls the rows in parts (each ~2 MB), so up to 50,000 rows come back safely
   function bigOn(job) { return !!(job && job.big); }
+  var PACK = 0; function lims(job) { CAP = bigOn(job) ? 60000000 : 4500000; PACK = bigOn(job) && job.pack ? 1 : 0; ROWMAX = bigOn(job) ? Math.min(PACK ? 2500000 : 1000000, Math.max(50000, +job.max || 1000000)) : 1e9; FULLMAX = bigOn(job) ? 50000 : 1e9; }
   function outDone(M, job) {
     if (!(job && job.parts) || !M || !M.rows || (M.rows.length < 1500 && !M.sum)) return out(M);
     var P = W.__biLogParts, cur = [], sz = 0, all = M.sum ? M.rows.concat(M.sum.rows) : M.rows;
@@ -578,6 +579,49 @@
     var top = function (O) { return Object.keys(O).map(function (k) { return [k].concat(O[k].map(Math.round)); }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 5000); };
     return { heads: G.D.map(function (d) { return d.name; }), dict: dict, rows: rows, stores: top(G.S), agents: top(G.A), imeis: G.I.size, total: G.n };
   }
+  // 📦 job.pack (Inventory report tool): the rows are packed into blocks of 20,000 (as vivo_inv.js packs them: every column by itself, gzip) and handed out while reading
+  var PKD = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/, PKE = null;
+  function pkT(s) { var m = PKD.exec(s); return m ? Math.round(Date.UTC(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)) / 1000) - 946684800 : -2147483648; }
+  function pkSh(u, w) { var n = u.length / w | 0, o = new Uint8Array(n * w), b, i, x = 0; for (b = 0; b < w; b++) for (i = b; i < n * w; i += w) o[x++] = u[i]; return o; }
+  async function pkGz(u) { return typeof CompressionStream === "function" ? new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer()) : u; }
+  function pkB64(u) { var s = "", i; for (i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); }
+  async function pkBlock(rows, nc) {
+    var n = rows.length, H = { v: 1, n: n, c: [], f: {}, co: 0, rng: {} }, J = [], k, i;
+    PKE = PKE || new TextEncoder();
+    for (k = 0; k < nc; k++) {
+      var M = new Map(), tx = [], ix = new Uint32Array(n), num = true, tim = true, sec = false, v, q, h = {}, a;
+      for (i = 0; i < n; i++) { v = rows[i][k]; v = v == null ? "" : String(v).replace(/\s+/g, " ").trim(); q = M.get(v); if (q === undefined) { q = tx.length; tx.push(v); M.set(v, q); if (v !== "") { if (num && !/^([1-9]\d{0,14}|0)$/.test(v)) num = false; if (tim && !PKD.test(v)) tim = false; if (tim && /:\d\d:\d\d/.test(v)) sec = true; } } ix[i] = q; }
+      var m = tx.length; h.t = m <= 1 ? "C" : tim && m > 64 ? "T" : num && m > 255 ? "N" : m > 3000 && m > n * 0.5 ? "S" : "D";
+      if (h.t !== "C" && m <= 400) { var cn = new Array(m).fill(0); for (i = 0; i < n; i++) cn[ix[i]]++; H.f[k] = tx.map(function (s, j) { return [s, cn[j]]; }); }
+      if (h.t === "C") { h.v = tx[0] || ""; J.push(null); }
+      else if (h.t === "D") { h.m = m; h.b = m <= 256 ? 1 : m <= 65536 ? 2 : 4; a = h.b === 1 ? new Uint8Array(n) : h.b === 2 ? new Uint16Array(n) : new Uint32Array(n); a.set(ix); var j0 = PKE.encode(JSON.stringify(tx)), pd = (4 - (4 + j0.length) % 4) % 4, u = new Uint8Array(4 + j0.length + pd + a.byteLength); new DataView(u.buffer).setUint32(0, j0.length, true); u.set(j0, 4); u.set(h.b > 1 ? pkSh(new Uint8Array(a.buffer), h.b) : a, 4 + j0.length + pd); J.push(u); }
+      else if (h.t === "N") { a = new Float64Array(n); for (i = 0; i < n; i++) a[i] = tx[ix[i]] === "" ? NaN : +tx[ix[i]]; J.push(pkSh(new Uint8Array(a.buffer), 8)); }
+      else if (h.t === "T") { var tv = tx.map(pkT), lo = 9e9, hi = -9e9; tv.forEach(function (x, j) { if (tx[j]) { if (x < lo) lo = x; if (x > hi) hi = x; } }); H.rng[k] = [lo, hi]; h.f = sec ? 1 : /\d:\d/.test(tx.filter(Boolean)[0] || "") ? 0 : 2; a = new Int32Array(n); for (i = 0; i < n; i++) a[i] = tv[ix[i]]; J.push(pkSh(new Uint8Array(a.buffer), 4)); }
+      else { a = new Array(n); for (i = 0; i < n; i++) a[i] = tx[ix[i]]; J.push(PKE.encode(a.join("\n"))); }
+      H.c.push(h);
+    }
+    var Z = await Promise.all(J.map(function (u) { return u ? pkGz(u) : null; })), sum = 0; Z.forEach(function (u, j) { H.c[j].z = u ? u.length : 0; if (u) sum += u.length; }); H.g = typeof CompressionStream === "function" ? 1 : 0;
+    var hj = await pkGz(PKE.encode(JSON.stringify(H))), out = new Uint8Array(8 + hj.length + sum), x = 8 + hj.length; out[0] = 73; out[1] = 78; out[2] = 86; out[3] = H.g ? 49 : 48; new DataView(out.buffer).setUint32(4, hj.length, true); out.set(hj, 8); Z.forEach(function (u) { if (u) { out.set(u, x); x += u.length; } });
+    return out;
+  }
+  function lfRule(heads, rows, f, pk) {   // localFilter as a rule for every row: a filter whose names don't fit the first rows at all is left to vWork, as there
+    var F = [], notes = [];
+    Object.keys(LCOL).forEach(function (k) {
+      var W2 = wants(f, k), fn, ci, wn, m = {}; if (!W2.length) return;
+      if (k === "product") { fn = mdKeep(heads, W2, pk); if (!fn) return void notes.push("product: no column"); }
+      else { ci = heads.findIndex(function (h) { return LCOL[k].test(String(h).trim()); }); if (ci < 0) return void notes.push(k + ": no column"); wn = W2.map(nrm); fn = function (r) { var v = String(r[ci] == null ? "" : r[ci]); if (m[v] == null) { var x = nrm(v); m[v] = wn.some(function (w) { return x === w || (w.length > 3 && x.indexOf(w) >= 0); }) ? 1 : 0; } return m[v] === 1; }; if (rows.length && !rows.some(fn)) return void notes.push(k + ": no row matched " + W2.join("/")); }
+      F.push(fn);
+    });
+    return { fn: F.length ? function (r) { return F.every(function (x) { return x(r); }); } : null, notes: notes };
+  }
+  function pkNew(F, heads, f, pk) { var P = W.__biPk = { id: W.__biEvdId, heads: heads, f: f, pk: pk, q: [], buf: [], nb: 0, n: 0, rm: 0, run: Promise.resolve(), lf: null }; return P; }
+  function pkAdd(P, R) {   // rows in → a block of 20,000 out
+    if (!P.lf) { P.lf = lfRule(P.heads, R, P.f, P.pk); } if (P.lf.fn) { var n1 = R.length; R = R.filter(P.lf.fn); P.rm += n1 - R.length; }
+    for (var i = 0; i < R.length; i++) P.buf.push(R[i]); if (P.buf.length >= 20000) pkCut(P);
+  }
+  function pkCut(P) { if (!P.buf.length) return P.run; var B = P.buf; P.buf = []; P.n += B.length; return (P.run = P.run.then(function () { return pkBlock(B, P.heads.length); }).then(function (u) { P.q.push({ i: P.nb++, b: pkB64(u), n: B.length, z: u.length }); P.nn = (P.nn || 0) + B.length; }, function (e) { P.err = String(e && e.message || e); })); }
+  function pkOut(P, pct) { var L = [], z = 0; while (P.q.length && (!L.length || z < 3000000)) { var b = P.q.shift(); L.push(b); z += b.b.length; } return out({ s: "part", id: P.id, q: L[0].i, pct: pct || 50, msg: JSON.stringify({ say: "⚡ " + (P.n + P.buf.length).toLocaleString("en-IN") + " rows packed", L: L }) }); }
+  W.__biEvdPk = { block: pkBlock, rule: lfRule, lims: lims, fast: function (a, b, c, d, e, g) { return startFast(a, b, c, d, e, g); }, out: function () { var P = W.__biPk; return P && P.q.length ? JSON.parse(pkOut(P)) : null; } };   // for the tests of the Inventory report tool
   // which field of vWork's answer stands under which heading of the EMI report: by the words of the field's name first (tools/pages/inc/inv-heads.js, as in the Inventory
   // report tool), proven by the rows on the screen. A field that the screen contradicts is never taken, nothing is guessed, and vWork's 1 and 0 of the two flags become Yes and No
   function evMap(heads, screen, arr) {
@@ -613,16 +657,17 @@
       heads.forEach(function (h, i) { var k = km[i]; if (!h || h === "#" || (k && used[k])) return; if (!k && !MP.empty(i)) return; if (k) used[k] = 1; cols.push(k || ""); hd.push(h); }); if (MP.more.length) { MP.more.forEach(function (x) { used[x[0]] = 1; cols.push(x[0]); hd.push(x[1]); }); if (hd.every(MP.pos)) { var OR = hd.map(function (h, i) { return [MP.pos(h), cols[i], h]; }).sort(function (x, y) { return x[0] - y[0]; }); cols = OR.map(function (x) { return x[1]; }); hd = OR.map(function (x) { return x[2]; }); } }
       F.keys.forEach(function (k) { if (!used[k] && cols.length < 90 && a.arr.slice(0, 40).some(function (o) { var v = MP.get(o, k); return v != null && v !== ""; })) { used[k] = 1; cols.push(k); hd.push(k); } });
       F.heads = hd; F.total = tot; var KP = keepOf(hd, f, cf, pk), G = ROWMAX > FULLMAX ? sumNew(hd, toRows(a.arr)) : null, kept = 0; F.kn = 0; if (KP) F.kp = KP.names; var KR = function (arr) { var R1 = toRows(arr); if (KP) R1 = R1.filter(KP.fn); F.kn += R1.length; return R1; };
-      var take = function (pg, arr) { var R0 = KR(arr); if (G) sumAdd(G, R0); if (kept < FULLMAX) { pages[pg] = R0; kept += R0.length; size += JSON.stringify(R0).length; } };
+      var PK = PACK ? pkNew(F, hd, f, pk) : null, end = function () { if (!PK) { F.done = 1; return; } pkCut(PK).then(function () { F.pk = { nb: PK.nb, n: PK.n, g: F.got, rm: PK.rm, notes: PK.lf ? PK.lf.notes : [], err: PK.err || "" }; F.done = 1; }); };
+      var take = function (pg, arr) { var R0 = KR(arr); if (PK) return pkAdd(PK, R0); if (G) sumAdd(G, R0); if (kept < FULLMAX) { pages[pg] = R0; kept += R0.length; size += JSON.stringify(R0).length; } };
       take(1, a.arr); F.got = a.arr.length;
       // vWork answers at most ~50,000 rows for one query: a long period is read one day at a time (then half-days are not needed — one day is far below that)
       var days = function (a1, b1) { var L = [], d = Date.parse(a1 + "T00:00:00Z"), e = Date.parse(b1 + "T00:00:00Z"); if (!(d <= e)) return L; for (; d <= e && L.length < 400; d += 864e5) L.push(new Date(d).toISOString().slice(0, 10)); return L; };
       var DL = G && f.from && f.to ? days(f.from, f.to) : [], dayRq = DL.length > 1 && (tot < 0 || tot >= 45000) ? DL.map(function (d) { var r1 = fixDates(rq0, d, d); return r1 !== rq0 && String(r1.body || "").concat(" ", r1.url).replace(/%2F/gi, "/").replace(/[\/.]/g, "-").indexOf(d) >= 0 ? r1 : null; }) : [];   // the day that vWork shows by itself (yesterday) looks unchanged: it counts too
       if (dayRq.length && dayRq.every(Boolean)) {
-        F.byDay = 1; F.days = DL.length; F.dayN = 0; F.capDays = []; F.got = 0; F.kn = 0; pages = {}; kept = 0; size = 0; G = sumNew(hd, toRows(a.arr)); F.total = tot > 0 ? tot : -1; var P0 = {}, seq = 0;
-        var take2 = function (arr) { var R0 = KR(arr); sumAdd(G, R0); if (kept < FULLMAX) { P0[seq++] = R0; kept += R0.length; } };
+        F.byDay = 1; F.days = DL.length; F.dayN = 0; F.capDays = []; F.got = 0; F.kn = 0; pages = {}; kept = 0; size = 0; if (PK) PK = pkNew(F, hd, f, pk); G = sumNew(hd, toRows(a.arr)); F.total = tot > 0 ? tot : -1; var P0 = {}, seq = 0;
+        var take2 = function (arr) { var R0 = KR(arr); if (PK) return pkAdd(PK, R0); sumAdd(G, R0); if (kept < FULLMAX) { P0[seq++] = R0; kept += R0.length; } };
         var oneDay = function (di) {
-          if (di >= DL.length || F.stop || F.got >= ROWMAX) { var L = []; for (var q = 0; q < seq; q++) L = L.concat(P0[q]); if (L.length > FULLMAX) L = L.slice(0, FULLMAX); F.rows = L; if (F.kn > L.length) F.sum = sumOut(G); F.total = F.got; if (F.got >= ROWMAX) F.trunc = 1; F.done = 1; return; }
+          if (di >= DL.length || F.stop || F.got >= ROWMAX) { var L = []; for (var q = 0; q < seq; q++) L = L.concat(P0[q]); if (L.length > FULLMAX) L = L.slice(0, FULLMAX); F.rows = L; if (!PK && F.kn > L.length) F.sum = sumOut(G); F.total = F.got; if (F.got >= ROWMAX) F.trunc = 1; return end(); }
           F.dayN = di + 1; F.day = DL[di]; var rqd = dayRq[di];
           callList(rqd, 1, SZ).then(function (c) {
             var dt = c.total > 0 ? c.total : -1; if (!c.arr.length) return oneDay(di + 1);
@@ -643,7 +688,7 @@
         return oneDay(0);
       }
       var N = tot > 0 ? Math.ceil(Math.min(tot, ROWMAX) / SZ) : (a.arr.length < SZ ? 1 : Math.ceil(ROWMAX / SZ) + 1), next = 2, live = 0, first = JSON.stringify(a.arr[0] || {});   // unknown total: until a short page
-      var finish = function () { var L = []; for (var p = 1; p <= N; p++) if (pages[p]) L = L.concat(pages[p]); if (L.length > FULLMAX) L = L.slice(0, FULLMAX); F.rows = L; if (G && F.kn > L.length) F.sum = sumOut(G); if (F.got >= ROWMAX && (tot < 0 || tot > F.got)) F.trunc = 1; F.done = 1; };
+      var finish = function () { var L = []; for (var p = 1; p <= N; p++) if (pages[p]) L = L.concat(pages[p]); if (L.length > FULLMAX) L = L.slice(0, FULLMAX); F.rows = L; if (!PK && G && F.kn > L.length) F.sum = sumOut(G); if (F.got >= ROWMAX && (tot < 0 || tot > F.got)) F.trunc = 1; end(); };
       if (N <= 1) return finish();
       var pump = function () {
         while (live < PAR && next <= N && !F.stop) {
@@ -2187,16 +2232,18 @@ W.__biXL = { streamBook: streamBook };
     if (job && /^im[stwp]$/.test(job.op || "")) return imsRun(job);   // 🔎 IMEI search engine (tools/robots/ims.js) + 🚚 transfer orders (imt.js)
     if (job && job.op) return eimRun(job);
     try {
-      CAP = bigOn(job) ? 60000000 : 4500000; ROWMAX = bigOn(job) ? Math.min(1000000, Math.max(50000, +job.max || 1000000)) : 1e9; FULLMAX = bigOn(job) ? 50000 : 1e9;
+      lims(job);
+      var PQ = W.__biPk; if (PQ && job && PQ.id === job.id && PQ.q.length) return pkOut(PQ, 60);
       var M = W.__biEvdDone; if (M && (!job || !job.mode || job.id === M.id)) return outDone(M, job);
       var S = load();
       hookNet();
       if (job && job.mode === "evd" && (!S || S.id !== job.id)) { S = { id: job.id, f: job.f || {}, max: Math.max(1, Math.min(2000, job.max || 400)), st: "open", tick: 0, t0: 0, fi: 0, pages: 0 }; save(S); W.__biEvdData = null; W.__biEvdFast = null; W.__biEvdReq = null; }
       if (!S) return out({ s: "err", msg: "No job" });
+      W.__biEvdId = S.id;
       if (S.done) return outDone(S.done, job);
       var X = W.__biEvdData || (W.__biEvdData = { heads: [], rows: [], seen: {}, size: 0, trunc: false });
-      var fin = function (s, msg) { var F0 = W.__biEvdFast || {}; S.done = { s: s, mode: "evd", id: S.id, msg: msg, heads: X.heads, rows: X.rows.map(function (r) { return r.map(cut); }), total: S.total || X.rows.length, trunc: X.trunc, sum: X.sum || null, f: S.f, cf: S.cf || [], pk: S.pk || [], diag: { dbg: S.dbg || [], lf: S.lf || [], fast: !!(F0.done && !F0.err), err: F0.err || (F0.on ? "" : "no list request seen"), keys: (F0.keys || []).slice(0, 90), dateFix: !!F0.dateFix, rv: 1 } }; W.__biEvdDone = S.done; try { sessionStorage.setItem(KEY, JSON.stringify({ id: S.id, done: { s: s, mode: "evd", id: S.id, msg: msg + " (open the tool again to see them)", heads: [], rows: [] } })); } catch (e) { } return outDone(S.done, job); };
-      if (job && job.stop) { var FS0 = W.__biEvdFast; if (FS0) FS0.stop = 1; return fin("stopped", "Stopped — " + X.rows.length + " rows read"); }
+      var fin = function (s, msg) { var F0 = W.__biEvdFast || {}; S.done = { s: s, mode: "evd", id: S.id, msg: msg, heads: X.heads, rows: X.rows.map(function (r) { return r.map(cut); }), total: S.total || X.rows.length, trunc: X.trunc, sum: X.sum || null, f: S.f, cf: S.cf || [], pk: S.pk || [], pkd: S.pkd || undefined, diag: { dbg: S.dbg || [], lf: S.lf || [], fast: !!(F0.done && !F0.err), err: F0.err || (F0.on ? "" : "no list request seen"), keys: (F0.keys || []).slice(0, 90), dateFix: !!F0.dateFix, rv: 1 } }; W.__biEvdDone = S.done; try { sessionStorage.setItem(KEY, JSON.stringify({ id: S.id, done: { s: s, mode: "evd", id: S.id, msg: msg + " (open the tool again to see them)", heads: [], rows: [] } })); } catch (e) { } return outDone(S.done, job); };
+      if (job && job.stop) { var FS0 = W.__biEvdFast, P0 = W.__biPk; if (FS0) FS0.stop = 1; if (P0 && P0.id === S.id && X.heads.length === 0 && FS0 && FS0.heads) { X.heads = FS0.heads; S.pkd = { nb: P0.nb, n: P0.nn || 0, rm: P0.rm, notes: [] }; } return fin("stopped", "Stopped — " + X.rows.length + " rows read"); }
       var lg = loginPage(job); if (lg) return out(lg);
       S.tick++; save(S);
       var since = function () { return S.tick - S.t0; }, step = function (st) { S.st = st; S.t0 = S.tick; S.tries = 0; delete S.vi; delete S.typed; delete S.ow; save(S); };
@@ -2207,6 +2254,7 @@ W.__biXL = { streamBook: streamBook };
         if (fr) try { fr.contentWindow.postMessage({ biEvdCmd: "tick", job: job && job.stop ? Object.assign({}, S.subJob, { stop: true }) : S.subJob }, "*"); } catch (x) { }
         if (sub && /^(done|err|stopped)$/.test(sub.s)) { var M2 = Object.assign({}, sub, { id: S.id, mode: "evd" }); W.__biEvdDone = M2; S.done = { s: sub.s, mode: "evd", id: S.id, msg: sub.msg, rows: [], heads: [] }; save(S); return outDone(M2, job); }
         if (sub && sub.s === "login") return out(sub);
+        if (sub && sub.s === "part") { if (sub.q !== W.__biEvdPq) { W.__biEvdPq = sub.q; return out(Object.assign({}, sub, { id: S.id })); } return out({ s: "run", pct: sub.pct, msg: "Taking over the rows…" }); }
         if (!sub && since() > 20) return fin("err", fr ? "The report window didn't answer — update the BI app to 11.3 (computer: BI helper 2.8.6)" : "The report window closed");
         return out(sub ? { s: "run", pct: sub.pct, msg: sub.msg } : { s: "run", pct: 10, msg: "Starting inside the report window…" });
       }
@@ -2214,7 +2262,7 @@ W.__biXL = { streamBook: streamBook };
         if (formOn()) { step("filters"); return out({ s: "run", pct: 10, msg: "EMI validation detail open" }); }
         var ff = W === W.top || true ? foreignFrame() : null;
         if (ff && (S.tapLk || /emi\s*validation\s*detail/i.test(qa("[class*=active],[class*=selected],[aria-selected=true],[aria-current]").map(txt).join(" "))) && since() > 3) {
-          S.deleg = 1; S.subJob = { id: S.id + "f", mode: "evd", f: S.f, max: (job && +job.max) || 1000000, big: !!(job && job.big) }; S.t0 = S.tick; W.__biEvdSub = null; save(S);   // max = the full row limit (not the screen-page count) — else the report window stopped at 50,000
+          S.deleg = 1; S.subJob = { id: S.id + "f", mode: "evd", f: S.f, max: (job && +job.max) || 1000000, big: !!(job && job.big), pack: job && job.pack ? 1 : 0 }; S.t0 = S.tick; W.__biEvdSub = null; save(S);   // max = the full row limit (not the screen-page count) — else the report window stopped at 50,000
           return out({ s: "run", pct: 10, msg: "Working inside the report window…" });
         }
         var lk = leaf(/^emi\s*validation\s*det(ail)?s?\.*…?$/i).filter(function (e) { return !e.closest("table,.arco-table,.el-table,.ant-table,.vxe-table"); })[0];
@@ -2282,6 +2330,7 @@ W.__biXL = { streamBook: streamBook };
         if (FS && FS.on) {
           if (FS.err) { FS.on = 0; S.slow = 1; save(S); }
           else if (!FS.done) return out({ s: "run", pct: FS.byDay ? Math.min(95, 42 + Math.round(53 * (FS.dayN - 1) / Math.max(1, FS.days))) : Math.min(95, 42 + Math.round(53 * FS.got / Math.max(1, FS.total))), msg: FS.byDay ? "⚡ Fast read day by day · day " + FS.dayN + " of " + FS.days + " (" + FS.day + ") · " + FS.got.toLocaleString("en-IN") + " rows so far" : "⚡ Fast read · " + FS.got + (FS.total > 0 ? " of " + FS.total : "") + " rows · " + (FS.heads || []).length + " columns" });
+          else if (FS.pk) { X.heads = FS.heads; X.rows = []; S.lf = FS.pk.notes; S.pkd = FS.pk; S.total = FS.total > 0 ? FS.total : FS.got; save(S); if (FS.pk.err) return fin("err", "The rows couldn't be packed: " + FS.pk.err); if (!FS.pk.n && FS.got) return fin("err", "vWork has " + FS.got + " rows for this period, but none of " + (wants(f, "product").join(", ") || "your filters")); return fin("done", "⚡ Read all " + FS.got + (FS.total > 0 && FS.total !== FS.got ? " of " + FS.total : "") + " rows · " + X.heads.length + " columns" + (FS.pk.rm ? " · " + FS.pk.rm + " rows outside the filters removed" : "") + (FS.trunc ? " · stopped at " + ROWMAX + " rows" : "")); }
           else { X.heads = FS.heads; X.sum = FS.sum || null; var LF = localFilter(FS.heads, FS.rows, f, S.pk); X.rows = LF.rows; S.lf = LF.notes; X.trunc = !!FS.trunc; S.total = FS.sum ? FS.sum.total : LF.rows.length < FS.rows.length ? LF.rows.length : FS.total > 0 ? FS.total : FS.rows.length; save(S); var nAll = FS.kp ? FS.got : FS.sum ? FS.sum.total : FS.rows.length, cut0 = FS.sum ? (FS.kp ? nAll - FS.sum.total : 0) : nAll - X.rows.length, n1 = FS.sum ? FS.sum.total : X.rows.length; if (!n1 && nAll) return fin("err", "vWork has " + nAll + " rows for this period, but none of " + (wants(f, "product").join(", ") || "your filters")); return fin("done", "⚡ Read all " + nAll + (FS.total > 0 && FS.total !== nAll ? " of " + FS.total : "") + " rows" + (FS.sum ? " (first " + X.rows.length + " in full detail, all in the analysis)" : "") + " · " + X.heads.length + " columns" + (cut0 > 0 ? " · " + n1 + " match your filters" + (FS.kp ? " (vWork didn't take " + FS.kp.map(function (k) { return LBL[k]; }).join(", ") + ": the BI app kept the right rows)" : "") : "") + (S.pk && S.pk.length ? " · Select product: " + pkTxt(S.pk) : "") + (FS.miss ? " (" + FS.miss + " pages didn't answer — read again)" : "") + (FS.samePage ? " (vWork sent only one page)" : "") + (FS.byDay ? " · read day by day (" + FS.days + " days)" : "") + (FS.capDays && FS.capDays.length ? " · ⚠ vWork stopped at 50,000 on " + FS.capDays.join(", ") : "") + (X.trunc ? " (limit of 1,000,000 rows — narrow the dates)" : "")); }
         }
         if (!S.slow && !W.__biEvdReq && since() >= 1) {   // the period on the screen had no rows: vWork's request is known all the same — the right dates are put on it
