@@ -165,9 +165,9 @@
   // ---------- 📦 packing in the page (an uploaded export of lakhs of rows) and opening a packed read ----------
   function lgOpen(run) { return LOGX.dec(run.cx).then(function (X) { run.X = X; run.rows = run.rows || []; var keep = {}; (run.cx.det || []).forEach(function (d) { d.b.forEach(function (i) { keep[i] = 1; }); }); run.cx.blk = run.cx.blk.map(function (b, i) { return keep[i] ? b : ""; }); return run; }); }
   function lgPack(src, heads, rows, from) {   // portal rows (an export file) → packed read
-    var M = lgHeadsMap(heads, rows.slice(from || 0, 400)), E = new LOGX.Enc(src), at = function (r, i) { return i >= 0 ? r[i] || "" : ""; };
-    for (var i = from || 0; i < rows.length; i++) { var r = rows[i], d = null; if (M.dur >= 0) { var dv = parseFloat(String(r[M.dur] == null ? "" : r[M.dur]).replace(/[^\d.]/g, "")); if (!isNaN(dv)) d = M.durMs ? dv / 1000 : dv; } else if (M.rt >= 0) { var t1 = lgDtMs(r[M.durTime >= 0 ? M.durTime : M.time]), t2 = lgDtMs(r[M.rt]); if (t2 >= t1) d = (t2 - t1) / 1000; } E.add({ imei: at(r, M.imei), partner: at(r, M.partner), api: at(r, M.api), time: normT(at(r, M.time)), req: at(r, M.req), res: at(r, M.res), dur: d }); }
-    return E.done();
+    var M = lgHeadsMap(heads, rows.slice(from || 0, 400)), E = new LOGX.Enc(src), B = [], at = function (r, i) { return i >= 0 ? r[i] || "" : ""; };
+    for (var i = from || 0; i < rows.length; i++) { var r = rows[i], d = null; if (M.dur >= 0) { var dv = parseFloat(String(r[M.dur] == null ? "" : r[M.dur]).replace(/[^\d.]/g, "")); if (!isNaN(dv)) d = M.durMs ? dv / 1000 : dv; } else if (M.rt >= 0) { var t1 = lgDtMs(r[M.durTime >= 0 ? M.durTime : M.time]), t2 = lgDtMs(r[M.rt]); if (t2 >= t1) d = (t2 - t1) / 1000; } B.push({ imei: at(r, M.imei), partner: at(r, M.partner), api: at(r, M.api), time: normT(at(r, M.time)), req: at(r, M.req), res: at(r, M.res), dur: d }); if (B.length >= 2000) { E.feed(B); B = []; } }
+    E.feed(B); return E.done();
   }
   // ---------- ⬇ Excel of any size: rows are written and compressed piece by piece (70 lakh rows stay out of memory) ----------
   var CRCT = null; function crcBig(c, u) { if (!CRCT) { CRCT = new Uint32Array(256); for (var i = 0; i < 256; i++) { var v = i; for (var k = 0; k < 8; k++) v = v & 1 ? (v >>> 1) ^ 0xEDB88320 : v >>> 1; CRCT[i] = v >>> 0; } } for (var j = 0; j < u.length; j++) c = CRCT[(c ^ u[j]) & 255] ^ (c >>> 8); return c; }

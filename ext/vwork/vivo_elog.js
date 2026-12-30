@@ -10,22 +10,26 @@
 /* 📜 API log rows — one shared piece of code for the readers inside vWork / the IMEI Query System and for the BI tool (tools/pages/build.py puts it
    into vivo_elog.js, vivo_ilog.js and prodperm.html). one(): status + the error text EXACTLY as the portal's Response shows it. enc / dec: up to
    70 lakh rows packed small (columns + dictionaries, gzip), with the whole Request / Response kept for the failed rows first. */
-var LOGX = (function () {
+var LOGX = (function LXF() {
   "use strict";
   var MK = ["errorMessage", "errorMsg", "errMsg", "errormessage", "ErrorMessage", "message", "Message", "msg", "Msg", "localizedMessage", "exceptionMessage", "detailMessage", "error_description", "faultstring", "reason", "Reason", "remark", "description", "error"], CK = ["errorCode", "errCode", "error_code", "ErrorCode", "subCode", "bizCode"];
-  function clean(v) { return String(v == null ? "" : v).replace(/\s+/g, " ").trim(); }
+  var WS = /\s/, WSG = /\s+/g; function clean(v) { var s = v == null ? "" : typeof v === "string" ? v : String(v); return WS.test(s) ? s.replace(WSG, " ").trim() : s; }   // ⚡ no space in it: nothing to change
   function junk(v) { return !v || /^(null|undefined|nil|none|true|false|\{\}|\[\]|-|0|200|ok|success(ful(ly)?)?|request success|operation success(ful)?|成功|操作成功|请求成功)[.!]?$/i.test(v); }
   function pj(v) { if (v == null) return null; if (typeof v === "object") return v; var t = String(v).trim(); if (!/^[\[{"]/.test(t)) return null; try { var o = JSON.parse(t); if (typeof o === "string" && /^\s*[\[{]/.test(o)) { try { o = JSON.parse(o); } catch (e) { } } return o && typeof o === "object" ? o : null; } catch (e) { return null; } }
   function deep(o, k, d) { if (!o || typeof o !== "object" || (d || 0) > 5) return undefined; if (k in o && o[k] != null && o[k] !== "") return o[k]; for (var x in o) { if (/stack|trace/i.test(x)) continue; var v = deep(o[x], k, (d || 0) + 1); if (v !== undefined) return v; } return undefined; }
+  // ⚡ the same as deep(o, k) for every key of K, in ONE walk (the same order: a node's own key first, then its children; "stack"/"trace" skipped; 6 levels)
+  var STK = /stack|trace/i, SKC = new Map(); function skip(x) { var v = SKC.get(x); if (v === undefined) { v = STK.test(x); if (SKC.size < 5000) SKC.set(x, v); } return v; }
+  function deepAll(o, K, KS) { var F = Object.create(null), left = K.length; (function rec(o, d) { if (!o || typeof o !== "object" || d > 5) return; var x, v; for (x in o) if (KS.has(x) && !(x in F)) { v = o[x]; if (v != null && v !== "") { F[x] = v; left--; } } if (!left) return; for (x in o) { if (skip(x)) continue; rec(o[x], d + 1); if (!left) return; } })(o, 0); return F; }
   function un(s) { return String(s).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&amp;/g, "&"); }
   function unj(s) { try { return JSON.parse('"' + s.replace(/\\$/, "") + '"'); } catch (e) { return s; } }
+  var JS0 = /^\s*[\[{]/, MKS = new Set(MK), ST2 = /stack|^trace/i, SK2 = new Map(); function skip2(x) { var v = SK2.get(x); if (v === undefined) { v = ST2.test(x); if (SK2.size < 5000) SK2.set(x, v); } return v; }
   // every message the response carries, word for word (top level first, repeated ones once)
   function msgs(t, o) {
     var out = [], add = function (v) { if (v && typeof v === "object") return; v = clean(v); if (!junk(v) && out.indexOf(v) < 0) out.push(v); };
-    if (o) (function walk(x, d) {
-      if (!x || typeof x !== "object" || d > 6) return; if (Array.isArray(x)) { x.slice(0, 5).forEach(function (y) { walk(y, d + 1); }); return; }
-      MK.forEach(function (k) { if (k in x) { var v = x[k]; if (typeof v === "string" && /^\s*[\[{]/.test(v)) { var j = pj(v); if (j) return walk(j, d + 1); } add(v); } });
-      Object.keys(x).forEach(function (k) { if (/stack|^trace/i.test(k)) return; var v = x[k]; if (v && typeof v === "object") walk(v, d + 1); else if (typeof v === "string" && v.length > 20 && /^\s*[\[{]/.test(v) && MK.indexOf(k) < 0) { var j = pj(v); if (j) walk(j, d + 1); } });
+    if (o) (function walk(x, d) {   // ⚡ plain loops, the same order as before
+      if (!x || typeof x !== "object" || d > 6) return; var i, k, v, j; if (Array.isArray(x)) { for (i = 0; i < x.length && i < 5; i++) walk(x[i], d + 1); return; }
+      var ks = Object.keys(x), hit = false; for (i = 0; i < ks.length && !hit; i++) hit = MKS.has(ks[i]); for (i = 0; hit && i < MK.length; i++) { k = MK[i]; if (k in x) { v = x[k]; if (typeof v === "string" && JS0.test(v)) { j = pj(v); if (j) { walk(j, d + 1); continue; } } add(v); } }
+      for (i = 0; i < ks.length; i++) { k = ks[i]; if (skip2(k)) continue; v = x[k]; if (v && typeof v === "object") walk(v, d + 1); else if (typeof v === "string" && v.length > 20 && JS0.test(v) && !MKS.has(k)) { j = pj(v); if (j) walk(j, d + 1); } }
     })(o, 0);
     else {
       var s = String(t || ""), m, rx = /["']?(errorMessage|errorMsg|errMsg|message|msg|localizedMessage|exceptionMessage|detailMessage|reason|remark|description)["']?\s*[:=]\s*"((?:[^"\\]|\\.)*)/gi;
@@ -35,7 +39,9 @@ var LOGX = (function () {
     }
     return out;
   }
-  function soapNum(t, keys) { var m = String(t || "").match(new RegExp('["\']?\\b(' + keys + ')\\b["\']?\\s*[:=>]\\s*["\']?(-?\\d+)', "i")); return m ? m[2] : null; }
+  var RXC = new Map(); function rx(src, fl) { var k = fl + src, r = RXC.get(k); if (!r) { r = new RegExp(src, fl); RXC.set(k, r); } return r; }   // ⚡ the same pattern is made once
+  function soapNum(t, keys) { var m = String(t || "").match(rx('["\']?\\b(' + keys + ')\\b["\']?\\s*[:=>]\\s*["\']?(-?\\d+)', "i")); return m ? m[2] : null; }
+  var DKS = ["code", "processStatus", "@type"].concat(CK, ["imei", "IMEI", "model", "modelName", "productName", "dealerCode", "retailerCode"]), DKSS = new Set(DKS);
   var UNB = /^(updateimeiinfo|unblockimei|unflag\w*|updateimeiflag\d*|releaseinstallment)$/i;
   var REQ = { queryInstallment: ["companyName", "imei", "modelName", "dealerCode"], processInstallment: ["companyName", "imei", "modelName", "scheme", "financeAmount", "dealerCode"], releaseInstallment: ["companyName", "imei"], queryTradeIn: ["companyName", "imei"], processTradeIn: ["companyName", "imei", "oldPhoneBrand", "oldPhoneModel", "modelName", "dealerCode"], processTradeInRetail: ["companyName", "imei", "oldPhoneBrand", "oldPhoneModel", "modelName", "dealerCode"], processServiceProtection: ["companyName", "imei", "dealerCode"], processBuyback: ["companyName", "imei", "modelName"], studentAuthentication: ["imei", "isRocketIdAuthenticated", "companyName"], enterpriseDiscount: ["imei"] };
   function luhn(s) { var t = 0; for (var i = 0; i < s.length; i++) { var n = +s[s.length - 1 - i]; if (i % 2) { n *= 2; if (n > 9) n -= 9; } t += n; } return t % 10 === 0; }
@@ -47,14 +53,15 @@ var LOGX = (function () {
     var M = res ? msgs(res, a) : [];
     if (src === "old") {
       if (!x.imei) x.imei = clean(q.strIMEI || q.strIMEINo || q.imei || q.IMEI || q.strImei || ""); if (!x.partner || x.partner === "服务商") x.partner = clean(q.strUID || q.userID || q.companyName || x.partner);
-      if (!x.imei || !x.partner) { var gx = function (k) { var m = req.match(new RegExp("<" + k + "\\b[^>]*>([^<]*)<", "i")) || req.match(new RegExp("\\b" + k + "\\s*[:=]\\s*\"?([^\",;&}]+)", "i")); return m ? clean(un(m[1])) : ""; }; x.imei = x.imei || gx("strIMEINo") || gx("strIMEI") || gx("IMEINo") || gx("imei"); x.partner = x.partner || gx("strUID") || gx("userID"); }
+      if (!x.imei || !x.partner) { var gx = function (k) { var m = req.match(rx("<" + k + "\\b[^>]*>([^<]*)<", "i")) || req.match(rx("\\b" + k + "\\s*[:=]\\s*\"?([^\",;&}]+)", "i")); return m ? clean(un(m[1])) : ""; }; x.imei = x.imei || gx("strIMEINo") || gx("strIMEI") || gx("IMEINo") || gx("imei"); x.partner = x.partner || gx("strUID") || gx("userID"); }
       var unb = UNB.test(api), sn = soapNum(res, "Status|ResponseCode|ReturnCode|ResultCode|Result|Flag|State"), cn = soapNum(res, "code"); x.code = sn != null ? "Status " + sn : cn != null ? "code " + cn : "";
       if (!res) x.st = "nores"; else if (sn === "-1") x.st = "fail"; else if (sn != null) x.st = sn === (unb ? "0" : "1") ? "ok" : "fail";
       else if (cn != null) x.st = cn === "200" || (cn === "0" && (/success|成功/i.test(res) || !M.length)) ? "ok" : "fail"; else x.st = /success|成功/i.test(res) ? "ok" : /fail|error|exception|失败|invalid|already/i.test(res) ? "fail" : "nores";
       x.model = clean(q.model || q.strModel || q.ModelName || q.modelName || "").slice(0, 60); x.dealer = clean(q.dealerCode || q.dealercode || q.strDealerCode || q.RetailerCode || "").slice(0, 40);
     } else {
-      if (!x.imei) x.imei = clean(q.imei || q.IMEI || q.imei1 || (a && (deep(a, "imei") || deep(a, "IMEI"))) || "").replace(/\D/g, "") || x.imei;
-      var code = a ? deep(a, "code") : undefined, ps = a ? deep(a, "processStatus") : undefined, typ = a ? clean(deep(a, "@type")) : "", bad = /exception|error|throwable/i.test(typ), ec = ""; if (a) CK.some(function (k) { var v = deep(a, k); if (v != null && typeof v !== "object" && !junk(clean(v))) { ec = clean(v); return true; } return false; });
+      var DA = a ? deepAll(a, DKS, DKSS) : Object.create(null);   // ⚡ one walk of the response for every field below (was one walk per field)
+      if (!x.imei) x.imei = clean(q.imei || q.IMEI || q.imei1 || (a && (DA.imei || DA.IMEI)) || "").replace(/\D/g, "") || x.imei;
+      var code = a ? DA.code : undefined, ps = a ? DA.processStatus : undefined, typ = a ? clean(DA["@type"]) : "", bad = /exception|error|throwable/i.test(typ), ec = ""; if (a) CK.some(function (k) { var v = DA[k]; if (v != null && typeof v !== "object" && !junk(clean(v))) { ec = clean(v); return true; } return false; });
       if (!a && res) { var mc = res.match(/"(?:errorCode|errCode)"\s*:\s*"?([\w.-]+)/i); if (mc && !junk(mc[1])) ec = mc[1]; var m2 = res.match(/"code"\s*:\s*"?(-?\w+)/i); if (m2) code = m2[1]; var m3 = res.match(/"processStatus"\s*:\s*"?(true|false)/i); if (m3) ps = m3[1] === "true"; }
       if (ps === "true") ps = true; if (ps === "false") ps = false; x.ec = ec; x.code = code == null ? "" : clean(code);
       if (!res) x.st = "nores";
@@ -68,7 +75,7 @@ var LOGX = (function () {
         if ("dealerCode" in q && /\s/.test(String(q.dealerCode))) { why.push("dealerCode has spaces"); fix.push("Trim dealerCode"); side = "partner"; }
         if ("erpCode" in q && api === "processServiceProtection") { why.push("erpCode is no longer accepted"); fix.push("Remove erpCode, send dealerCode"); }
       }
-      x.model = clean(q.model || q.modelName || q.productName || q.productModel || (a && (deep(a, "model") || deep(a, "modelName") || deep(a, "productName"))) || "").slice(0, 60); x.dealer = clean(q.dealerCode || q.retailerCode || q.storeCode || (a && (deep(a, "dealerCode") || deep(a, "retailerCode"))) || "").slice(0, 40);
+      x.model = clean(q.model || q.modelName || q.productName || q.productModel || (a && (DA.model || DA.modelName || DA.productName)) || "").slice(0, 60); x.dealer = clean(q.dealerCode || q.retailerCode || q.storeCode || (a && (DA.dealerCode || DA.retailerCode)) || "").slice(0, 40);
     }
     if (x.imei && !/^\d{15}$/.test(x.imei)) { why.push("IMEI is not 15 digits"); fix.push("Send the 15-digit IMEI 1"); side = "partner"; } else if (/^\d{15}$/.test(x.imei) && !luhn(x.imei)) { why.push("IMEI fails the check digit (typing mistake?)"); fix.push("Correct the IMEI"); side = "partner"; }
     x.nt = why.length ? why.join(" · ") + "¦" + fix.join(" · ") + "¦" + side : "";
@@ -91,16 +98,31 @@ var LOGX = (function () {
     DIC.forEach(function (k) { D[k] = new Map([["", 0]]); N[k] = [""]; }); S.n = 0; S.ok = 0; S.fail = 0;
     var dx = function (k, v) { v = v || ""; var i = D[k].get(v); if (i != null) return i; if (N[k].length >= CAPD[k]) { v = "(other)"; i = D[k].get(v); if (i != null) return i; } i = N[k].length; N[k].push(v); D[k].set(v, i); return i; };
     var flush = function () { if (!buf.length) return; var b = buf; buf = []; q = q.then(function () { return gz(JSON.stringify(b)); }).then(function (u) { det.push({ ix: b.map(function (z) { return z[0]; }), s: b64p(u) }); }); };
-    S.add = function (r) {   // r = { imei, partner, api, time, req, res, dur }
+    S.q = 0; var wait = new Set();   // q = rows taken in (some may still be in a worker); wait = batches still in the workers
+    S.feed = function (L) {   // ⚡ many rows at once: one() runs in the background workers (several processor cores), the columns are filled here
+      if (!L.length) return; S.q += L.length; var P = L.length >= 200 ? pool() : null; if (!P || P.load() > 150000) { for (var i = 0; i < L.length; i++) S.add(L[i]); return; }   // the workers are busy enough: this batch is worked out here (keeps the memory small)
+      var A = new Array(L.length); for (var j = 0; j < L.length; j++) { var r = L[j]; A[j] = [r.imei, r.partner, r.api, r.req, r.res, r.time]; }
+      var w = P.run(src, A, L.length).then(function (X) { for (var i = 0; i < L.length; i++) addY(L[i], X[i]); }, function () { for (var i = 0; i < L.length; i++) S.add(L[i]); });   // no worker: the same work here
+      wait.add(w); w.then(function () { wait.delete(w); });
+    };
+    var addY = function (r, y) {   // y = [imei, st, partner, error/message, code, errorCode, model, dealer, notes, time (s), API, IMEI number, IMEI kept as text]
       var i = S.n % B0; if (!i) { cur = {}; COL.forEach(function (c) { cur[c[0]] = new c[1](B0); }); CH.push(cur); }
-      var x = one(src, r), n = S.n++, im = /^\d{1,15}$/.test(x.imei) ? +x.imei : 0; if (!im || String(im) !== x.imei) xi[n] = x.imei;
+      var n = S.n++, st = y[1], f = st === "fail"; if (y[12]) xi[n] = y[0];
+      cur.im[i] = y[11]; cur.t[i] = y[9]; cur.st[i] = st === "ok" ? 0 : f ? 1 : 2; cur.du[i] = r.dur == null || isNaN(r.dur) ? 65535 : Math.min(65534, Math.round(r.dur * 100)); if (st === "ok") S.ok++; else if (f) S.fail++;
+      cur.p[i] = dx("p", y[2]); cur.a[i] = dx("a", y[10]); cur.e[i] = dx("e", y[3]); cur.c[i] = dx("c", y[4]); cur.k[i] = dx("k", y[5]); cur.m[i] = dx("m", y[6]); cur.d[i] = dx("d", y[7]); cur.nt[i] = dx("nt", y[8]);
+      if (sz < MB && (st === "ok" ? dO < MO : dF < MF)) { var a = String(r.req || "").slice(0, 12000), b = String(r.res || "").slice(0, 20000); sz += a.length + b.length; if (st === "ok") dO++; else dF++; buf.push([n, a, b]); if (buf.length >= 1000) flush(); }
+    };
+    S.add = function (r, x0) {   // r = { imei, partner, api, time, req, res, dur }; x0 = one()'s answer already worked out (by a worker)
+      if (S.q < S.n + 1) S.q = S.n + 1;
+      var i = S.n % B0; if (!i) { cur = {}; COL.forEach(function (c) { cur[c[0]] = new c[1](B0); }); CH.push(cur); }
+      var x = x0 || one(src, r), n = S.n++, im = /^\d{1,15}$/.test(x.imei) ? +x.imei : 0; if (!im || String(im) !== x.imei) xi[n] = x.imei;
       cur.im[i] = im; cur.t[i] = secs(r.time); cur.st[i] = x.st === "ok" ? 0 : x.st === "fail" ? 1 : 2; cur.du[i] = r.dur == null || isNaN(r.dur) ? 65535 : Math.min(65534, Math.round(r.dur * 100)); if (x.st === "ok") S.ok++; else if (x.st === "fail") S.fail++;
       cur.p[i] = dx("p", x.partner); cur.a[i] = dx("a", clean(r.api)); cur.e[i] = dx("e", x.st === "fail" ? x.err : x.msg || ""); cur.c[i] = dx("c", x.code); cur.k[i] = dx("k", x.ec); cur.m[i] = dx("m", x.model); cur.d[i] = dx("d", x.dealer); cur.nt[i] = dx("nt", x.nt);
       if (sz < MB && (x.st === "ok" ? dO < MO : dF < MF)) { var a = String(r.req || "").slice(0, 12000), b = String(r.res || "").slice(0, 20000); sz += a.length + b.length; if (x.st === "ok") dO++; else dF++; buf.push([n, a, b]); if (buf.length >= 1000) flush(); }
     };
     S.done = function () {   // the columns go into gzip piece by piece (no second copy of 70 lakh rows), each piece freed once it is in
-      flush();
-      return q.then(function () {
+      var all = function () { return wait.size ? Promise.all(Array.from(wait)).then(all) : Promise.resolve(); };   // every batch still in a worker first
+      return all().then(function () { flush(); return q; }).then(function () {
         var n = S.n, L = []; COL.forEach(function (c) { var left = n; CH.forEach(function (h) { var k = Math.min(B0, left); if (k > 0) { L.push([h, c[0], k * c[1].BYTES_PER_ELEMENT]); left -= k; } }); }); CH = [];
         var j = 0, rs = new ReadableStream({ pull: function (ct) { if (j >= L.length) return ct.close(); var x = L[j]; L[j++] = null; var a = x[0][x[1]]; x[0][x[1]] = null; ct.enqueue(new Uint8Array(a.buffer, 0, x[2])); } });
         return new Response(rs.pipeThrough(new CompressionStream("gzip"))).arrayBuffer().then(function (b) { return new Uint8Array(b); });
@@ -109,6 +131,24 @@ var LOGX = (function () {
         var h = { v: 1, src: src, n: S.n, ok: S.ok, fail: S.fail, cols: part(L[0]), dict: part(L[1]), det: det.map(function (d) { return { b: part(d.s), lo: d.ix[0], hi: d.ix[d.ix.length - 1], n: d.ix.length }; }), nf: dF, no: dO }; h.blk = blk; return h;
       });
     };
+  }
+  // ⚡ worker pool: one() for big batches on the other processor cores (this same code inside each worker). Where the page doesn't allow workers
+  // (its security rules, an old phone) or one stops answering, the rows are worked out here as before — never lost, never counted twice.
+  var PL = null;
+  function pool() {
+    if (PL !== null) return PL || null; PL = false;
+    try {
+      if (typeof Worker !== "function" || typeof Blob !== "function" || typeof URL === "undefined" || !URL.createObjectURL || typeof navigator === "undefined") return null;
+      var nc = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)), code = "var LOGX=(" + LXF.toString() + ")();onmessage=function(e){var d=e.data,L=d.L,o=new Array(L.length);for(var i=0;i<L.length;i++){var r=L[i],x=LOGX.one(d.s,{imei:r[0],partner:r[1],api:r[2],req:r[3],res:r[4]}),im=/^\\d{1,15}$/.test(x.imei)?+x.imei:0;o[i]=[x.imei,x.st,x.partner,x.st==='fail'?x.err:x.msg||'',x.code,x.ec,x.model,x.dealer,x.nt,LOGX.secs(r[5]),LOGX.clean(r[2]),im,!im||String(im)!==x.imei?1:0];}postMessage({id:d.id,o:o});};";
+      var u = URL.createObjectURL(new Blob([code], { type: "text/javascript" })), WK = [], wt = new Map(), id = 0, rr = 0, dead = false, rows = 0, last = 0, dog = 0, quiet = 0, ans = false;
+      var kill = function () { if (dead) return; dead = true; clearInterval(dog); WK.forEach(function (w) { try { w.terminate(); } catch (e) { } }); try { URL.revokeObjectURL(u); } catch (e) { } var C = Array.from(wt.values()); wt.clear(); rows = 0; C.forEach(function (c) { c[1]("pool"); }); };
+      dog = setInterval(function () {   // a worker that stops answering for 30 s: the rest is worked out here · 30 s with nothing to do: the workers are closed (made again when needed)
+        if (wt.size && Date.now() - last > (ans ? 30000 : 8000)) { kill(); PL = false; } else if (!wt.size && ++quiet >= 6) { kill(); PL = null; } else if (wt.size) quiet = 0;
+      }, 5000);
+      for (var i = 0; i < nc; i++) { var w = new Worker(u); w.onmessage = function (e) { last = Date.now(); ans = true; var c = wt.get(e.data.id); if (!c) return; wt.delete(e.data.id); rows -= c[2]; c[0](e.data.o); }; w.onerror = function (e) { try { e.preventDefault(); } catch (x) { } kill(); PL = false; }; WK.push(w); }
+      PL = { load: function () { return rows; }, run: function (s, L, n) { if (dead) return Promise.reject("pool"); return new Promise(function (res, rej) { var k = ++id; if (!wt.size) last = Date.now(); wt.set(k, [res, rej, n]); rows += n; try { WK[rr++ % WK.length].postMessage({ id: k, s: s, L: L }); } catch (e) { kill(); PL = false; } }); } };
+      return PL;
+    } catch (e) { PL = false; return null; }
   }
   // packed → fast access: X.n, X.t[i] …, X.str(k, i), X.imei(i), X.time(i), X.det(i) → Promise([request, response]) (null when it wasn't kept)
   function unz(L, put) {   // blocks (each 1,400,000 characters = whole bytes) → gunzip, handed out piece by piece
@@ -133,7 +173,7 @@ var LOGX = (function () {
       return X;
     });
   }
-  return { one: one, msgs: msgs, Enc: Enc, dec: dec, can: can, secs: secs, tstr: tstr, pj: pj, REQ: REQ, luhn: luhn };
+  return { pool: function () { return !!pool(); }, clean: clean, one: one, msgs: msgs, Enc: Enc, dec: dec, can: can, secs: secs, tstr: tstr, pj: pj, REQ: REQ, luhn: luhn };
 })();
   /*@@LOGXEND*/
   var W = window, D0 = document, KEY = "__bielog";
@@ -300,7 +340,7 @@ var LOGX = (function () {
       try {
         var x = new w.XMLHttpRequest(); x.open(rq.method || "GET", r.url, true); x.withCredentials = true;
         Object.keys(rq.headers || {}).forEach(function (k) { try { x.setRequestHeader(k, rq.headers[k]); } catch (e) { } });
-        x.timeout = 60000; x.onload = function () { try { var j = JSON.parse(x.responseText); res({ arr: findArr(j) || [], total: totalIn(j) }); } catch (e) { rej("parse"); } };
+        x.timeout = 90000; x.onload = function () { try { var j = JSON.parse(x.responseText); res({ arr: findArr(j) || [], total: totalIn(j) }); } catch (e) { rej("parse"); } };
         x.onerror = x.ontimeout = function () { rej("net"); }; x.send(r.body);
       } catch (e) { rej("send"); }
     });
@@ -373,12 +413,19 @@ var LOGX = (function () {
     });
     return out;
   }
+  function tIn(t0) { var s = Math.round((Date.now() - (t0 || Date.now())) / 1000); return " · in " + (s >= 60 ? Math.floor(s / 60) + " min " + (s % 60) + " s" : s + " s"); }   // ⏱ how long the read took
   function startFast(heads, screen) {
-    var rq = W.__biElogReq, F = W.__biElogFast = { on: 1, done: 0, err: "", rows: [], heads: heads, total: rq.total, got: 0 };
-    var SZ = 1000, PAR = 6, pages = {}, size = 0, km = null;
+    var rq = W.__biElogReq, F = W.__biElogFast = { on: 1, done: 0, err: "", rows: [], heads: heads, total: rq.total, got: 0, t0: Date.now() };
+    var SZ = BIGOK ? 5000 : 1000, PAR = 6, pages = {}, size = 0, km = null;   // ⚡ big reads ask vWork for 5,000 rows a page (vWork may answer fewer: then its own page size is used)
     var TF = {}, DK = null;   // ⏱ response time = vWork's responseTime − requestTime, worked out on every row
-    var toRows = function (arr) { return arr.map(function (o) { return km.map(function (k, i) { if (k === "__dur") { var q1 = naive(o[DK.q]), q2 = naive(o[DK.r]); return isNaN(q1) || isNaN(q2) ? "" : String(+((q2 - q1) / 1000).toFixed(3)); } var v = k ? o[k] : ""; if (TF[i]) { var nv = naive(o[TF[i].k]); v = isNaN(nv) ? v : fmtN(nv + TF[i].off * 60000); } else if (/time/i.test(heads[i]) && v != null) { var t0 = Object.keys(TF)[0], nv2 = naive(v); v = !isNaN(nv2) && /^\d{12,13}$/.test(String(v)) ? (function (ms) { return fmtN(ms) + "." + ("00" + (ms % 1000)).slice(-3); })(nv2 + (t0 != null ? TF[t0].off * 60000 : 0)) : /^-?\d+(\.\d+)?$/.test(String(v).trim()) && +v < 1e11 ? v : fmtT(v); } return cutF(sval(v), /request\s*param|^request/i.test(heads[i]) ? 6000 : /response\s*param|^response\b(?!\s*time)/i.test(heads[i]) ? 12000 : 300); }); }); };
-    callList(rq, 1, SZ).then(function (a) {
+    var CC = null, toRows = function (arr) {   // ⚡ what each column needs is worked out once (not on every row); a time equal to the row before is not worked out again
+      if (!CC || CC.n !== km.length || CC.tf !== TF) { var t0 = Object.keys(TF)[0], o0 = t0 != null ? TF[t0].off * 60000 : 0; CC = km.map(function (k, i) { return { k: k, d: k === "__dur", f: TF[i] || null, tm: /time/i.test(heads[i]), o0: o0, cut: /request\s*param|^request/i.test(heads[i]) ? 6000 : /response\s*param|^response\b(?!\s*time)/i.test(heads[i]) ? 12000 : 300, lv: undefined, lo: "" }; }); CC.n = km.length; CC.tf = TF; }
+      var n = arr.length, nc = CC.length, R = new Array(n), i, j, o, c, v, x; for (i = 0; i < n; i++) { o = arr[i]; x = new Array(nc); for (j = 0; j < nc; j++) { c = CC[j];
+        if (c.d) { var q1 = naive(o[DK.q]), q2 = naive(o[DK.r]); x[j] = isNaN(q1) || isNaN(q2) ? "" : String(+((q2 - q1) / 1000).toFixed(3)); continue; }
+        v = c.k ? o[c.k] : ""; if (c.f) { var tv = o[c.f.k]; if (tv === c.lv && tv !== undefined) { x[j] = c.lo; continue; } var nv = naive(tv); v = isNaN(nv) ? v : fmtN(nv + c.f.off * 60000); v = cutF(sval(v), c.cut); if (isNaN(nv)) c.lv = undefined; else { c.lv = tv; c.lo = v; } x[j] = v; continue; }
+        else if (c.tm && v != null) { var nv2 = naive(v); v = !isNaN(nv2) && /^\d{12,13}$/.test(String(v)) ? (function (ms) { return fmtN(ms) + "." + ("00" + (ms % 1000)).slice(-3); })(nv2 + c.o0) : /^-?\d+(\.\d+)?$/.test(String(v).trim()) && +v < 1e11 ? v : fmtT(v); }
+        x[j] = cutF(sval(v), c.cut); } R[i] = x; } return R; };
+    callList(rq, 1, SZ).catch(function (e) { if (SZ === 1000) throw e; SZ = 1000; return callList(rq, 1, SZ); }).then(function (a) {
       if (!a.arr.length) { F.err = "empty"; return; }
       var tot = a.total >= 0 ? a.total : rq.total; if (a.arr.length < SZ && tot > a.arr.length) SZ = a.arr.length;   // the service caps the page size
       km = keyMap(heads, screen, a.arr); try { TF = timeFix(heads, screen, a.arr); F.timeFix = TF; } catch (e) { TF = {}; }
@@ -455,11 +502,13 @@ var LOGX = (function () {
   }
   function bigRead(F, rq, toRows, SZ, tot, first, noDates) {
     var H = F.heads.map(function (h) { return String(h).toLowerCase(); }), ix = function (re) { return H.findIndex(function (h) { return re.test(h); }); }, I = { im: ix(/^imei/), co: ix(/company|partner/), api: ix(/^api/), t: ix(/request\s*time/), rq: ix(/request\s*param|^request$/), rs: ix(/response\s*param|^response$/), du: ix(/^response time \(s\)$/) };
-    var E = new LOGX.Enc("new", EO), RG = noDates ? null : rangeOf(rq), Q = [], live = 0, PAR = 10, LIM = 9000, ended = 0; F.big = 1; F.total = tot; F.got = 0; F.miss = 0; F.cuts = 0;
-    var add = function (R) { for (var i = 0; i < R.length; i++) { if (E.n >= ROWMAX) { F.trunc = 1; break; } var r = R[i]; E.add({ imei: r[I.im], partner: r[I.co], api: r[I.api], time: r[I.t], req: r[I.rq], res: r[I.rs], dur: I.du >= 0 && r[I.du] !== "" ? +r[I.du] : null }); } F.got = E.n; if (F.got > F.total) F.total = F.got; };
+    var E = new LOGX.Enc("new", EO), RG = noDates ? null : rangeOf(rq), Q = [], live = 0, PAR = 16, LIM = 9000, TG = SZ >= 2500 ? Math.floor(SZ * 0.8) : 6000, ended = 0; F.big = 1; F.total = tot; F.got = 0; F.miss = 0; F.cuts = 0;   // ⚡ 16 calls at a time; a time piece aims at one page
+    // ⚡ how many time pieces: by the count when vWork gives it, else (vWork stopped counting at 10,000) by how many seconds one full page of the newest rows covers
+    var cutN = function (tt, R, a, b) { var ex = tt > 0 && tt % 10000 !== 0, est = tt > 0 ? tt : 0; if (!ex && R && R.length >= SZ && I.t >= 0) { var t1 = LOGX.secs(R[0][I.t]), t2 = LOGX.secs(R[R.length - 1][I.t]); if (t1 && t2) est = Math.max(est, SZ * (b - a + 1) / (Math.abs(t1 - t2) + 1)); } return Math.max(2, Math.min(ex ? 400 : 64, Math.ceil(est / TG))); };
+    var add = function (R) { var L = [], m = Math.min(R.length, Math.max(0, ROWMAX - E.q)); if (m < R.length) F.trunc = 1; for (var i = 0; i < m; i++) { var r = R[i]; L.push({ imei: r[I.im], partner: r[I.co], api: r[I.api], time: r[I.t], req: r[I.rq], res: r[I.rs], dur: I.du >= 0 && r[I.du] !== "" ? +r[I.du] : null }); } E.feed(L); F.got = E.q; if (F.got > F.total) F.total = F.got; };   // ⚡ the whole page at once (worked out on the other processor cores when the page allows it)
     var pages = function (r1, n, from) { for (var p = Math.ceil(Math.min(n, ROWMAX) / SZ); p >= (from || 2); p--) Q.push({ rq: r1, pg: p }); };
     var finish = function () { if (ended) return; ended = 1; E.done().then(function (h) { F.cx = h; F.total = Math.max(F.total, E.n); F.nOk = E.ok; F.nFail = E.fail; F.done = 1; }, function (e) { F.err = "pack: " + String(e && e.message || e); F.done = 1; }); };
-    var work = function () { while (live < PAR && Q.length && !F.stop && E.n < ROWMAX) { live++; run(Q.pop()); } if (!live && (!Q.length || F.stop || E.n >= ROWMAX)) { if (Q.length && !F.stop) F.trunc = 1; finish(); } };
+    var work = function () { while (live < PAR && Q.length && !F.stop && E.q < ROWMAX) { live++; run(Q.pop()); } if (!live && (!Q.length || F.stop || E.q >= ROWMAX)) { if (Q.length && !F.stop) F.trunc = 1; finish(); } };
     var plain = function () { RG = null; Q = []; F.got = 0; E = new LOGX.Enc("new", EO); add(first); pages(rq, tot, 2); };   // no usable dates in the request: page after page
     var run = function (j) { var n0 = 0, go = function () {
       var r1 = j.b ? setRange(rq, RG, j.a, j.b) : j.rq;
@@ -469,13 +518,13 @@ var LOGX = (function () {
           var bad = RG && R.length && I.t >= 0 && [R[0], R[R.length - 1]].some(function (r) { var t = LOGX.secs(r[I.t]) + RG.off; return t && (t < j.a - 61 || t > j.b + 61); });
           if (!RG) return work(); if (bad) { plain(); return work(); }   // vWork didn't take the new times
           var t = c.total >= 0 ? c.total : c.arr.length < SZ ? c.arr.length : LIM;
-          if (t >= LIM && j.b - j.a > 5) { var k = Math.max(2, Math.min(64, c.total >= 0 ? Math.ceil(c.total / 6000) : 2)), w = (j.b - j.a + 1) / k; F.cuts++; for (var q = 0; q < k; q++) { var a2 = j.a + Math.round(q * w), b2 = q === k - 1 ? j.b : j.a + Math.round((q + 1) * w) - 1; if (b2 >= a2) Q.push({ a: a2, b: b2 }); } return work(); }   // known total: cut into pieces of ~6,000 at once (fewer wasted calls than halving)
+          if (t >= LIM && j.b - j.a > 5) { var k = cutN(c.total, R, j.a, j.b), w = (j.b - j.a + 1) / k; F.cuts++; for (var q = 0; q < k; q++) { var a2 = j.a + Math.round(q * w), b2 = q === k - 1 ? j.b : j.a + Math.round((q + 1) * w) - 1; if (b2 >= a2) Q.push({ a: a2, b: b2 }); } return work(); }   // known total: cut into pieces of ~6,000 at once (fewer wasted calls than halving)
           add(R); pages(r1, t, 2);
         } else add(R);
         work();
       }, function () { if (++n0 < 4 && !F.stop) return setTimeout(go, 900 * n0); live--; F.miss++; work(); });
     }; go(); };
-    if (RG) { var mid = Math.floor((RG.a + RG.b) / 2); Q.push({ a: RG.a, b: mid }); Q.push({ a: mid + 1, b: RG.b }); } else { add(first); pages(rq, tot, 2); }
+    if (RG) { var k0 = cutN(tot, first, RG.a, RG.b), w0 = (RG.b - RG.a + 1) / k0; for (var q0 = 0; q0 < k0; q0++) { var a0 = RG.a + Math.round(q0 * w0), b0 = q0 === k0 - 1 ? RG.b : RG.a + Math.round((q0 + 1) * w0) - 1; if (b0 >= a0) Q.push({ a: a0, b: b0 }); } } else { add(first); pages(rq, tot, 2); }   // ⚡ the total is known: cut into pieces of about one page at once (was: halves first)
     work();
   }
 
@@ -624,7 +673,7 @@ var LOGX = (function () {
         if (FS && FS.on) {   // fast read running
           if (FS.err) { FS.on = 0; S.slow = 1; save(S); }
           else if (!FS.done) return out({ s: "run", pct: Math.min(95, 42 + Math.round(53 * FS.got / Math.max(1, FS.total))), msg: "⚡ Fast read · " + FS.got.toLocaleString("en-IN") + (FS.total > 0 ? " of " + FS.total.toLocaleString("en-IN") : "") + " rows" + (FS.big ? " · keep this open" : "") });
-          else if (FS.big) { X.heads = FS.heads; X.cx = FS.cx; X.rows = []; X.trunc = !!FS.trunc; S.total = FS.total; S.full = 1; save(S); return fin("done", "⚡ Read " + FS.got.toLocaleString("en-IN") + (FS.total > FS.got ? " of " + FS.total.toLocaleString("en-IN") : "") + " EMI log rows" + (FS.miss ? " (" + FS.miss + " pages didn't answer — fetch again for them)" : "") + (X.trunc ? " (limit of " + ROWMAX.toLocaleString("en-IN") + " rows — narrow the dates)" : "") + (S.cf && S.cf.length ? " · filtered in the BI app: " + S.cf.join(", ") : "")); }
+          else if (FS.big) { X.heads = FS.heads; X.cx = FS.cx; X.rows = []; X.trunc = !!FS.trunc; S.total = FS.total; S.full = 1; save(S); return fin("done", "⚡ Read " + FS.got.toLocaleString("en-IN") + (FS.total > FS.got ? " of " + FS.total.toLocaleString("en-IN") : "") + " EMI log rows" + (FS.miss ? " (" + FS.miss + " pages didn't answer — fetch again for them)" : "") + (X.trunc ? " (limit of " + ROWMAX.toLocaleString("en-IN") + " rows — narrow the dates)" : "") + (S.cf && S.cf.length ? " · filtered in the BI app: " + S.cf.join(", ") : "") + tIn(FS.t0)); }
           else { X.heads = FS.heads; X.rows = FS.rows; X.trunc = !!FS.trunc; S.total = FS.total; S.full = 1; save(S); return fin("done", "⚡ Read " + X.rows.length + (FS.total > 0 ? " of " + FS.total : "") + " EMI log rows" + (FS.miss ? " (" + FS.miss + " pages didn't answer)" : "") + (X.trunc ? " (limit of " + (ROWMAX < 1e9 ? ROWMAX.toLocaleString("en-IN") + " rows" : "the size") + " — narrow the dates)" : "") + (S.cf && S.cf.length ? " · filtered in the BI app: " + S.cf.join(", ") : "")); }
         }
         if (!S.slow && !S.fastTry && W.__biElogReq && R.rows.length && R.heads.length) { S.fastTry = 1; save(S); startFast(R.heads, R.rows); return out({ s: "run", pct: 43, msg: "⚡ Fast read starting…" }); }
