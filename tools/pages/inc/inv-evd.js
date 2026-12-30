@@ -57,7 +57,7 @@
     per.ms = Date.now() - R.t0;
     var msg = (r.msg || "") + (notes.length ? " · " + notes.join(" · ") : "");
     var meta = { id: id, rep: "emi", evd: 1, evn: notes.length ? notes.join(". ") + "." : undefined, name: R.o.name || "", by: G.me, at: R.t0, done: Date.now(), f: R.o.f || {}, xf: (R.o.xf || []).slice(), ft: ftext(R.o.f || {}, R.o.xf, "emi"), cos: ["All India"], cols: heads.map(function (x, k) { return { h: x, f: "c" + k, x: 0 }; }), nv: heads.length, key: key, per: [per], twice: [], fix: {}, n: rows.length, T: per.T, nb: nb, sz: sz, ms: per.ms, st: r.s === "stopped" ? "stopped" : "done", msg: msg, src: R.o.src || (INAPP ? "app" : "web"), sid: R.o.sid || "", log: log, hb: "", rv: "evd" };
-    await wk("meta", { meta: meta }); LOC[id] = meta;
+    emiHeads(meta); await wk("meta", { meta: meta }); LOC[id] = meta;
     if (meta.n) try { await wk("open", { id: id }); if (meta.xf.some(function (c) { return c.md; })) await aftMd(meta); await emiCos(meta); } catch (e) { }
     endRun(null, { id: id, meta: meta, r: r }); if (!R.o.nosync) push(id); if (!BG) setTimeout(function () { digest(id).catch(function () { }); }, 2600);
   }
@@ -71,7 +71,7 @@
     var tot = +r.total || 0, got = P.g != null ? +P.g : (P.n || 0) + (P.rm || 0), rm = Math.max(0, got - P.n); if (rm) notes.push(NF(rm) + " rows outside the filters removed by the reader (filters vWork didn't take)"); if (R.more) notes.push("only the first 500 IMEIs were asked, as in Product permissions (" + NF(R.more) + " more were left out)"); if (r.trunc) notes.push("the reader stops at 25 lakh rows: a shorter Validation Period brings the rest");
     var per = { co: "All India", T: rm ? P.n : Math.max(tot, P.n), n: P.n, short: rm || tot <= got ? 0 : tot - got, cut: r.trunc && tot > got ? tot : 0, err: "", how: "evd", ms: Date.now() - R.t0, z: 0, parts: 1, b: [] }; for (i = 0; i < P.nb; i++) per.b.push(i);
     var meta = { id: id, rep: "emi", evd: 1, evn: notes.length ? notes.join(". ") + "." : undefined, name: R.o.name || "", by: G.me, at: R.t0, done: Date.now(), f: R.o.f || {}, xf: (R.o.xf || []).slice(), ft: ftext(R.o.f || {}, R.o.xf, "emi"), cos: ["All India"], cols: heads.map(function (x, k) { return { h: x, f: "c" + k, x: 0 }; }), nv: heads.length, key: key, per: [per], twice: [], fix: {}, n: P.n, T: per.T, nb: P.nb, sz: R.sz, ms: per.ms, st: r.s === "stopped" ? "stopped" : "done", msg: r.msg || "", src: R.o.src || (INAPP ? "app" : "web"), sid: R.o.sid || "", log: log, hb: "", rv: "evd-pack" };
-    await wk("meta", { meta: meta }); LOC[id] = meta;
+    emiHeads(meta); await wk("meta", { meta: meta }); LOC[id] = meta;
     try { await wk("open", { id: id }); if (meta.xf.some(function (c) { return c.md; })) await aftMd(meta); await emiCos(meta); } catch (e3) { }
     endRun(null, { id: id, meta: meta, r: r }); if (!R.o.nosync) push(id); if (!BG) setTimeout(function () { digest(id).catch(function () { }); }, 2600);
   }

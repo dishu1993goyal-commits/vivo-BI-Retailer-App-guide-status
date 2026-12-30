@@ -82,6 +82,7 @@
     else if (key === "rw") A = { kind: "n", B: self.B.map(function (B) { var p = (self.m.per || [])[B.co] || {}, d = p.cv ? p.cv.sd : 30; return new Float64Array(B.n).fill(d > 0 ? 1 / d : 0); }) };
     else if (key === "multi") A = await self.multi();
     else if (key === "vgap" || key === "vgapb") A = await self.valGap(key === "vgapb"); else if (key === "nval" || key === "vnew") A = self.m.jn ? self.jval() : await self.vals(key); else if (self.m.jn && (key === "fin" || key === "vst" || key === "svb")) A = await self.jacc(key);
+    else if (EMK.test(key) && self.isE()) A = await self.emoney(key);
     else if (/^#\d+@$/.test(key)) A = self.isE() ? await self.qualiE(await self.acc(key.slice(0, -1))) : self.quali(await self.acc(key.slice(0, -1)));
     else if (key === "all") A = { kind: "d", list: ["All"], B: self.B.map(function () { return { c: 0 }; }) }; else throw new Error("Unknown field " + key); A.at = Date.now(); A.sz = self.size(A); self.A[key] = A; return A;
   };
@@ -94,6 +95,27 @@
     var self = this, kv = self.find(RVER), ka = self.find(REAC), kb = self.find(/^background\s*activation\s*time$/i), T = async function (k) { var X = k ? await self.acc(k) : null; return X && X.kind === "t" ? X : null; }, V = await T(kv), X = await T(ka), Y = await T(kb), d = function (a) { return Math.floor(a / 86400); };
     var G = self.B.map(function (B, b) { var o = new Float64Array(B.n).fill(NaN), v = V && V.B[b], a = X && X.B[b], c = Y && Y.B[b], i, z; if (v) for (i = 0; i < B.n; i++) { if (v[i] === NUL) continue; z = c && c[i] !== NUL ? c[i] : a ? a[i] : NUL; o[i] = z === NUL ? 1e9 : d(z) - d(v[i]); } return o; });   // 1e9 = validated, not activated
     if (!bins) return { kind: "n", int: 1, B: G.map(function (o) { return o.map(function (x) { return x === 1e9 ? NaN : x; }); }) }; return { kind: "d", list: VGB.concat(""), fix: 1, B: G.map(function (o) { var r = new Uint8Array(o.length), i, x; for (i = 0; i < o.length; i++) { x = o[i]; r[i] = x !== x ? 7 : x === 1e9 ? 6 : x < 0 ? 0 : x === 0 ? 1 : x <= 3 ? 2 : x <= 5 ? 3 : x <= 15 ? 4 : 5; } return { ix: r, g: ident(8) }; }) };
+  };
+  // 💰 the money of the EMI validations: subvention, cashback, vivo's payout (subvention + cashback), its share of the finance amount, and bands of each for histograms
+  var EMK = /^e(pay|rat|amtb|cashb|subb|payb|ratb|mbdb|mony|tenb)$/;
+  var EMB = { eamtb: [[10000, 15000, 20000, 30000, 50000, 100000], ["Up to ₹10,000", "₹10,001–15,000", "₹15,001–20,000", "₹20,001–30,000", "₹30,001–50,000", "₹50,001–1 lakh", "Over ₹1 lakh"]],
+    ecashb: [[0, 500, 1000, 2000, 3000, 5000], ["No cashback", "Up to ₹500", "₹501–1,000", "₹1,001–2,000", "₹2,001–3,000", "₹3,001–5,000", "Over ₹5,000"]],
+    esubb: [[0, 500, 1000, 2000, 3000, 5000], ["No subvention", "Up to ₹500", "₹501–1,000", "₹1,001–2,000", "₹2,001–3,000", "₹3,001–5,000", "Over ₹5,000"]],
+    epayb: [[0, 500, 1000, 2000, 3000, 5000], ["Nothing paid", "Up to ₹500", "₹501–1,000", "₹1,001–2,000", "₹2,001–3,000", "₹3,001–5,000", "Over ₹5,000"]],
+    eratb: [[0, 2, 4, 6, 8, 10, 15], ["0%", "Up to 2%", "2–4%", "4–6%", "6–8%", "8–10%", "10–15%", "Over 15%"]],
+    embdb: [[0, 3, 6, 9, 12, 15], ["0%", "Up to 3%", "3–6%", "6–9%", "9–12%", "12–15%", "Over 15%"]] };
+  Data.prototype.emoney = async function (key) {
+    var self = this, N = async function (re) { var k = self.find(re); return k ? self.nums(await self.acc(k)) : null; }, Z = function () { return self.B.map(function (B) { return new Float64Array(B.n).fill(NaN); }); };
+    if (key === "epay") { var S1 = await N(/^subvention\s*amount/i), C1 = await N(/^cashback/i); return { kind: "n", B: self.B.map(function (B, b) { var o = new Float64Array(B.n), s = S1 && S1.B[b], c = C1 && C1.B[b], i, x, y; for (i = 0; i < B.n; i++) { x = s ? s[i] : NaN; y = c ? c[i] : NaN; o[i] = x !== x && y !== y ? NaN : (x === x ? x : 0) + (y === y ? y : 0); } return o; }) }; }
+    if (key === "erat") { var P = await self.acc("epay"), F = await N(/^finance\s*amount$/i); return { kind: "n", B: F ? P.B.map(function (p, b) { var f = F.B[b], o = new Float64Array(p.length), i; for (i = 0; i < p.length; i++) o[i] = f[i] > 0 && p[i] === p[i] ? p[i] / f[i] * 100 : NaN; return o; }) : Z() }; }
+    if (key === "emony") { var S2 = await N(/^subvention\s*amount/i), C2 = await N(/^cashback/i), L = ["Subvention and cashback", "Subvention only", "Cashback only", "Neither", ""]; return self.bins({ B: self.B.map(function (B, b) { var o = new Float64Array(B.n), s = S2 && S2.B[b], c = C2 && C2.B[b], i, x, y; for (i = 0; i < B.n; i++) { x = s && s[i] > 0; y = c && c[i] > 0; o[i] = x && y ? 0 : x ? 1 : y ? 2 : 3; } return o; }) }, L, function (v) { return v; }); }
+    if (key === "etenb") {   // months: the column Tenure, else the first number of the scheme standard (“12|4” → 12)
+      var kt = self.find(/^tenure$/i) || self.find(/^scheme\s*standard/i); if (!kt) return { kind: "d", list: [""], fix: 1, B: self.B.map(function () { return { c: 0 }; }) }; var X = await self.acc(kt);
+      if (X.kind === "n") X = await self.dim(kt); var mo = X.list.map(function (s) { var m = /^\s*(\d{1,3})(?!\d)/.exec(String(s)); return m ? +m[1] : -1; }), U = mo.filter(function (v, i, a) { return v >= 0 && a.indexOf(v) === i; }).sort(function (a, b) { return a - b; }), list = U.map(function (v) { return v + (v === 1 ? " month" : " months"); }).concat(""), to = mo.map(function (v) { return v < 0 ? list.length - 1 : U.indexOf(v); });
+      return { kind: "d", list: list, fix: 1, B: X.B.map(function (p) { return p.c !== undefined ? { c: to[p.c] } : { ix: p.ix, g: Uint32Array.from(p.g, function (x) { return to[x]; }) }; }) };
+    }
+    var src = key === "eamtb" ? await N(/^finance\s*amount$/i) : key === "ecashb" ? await N(/^cashback/i) : key === "esubb" ? await N(/^subvention\s*amount/i) : key === "embdb" ? await N(/^mbd/i) : key === "epayb" ? await self.acc("epay") : await self.acc("erat"), E = EMB[key], lim = E[0], zero = key !== "eamtb", lst = E[1].concat("");
+    if (!src) src = { B: Z() }; return self.bins(src, lst, function (v) { if (v !== v) return lst.length - 1; if (zero && v <= 0) return 0; for (var i = zero ? 1 : 0; i < lim.length; i++) if (v <= lim[i]) return i; return lim.length; });
   };
   Data.prototype.whenV = async function () {   // (block, row) → time of the validation in seconds
     var self = this, kv = self.find(RVER), kt = self.find(RVTM), V = kv ? await self.acc(kv) : null, W = kt ? await self.acc(kt) : null, sec = W && W.kind === "d" ? W.list.map(function (s) { var m = /(\d{1,2}):(\d\d)(?::(\d\d))?/.exec(s); return m ? m[1] * 3600 + m[2] * 60 + +(m[3] || 0) : 0; }) : null; return function (b, i) { var v = V && V.kind === "t" ? V.B[b][i] : NUL, p; if (v === NUL) v = -2e9; if (sec) { p = W.B[b]; v = Math.floor(v / 86400) * 86400 + sec[p.c !== undefined ? p.c : p.g[p.ix[i]]]; } return v; };
