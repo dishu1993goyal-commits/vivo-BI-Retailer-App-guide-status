@@ -86,6 +86,29 @@ var LOGX = (function LXF() {
   var B0 = 65536, T0 = 946684800;   // times as seconds since 2000-01-01, exactly as the portal shows them
   function secs(v) { var m = String(v == null ? "" : v).match(/(\d{4})\D(\d{1,2})\D(\d{1,2})(?:\D+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/); return m ? Date.UTC(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)) / 1000 - T0 : 0; }
   function tstr(s) { if (!s) return ""; var d = new Date((s + T0) * 1000), p = function (n) { return n < 10 ? "0" + n : n; }; return d.getUTCFullYear() + "-" + p(d.getUTCMonth() + 1) + "-" + p(d.getUTCDate()) + " " + p(d.getUTCHours()) + ":" + p(d.getUTCMinutes()) + ":" + p(d.getUTCSeconds()); }
+  // 🕒 every log time shown in India time (IST, UTC+5:30). An epoch number (13 digits ms / 10 digits s) or a time written with its zone (…Z, +00:00,
+  // +0000, UTC, GMT) is a real moment → turned into IST. A plain date-time ("2026-12-30 17:22:38") has no zone: kept as written, moved by off minutes
+  // when the read found (against the portal's own screen) that the service writes another zone. ist(v) gives "YYYY-MM-DD HH:MM:SS" (".mmm" kept), or v.
+  var IST = 19800000, TZR = /^(\d{4})\D(\d{1,2})\D(\d{1,2})(?:[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:[.,](\d{1,9}))?)?\s*(Z|UTC|GMT)?\s*(?:([+-])(\d{1,2})(?::?(\d{2}))?)?(?:\s*\([^)]*\))?$/i;
+  function tparts(v) {   // → { ms: wall clock as if UTC, z: zone offset in minutes or null (plain), f: had a time of day, frac: ".mmm" or "" } | null
+    if (v == null || v === "") return null;
+    if (typeof v === "number") return v > 1e11 && v < 1e14 ? { ms: v, z: 0, f: 1, frac: v % 1000 ? "." + ("00" + Math.floor(v % 1000)).slice(-3) : "" } : v > 1e9 && v < 1e11 ? { ms: Math.round(v * 1000), z: 0, f: 1, frac: "" } : null;
+    var s = String(v).trim(), m;
+    if (/^\d{12,13}$/.test(s)) return tparts(+s); if (/^1\d{9}(\.\d+)?$/.test(s)) return tparts(+s); if ((m = s.match(/^\/Date\((\d{12,13})/))) return tparts(+m[1]);
+    m = s.match(TZR); if (!m) { if (/[a-z]{3}\w*\s+\d{1,2},?\s+\d{4}\s+\d{1,2}:\d{2}/i.test(s) && /GMT|UTC|[+-]\d{4}/i.test(s)) { var q = Date.parse(s.replace(/\s*\([^)]*\)\s*$/, "")); if (!isNaN(q)) return { ms: q, z: 0, f: 1, frac: "" }; } return null; }
+    var fr = m[7] ? (m[7] + "00").slice(0, 3) : "", w = Date.UTC(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0), +(fr || 0));
+    if (isNaN(w) || +m[2] < 1 || +m[2] > 12 || +m[3] < 1 || +m[3] > 31) return null;
+    var z = m[9] ? (m[9] === "-" ? -1 : 1) * (+m[10] * 60 + +(m[11] || 0)) : m[8] ? 0 : null; if (z != null && Math.abs(z) > 14 * 60) return null;
+    return { ms: z == null ? w : w - z * 60000, z: z, f: m[4] != null, frac: fr && +fr ? "." + fr : "" };
+  }
+  function fmtI(ms, frac, f) { var d = new Date(ms), p = function (n) { return n < 10 ? "0" + n : n; }, o = d.getUTCFullYear() + "-" + p(d.getUTCMonth() + 1) + "-" + p(d.getUTCDate()); return f ? o + " " + p(d.getUTCHours()) + ":" + p(d.getUTCMinutes()) + ":" + p(d.getUTCSeconds()) + (frac || "") : o; }
+  function ist(v, off) { var P = tparts(v); if (!P) return v == null ? "" : typeof v === "string" ? v : String(v); return P.z == null ? fmtI(P.ms + (P.f ? (off || 0) * 60000 : 0), P.frac, P.f) : fmtI(P.ms + IST, P.frac, 1); }
+  function plain(v) { var P = tparts(v); return !!P && P.z == null; }   // a date-time with no zone (the only kind a read's own offset applies to)
+  // how many minutes plain times must move to match what the portal's screen shows: pairs = [[screen text, value from the service], …]; 0 when unsure
+  function zoff(pairs) {
+    var cnt = {}, n = 0; (pairs || []).forEach(function (p) { if (!plain(p[1])) return; var a = tparts(p[0]), b = tparts(p[1]); if (!a || !b || !a.f || !b.f || a.z != null) return; var o = Math.round((a.ms - b.ms) / 60000); if (Math.abs(o) > 14 * 60 || o % 15) return; cnt[o] = (cnt[o] || 0) + 1; n++; });
+    var k = Object.keys(cnt).sort(function (x, y) { return cnt[y] - cnt[x] || Math.abs(x) - Math.abs(y); })[0]; return k != null && cnt[k] >= 2 && cnt[k] >= n * 0.6 ? +k : 0;
+  }
   function can() { return typeof CompressionStream === "function" && typeof DecompressionStream === "function"; }
   function gz(d) { return new Response(new Blob([d]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer().then(function (b) { return new Uint8Array(b); }); }
   function gun(u) { return new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); }
@@ -173,7 +196,7 @@ var LOGX = (function LXF() {
       return X;
     });
   }
-  return { pool: function () { return !!pool(); }, clean: clean, one: one, msgs: msgs, Enc: Enc, dec: dec, can: can, secs: secs, tstr: tstr, pj: pj, REQ: REQ, luhn: luhn };
+  return { pool: function () { return !!pool(); }, clean: clean, one: one, msgs: msgs, Enc: Enc, dec: dec, can: can, secs: secs, tstr: tstr, ist: ist, plain: plain, zoff: zoff, tparts: tparts, pj: pj, REQ: REQ, luhn: luhn };
 })();
   /*@@LOGXEND*/
   function tIn(t0) { var s = Math.round((Date.now() - (t0 || Date.now())) / 1000); return " · in " + (s >= 60 ? Math.floor(s / 60) + " min " + (s % 60) + " s" : s + " s"); }   // ⏱ how long the read took
@@ -253,6 +276,18 @@ var LOGX = (function LXF() {
     [].forEach.call(d.querySelectorAll(".datagrid-body td[field]"), function (td) { var tr = td.closest("tr"), i = tr && tr.getAttribute("datagrid-row-index"); if (i == null) return; var f = td.getAttribute("field"), cell = td.querySelector(".datagrid-cell") || td; (by[i] = by[i] || {})[f] = cell.getAttribute("title") || txt(cell); });
     return { heads: heads, rows: Object.keys(by).sort(function (a, b) { return a - b; }).map(function (i) { return by[i]; }) };
   }
+  function tzDiag(D) { var h = (D.heads || []).filter(isTimeH)[0], r0 = h && D.ts0 != null ? D.ts0 : h && D.rows[0] ? D.rows[0][h.f] : ""; return { fast: !!D.api, err: "", keys: [], tz: "ist", ts: String(r0 == null ? "" : r0).slice(0, 40), zo: D.zo || 0 }; }   // 🕒 how the portal writes the times (kept with the read)
+  function isTimeH(h) { var s = h.t + " " + h.f; return /time|date/i.test(s) && !/cost|elapsed|duration|use\s*time|usetime|took|spend/i.test(s); }
+  // 🕒 how many minutes the service's plain times must move to read like the portal's own screen (0 when the screen can't tell); epoch / UTC times need none
+  function zoneOf(d, H, L) {
+    try {
+      var R = screenRows(d).rows.slice(0, 50), tf = H.filter(isTimeH).map(function (h) { return h.f; }), im = (H.filter(function (h) { return /imei/i.test(h.t + " " + h.f); })[0] || {}).f, dg = function (v) { return String(v == null ? "" : v).replace(/\s/g, ""); }, P = [];
+      var pair = function (r, o) { tf.forEach(function (f) { if (r[f] && o[f] != null && o[f] !== "") P.push([r[f], o[f]]); }); };
+      R.forEach(function (r, i) { var o = L[i]; if (o && (!im || dg(r[im]) === dg(o[im]))) pair(r, o); });   // the same first rows, in the same order
+      if (P.length < 2 && im) { var by = {}; L.forEach(function (o) { var k = dg(o[im]); (by[k] = by[k] || []).push(o); }); R.forEach(function (r) { var C = by[dg(r[im])]; if (C && C.length === 1) pair(r, C[0]); }); }
+      return LOGX.zoff(P);
+    } catch (e) { return 0; }
+  }
   function nextBtn(d) { var n = null; [].forEach.call(d.querySelectorAll(".pagination-next"), function (e) { var a = e.closest("a,.l-btn") || e; if (vis(a)) n = a; }); if (!n || /disabled/.test(n.className) || n.closest(".l-btn-disabled")) return null; return n; }
   function pageSig(d) { var i = d.querySelector(".pagination-num"), x = d.querySelector(".pagination-info"); return (i ? i.value : "") + "|" + (x ? txt(x) : ""); }
   function totalOf(d) { var n = -1; [].forEach.call(d.querySelectorAll(".pagination-info"), function (x) { var m = txt(x).match(/of\s+([\d,]+)/i) || txt(x).match(/([\d,]+)\s*(items|records|条)/i); if (m) n = +m[1].replace(/,/g, ""); }); return n; }
@@ -270,12 +305,12 @@ var LOGX = (function LXF() {
       var D = W.__biIlogData || (W.__biIlogData = { heads: [], rows: [], seen: {}, size: 0, trunc: false, fetching: false, err: "" });
       var fin = function (s, msg) {
         if (D.cx) {   // packed: over 50,000 rows
-          S.done = { s: s, mode: "ilog", id: S.id, msg: msg, heads: D.heads.map(function (h) { return h.t; }), rows: [], cx: D.cx, total: Math.max(D.total || 0, D.cx.n), trunc: D.trunc, f: S.f }; W.__biIlogDone = S.done;
+          S.done = { s: s, mode: "ilog", id: S.id, msg: msg, heads: D.heads.map(function (h) { return h.t; }), rows: [], cx: D.cx, total: Math.max(D.total || 0, D.cx.n), trunc: D.trunc, f: S.f, diag: tzDiag(D) }; W.__biIlogDone = S.done;
           try { sessionStorage.setItem(KEY, JSON.stringify({ id: S.id, done: { s: s, mode: "ilog", id: S.id, msg: msg + " (open the tool again to see them)", heads: [], rows: [] } })); } catch (e) { }
           return outDone(S.done, job);
         }
-        var heads = D.heads.map(function (h) { return h.t; }), rows = D.rows.map(function (r) { return D.heads.map(function (h) { return cut(r[h.f]); }); });
-        S.done = { s: s, mode: "ilog", id: S.id, msg: msg, heads: heads, rows: rows, total: D.total || rows.length, trunc: D.trunc, f: S.f }; W.__biIlogDone = S.done;
+        var TM = D.heads.map(function (h) { return isTimeH(h); }), heads = D.heads.map(function (h) { return h.t; }), rows = D.rows.map(function (r) { return D.heads.map(function (h, j) { return cut(TM[j] ? LOGX.ist(r[h.f], D.zo || 0) : r[h.f]); }); });   // 🕒 times in India time
+        S.done = { s: s, mode: "ilog", id: S.id, msg: msg, heads: heads, rows: rows, total: D.total || rows.length, trunc: D.trunc, f: S.f, diag: tzDiag(D) }; W.__biIlogDone = S.done;
         try { sessionStorage.setItem(KEY, JSON.stringify({ id: S.id, done: { s: s, mode: "ilog", id: S.id, msg: msg + " (open the tool again to see them)", heads: [], rows: [] } })); } catch (e) { }
         return outDone(S.done, job);
       };
@@ -334,7 +369,7 @@ var LOGX = (function LXF() {
             var ks = D.heads, fk = function (re, not) { var h = ks.filter(function (x) { return (re.test(x.t) || re.test(x.f)) && !(not && (not.test(x.t) || not.test(x.f))); })[0]; return h ? h.f : null; };
             var K = { im: fk(/^imei\s*1?$/i) || fk(/imei/i), u: fk(/^user\s*name$|^username$|^company/i), m: fk(/^operate\s*method$|^operatemethod$|^method$/i), t: fk(/^created?\s*time$|^createdtime$|^create_?time$/i) || fk(/time|date/i), q: fk(/^request|^param/i), r: fk(/^response|^result|^return/i), du: fk(/cost|elapsed|duration|use\s*time|usetime/i) };
             var E = new LOGX.Enc("old", job && job.parts ? {} : { max: 8e7 }), sv = function (v) { return v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v); };
-            var add = function (L1) { var A = [], m = Math.min(L1.length, Math.max(0, ROWMAX - E.q)); if (m < L1.length) D.trunc = true; for (var i = 0; i < m; i++) { var o = L1[i], tv = sv(o[K.t]); if (/^\d{12,13}$/.test(tv)) tv = new Date(+tv + 19800000).toISOString().slice(0, 19).replace("T", " "); var du = K.du ? parseFloat(sv(o[K.du])) : NaN; A.push({ imei: sv(o[K.im]), partner: sv(o[K.u]), api: sv(o[K.m]), time: tv, req: sv(o[K.q]), res: K.r ? sv(o[K.r]) : "", dur: isNaN(du) ? null : /ms/i.test(K.du) || du > 60 ? du / 1000 : du }); } E.feed(A); D.got = E.q; };   // ⚡ the whole page at once (worked out on the other processor cores when the page allows it)
+            var add = function (L1) { var A = [], m = Math.min(L1.length, Math.max(0, ROWMAX - E.q)); if (m < L1.length) D.trunc = true; for (var i = 0; i < m; i++) { var o = L1[i], tv = sv(o[K.t]); tv = LOGX.ist(tv, D.zo || 0); var du = K.du ? parseFloat(sv(o[K.du])) : NaN; A.push({ imei: sv(o[K.im]), partner: sv(o[K.u]), api: sv(o[K.m]), time: tv, req: sv(o[K.q]), res: K.r ? sv(o[K.r]) : "", dur: isNaN(du) ? null : /ms/i.test(K.du) || du > 60 ? du / 1000 : du }); } E.feed(A); D.got = E.q; };   // ⚡ the whole page at once (worked out on the other processor cores when the page allows it)
             D.big = 1; add(first); var open = D.total % 10000 === 0, N1 = Math.ceil((open ? ROWMAX : Math.min(D.total, ROWMAX)) / SZ), nx = 2, lv = 0, ended = 0;   // exactly 10,000 / 50,000 …: the portal may have stopped counting there → read on until a page comes back short
             var OQ = {}, OF = 1, fl = function () { while (OQ[OF + 1]) { OF++; add(OQ[OF]); delete OQ[OF]; } if (E.q > D.total) D.total = E.q; };   // pages go in in the portal's own order (several at once on the way)
             var end = function () { if (ended) return; ended = 1; E.done().then(function (h) { D.cx = h; D.fetching = false; D.allDone = true; }, function () { D.err = "noapi"; D.fetching = false; }); };
@@ -348,7 +383,7 @@ var LOGX = (function LXF() {
             var L = slim(listOf(r)); if (r && r.total != null) D.total = +r.total; addHeads(L);
             if (!L.length) { D.err = "noapi"; D.fetching = false; return; }
             if (L.length < SZ && D.total > L.length) SZ = L.length;   // the portal caps the page size
-            pages[1] = L; D.got = L.length;
+            pages[1] = L; D.got = L.length; D.zo = zoneOf(fd, D.heads, L); try { var th = D.heads.filter(isTimeH)[0]; D.ts0 = th && L[0] ? L[0][th.f] : null; } catch (e) { }
             var size = JSON.stringify(L).length;
             if (BIGOK && LOGX.can() && D.total > 0 && (D.total > FULLMAX || D.total * size / L.length > CAP * 0.85 || (D.total >= 10000 && D.total % 10000 === 0))) return packAll(L);
             var N = D.total > 0 ? Math.min(Math.ceil(D.total / SZ), Math.max(S.max * 10, Math.ceil(FULLMAX / SZ))) : 1, next = 2, live = 0;
