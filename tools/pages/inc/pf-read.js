@@ -64,7 +64,7 @@
       ["cb", /cash\s*-?back/i],
       ["mf", /machine\s*fee|\bmdr\b|pos\s*fee|terminal\s*fee/i],
       ["pf", /\bpf\b|processing\s*fee/i], ["isv", /\bisv\b/i], ["icb", /\bicb\b/i], ["reb", /rebate|rebeat/i],
-      ["imei", /imei/i], ["partner", /partner|financ(e|ier)\s*(company|name|partner)|\bnbfc\b|^bank(\s*name)?$|lender|^company(\s*name)?$|aggregator/i],
+      ["act", /activ/i], ["imei", /imei/i], ["partner", /partner|financ(e|ier)\s*(company|name|partner)|\bnbfc\b|^bank(\s*name)?$|lender|^company(\s*name)?$|aggregator/i],
       ["dealer", /dealer\s*(code|no|id)|retailer\s*(code|no|number|id)|store\s*code|shop\s*code|^dealer$|^retailer$/i],
       ["dname", /dealer\s*name|retailer\s*name|store\s*name|shop\s*name/i],
       ["state", /state|branch|region|zone/i], ["model", /model/i], ["mop", /^\s*mop\b|market\s*operating|\bmop\b/i],
@@ -74,7 +74,7 @@
     var NUMK = ["mop", "txn", "orig", "rate", "sub", "cb", "mf", "pf", "isv", "icb", "reb", "tot"], DICK = ["partner", "dealer", "dname", "state", "model", "scheme"];
     function mapHead(H) {
       var M = {}, used = {};
-      KEYS.forEach(function (k) { for (var j = 0; j < H.length; j++) { if (used[j]) continue; var h = String(H[j] == null ? "" : H[j]).replace(/\s+/g, " ").trim(); if (h && k[1].test(h)) { if (k[0] === "rate" && /amount|amt/i.test(h)) continue; if (k[0] === "sub" && /rate|%/i.test(h)) continue; if (k[0] === "date" && /month/i.test(h)) continue; M[k[0]] = j; used[j] = 1; return; } } });
+      KEYS.forEach(function (k) { for (var j = 0; j < H.length; j++) { if (used[j]) continue; var h = String(H[j] == null ? "" : H[j]).replace(/\s+/g, " ").trim(); if (h && k[1].test(h)) { if (k[0] === "rate" && /amount|amt/i.test(h)) continue; if (k[0] === "sub" && /rate|%/i.test(h)) continue; if (k[0] === "date" && /month/i.test(h)) continue; if (k[0] === "imei" && /activ|date|time/i.test(h)) continue; M[k[0]] = j; used[j] = 1; return; } } });
       return M;
     }
     function isHead(r) { var t = 0, im = false; for (var j = 0; j < r.length; j++) { var v = r[j]; if (typeof v === "string" && v.trim()) { t++; if (/imei/i.test(v) && v.length < 40) im = true; } } return im && t >= 3; }
@@ -96,15 +96,16 @@
       if ((m = /^(\d{1,2})[- ]([a-z]{3,9})[- ,]*(20\d\d|\d\d)/i.exec(s)) && MON[m[2].toLowerCase()]) { var y2 = +m[3]; if (y2 < 100) y2 += 2000; return Math.floor(Date.UTC(y2, MON[m[2].toLowerCase()] - 1, +m[1]) / 864e5); }
       return 0;
     }
+    function actOf(v) { if (v == null || v === "" || v === false) return 0; if (v === true) return -1; var d = pday(v); if (d) return d; var s = String(v).trim().toLowerCase(); if (/^(n|no|not\s*activated|inactive|pending|na|n\/a|-|0)$/.test(s)) return 0; if (/^(y|yes|activated|active|done|1)$/.test(s)) return -1; return 0; }
     function num(v) { if (typeof v === "number") return v; if (v == null) return NaN; var s = String(v).replace(/[₹,\s]|rs\.?|inr/gi, ""); if (s === "" || s === "-") return NaN; if (/^\(.*\)$/.test(s)) s = "-" + s.slice(1, -1); var n = parseFloat(s); return isNaN(n) ? NaN : n; }
     function rate(v) { if (v == null || v === "") return NaN; var pc = typeof v === "string" && v.indexOf("%") >= 0, n = num(String(v).replace("%", "")); if (isNaN(n)) return NaN; return pc || n > 1 ? n / 100 : n; }
     function imeiOf(v) { if (typeof v === "number") return v >= 1e13 && v < 1e17 ? Math.round(v) : v > 0 ? -1 : 0; var s = String(v == null ? "" : v).replace(/^'|\s/g, ""); if (!s) return 0; if (/^\d{14,17}$/.test(s)) return +s; if (/^\d+(\.\d+)?e\+?\d+$/i.test(s)) return -2; var d = s.replace(/\D/g, ""); return d.length === 15 && d.length >= s.length - 3 ? +d : -1; }
 
     // ---------- the rows of one file → columns ----------
     function Out(est) {
-      var cap = Math.max(4096, Math.ceil(est || 0)), O = { n: 0, cap: cap, im: new Float64Array(cap), sh: new Uint16Array(cap), rn: new Uint32Array(cap), mon: new Int32Array(cap), day: new Int32Array(cap), bad: new Uint8Array(cap), N: {}, D: {}, dict: {}, dmap: {}, badEg: [] };
+      var cap = Math.max(4096, Math.ceil(est || 0)), O = { n: 0, cap: cap, im: new Float64Array(cap), sh: new Uint16Array(cap), rn: new Uint32Array(cap), mon: new Int32Array(cap), day: new Int32Array(cap), act: new Int32Array(cap), bad: new Uint8Array(cap), N: {}, D: {}, dict: {}, dmap: {}, badEg: [] };
       NUMK.forEach(function (k) { O.N[k] = null; }); DICK.forEach(function (k) { O.D[k] = null; O.dict[k] = [""]; O.dmap[k] = new Map([["", 0]]); });
-      O.grow = function (want) { if (want <= O.cap) return; var c = Math.ceil(Math.max(want, O.cap * 1.3)), re = function (a) { if (!a) return a; var b = new a.constructor(c); b.set(a); return b; }; ["im", "sh", "rn", "mon", "day", "bad"].forEach(function (k) { O[k] = re(O[k]); }); NUMK.forEach(function (k) { O.N[k] = re(O.N[k]); }); DICK.forEach(function (k) { O.D[k] = re(O.D[k]); }); O.cap = c; };
+      O.grow = function (want) { if (want <= O.cap) return; var c = Math.ceil(Math.max(want, O.cap * 1.3)), re = function (a) { if (!a) return a; var b = new a.constructor(c); b.set(a); return b; }; ["im", "sh", "rn", "mon", "day", "act", "bad"].forEach(function (k) { O[k] = re(O[k]); }); NUMK.forEach(function (k) { O.N[k] = re(O.N[k]); }); DICK.forEach(function (k) { O.D[k] = re(O.D[k]); }); O.cap = c; };
       O.need = function (M) { NUMK.forEach(function (k) { if (M[k] != null && !O.N[k]) { O.N[k] = new Float32Array(O.cap).fill(NaN); } }); DICK.forEach(function (k) { if (M[k] != null && !O.D[k]) O.D[k] = k === "dealer" || k === "dname" ? new Uint32Array(O.cap) : new Uint16Array(O.cap); }); };
       O.code = function (k, v) { var s = v == null ? "" : String(v).replace(/\s+/g, " ").trim(), m = O.dmap[k], c = m.get(s); if (c === undefined) { c = O.dict[k].length; if (k !== "dealer" && k !== "dname" && c >= 65000) return 65000; O.dict[k].push(s); m.set(s, c); } return c; };
       return O;
@@ -121,6 +122,7 @@
         O.sh[i] = si; O.rn[i] = rn + 1;
         for (var k = 0; k < NUMK.length; k++) { var nk = NUMK[k], c = M[nk]; if (c != null) O.N[nk][i] = nk === "rate" ? rate(r[c]) : num(r[c]); }
         for (k = 0; k < DICK.length; k++) { var dk = DICK[k], c2 = M[dk]; if (c2 != null) O.D[dk][i] = O.code(dk, r[c2]); }
+        if (M.act != null) O.act[i] = actOf(r[M.act]);   // activation date (days since 1970) · -1 activated, date not given · 0 not activated
         if (M.month != null) O.mon[i] = pmonth(r[M.month]); if (M.date != null) { var dd = pday(r[M.date]); O.day[i] = dd; if (!O.mon[i] && dd) { var D = new Date(dd * 864e5); O.mon[i] = D.getUTCFullYear() * 100 + D.getUTCMonth() + 1; } }
         for (j = 0; j < S.head.length; j++) { var v = r[j], st = S.stat[j]; if (v === "" || v == null) continue; st.f++; var nv = typeof v === "number" ? v : num(v); if (!isNaN(nv)) { st.nn++; st.sum += nv; if (nv < st.mn) st.mn = nv; if (nv > st.mx) st.mx = nv; } else if (st.ex.length < 6 && st.ex.indexOf(String(v)) < 0) st.ex.push(String(v).slice(0, 40)); }
       };
@@ -179,14 +181,14 @@
     self.onmessage = function (e) {
       var f = e.data.f, go = /\.(csv|tsv|txt)$/i.test(f.name) ? readCsv(f) : readXlsx(f);
       go.then(function (R) {
-        var O = R.O, n = O.n, cut = function (a) { return a ? a.slice(0, n) : null; }, P = { n: n, im: cut(O.im), sh: cut(O.sh), rn: cut(O.rn), mon: cut(O.mon), day: cut(O.day), bad: cut(O.bad), N: {}, D: {}, dict: O.dict, badEg: O.badEg };
+        var O = R.O, n = O.n, cut = function (a) { return a ? a.slice(0, n) : null; }, P = { n: n, im: cut(O.im), sh: cut(O.sh), rn: cut(O.rn), mon: cut(O.mon), day: cut(O.day), act: cut(O.act), bad: cut(O.bad), N: {}, D: {}, dict: O.dict, badEg: O.badEg };
         NUMK.forEach(function (k) { P.N[k] = cut(O.N[k]); }); DICK.forEach(function (k) { P.D[k] = cut(O.D[k]); if (!P.D[k]) P.dict[k] = [""]; });
         var sheetsOut = R.S.map(function (S) { return { name: S.name, head: S.head, M: S.M, pre: S.pre.slice(-6), rows: S.rows, noImei: S.noImei, noImeiAmt: S.noImeiAmt, foot: S.foot, stat: S.stat && S.stat.map(function (x) { return { f: x.f, nn: x.nn, sum: x.sum, mn: isFinite(x.mn) ? x.mn : null, mx: isFinite(x.mx) ? x.mx : null, ex: x.ex }; }), hr: S.hr, mon: pmonth(S.name) || pmonth(f.name) }; });
-        var tr = [P.im.buffer, P.sh.buffer, P.rn.buffer, P.mon.buffer, P.day.buffer, P.bad.buffer]; NUMK.forEach(function (k) { if (P.N[k]) tr.push(P.N[k].buffer); }); DICK.forEach(function (k) { if (P.D[k]) tr.push(P.D[k].buffer); });
+        var tr = [P.im.buffer, P.sh.buffer, P.rn.buffer, P.mon.buffer, P.day.buffer, P.act.buffer, P.bad.buffer]; NUMK.forEach(function (k) { if (P.N[k]) tr.push(P.N[k].buffer); }); DICK.forEach(function (k) { if (P.D[k]) tr.push(P.D[k].buffer); });
         self.postMessage({ ok: 1, part: P, sheets: sheetsOut }, tr);
       }, function (err) { self.postMessage({ err: String(err && err.message || err) }); });
     };
-    self.PFW_TEST = { pmonth: pmonth, pday: pday, mapHead: mapHead, imeiOf: imeiOf, rate: rate, num: num };
+    self.PFW_TEST = { actOf: actOf, pmonth: pmonth, pday: pday, mapHead: mapHead, imeiOf: imeiOf, rate: rate, num: num };
   }
   var PFR = {
     read: function (file, onProg) {   // → Promise({ part, sheets })

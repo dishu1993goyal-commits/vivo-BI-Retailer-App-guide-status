@@ -967,7 +967,7 @@ var LOGX = (function LXF() {
       ["cb", /cash\s*-?back/i],
       ["mf", /machine\s*fee|\bmdr\b|pos\s*fee|terminal\s*fee/i],
       ["pf", /\bpf\b|processing\s*fee/i], ["isv", /\bisv\b/i], ["icb", /\bicb\b/i], ["reb", /rebate|rebeat/i],
-      ["imei", /imei/i], ["partner", /partner|financ(e|ier)\s*(company|name|partner)|\bnbfc\b|^bank(\s*name)?$|lender|^company(\s*name)?$|aggregator/i],
+      ["act", /activ/i], ["imei", /imei/i], ["partner", /partner|financ(e|ier)\s*(company|name|partner)|\bnbfc\b|^bank(\s*name)?$|lender|^company(\s*name)?$|aggregator/i],
       ["dealer", /dealer\s*(code|no|id)|retailer\s*(code|no|number|id)|store\s*code|shop\s*code|^dealer$|^retailer$/i],
       ["dname", /dealer\s*name|retailer\s*name|store\s*name|shop\s*name/i],
       ["state", /state|branch|region|zone/i], ["model", /model/i], ["mop", /^\s*mop\b|market\s*operating|\bmop\b/i],
@@ -977,7 +977,7 @@ var LOGX = (function LXF() {
     var NUMK = ["mop", "txn", "orig", "rate", "sub", "cb", "mf", "pf", "isv", "icb", "reb", "tot"], DICK = ["partner", "dealer", "dname", "state", "model", "scheme"];
     function mapHead(H) {
       var M = {}, used = {};
-      KEYS.forEach(function (k) { for (var j = 0; j < H.length; j++) { if (used[j]) continue; var h = String(H[j] == null ? "" : H[j]).replace(/\s+/g, " ").trim(); if (h && k[1].test(h)) { if (k[0] === "rate" && /amount|amt/i.test(h)) continue; if (k[0] === "sub" && /rate|%/i.test(h)) continue; if (k[0] === "date" && /month/i.test(h)) continue; M[k[0]] = j; used[j] = 1; return; } } });
+      KEYS.forEach(function (k) { for (var j = 0; j < H.length; j++) { if (used[j]) continue; var h = String(H[j] == null ? "" : H[j]).replace(/\s+/g, " ").trim(); if (h && k[1].test(h)) { if (k[0] === "rate" && /amount|amt/i.test(h)) continue; if (k[0] === "sub" && /rate|%/i.test(h)) continue; if (k[0] === "date" && /month/i.test(h)) continue; if (k[0] === "imei" && /activ|date|time/i.test(h)) continue; M[k[0]] = j; used[j] = 1; return; } } });
       return M;
     }
     function isHead(r) { var t = 0, im = false; for (var j = 0; j < r.length; j++) { var v = r[j]; if (typeof v === "string" && v.trim()) { t++; if (/imei/i.test(v) && v.length < 40) im = true; } } return im && t >= 3; }
@@ -999,15 +999,16 @@ var LOGX = (function LXF() {
       if ((m = /^(\d{1,2})[- ]([a-z]{3,9})[- ,]*(20\d\d|\d\d)/i.exec(s)) && MON[m[2].toLowerCase()]) { var y2 = +m[3]; if (y2 < 100) y2 += 2000; return Math.floor(Date.UTC(y2, MON[m[2].toLowerCase()] - 1, +m[1]) / 864e5); }
       return 0;
     }
+    function actOf(v) { if (v == null || v === "" || v === false) return 0; if (v === true) return -1; var d = pday(v); if (d) return d; var s = String(v).trim().toLowerCase(); if (/^(n|no|not\s*activated|inactive|pending|na|n\/a|-|0)$/.test(s)) return 0; if (/^(y|yes|activated|active|done|1)$/.test(s)) return -1; return 0; }
     function num(v) { if (typeof v === "number") return v; if (v == null) return NaN; var s = String(v).replace(/[₹,\s]|rs\.?|inr/gi, ""); if (s === "" || s === "-") return NaN; if (/^\(.*\)$/.test(s)) s = "-" + s.slice(1, -1); var n = parseFloat(s); return isNaN(n) ? NaN : n; }
     function rate(v) { if (v == null || v === "") return NaN; var pc = typeof v === "string" && v.indexOf("%") >= 0, n = num(String(v).replace("%", "")); if (isNaN(n)) return NaN; return pc || n > 1 ? n / 100 : n; }
     function imeiOf(v) { if (typeof v === "number") return v >= 1e13 && v < 1e17 ? Math.round(v) : v > 0 ? -1 : 0; var s = String(v == null ? "" : v).replace(/^'|\s/g, ""); if (!s) return 0; if (/^\d{14,17}$/.test(s)) return +s; if (/^\d+(\.\d+)?e\+?\d+$/i.test(s)) return -2; var d = s.replace(/\D/g, ""); return d.length === 15 && d.length >= s.length - 3 ? +d : -1; }
 
     // ---------- the rows of one file → columns ----------
     function Out(est) {
-      var cap = Math.max(4096, Math.ceil(est || 0)), O = { n: 0, cap: cap, im: new Float64Array(cap), sh: new Uint16Array(cap), rn: new Uint32Array(cap), mon: new Int32Array(cap), day: new Int32Array(cap), bad: new Uint8Array(cap), N: {}, D: {}, dict: {}, dmap: {}, badEg: [] };
+      var cap = Math.max(4096, Math.ceil(est || 0)), O = { n: 0, cap: cap, im: new Float64Array(cap), sh: new Uint16Array(cap), rn: new Uint32Array(cap), mon: new Int32Array(cap), day: new Int32Array(cap), act: new Int32Array(cap), bad: new Uint8Array(cap), N: {}, D: {}, dict: {}, dmap: {}, badEg: [] };
       NUMK.forEach(function (k) { O.N[k] = null; }); DICK.forEach(function (k) { O.D[k] = null; O.dict[k] = [""]; O.dmap[k] = new Map([["", 0]]); });
-      O.grow = function (want) { if (want <= O.cap) return; var c = Math.ceil(Math.max(want, O.cap * 1.3)), re = function (a) { if (!a) return a; var b = new a.constructor(c); b.set(a); return b; }; ["im", "sh", "rn", "mon", "day", "bad"].forEach(function (k) { O[k] = re(O[k]); }); NUMK.forEach(function (k) { O.N[k] = re(O.N[k]); }); DICK.forEach(function (k) { O.D[k] = re(O.D[k]); }); O.cap = c; };
+      O.grow = function (want) { if (want <= O.cap) return; var c = Math.ceil(Math.max(want, O.cap * 1.3)), re = function (a) { if (!a) return a; var b = new a.constructor(c); b.set(a); return b; }; ["im", "sh", "rn", "mon", "day", "act", "bad"].forEach(function (k) { O[k] = re(O[k]); }); NUMK.forEach(function (k) { O.N[k] = re(O.N[k]); }); DICK.forEach(function (k) { O.D[k] = re(O.D[k]); }); O.cap = c; };
       O.need = function (M) { NUMK.forEach(function (k) { if (M[k] != null && !O.N[k]) { O.N[k] = new Float32Array(O.cap).fill(NaN); } }); DICK.forEach(function (k) { if (M[k] != null && !O.D[k]) O.D[k] = k === "dealer" || k === "dname" ? new Uint32Array(O.cap) : new Uint16Array(O.cap); }); };
       O.code = function (k, v) { var s = v == null ? "" : String(v).replace(/\s+/g, " ").trim(), m = O.dmap[k], c = m.get(s); if (c === undefined) { c = O.dict[k].length; if (k !== "dealer" && k !== "dname" && c >= 65000) return 65000; O.dict[k].push(s); m.set(s, c); } return c; };
       return O;
@@ -1024,6 +1025,7 @@ var LOGX = (function LXF() {
         O.sh[i] = si; O.rn[i] = rn + 1;
         for (var k = 0; k < NUMK.length; k++) { var nk = NUMK[k], c = M[nk]; if (c != null) O.N[nk][i] = nk === "rate" ? rate(r[c]) : num(r[c]); }
         for (k = 0; k < DICK.length; k++) { var dk = DICK[k], c2 = M[dk]; if (c2 != null) O.D[dk][i] = O.code(dk, r[c2]); }
+        if (M.act != null) O.act[i] = actOf(r[M.act]);   // activation date (days since 1970) · -1 activated, date not given · 0 not activated
         if (M.month != null) O.mon[i] = pmonth(r[M.month]); if (M.date != null) { var dd = pday(r[M.date]); O.day[i] = dd; if (!O.mon[i] && dd) { var D = new Date(dd * 864e5); O.mon[i] = D.getUTCFullYear() * 100 + D.getUTCMonth() + 1; } }
         for (j = 0; j < S.head.length; j++) { var v = r[j], st = S.stat[j]; if (v === "" || v == null) continue; st.f++; var nv = typeof v === "number" ? v : num(v); if (!isNaN(nv)) { st.nn++; st.sum += nv; if (nv < st.mn) st.mn = nv; if (nv > st.mx) st.mx = nv; } else if (st.ex.length < 6 && st.ex.indexOf(String(v)) < 0) st.ex.push(String(v).slice(0, 40)); }
       };
@@ -1082,14 +1084,14 @@ var LOGX = (function LXF() {
     self.onmessage = function (e) {
       var f = e.data.f, go = /\.(csv|tsv|txt)$/i.test(f.name) ? readCsv(f) : readXlsx(f);
       go.then(function (R) {
-        var O = R.O, n = O.n, cut = function (a) { return a ? a.slice(0, n) : null; }, P = { n: n, im: cut(O.im), sh: cut(O.sh), rn: cut(O.rn), mon: cut(O.mon), day: cut(O.day), bad: cut(O.bad), N: {}, D: {}, dict: O.dict, badEg: O.badEg };
+        var O = R.O, n = O.n, cut = function (a) { return a ? a.slice(0, n) : null; }, P = { n: n, im: cut(O.im), sh: cut(O.sh), rn: cut(O.rn), mon: cut(O.mon), day: cut(O.day), act: cut(O.act), bad: cut(O.bad), N: {}, D: {}, dict: O.dict, badEg: O.badEg };
         NUMK.forEach(function (k) { P.N[k] = cut(O.N[k]); }); DICK.forEach(function (k) { P.D[k] = cut(O.D[k]); if (!P.D[k]) P.dict[k] = [""]; });
         var sheetsOut = R.S.map(function (S) { return { name: S.name, head: S.head, M: S.M, pre: S.pre.slice(-6), rows: S.rows, noImei: S.noImei, noImeiAmt: S.noImeiAmt, foot: S.foot, stat: S.stat && S.stat.map(function (x) { return { f: x.f, nn: x.nn, sum: x.sum, mn: isFinite(x.mn) ? x.mn : null, mx: isFinite(x.mx) ? x.mx : null, ex: x.ex }; }), hr: S.hr, mon: pmonth(S.name) || pmonth(f.name) }; });
-        var tr = [P.im.buffer, P.sh.buffer, P.rn.buffer, P.mon.buffer, P.day.buffer, P.bad.buffer]; NUMK.forEach(function (k) { if (P.N[k]) tr.push(P.N[k].buffer); }); DICK.forEach(function (k) { if (P.D[k]) tr.push(P.D[k].buffer); });
+        var tr = [P.im.buffer, P.sh.buffer, P.rn.buffer, P.mon.buffer, P.day.buffer, P.act.buffer, P.bad.buffer]; NUMK.forEach(function (k) { if (P.N[k]) tr.push(P.N[k].buffer); }); DICK.forEach(function (k) { if (P.D[k]) tr.push(P.D[k].buffer); });
         self.postMessage({ ok: 1, part: P, sheets: sheetsOut }, tr);
       }, function (err) { self.postMessage({ err: String(err && err.message || err) }); });
     };
-    self.PFW_TEST = { pmonth: pmonth, pday: pday, mapHead: mapHead, imeiOf: imeiOf, rate: rate, num: num };
+    self.PFW_TEST = { actOf: actOf, pmonth: pmonth, pday: pday, mapHead: mapHead, imeiOf: imeiOf, rate: rate, num: num };
   }
   var PFR = {
     read: function (file, onProg) {   // → Promise({ part, sheets })
@@ -1114,7 +1116,8 @@ var LOGX = (function LXF() {
     ["DUPSAME", 3, "Duplicate in the same month", "The same IMEI appears more than once in the same month's payout."],
     ["TWOPART", 3, "Claimed by two partners", "Different partners claimed payout on the same IMEI."],
     ["OTHERP", 3, "Blocked by another partner", "The successful block was made by a different partner than the one paid."],
-    ["NOTACT", 3, "Not activated", "The IMEI isn't in the activation file you added."],
+    ["NOTACT", 3, "Not activated", "No activation date for this IMEI (in the payout sheet's activation column or the activation file you added)."],
+    ["ACTPRE", 2, "Activated before the EMI block", "The phone was activated days before the EMI block, so the sale may not have been an EMI sale."],
     ["NOCOVER", 2, "No block found (logs don't cover the month)", "No successful block found, but the logs you chose don't cover the whole month — read the logs for this month to confirm."],
     ["LATEBLK", 2, "Blocked only after the payout month", "Payout was claimed for a month before the IMEI was blocked."],
     ["CYCLE", 2, "Blocked → released → blocked again", "The IMEI was released and re-blocked after this payout; check the loan was really re-booked."],
@@ -1164,17 +1167,17 @@ var LOGX = (function LXF() {
       var R = { N: N, parts: parts, cfg: cfg }, D = R.dict = { partner: [""], state: [""], dealer: [""], model: [""], dname: [""], scheme: [""] }, DM = {}; Object.keys(D).forEach(function (k) { DM[k] = new Map([["", 0]]); });
       var gcode = function (k, s) { var m = DM[k], c = m.get(s); if (c === undefined) { c = D[k].length; D[k].push(s); m.set(s, c); } return c; };
       // ---- 1. one row list over every file
-      var IM = new Float64Array(N), MON = new Int32Array(N), PAR = new Uint16Array(N), STA = new Uint16Array(N), DLR = new Uint32Array(N), MOD = new Uint16Array(N), TOT = new Float64Array(N), DNM = new Uint32Array(N), BAD = new Uint8Array(N);
+      var IM = new Float64Array(N), ACT = new Int32Array(N), HASA = new Uint8Array(N), MON = new Int32Array(N), PAR = new Uint16Array(N), STA = new Uint16Array(N), DLR = new Uint32Array(N), MOD = new Uint16Array(N), TOT = new Float64Array(N), DNM = new Uint32Array(N), BAD = new Uint8Array(N);
       parts.forEach(function (P) {
         var p = P.part, o = P.off, re = {}; Object.keys(D).forEach(function (k) { re[k] = p.dict[k].map(function (s) { return gcode(k, s); }); });
         var Nn = p.N, has = function (k) { return Nn[k] ? Nn[k] : null; }, tot = has("tot"), cs = ["sub", "cb", "mf", "pf", "isv", "icb"].map(has).filter(Boolean), reb = has("reb");
         for (var i = 0; i < p.n; i++) {
-          var r = o + i; IM[r] = p.im[i]; BAD[r] = p.bad[i]; MON[r] = p.mon[i] || (P.sheets[p.sh[i]] && P.sheets[p.sh[i]].mon) || 0;
+          var r = o + i; IM[r] = p.im[i]; BAD[r] = p.bad[i]; var shM = P.sheets[p.sh[i]] && P.sheets[p.sh[i]].M; if (p.act && shM && shM.act != null) { HASA[r] = 1; ACT[r] = p.act[i]; } MON[r] = p.mon[i] || (P.sheets[p.sh[i]] && P.sheets[p.sh[i]].mon) || 0;
           PAR[r] = p.D.partner ? re.partner[p.D.partner[i]] : 0; STA[r] = p.D.state ? re.state[p.D.state[i]] : 0; DLR[r] = p.D.dealer ? re.dealer[p.D.dealer[i]] : 0; MOD[r] = p.D.model ? re.model[p.D.model[i]] : 0; DNM[r] = p.D.dname ? re.dname[p.D.dname[i]] : 0;
           var t = tot ? tot[i] : NaN; if (isNaN(t)) { t = 0; for (var k = 0; k < cs.length; k++) { var v = cs[k][i]; if (!isNaN(v)) t += v; } if (reb && !isNaN(reb[i])) t -= reb[i]; } TOT[r] = t;
         }
       });
-      R.IM = IM; R.MON = MON; R.PAR = PAR; R.STA = STA; R.DLR = DLR; R.MOD = MOD; R.TOT = TOT; R.DNM = DNM; R.BAD = BAD;
+      R.IM = IM; R.ACT = ACT; R.HASA = HASA; R.MON = MON; R.PAR = PAR; R.STA = STA; R.DLR = DLR; R.MOD = MOD; R.TOT = TOT; R.DNM = DNM; R.BAD = BAD;
       R.at = function (r) { for (var j = parts.length - 1; j >= 0; j--) if (r >= parts[j].off) return [parts[j], r - parts[j].off]; return null; };
       R.num = function (k, r) { var a = R.at(r), x = a[0].part.N[k]; return x ? x[a[1]] : NaN; };
       // ---- 2. IMEIs: sorted list, every row gets its IMEI number g (1…K)
@@ -1260,7 +1263,9 @@ var LOGX = (function LXF() {
             if (pmon && anyLogs && e1 - e0 < 20000) { var t1 = MS(pmon), t2 = ref, rel = false, re2 = false; for (x = e0; x < e1; x++) { ev = EO[x]; if (!(EK[ev] & 4)) continue; var tt = ET[ev]; if (tt < t1 || tt >= t2) continue; if ((EK[ev] & 3) === 3) rel = true; else if ((EK[ev] & 3) === 2 && rel) re2 = true; } if (re2) setF(r, "RECLAIM"); }
           }
           var kk = PK(PAR[r]); if (kk) pks = !pks ? kk : pks === kk ? pks : "*";
-          if (aFind) { var ai = aFind(IM[r]); if (ai < 0) setF(r, "NOTACT"); else if (mo && actF.day[ai] && DAYS(actF.day[ai]) > me + 30 * 86400) setF(r, "ACTLATE"); }
+          // activation: the payout sheet's own activation date column first, else the activation file (both optional)
+          var aDay = 0, aKnown = false; if (HASA[r]) { aKnown = true; aDay = ACT[r]; } if (aFind && (!aKnown || !aDay)) { var ai = aFind(IM[r]); aKnown = true; if (ai >= 0) aDay = actF.day[ai] || -1; }
+          if (aKnown) { if (!aDay) setF(r, "NOTACT"); else if (aDay > 0) { var aT = DAYS(aDay); if (mo && aT > me + 30 * 86400) setF(r, "ACTLATE"); if (BLK[r] >= 0 && aT + 86400 < ET[BLK[r]] - 3 * 86400) setF(r, "ACTPRE"); } }
         }
       }
       // amounts, IMEI and state checks (every line)
@@ -1453,13 +1458,13 @@ var LOGX = (function LXF() {
     VIEW.innerHTML = (ST.R ? '<div class="bar2" style="margin:0 0 10px"><button class="btn sec" id="back">← Back to the results</button></div>' : "") +
       '<div class="gd">' +
       box("💰 1 · Payout settlement sheets", "The month-wise IMEI payout sheets settled to partners (vivo template). Excel or CSV, up to 400 MB each; every sheet with an IMEI column is read.",
-        (F.length ? F.map(function (f, i) { return '<div class="fl"><div class="flh"><b>📄 ' + esc(f.name) + '</b><span class="mut">' + mb(f.size) + " · " + nI(f.part.n) + ' lines</span><button class="ic2" data-rm="' + i + '" title="Remove">✕</button></div>' + f.sheets.filter(function (s) { return s.head; }).map(function (s) { var si = f.sheets.indexOf(s), miss = ["imei", "partner", "tot"].filter(function (k) { return s.M[k] == null; }), nm = { imei: "IMEI", partner: "Partner name", tot: "Total vivo amount" }; return '<div class="fs"><span>🗂 ' + esc(s.name) + " · " + nI(s.rows) + ' lines</span><label>Payout month <input type="month" data-mo="' + i + ":" + si + '" value="' + inMon(s.mon) + '"' + (s.M.month != null || s.M.date != null ? ' title="Lines with their own month / date column use it"' : "") + "></label>" + (miss.length ? '<span class="warn2">⚠ No ' + miss.map(function (k) { return nm[k]; }).join(", ") + " column</span>" : '<span class="ok2">✓ ' + Object.keys(s.M).length + " columns matched</span>") + "</div>"; }).join("") + (f.sheets.some(function (s) { return !s.head; }) ? '<div class="mut" style="font-size:12px">Skipped (no IMEI heading): ' + f.sheets.filter(function (s) { return !s.head; }).map(function (s) { return esc(s.name); }).join(", ") + "</div>" : "") + "</div>"; }).join("") : '<div class="help">No payout sheet yet.</div>') +
+        (F.length ? F.map(function (f, i) { return '<div class="fl"><div class="flh"><b>📄 ' + esc(f.name) + '</b><span class="mut">' + mb(f.size) + " · " + nI(f.part.n) + ' lines</span><button class="ic2" data-rm="' + i + '" title="Remove">✕</button></div>' + f.sheets.filter(function (s) { return s.head; }).map(function (s) { var si = f.sheets.indexOf(s), miss = ["imei", "partner", "tot"].filter(function (k) { return s.M[k] == null; }), nm = { imei: "IMEI", partner: "Partner name", tot: "Total vivo amount" }; return '<div class="fs"><span>🗂 ' + esc(s.name) + " · " + nI(s.rows) + ' lines</span><label>Payout month <input type="month" data-mo="' + i + ":" + si + '" value="' + inMon(s.mon) + '"' + (s.M.month != null || s.M.date != null ? ' title="Lines with their own month / date column use it"' : "") + "></label>" + (s.M.act != null ? '<span class="ok2">📅 Activation: “' + esc(s.head[s.M.act]) + '”</span>' : '<span class="mut">No activation column — activation checks off</span>') + (miss.length ? '<span class="warn2">⚠ No ' + miss.map(function (k) { return nm[k]; }).join(", ") + " column</span>" : '<span class="ok2">✓ ' + Object.keys(s.M).length + " columns matched</span>") + "</div>"; }).join("") + (f.sheets.some(function (s) { return !s.head; }) ? '<div class="mut" style="font-size:12px">Skipped (no IMEI heading): ' + f.sheets.filter(function (s) { return !s.head; }).map(function (s) { return esc(s.name); }).join(", ") + "</div>" : "") + "</div>"; }).join("") : '<div class="help">No payout sheet yet.</div>') +
         '<div class="bar2"><button class="btn pri" id="addp">＋ Add payout files</button>' + (F.length ? '<span class="mut">' + nI(rowsAll) + " lines in " + F.length + " file" + (F.length > 1 ? "s" : "") + "</span>" : "") + "</div>", "w6") +
       box("📜 2 · API logs (block / unblock)", "The latest successful block or release of each IMEI is its final status. Use the logs read in Product permissions, or upload an exported log file.",
         (ST.runs == null ? '<div class="loading"><div class="spin"></div>Loading saved log reads…</div>' : L.length ? '<div class="rl">' + L.slice(0, 40).map(function (r) { var f = r.f || {}; return '<label class="ck"><input type="checkbox" data-rd="' + esc(r.id) + '"' + (ST.sel[r.id] ? " checked" : "") + '><span><b>' + (r.src === "old" ? "🟨 Old APIs" : "🟦 New APIs") + " · " + nI(r.n) + " rows</b>" + (r.big ? " 📦" : "") + "<small>" + esc([String(f.from || "").slice(0, 10) + (f.to ? " → " + String(f.to).slice(0, 10) : ""), f.username || f.company, f.method || f.api, (f.imeis || []).length ? f.imeis.length + " IMEIs only" : ""].filter(Boolean).join(" · ") || "all") + " · read " + esc(new Date(r.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) + "</small></span></label>"; }).join("") + "</div>" : '<div class="help">No saved log reads yet. Read the old API logs in <b>Product permissions → 📜 API logs → Old APIs</b> for the payout months, or upload an export below.</div>') +
         ST.upl.map(function (u, i) { return '<div class="fs"><span>📤 ' + esc(u.name) + " · " + nI(u.n) + ' rows</span><button class="ic2" data-ru="' + i + '">✕</button></div>'; }).join("") +
         '<div class="bar2"><button class="btn sec" id="fetch">📥 Read new logs in Product permissions</button><button class="btn sec" id="uplog">📤 Upload a log export</button><button class="btn ghost" id="relist">⟳</button></div><div class="mut" style="font-size:12px">' + nSel + " log source" + (nSel === 1 ? "" : "s") + " chosen. Choose reads that cover the payout months (a few days before too).</div>", "w6") +
-      box("✅ 3 · Activation file (optional)", "Any Excel / CSV with an IMEI column (and an activation date). Payout lines whose IMEI isn't in it are flagged.",
+      box("✅ 3 · Activation (optional)", "Not needed for now. When the payout sheet has an <b>Activation Date</b> column it is used by itself (no date = not activated; activated long after the month or before the EMI block is flagged). Or add a separate file with IMEI + activation date.",
         (ST.act ? '<div class="fs"><span>📄 ' + esc(ST.act.name) + " · " + nI(ST.act.im.length) + ' IMEIs</span><button class="ic2" id="rmact">✕</button></div>' : "") + '<div class="bar2"><button class="btn sec" id="addact">＋ Add activation file</button></div>', "w6") +
       box("⚙️ Settings", "How partner names in the payout sheet match the API usernames, and how strict the checks are.",
         '<div class="g2"><div><label class="lb">Old block (days before the month)</label><input id="cod" type="number" min="15" max="365" value="' + CFG.oldDays + '"></div><div><label class="lb">Logs must cover this much of a month</label><select id="ccv">' + [[0.9, "90% of the days"], [0.75, "75%"], [0.5, "50%"], [1, "Every day"]].map(function (o) { return '<option value="' + o[0] + '"' + (+CFG.cover === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + '</select></div></div><label class="lb">Partner name matches <span class="mut">(one per line: payout name = API username)</span></label><textarea class="tx" id="cal" rows="3" placeholder="Pinelabs Online = pinelabsnew">' + esc(Object.keys(CFG.alias).map(function (k) { return k + " = " + CFG.alias[k]; }).join("\n")) + '</textarea><div class="mut" style="font-size:12px">Names like Pinelabs Online / pinelabsnew / Pinelabsonline already match by themselves.</div>', "w6") +
@@ -1620,7 +1625,7 @@ var LOGX = (function LXF() {
       box("📱 Models", "Suspect lines by model", ttable(["Model", "Lines", "Payout", "🔴 Wrong", "Wrong %"], A.model.filter(function (m) { return m.rows; }).slice(0, 30).map(function (m) { return [esc(m.name), nI(m.rows), rs(m.pay), rs(m.wrong), pc1(m.wrong, m.pay)]; }), 1), "w6") + "</div>";
   }
   function tChk() {
-    var R = ST.R, NM = { tot: "Total vivo", rate: "Subvention rate", orig: "Original txn amount", txn: "Customer txn amount", sub: "Subvention", cb: "Cashback", mf: "Machine fee", pf: "PF", isv: "ISV", icb: "ICB", reb: "Rebate", imei: "IMEI", partner: "Partner", dealer: "Dealer code", dname: "Dealer name", state: "State", model: "Model", mop: "MOP", month: "Month", date: "Date", scheme: "Scheme", sno: "S.No" };
+    var R = ST.R, NM = { tot: "Total vivo", rate: "Subvention rate", orig: "Original txn amount", txn: "Customer txn amount", sub: "Subvention", cb: "Cashback", mf: "Machine fee", pf: "PF", isv: "ISV", icb: "ICB", reb: "Rebate", imei: "IMEI", partner: "Partner", dealer: "Dealer code", dname: "Dealer name", act: "Activation date", state: "State", model: "Model", mop: "MOP", month: "Month", date: "Date", scheme: "Scheme", sno: "S.No" };
     var files = ST.files.map(function (f) { return f.sheets.filter(function (s) { return s.head; }).map(function (s) {
       var rev = {}; Object.keys(s.M).forEach(function (k) { rev[s.M[k]] = k; });
       var tr = (s.pre || []).filter(function (r) { return r.filter(function (v) { return typeof v === "number"; }).length >= 2; }).pop(), chk = [];
@@ -1662,9 +1667,9 @@ var LOGX = (function LXF() {
       { name: "Months", head: ["Month", "Lines", "Payout (₹)", "Wrong (₹)", "Wrong %", "To check (₹)"], n: A.month.length, row: function (i) { var m = A.month[i]; return [m.name, m.rows, Math.round(m.pay), Math.round(m.wrong), +(m.wrong / (m.pay || 1) * 100).toFixed(2), Math.round(m.check)]; } },
       { name: "States", head: ["State", "Lines", "Payout (₹)", "Wrong (₹)", "Wrong %", "To check (₹)"], n: A.state.length, row: function (i) { var m = A.state[i]; return [m.name, m.rows, Math.round(m.pay), Math.round(m.wrong), +(m.wrong / (m.pay || 1) * 100).toFixed(2), Math.round(m.check)]; } },
       { name: "Dealers", head: ["Dealer", "Lines", "Payout (₹)", "Wrong (₹)", "To check (₹)", "Suspect lines"], n: A.dealer.length, row: function (i) { var m = A.dealer[i]; return [m.name, m.rows, Math.round(m.pay), Math.round(m.wrong), Math.round(m.check), m.sus]; } },
-      { name: "Suspect lines", head: ["Severity", "IMEI", "Partner", "Month", "Dealer code", "State", "Model", "MOP", "Customer amount", "Original amount", "Subvention rate", "Subvention", "Cashback", "Machine fee", "Total vivo", "Over-calculated", "Patterns", "Final API status", "Block time", "Blocked by", "Earlier payout month", "File", "Sheet", "Row"], n: L.length, row: function (i) {
+      { name: "Suspect lines", head: ["Severity", "IMEI", "Partner", "Month", "Dealer code", "State", "Model", "MOP", "Customer amount", "Original amount", "Subvention rate", "Subvention", "Cashback", "Machine fee", "Total vivo", "Over-calculated", "Patterns", "Activation date", "Final API status", "Block time", "Blocked by", "Earlier payout month", "File", "Sheet", "Row"], n: L.length, row: function (i) {
         var r = L[i], a = at(r), P = a[0], k = a[1], bb = R.BLK[r], sh = P.sheets[P.part.sh[k]] || {};
-        return [PF_SEVN[R.SEV[r]], R.IM[r] ? String(R.IM[r]) : "", D.partner[R.PAR[r]], pfMonLab(R.MON[r]), D.dealer[R.DLR[r]], D.state[R.STA[r]], D.model[R.MOD[r]], numv("mop", r), numv("txn", r), numv("orig", r), (function () { var v = R.num("rate", r); return isNaN(v) ? "" : +(v * 100).toFixed(3) + "%"; })(), numv("sub", r), numv("cb", r), numv("mf", r), Math.round(R.TOT[r] * 100) / 100, Math.round(R.EXC[r] * 100) / 100, PFE.flagsOf(R, r).map(function (f) { return f[2]; }).join("; "), R.G[r] ? PFE.finName[R.FIN[R.G[r]]].replace(/^\W+\s*/, "") : "", bb >= 0 ? LOGX.tstr(R.E.T[bb]) : "", bb >= 0 ? R.lp[R.E.P[bb]] : "", R.PREV[r] >= 0 ? pfMonLab(R.MON[R.PREV[r]]) : "", P.name, sh.name || "", P.part.rn[k]];
+        return [PF_SEVN[R.SEV[r]], R.IM[r] ? String(R.IM[r]) : "", D.partner[R.PAR[r]], pfMonLab(R.MON[r]), D.dealer[R.DLR[r]], D.state[R.STA[r]], D.model[R.MOD[r]], numv("mop", r), numv("txn", r), numv("orig", r), (function () { var v = R.num("rate", r); return isNaN(v) ? "" : +(v * 100).toFixed(3) + "%"; })(), numv("sub", r), numv("cb", r), numv("mf", r), Math.round(R.TOT[r] * 100) / 100, Math.round(R.EXC[r] * 100) / 100, PFE.flagsOf(R, r).map(function (f) { return f[2]; }).join("; "), R.HASA[r] ? (R.ACT[r] > 0 ? new Date(R.ACT[r] * 864e5).toISOString().slice(0, 10) : R.ACT[r] < 0 ? "Activated" : "Not activated") : "", R.G[r] ? PFE.finName[R.FIN[R.G[r]]].replace(/^\W+\s*/, "") : "", bb >= 0 ? LOGX.tstr(R.E.T[bb]) : "", bb >= 0 ? R.lp[R.E.P[bb]] : "", R.PREV[r] >= 0 ? pfMonLab(R.MON[R.PREV[r]]) : "", P.name, sh.name || "", P.part.rn[k]];
       } },
       { name: "API history (wrong payout)", head: ["IMEI", "Time", "Call", "Result", "Partner", "Dealer", "Model"], n: ev.length, row: function (i) { var e = ev[i]; return [String(e[0])].concat(e.slice(1)); } }
     ];

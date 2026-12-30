@@ -10,7 +10,8 @@
     ["DUPSAME", 3, "Duplicate in the same month", "The same IMEI appears more than once in the same month's payout."],
     ["TWOPART", 3, "Claimed by two partners", "Different partners claimed payout on the same IMEI."],
     ["OTHERP", 3, "Blocked by another partner", "The successful block was made by a different partner than the one paid."],
-    ["NOTACT", 3, "Not activated", "The IMEI isn't in the activation file you added."],
+    ["NOTACT", 3, "Not activated", "No activation date for this IMEI (in the payout sheet's activation column or the activation file you added)."],
+    ["ACTPRE", 2, "Activated before the EMI block", "The phone was activated days before the EMI block, so the sale may not have been an EMI sale."],
     ["NOCOVER", 2, "No block found (logs don't cover the month)", "No successful block found, but the logs you chose don't cover the whole month — read the logs for this month to confirm."],
     ["LATEBLK", 2, "Blocked only after the payout month", "Payout was claimed for a month before the IMEI was blocked."],
     ["CYCLE", 2, "Blocked → released → blocked again", "The IMEI was released and re-blocked after this payout; check the loan was really re-booked."],
@@ -60,17 +61,17 @@
       var R = { N: N, parts: parts, cfg: cfg }, D = R.dict = { partner: [""], state: [""], dealer: [""], model: [""], dname: [""], scheme: [""] }, DM = {}; Object.keys(D).forEach(function (k) { DM[k] = new Map([["", 0]]); });
       var gcode = function (k, s) { var m = DM[k], c = m.get(s); if (c === undefined) { c = D[k].length; D[k].push(s); m.set(s, c); } return c; };
       // ---- 1. one row list over every file
-      var IM = new Float64Array(N), MON = new Int32Array(N), PAR = new Uint16Array(N), STA = new Uint16Array(N), DLR = new Uint32Array(N), MOD = new Uint16Array(N), TOT = new Float64Array(N), DNM = new Uint32Array(N), BAD = new Uint8Array(N);
+      var IM = new Float64Array(N), ACT = new Int32Array(N), HASA = new Uint8Array(N), MON = new Int32Array(N), PAR = new Uint16Array(N), STA = new Uint16Array(N), DLR = new Uint32Array(N), MOD = new Uint16Array(N), TOT = new Float64Array(N), DNM = new Uint32Array(N), BAD = new Uint8Array(N);
       parts.forEach(function (P) {
         var p = P.part, o = P.off, re = {}; Object.keys(D).forEach(function (k) { re[k] = p.dict[k].map(function (s) { return gcode(k, s); }); });
         var Nn = p.N, has = function (k) { return Nn[k] ? Nn[k] : null; }, tot = has("tot"), cs = ["sub", "cb", "mf", "pf", "isv", "icb"].map(has).filter(Boolean), reb = has("reb");
         for (var i = 0; i < p.n; i++) {
-          var r = o + i; IM[r] = p.im[i]; BAD[r] = p.bad[i]; MON[r] = p.mon[i] || (P.sheets[p.sh[i]] && P.sheets[p.sh[i]].mon) || 0;
+          var r = o + i; IM[r] = p.im[i]; BAD[r] = p.bad[i]; var shM = P.sheets[p.sh[i]] && P.sheets[p.sh[i]].M; if (p.act && shM && shM.act != null) { HASA[r] = 1; ACT[r] = p.act[i]; } MON[r] = p.mon[i] || (P.sheets[p.sh[i]] && P.sheets[p.sh[i]].mon) || 0;
           PAR[r] = p.D.partner ? re.partner[p.D.partner[i]] : 0; STA[r] = p.D.state ? re.state[p.D.state[i]] : 0; DLR[r] = p.D.dealer ? re.dealer[p.D.dealer[i]] : 0; MOD[r] = p.D.model ? re.model[p.D.model[i]] : 0; DNM[r] = p.D.dname ? re.dname[p.D.dname[i]] : 0;
           var t = tot ? tot[i] : NaN; if (isNaN(t)) { t = 0; for (var k = 0; k < cs.length; k++) { var v = cs[k][i]; if (!isNaN(v)) t += v; } if (reb && !isNaN(reb[i])) t -= reb[i]; } TOT[r] = t;
         }
       });
-      R.IM = IM; R.MON = MON; R.PAR = PAR; R.STA = STA; R.DLR = DLR; R.MOD = MOD; R.TOT = TOT; R.DNM = DNM; R.BAD = BAD;
+      R.IM = IM; R.ACT = ACT; R.HASA = HASA; R.MON = MON; R.PAR = PAR; R.STA = STA; R.DLR = DLR; R.MOD = MOD; R.TOT = TOT; R.DNM = DNM; R.BAD = BAD;
       R.at = function (r) { for (var j = parts.length - 1; j >= 0; j--) if (r >= parts[j].off) return [parts[j], r - parts[j].off]; return null; };
       R.num = function (k, r) { var a = R.at(r), x = a[0].part.N[k]; return x ? x[a[1]] : NaN; };
       // ---- 2. IMEIs: sorted list, every row gets its IMEI number g (1…K)
@@ -156,7 +157,9 @@
             if (pmon && anyLogs && e1 - e0 < 20000) { var t1 = MS(pmon), t2 = ref, rel = false, re2 = false; for (x = e0; x < e1; x++) { ev = EO[x]; if (!(EK[ev] & 4)) continue; var tt = ET[ev]; if (tt < t1 || tt >= t2) continue; if ((EK[ev] & 3) === 3) rel = true; else if ((EK[ev] & 3) === 2 && rel) re2 = true; } if (re2) setF(r, "RECLAIM"); }
           }
           var kk = PK(PAR[r]); if (kk) pks = !pks ? kk : pks === kk ? pks : "*";
-          if (aFind) { var ai = aFind(IM[r]); if (ai < 0) setF(r, "NOTACT"); else if (mo && actF.day[ai] && DAYS(actF.day[ai]) > me + 30 * 86400) setF(r, "ACTLATE"); }
+          // activation: the payout sheet's own activation date column first, else the activation file (both optional)
+          var aDay = 0, aKnown = false; if (HASA[r]) { aKnown = true; aDay = ACT[r]; } if (aFind && (!aKnown || !aDay)) { var ai = aFind(IM[r]); aKnown = true; if (ai >= 0) aDay = actF.day[ai] || -1; }
+          if (aKnown) { if (!aDay) setF(r, "NOTACT"); else if (aDay > 0) { var aT = DAYS(aDay); if (mo && aT > me + 30 * 86400) setF(r, "ACTLATE"); if (BLK[r] >= 0 && aT + 86400 < ET[BLK[r]] - 3 * 86400) setF(r, "ACTPRE"); } }
         }
       }
       // amounts, IMEI and state checks (every line)
