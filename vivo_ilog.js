@@ -359,25 +359,69 @@ var LOGX = (function LXF() {
         }
         if (!D.fetching && !D.fast) {   // ⚡ page 1 tells the total and the real page size, then the rest go 6 at a time
           D.fast = 1; D.fetching = true; D.t0 = Date.now();
-          var ask = function (pg, sz) { var data = Object.assign({}, D.api.q, { page: pg, rows: sz }); if (D.api.sort) { data.sort = D.api.sort; data.order = D.api.order; } return new Promise(function (res, rej) { G.jq.ajax({ url: D.api.url, type: D.api.method, data: data, dataType: "json", timeout: 90000 }).done(function (r) { res(r); }).fail(function () { rej(); }); }); };
+          var ask = function (pg, sz, q2) { var data = Object.assign({}, D.api.q, q2 || {}, { page: pg, rows: sz }); if (D.api.sort) { data.sort = D.api.sort; data.order = D.api.order; } return new Promise(function (res, rej) { G.jq.ajax({ url: D.api.url, type: D.api.method, data: data, dataType: "json", timeout: 90000 }).done(function (r) { res(r); }).fail(function () { rej(); }); }); };
           var listOf = function (r) { return Array.isArray(r) ? r : (r && (r.rows || r.data || r.list)) || []; };
           var slim = function (L) { if (ROWMAX < 1e9) L.forEach(function (o) { if (o && typeof o === "object") for (var k in o) { var v = o[k]; if (v != null && typeof v === "object") v = JSON.stringify(v); if (typeof v === "string" && v.length > 12000) o[k] = v.slice(0, 12000) + "…"; } }); return L; };
           var addHeads = function (L) { if (!D.heads.length && L[0]) D.heads = Object.keys(L[0]).map(function (k) { return { f: k, t: k }; }); if (L[0]) Object.keys(L[0]).forEach(function (k) { if (!D.heads.some(function (h) { return h.f === k; }) && /resp|result|return|status|msg|error|code/i.test(k)) D.heads.push({ f: k, t: k }); }); };
           var SZ = BIGOK ? 5000 : 2000, pages = {};   // ⚡ big reads ask for 5,000 rows a page (the portal may answer fewer: then its own page size is used)
           // 📦 over 50,000 rows: every page is packed at once (IMEI, partner, API, time, status, exact error …), the whole request / response kept for the failed ones first
+          // ⚡ a long period, one day at a time: the portal sorts and counts all the rows of the period again for EVERY page it is asked (55 lakh rows →
+          // minutes a page). A day is a small query, so each page comes back at once, and many days are read side by side.
+          // Exact: the days join without a gap; a row at exactly midnight that two days both give is taken once; at the end the rows read are checked
+          // against the portal's own total. Days are used only when the filter has two plain dates and the times in the rows can be read.
+          var DRX = /^(\d{4})-(\d{2})-(\d{2})(?:([ T])(\d{2}):(\d{2})(?::(\d{2}))?)?$/, ymd = function (t) { return new Date(t).toISOString().slice(0, 10); };
+          var rk = function (v) { var m = String(v == null ? "" : v).match(/^\s*(\d{4})\D(\d{1,2})\D(\d{1,2})(?:[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:[.,](\d+))?)?/); if (!m) return null; var p = function (x) { return ("0" + (x || 0)).slice(-2); }; return { k: m[1] + p(m[2]) + p(m[3]) + p(m[4]) + p(m[5]) + p(m[6]), f: !!(m[7] && +m[7]) }; };   // a row's own time as YYYYMMDDhhmmss (+ a fraction of a second?)
+          var byDay = function (first, E, add, K, plain) {   // plain() = the page-by-page read (when the days can't be used after all)
+            var q = D.api.q, ks = Object.keys(q).filter(function (k) { return DRX.test(String(q[k] == null ? "" : q[k]).trim()); });
+            if (ks.length !== 2 || !K.t || !first.length || !rk(first[0][K.t]) || D.total < 3 * SZ || D.total % 10000 === 0) return false;
+            var a = String(q[ks[0]]).trim(), b = String(q[ks[1]]).trim(), kf = ks[0], kt = ks[1]; if (a > b) { var t = a; a = b; b = t; kf = ks[1]; kt = ks[0]; } if (a.length !== b.length || a.slice(0, 10) === b.slice(0, 10)) return false;
+            var m = a.match(DRX), sep = m[4] || " ", tl = a.length - 10, mid = function (d) { return tl ? d + sep + "00:00:00".slice(0, tl - 1) : d; }, d0 = Date.parse(a.slice(0, 10) + "T00:00:00Z"), d1 = Date.parse(b.slice(0, 10) + "T00:00:00Z");
+            if (!(d1 > d0) || (d1 - d0) / 864e5 > 1200) return false;
+            var go = function (whole) {   // whole = the portal reads "to" as the whole day: days [d, d]; else the days join at midnight [d, d+1]
+              var B = []; if (whole) { for (var d = d1; d >= d0; d -= 864e5) B.push({ f: ymd(d), t: ymd(d) }); }
+              else { var L = [a]; for (var d2 = d0 + 864e5; d2 <= d1; d2 += 864e5) { var x = mid(ymd(d2)); if (x > a && x < b) L.push(x); } L.push(b); for (var i = L.length - 2; i >= 0; i--) B.push({ f: L[i], t: L[i + 1], ef: i > 0 ? rk(L[i]).k : null, et: i < L.length - 2 ? rk(L[i + 1]).k : null }); }   // newest day first
+              var EDGE = {}, SEEN = {}, Q = [], lv = 0, ended = 0, PAR = 12, nd = 0, SZD = SZ >= 5000 ? 10000 : SZ;   // a day asks for 10,000 rows a page (the portal's own smaller page is kept when it answers fewer)
+              D.days = B.length; D.dayN = 0; D.got = 0; D.rd = 0; D.tot0 = D.total;
+              var take = function (P, L) {   // a day's page: rows at exactly the joining midnight are kept aside (the next day gives them too)
+                if (P.et || P.ef) { var keep = []; L.forEach(function (o) { var r = rk(o[K.t]), j; if (r && !r.f && P.et && r.k === P.et) { (EDGE[P.et] = EDGE[P.et] || []).push(o); return; } if (r && !r.f && P.ef && r.k === P.ef) { j = JSON.stringify(o); (SEEN[P.ef] = SEEN[P.ef] || {})[j] = 1; } keep.push(o); }); L = keep; }
+                add(L); D.rd += L.length;
+              };
+              var finish = function () {
+                if (ended) return; ended = 1;
+                Object.keys(EDGE).forEach(function (k) { var S0 = SEEN[k] || {}, L = EDGE[k].filter(function (o) { return !S0[JSON.stringify(o)]; }); if (L.length) add(L); });   // midnight rows the next day didn't give: taken here
+                if (E.q !== D.tot0 && !D.stop && !D.trunc) D.cntWarn = E.q; if (E.q > D.total) D.total = E.q;   // ✔ the rows read against the portal's own total
+                E.done().then(function (h) { D.cx = h; D.fetching = false; D.allDone = true; }, function () { D.err = "noapi"; D.fetching = false; });
+              };
+              var job = function (P, pg) { lv++; var tr = 0, sz = pg === 1 ? SZD : P.sz, run = function () { ask(pg, sz, (function () { var o = {}; o[kf] = P.f; o[kt] = P.t; return o; })()).then(function (r) {
+                  lv--; var L = listOf(r);
+                  if (pg === 1) { P.n = r && r.total != null ? +r.total : -1; nd++; D.dayN = nd; P.sz = sz; if (L.length < sz && P.n > L.length) { P.sz = L.length; SZD = Math.min(SZD, L.length); } P.open = P.n < 0 || (P.n >= 10000 && P.n % 10000 === 0); P.N = P.open ? (L.length < P.sz ? 1 : 2) : Math.ceil(P.n / P.sz); var fr = []; for (var g = P.N; g >= 2; g--) fr.push([P, g]); Q = fr.concat(Q); }
+                  else if (P.open && L.length >= P.sz && pg >= P.N) { P.N = pg + 1; Q.unshift([P, pg + 1]); }   // the portal stopped counting: read on until a short page
+                  take(P, L); pump();
+                }, function () { if (pg === 1 && sz > SZ) { SZD = sz = SZ; return run(); } if (++tr < 4 && !D.stop) return setTimeout(run, 900 * tr); lv--; D.miss = (D.miss || 0) + 1; if (pg === 1) { nd++; D.dayN = nd; } pump(); }); }; run(); };
+              var pump = function () { while (lv < PAR && Q.length && !D.stop && E.q < ROWMAX) { var j = Q.shift(); job(j[0], j[1]); } if (!lv && (!Q.length || D.stop || E.q >= ROWMAX)) { if (Q.length && !D.stop) D.trunc = true; finish(); } };
+              B.forEach(function (P) { Q.push([P, 1]); }); pump(); return true;
+            };
+            if (tl) return go(false);   // dates with a time of day: the days join at midnight
+            // dates only: does the portal read "to" as the whole day? One small ask for the newest row's own day tells
+            var dn = rk(first[0][K.t]).k, dN = dn.slice(0, 4) + "-" + dn.slice(4, 6) + "-" + dn.slice(6, 8); if (dN < a || dN > b) return false;
+            D.dayProbe = 1; var o2 = {}; o2[kf] = dN; o2[kt] = dN;
+            var tries = 0, probe = function () { ask(1, 20, o2).then(function (r) { var L = listOf(r), whole = L.some(function (o) { var x = rk(o[K.t]); return x && x.k.slice(0, 8) === dn.slice(0, 8) && x.k.slice(8) !== "000000"; }); go(whole); }, function () { if (++tries < 3) return setTimeout(probe, 900 * tries); D.dayProbe = 0; plain(); }); }; probe();
+            return true;
+          };
           var packAll = function (first) {
             var ks = D.heads, fk = function (re, not) { var h = ks.filter(function (x) { return (re.test(x.t) || re.test(x.f)) && !(not && (not.test(x.t) || not.test(x.f))); })[0]; return h ? h.f : null; };
             var K = { im: fk(/^imei\s*1?$/i) || fk(/imei/i), u: fk(/^user\s*name$|^username$|^company/i), m: fk(/^operate\s*method$|^operatemethod$|^method$/i), t: fk(/^created?\s*time$|^createdtime$|^create_?time$/i) || fk(/time|date/i), q: fk(/^request|^param/i), r: fk(/^response|^result|^return/i), du: fk(/cost|elapsed|duration|use\s*time|usetime/i) };
             var E = new LOGX.Enc("old", job && job.parts ? {} : { max: 8e7 }), sv = function (v) { return v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v); };
             var add = function (L1) { var A = [], m = Math.min(L1.length, Math.max(0, ROWMAX - E.q)); if (m < L1.length) D.trunc = true; for (var i = 0; i < m; i++) { var o = L1[i], tv = sv(o[K.t]); tv = LOGX.ist(tv, D.zo || 0); var du = K.du ? parseFloat(sv(o[K.du])) : NaN; A.push({ imei: sv(o[K.im]), partner: sv(o[K.u]), api: sv(o[K.m]), time: tv, req: sv(o[K.q]), res: K.r ? sv(o[K.r]) : "", dur: isNaN(du) ? null : /ms/i.test(K.du) || du > 60 ? du / 1000 : du }); } E.feed(A); D.got = E.q; };   // ⚡ the whole page at once (worked out on the other processor cores when the page allows it)
-            D.big = 1; add(first); var open = D.total % 10000 === 0, N1 = Math.ceil((open ? ROWMAX : Math.min(D.total, ROWMAX)) / SZ), nx = 2, lv = 0, ended = 0;   // exactly 10,000 / 50,000 …: the portal may have stopped counting there → read on until a page comes back short
+            D.big = 1; var open = D.total % 10000 === 0, N1 = Math.ceil((open ? ROWMAX : Math.min(D.total, ROWMAX)) / SZ), nx = 2, lv = 0, ended = 0;   // exactly 10,000 / 50,000 …: the portal may have stopped counting there → read on until a page comes back short
             var OQ = {}, OF = 1, fl = function () { while (OQ[OF + 1]) { OF++; add(OQ[OF]); delete OQ[OF]; } if (E.q > D.total) D.total = E.q; };   // pages go in in the portal's own order (several at once on the way)
             var end = function () { if (ended) return; ended = 1; E.done().then(function (h) { D.cx = h; D.fetching = false; D.allDone = true; }, function () { D.err = "noapi"; D.fetching = false; }); };
             var pump1 = function () {
-              while (lv < 16 && nx <= N1 && !D.stop && E.q < ROWMAX) (function (pg) { lv++; var tr = 0, go = function () { ask(pg, SZ).then(function (r2) { var L2 = listOf(r2); lv--; if (open && L2.length < SZ) N1 = Math.min(N1, pg); OQ[pg] = L2; fl(); pump1(); }, function () { if (++tr < 4 && !D.stop) return setTimeout(go, 900 * tr); D.miss = (D.miss || 0) + 1; lv--; OQ[pg] = []; fl(); pump1(); }); }; go(); })(nx++);
+              while (lv < 16 && nx <= N1 && !D.stop && E.q < ROWMAX) (function (pg) { lv++; var tr = 0, go = function () { ask(pg, SZ).then(function (r2) { var L2 = listOf(r2); lv--; D.rd = (D.rd || 0) + L2.length; if (open && L2.length < SZ) N1 = Math.min(N1, pg); OQ[pg] = L2; fl(); pump1(); }, function () { if (++tr < 4 && !D.stop) return setTimeout(go, 900 * tr); D.miss = (D.miss || 0) + 1; lv--; OQ[pg] = []; fl(); pump1(); }); }; go(); })(nx++);
               if (!lv && (nx > N1 || D.stop || E.q >= ROWMAX)) { for (var q = OF + 1; q < nx; q++) if (OQ[q]) add(OQ[q]); OQ = {}; if (E.q > D.total) D.total = E.q; if (D.total > E.q && E.q >= ROWMAX) D.trunc = true; end(); }
             };
-            pump1();
+            if (byDay(first, E, add, K, function () { add(first); pump1(); })) return;   // ⚡ day by day when it can; else page by page as before
+            add(first); pump1();
           };
           ask(1, SZ).catch(function (e) { if (SZ === 2000) throw e; SZ = 2000; return ask(1, SZ); }).then(function (r) {
             var L = slim(listOf(r)); if (r && r.total != null) D.total = +r.total; addHeads(L);
@@ -397,8 +441,8 @@ var LOGX = (function LXF() {
             pump();
           }, function () { D.err = "noapi"; D.fetching = false; });
         }
-        if (D.allDone) return fin("done", "⚡ Read " + (D.cx ? D.cx.n : D.rows.length).toLocaleString("en-IN") + (D.total > 0 ? " of " + D.total.toLocaleString("en-IN") : "") + " log rows" + (D.miss ? " (" + D.miss + " pages didn't answer)" : "") + (D.trunc ? " (stopped at the limit of " + (ROWMAX < 1e9 ? ROWMAX.toLocaleString("en-IN") + " rows" : "the size") + " — narrow the dates)" : "") + (D.t0 ? tIn(D.t0) : ""));
-        if (D.fast) return out({ s: "run", pct: Math.min(95, 35 + Math.round(60 * (D.got || 0) / Math.max(1, D.total || 1))), msg: "⚡ Reading logs… " + (D.got || 0).toLocaleString("en-IN") + (D.total > 0 ? " of " + D.total.toLocaleString("en-IN") : "") + " rows" });
+        if (D.allDone) return fin("done", "⚡ Read " + (D.cx ? D.cx.n : D.rows.length).toLocaleString("en-IN") + (D.total > 0 ? " of " + D.total.toLocaleString("en-IN") : "") + " log rows" + (D.miss ? " (" + D.miss + " pages didn't answer)" : "") + (D.trunc ? " (stopped at the limit of " + (ROWMAX < 1e9 ? ROWMAX.toLocaleString("en-IN") + " rows" : "the size") + " — narrow the dates)" : "") + (D.days ? " · read day by day (" + D.days + " days)" : "") + (D.cntWarn != null ? " · ⚠ the portal counted " + D.tot0.toLocaleString("en-IN") + " rows but " + D.cntWarn.toLocaleString("en-IN") + " came back — read again" : "") + (D.t0 ? tIn(D.t0) : ""));
+        if (D.fast) { var gN = Math.max(D.got || 0, D.rd || 0); return out({ s: "run", pct: Math.min(95, 35 + Math.round(60 * gN / Math.max(1, D.total || 1))), msg: "⚡ Reading logs… " + gN.toLocaleString("en-IN") + (D.total > 0 ? " of " + D.total.toLocaleString("en-IN") : "") + " rows" + (D.days ? " · day by day, " + D.dayN + " of " + D.days + " days" : D.dayProbe ? " · checking how the portal reads dates" : "") + (D.t0 ? tIn(D.t0).replace(" · in ", " · ") : "") }); }
         return out({ s: "run", pct: Math.min(95, 35 + Math.round(60 * D.rows.length / Math.max(1, D.total || D.rows.length + 500))), msg: "Reading logs… " + D.rows.length + (D.total > 0 ? " of " + D.total : "") + " rows" });
       }
       if (S.st === "screen") {   // fallback: screen by screen with the pager
