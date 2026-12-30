@@ -7214,6 +7214,107 @@ export const LINK_CATALOG = {
 ]
 ]
 },
+"payfraud.html": {
+"id": "payfraud",
+"icon": "🚨",
+"name": "EMI payout fraud check",
+"ho": true,
+"acts": [
+"ai-ask",
+"pp-log-get",
+"pp-log-list",
+"pp-log-part-get",
+"tl-use"
+],
+"tabs": [
+[
+"ov",
+"📊 Overview"
+],
+[
+"pat",
+"🚩 Fraud patterns"
+],
+[
+"mx",
+"🔥 Matrices & heatmaps"
+],
+[
+"sus",
+"🕵️ Suspect IMEIs"
+],
+[
+"prt",
+"🤝 Partners"
+],
+[
+"geo",
+"🗺️ States & dealers"
+],
+[
+"chk",
+"🧾 Data checks"
+],
+[
+"ai",
+"✨ Ask AI"
+]
+],
+"feats": [
+[
+"back",
+"← Back to the results"
+],
+[
+"addp",
+"＋ Add payout files"
+],
+[
+"fetch",
+"📥 Read new logs in Product permissions"
+],
+[
+"uplog",
+"📤 Upload a log export"
+],
+[
+"addact",
+"＋ Add activation file"
+],
+[
+"go",
+"🔎 Check the payouts"
+],
+[
+"smp",
+"🧪 Try with sample data"
+],
+[
+"fx",
+"✕ Clear"
+],
+[
+"xl",
+"⬇ Excel report"
+],
+[
+"pr",
+"🖨 PDF"
+],
+[
+"new",
+"＋ Files"
+],
+[
+"aib",
+"✨ Write the AI summary & action plan"
+],
+[
+"aisend",
+"Send"
+]
+]
+},
 "airouter.html": {
 "id": "airouter",
 "icon": "🔀",
