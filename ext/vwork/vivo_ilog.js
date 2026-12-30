@@ -9,7 +9,7 @@
   /*@@LOGX*/
 /* 📜 API log rows — one shared piece of code for the readers inside vWork / the IMEI Query System and for the BI tool (tools/pages/build.py puts it
    into vivo_elog.js, vivo_ilog.js and prodperm.html). one(): status + the error text EXACTLY as the portal's Response shows it. enc / dec: up to
-   10 lakh rows packed small (columns + dictionaries, gzip), with the whole Request / Response kept for the failed rows first. */
+   70 lakh rows packed small (columns + dictionaries, gzip), with the whole Request / Response kept for the failed rows first. */
 var LOGX = (function () {
   "use strict";
   var MK = ["errorMessage", "errorMsg", "errMsg", "errormessage", "ErrorMessage", "message", "Message", "msg", "Msg", "localizedMessage", "exceptionMessage", "detailMessage", "error_description", "faultstring", "reason", "Reason", "remark", "description", "error"], CK = ["errorCode", "errCode", "error_code", "ErrorCode", "subCode", "bizCode"];
@@ -83,13 +83,14 @@ var LOGX = (function () {
   function gz(d) { return new Response(new Blob([d]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer().then(function (b) { return new Uint8Array(b); }); }
   function gun(u) { return new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); }
   function b64(u) { var o = []; for (var i = 0; i < u.length; i += 49152) o.push(btoa(String.fromCharCode.apply(null, u.subarray(i, i + 49152)))); return o.join(""); }
+  function b64p(u) { var o = []; for (var i = 0; i < u.length; i += 1050000) o.push(b64(u.subarray(i, i + 1050000))); return o.length ? o : [""]; }
   function ub64(s) { var n = s.length, pad = s[n - 1] === "=" ? (s[n - 2] === "=" ? 2 : 1) : 0, u = new Uint8Array(n / 4 * 3 - pad), k = 0; for (var i = 0; i < n; i += 65536) { var b = atob(s.slice(i, i + 65536)); for (var j = 0; j < b.length; j++) u[k++] = b.charCodeAt(j); } return u; }
   var COL = [["im", Float64Array], ["t", Uint32Array], ["st", Uint8Array], ["du", Uint16Array], ["p", Uint16Array], ["a", Uint8Array], ["e", Uint32Array], ["c", Uint16Array], ["k", Uint16Array], ["m", Uint16Array], ["d", Uint32Array], ["nt", Uint16Array]], DIC = ["p", "a", "e", "c", "k", "m", "d", "nt"], CAPD = { p: 65000, a: 250, e: 400000, c: 65000, k: 65000, m: 65000, d: 900000, nt: 65000 };
   function Enc(src, opt) {
     opt = opt || {}; var S = this, D = {}, N = {}, CH = [], cur = null, xi = {}, dF = 0, dO = 0, sz = 0, buf = [], det = [], q = Promise.resolve(), MF = opt.fail || 60000, MO = opt.ok || 10000, MB = opt.max || 160000000;
     DIC.forEach(function (k) { D[k] = new Map([["", 0]]); N[k] = [""]; }); S.n = 0; S.ok = 0; S.fail = 0;
     var dx = function (k, v) { v = v || ""; var i = D[k].get(v); if (i != null) return i; if (N[k].length >= CAPD[k]) { v = "(other)"; i = D[k].get(v); if (i != null) return i; } i = N[k].length; N[k].push(v); D[k].set(v, i); return i; };
-    var flush = function () { if (!buf.length) return; var b = buf; buf = []; q = q.then(function () { return gz(JSON.stringify(b)); }).then(function (u) { det.push({ ix: b.map(function (z) { return z[0]; }), s: b64(u) }); }); };
+    var flush = function () { if (!buf.length) return; var b = buf; buf = []; q = q.then(function () { return gz(JSON.stringify(b)); }).then(function (u) { det.push({ ix: b.map(function (z) { return z[0]; }), s: b64p(u) }); }); };
     S.add = function (r) {   // r = { imei, partner, api, time, req, res, dur }
       var i = S.n % B0; if (!i) { cur = {}; COL.forEach(function (c) { cur[c[0]] = new c[1](B0); }); CH.push(cur); }
       var x = one(src, r), n = S.n++, im = /^\d{1,15}$/.test(x.imei) ? +x.imei : 0; if (!im || String(im) !== x.imei) xi[n] = x.imei;
@@ -97,32 +98,39 @@ var LOGX = (function () {
       cur.p[i] = dx("p", x.partner); cur.a[i] = dx("a", clean(r.api)); cur.e[i] = dx("e", x.st === "fail" ? x.err : x.msg || ""); cur.c[i] = dx("c", x.code); cur.k[i] = dx("k", x.ec); cur.m[i] = dx("m", x.model); cur.d[i] = dx("d", x.dealer); cur.nt[i] = dx("nt", x.nt);
       if (sz < MB && (x.st === "ok" ? dO < MO : dF < MF)) { var a = String(r.req || "").slice(0, 12000), b = String(r.res || "").slice(0, 20000); sz += a.length + b.length; if (x.st === "ok") dO++; else dF++; buf.push([n, a, b]); if (buf.length >= 1000) flush(); }
     };
-    S.done = function () {
+    S.done = function () {   // the columns go into gzip piece by piece (no second copy of 70 lakh rows), each piece freed once it is in
       flush();
       return q.then(function () {
-        var n = S.n, bytes = COL.reduce(function (a, c) { return a + c[1].BYTES_PER_ELEMENT * n; }, 0), all = new Uint8Array(bytes), at = 0;
-        COL.forEach(function (c) { var left = n; CH.forEach(function (h) { var k = Math.min(B0, left); if (k > 0) { all.set(new Uint8Array(h[c[0]].buffer, 0, k * c[1].BYTES_PER_ELEMENT), at); at += k * c[1].BYTES_PER_ELEMENT; left -= k; } }); }); CH = [];
-        return gz(all);
-      }).then(function (u) { var s1 = b64(u); return gz(JSON.stringify({ N: N, xi: xi })).then(function (v) { return [s1, b64(v)]; }); }).then(function (L) {
-        var blk = [], part = function (s) { var ix = []; for (var i = 0; i < s.length; i += 1400000) { ix.push(blk.length); blk.push(s.slice(i, i + 1400000)); } return ix; };
+        var n = S.n, L = []; COL.forEach(function (c) { var left = n; CH.forEach(function (h) { var k = Math.min(B0, left); if (k > 0) { L.push([h, c[0], k * c[1].BYTES_PER_ELEMENT]); left -= k; } }); }); CH = [];
+        var j = 0, rs = new ReadableStream({ pull: function (ct) { if (j >= L.length) return ct.close(); var x = L[j]; L[j++] = null; var a = x[0][x[1]]; x[0][x[1]] = null; ct.enqueue(new Uint8Array(a.buffer, 0, x[2])); } });
+        return new Response(rs.pipeThrough(new CompressionStream("gzip"))).arrayBuffer().then(function (b) { return new Uint8Array(b); });
+      }).then(function (u) { var s1 = b64p(u); u = null; return gz(JSON.stringify({ N: N, xi: xi })).then(function (v) { return [s1, b64p(v)]; }); }).then(function (L) {
+        var blk = [], part = function (P) { return P.map(function (s) { blk.push(s); return blk.length - 1; }); };
         var h = { v: 1, src: src, n: S.n, ok: S.ok, fail: S.fail, cols: part(L[0]), dict: part(L[1]), det: det.map(function (d) { return { b: part(d.s), lo: d.ix[0], hi: d.ix[d.ix.length - 1], n: d.ix.length }; }), nf: dF, no: dO }; h.blk = blk; return h;
       });
     };
   }
   // packed → fast access: X.n, X.t[i] …, X.str(k, i), X.imei(i), X.time(i), X.det(i) → Promise([request, response]) (null when it wasn't kept)
+  function unz(L, put) {   // blocks (each 1,400,000 characters = whole bytes) → gunzip, handed out piece by piece
+    var ds = new DecompressionStream("gzip"), w = ds.writable.getWriter(), rd = ds.readable.getReader(), k = 0;
+    var feed = function () { if (k >= L.length) return w.close(); var s = L[k++]; return (s ? w.write(ub64(s)) : Promise.resolve()).then(feed); };
+    var take = function () { return rd.read().then(function (x) { if (x.done) return; put(x.value); return take(); }); };
+    return Promise.all([feed(), take()]);
+  }
   function dec(cx) {
-    var join = function (ix) { return ix.map(function (i) { return cx.blk[i]; }).join(""); };
-    return gun(ub64(join(cx.cols))).then(function (buf) {
-      return gun(ub64(join(cx.dict))).then(function (b2) {
-        var J = JSON.parse(new TextDecoder().decode(b2)), X = { n: cx.n, N: J.N, xi: J.xi || {}, cx: cx, DC: {} }, at = 0; COL.forEach(function (c) { var w = c[1].BYTES_PER_ELEMENT * cx.n; X[c[0]] = new c[1](buf.slice(at, at + w)); at += w; });
-        X.str = function (k, i) { return J.N[k][X[k][i]] || ""; }; X.imei = function (i) { return X.im[i] && !(i in X.xi) ? String(X.im[i]) : X.xi[i] || ""; }; X.time = function (i) { return tstr(X.t[i]); };
-        var KY = new Float64Array(cx.n); for (var i = 0; i < cx.n; i++) KY[i] = (2147483648 - X.t[i]) * 2097152 + i; KY.sort(); X.ord = new Uint32Array(cx.n); for (i = 0; i < cx.n; i++) X.ord[i] = KY[i] % 2097152; KY = null;   // newest first
-        X.D = new Map();
-        X.block = function (d) { if (d.p) return d.p; return d.p = gun(ub64(join(d.b))).then(function (b) { JSON.parse(new TextDecoder().decode(b)).forEach(function (z) { X.D.set(z[0], [z[1], z[2]]); }); return true; }); };
-        X.det = function (i) { if (X.D.has(i)) return Promise.resolve(X.D.get(i)); var L = cx.det.filter(function (d) { return i >= d.lo && i <= d.hi; }), k = 0, next = function () { if (X.D.has(i)) return X.D.get(i); if (k >= L.length) return null; return X.block(L[k++]).then(next); }; return Promise.resolve(next()); };
-        X.dets = function (n) { return (cx.det || []).slice(0, n).reduce(function (p, d) { return p.then(function () { return X.block(d); }); }, Promise.resolve()); };
-        return X;
-      });
+    var pick = function (ix) { return ix.map(function (i) { return cx.blk[i]; }); }, n = cx.n, X = { n: n, cx: cx, DC: {} }, col = 0, off = 0, V = COL.map(function (c) { var a = new c[1](n); X[c[0]] = a; return new Uint8Array(a.buffer); });
+    return unz(pick(cx.cols), function (u) { var p = 0; while (p < u.length && col < V.length) { var d = V[col], m = Math.min(u.length - p, d.length - off); d.set(u.subarray(p, p + m), off); p += m; off += m; if (off >= d.length) { col++; off = 0; } } }).then(function () {
+      var D2 = []; return unz(pick(cx.dict), function (u) { D2.push(u); }).then(function () { return new Blob(D2).text(); });
+    }).then(function (t2) {
+      var J = JSON.parse(t2); X.N = J.N; X.xi = J.xi || {};
+      X.str = function (k, i) { return J.N[k][X[k][i]] || ""; }; X.imei = function (i) { return X.im[i] && !(i in X.xi) ? String(X.im[i]) : X.xi[i] || ""; }; X.time = function (i) { return tstr(X.t[i]); };
+      var T = X.t, tm = 0, i; for (i = 0; i < n; i++) if (T[i] > tm) tm = T[i];
+      var KY = new Float64Array(n); for (i = 0; i < n; i++) KY[i] = (tm - T[i]) * 8388608 + i; KY.sort(); X.ord = new Uint32Array(n); for (i = 0; i < n; i++) X.ord[i] = KY[i] % 8388608; KY = null;   // newest first (up to 83 lakh rows)
+      X.D = new Map();
+      X.block = function (d) { if (d.p) return d.p; var P = []; return d.p = unz(pick(d.b), function (u) { P.push(u); }).then(function () { return new Blob(P).text(); }).then(function (t) { JSON.parse(t).forEach(function (z) { X.D.set(z[0], [z[1], z[2]]); }); return true; }); };
+      X.det = function (i) { if (X.D.has(i)) return Promise.resolve(X.D.get(i)); var L = cx.det.filter(function (d) { return i >= d.lo && i <= d.hi; }), k = 0, next = function () { if (X.D.has(i)) return X.D.get(i); if (k >= L.length) return null; return X.block(L[k++]).then(next); }; return Promise.resolve(next()); };
+      X.dets = function (n) { return (cx.det || []).slice(0, n).reduce(function (p, d) { return p.then(function () { return X.block(d); }); }, Promise.resolve()); };
+      return X;
     });
   }
   return { one: one, msgs: msgs, Enc: Enc, dec: dec, can: can, secs: secs, tstr: tstr, pj: pj, REQ: REQ, luhn: luhn };
@@ -139,7 +147,7 @@ var LOGX = (function () {
   function save(S) { try { sessionStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
   function out(o) { return JSON.stringify(o); }
   function busy() { return docs().some(function (d) { return [].some.call(d.querySelectorAll(".datagrid-mask,.datagrid-mask-msg,.panel-loading,.loading"), vis); }); }
-  var CAP = 4500000, ROWMAX = 1e9, FULLMAX = 50000, BIGOK = false;   // normal: ~4.5 MB in one piece. Big reads (new app / helper): up to 10 lakh rows — over 50,000 they come back packed (LOGX)
+  var CAP = 4500000, ROWMAX = 1e9, FULLMAX = 50000, BIGOK = false;   // normal: ~4.5 MB in one piece. Big reads (new app / helper): up to 70 lakh rows — over 50,000 they come back packed (LOGX)
   // 📦 big reads: the app pulls the rows in parts (each ~2 MB), so any number of rows comes back safely
   function bigOn(job) { return !!(job && job.big); }
   function outDone(M, job) {
@@ -212,7 +220,7 @@ var LOGX = (function () {
 
   W.__biIlogRun = function (job) {
     try {
-      BIGOK = bigOn(job) && !!job.pk; CAP = bigOn(job) ? 45000000 : 4500000; ROWMAX = BIGOK ? Math.min(1000000, Math.max(1000, +job.rows || 1000000)) : bigOn(job) ? 50000 : 1e9;
+      BIGOK = bigOn(job) && !!job.pk; CAP = bigOn(job) ? 45000000 : 4500000; ROWMAX = BIGOK ? Math.min(7000000, Math.max(1000, +job.rows || 7000000)) : bigOn(job) ? 50000 : 1e9;
       var M = W.__biIlogDone; if (M && (!job || !job.mode || job.id === M.id)) return outDone(M, job);   // finished: the full answer stays in this window
       var S = load();
       if (job && job.mode === "ilog" && (!S || S.id !== job.id)) { S = { id: job.id, f: job.f || {}, max: Math.max(1, Math.min(400, job.max || 200)), st: "nav", tick: 0, t0: 0, tries: 0 }; save(S); W.__biIlogData = null; }
@@ -287,10 +295,11 @@ var LOGX = (function () {
             var E = new LOGX.Enc("old", job && job.parts ? {} : { max: 8e7 }), sv = function (v) { return v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v); };
             var add = function (L1) { for (var i = 0; i < L1.length; i++) { if (E.n >= ROWMAX) { D.trunc = true; break; } var o = L1[i], tv = sv(o[K.t]); if (/^\d{12,13}$/.test(tv)) tv = new Date(+tv + 19800000).toISOString().slice(0, 19).replace("T", " "); var du = K.du ? parseFloat(sv(o[K.du])) : NaN; E.add({ imei: sv(o[K.im]), partner: sv(o[K.u]), api: sv(o[K.m]), time: tv, req: sv(o[K.q]), res: K.r ? sv(o[K.r]) : "", dur: isNaN(du) ? null : /ms/i.test(K.du) || du > 60 ? du / 1000 : du }); } D.got = E.n; };
             D.big = 1; add(first); var open = D.total % 10000 === 0, N1 = Math.ceil((open ? ROWMAX : Math.min(D.total, ROWMAX)) / SZ), nx = 2, lv = 0, ended = 0;   // exactly 10,000 / 50,000 …: the portal may have stopped counting there → read on until a page comes back short
+            var OQ = {}, OF = 1, fl = function () { while (OQ[OF + 1]) { OF++; add(OQ[OF]); delete OQ[OF]; } if (E.n > D.total) D.total = E.n; };   // pages go in in the portal's own order (several at once on the way)
             var end = function () { if (ended) return; ended = 1; E.done().then(function (h) { D.cx = h; D.fetching = false; D.allDone = true; }, function () { D.err = "noapi"; D.fetching = false; }); };
             var pump1 = function () {
-              while (lv < 6 && nx <= N1 && !D.stop && E.n < ROWMAX) (function (pg) { lv++; var tr = 0, go = function () { ask(pg, SZ).then(function (r2) { var L2 = listOf(r2); lv--; if (open && L2.length < SZ) N1 = Math.min(N1, pg); add(L2); if (E.n > D.total) D.total = E.n; pump1(); }, function () { if (++tr < 4 && !D.stop) return setTimeout(go, 900 * tr); D.miss = (D.miss || 0) + 1; lv--; pump1(); }); }; go(); })(nx++);
-              if (!lv && (nx > N1 || D.stop || E.n >= ROWMAX)) { if (D.total > E.n && E.n >= ROWMAX) D.trunc = true; end(); }
+              while (lv < 10 && nx <= N1 && !D.stop && E.n < ROWMAX) (function (pg) { lv++; var tr = 0, go = function () { ask(pg, SZ).then(function (r2) { var L2 = listOf(r2); lv--; if (open && L2.length < SZ) N1 = Math.min(N1, pg); OQ[pg] = L2; fl(); pump1(); }, function () { if (++tr < 4 && !D.stop) return setTimeout(go, 900 * tr); D.miss = (D.miss || 0) + 1; lv--; OQ[pg] = []; fl(); pump1(); }); }; go(); })(nx++);
+              if (!lv && (nx > N1 || D.stop || E.n >= ROWMAX)) { for (var q = OF + 1; q < nx; q++) if (OQ[q]) add(OQ[q]); OQ = {}; if (E.n > D.total) D.total = E.n; if (D.total > E.n && E.n >= ROWMAX) D.trunc = true; end(); }
             };
             pump1();
           };

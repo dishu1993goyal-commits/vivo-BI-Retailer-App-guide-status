@@ -1,4 +1,4 @@
-  // =========== 📜 API log engine — the same code for 100 rows or a packed read of 10 lakh rows ===========
+  // =========== 📜 API log engine — the same code for 100 rows or a packed read of 70 lakh rows ===========
   // The error shown is ALWAYS the text of the portal's Response, word for word (x.err / x.reason). BI's own explanation is a separate note (x.why / x.fix / x.side).
   var BIN = {   // vWork errorCode → [cause, what to do, who]
     CHECK_PARAM_MISSING: ["A mandatory field is missing or empty in the request (the message names it)", "Send every mandatory field of this API", "partner"],
@@ -169,7 +169,7 @@
     for (var i = from || 0; i < rows.length; i++) { var r = rows[i], d = null; if (M.dur >= 0) { var dv = parseFloat(String(r[M.dur] == null ? "" : r[M.dur]).replace(/[^\d.]/g, "")); if (!isNaN(dv)) d = M.durMs ? dv / 1000 : dv; } else if (M.rt >= 0) { var t1 = lgDtMs(r[M.durTime >= 0 ? M.durTime : M.time]), t2 = lgDtMs(r[M.rt]); if (t2 >= t1) d = (t2 - t1) / 1000; } E.add({ imei: at(r, M.imei), partner: at(r, M.partner), api: at(r, M.api), time: normT(at(r, M.time)), req: at(r, M.req), res: at(r, M.res), dur: d }); }
     return E.done();
   }
-  // ---------- ⬇ Excel of any size: rows are written and compressed piece by piece (10 lakh rows stay out of memory) ----------
+  // ---------- ⬇ Excel of any size: rows are written and compressed piece by piece (70 lakh rows stay out of memory) ----------
   var CRCT = null; function crcBig(c, u) { if (!CRCT) { CRCT = new Uint32Array(256); for (var i = 0; i < 256; i++) { var v = i; for (var k = 0; k < 8; k++) v = v & 1 ? (v >>> 1) ^ 0xEDB88320 : v >>> 1; CRCT[i] = v >>> 0; } } for (var j = 0; j < u.length; j++) c = CRCT[(c ^ u[j]) & 255] ^ (c >>> 8); return c; }
   function xlsxBig(sheets, prog) {   // sheets: [{ name, head: [], n, row: (i) → [] , widths }] → Promise<Blob>
     var te = new TextEncoder(), col = function (i) { var s = ""; i++; while (i) { s = String.fromCharCode(65 + (i - 1) % 26) + s; i = Math.floor((i - 1) / 26); } return s; }, X = function (v) { return String(v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };

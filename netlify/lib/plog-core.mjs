@@ -26,7 +26,7 @@ The error text and errorCode in the logs are vivo's own words: quote them exactl
 Be precise and practical; don't invent facts not in the logs; say "needs checking" when unsure. Same language as the question (Hindi or English).`;
 
 const ints = (a) => (Array.isArray(a) ? a : []).slice(0, 400).map((n) => Math.max(0, Math.floor(+n) || 0));
-const cleanCx = (c) => ({ v: 1, src: c.src === "old" ? "old" : "new", n: Math.min(1000000, Math.floor(+c.n) || 0), ok: Math.floor(+c.ok) || 0, fail: Math.floor(+c.fail) || 0, nf: Math.floor(+c.nf) || 0, no: Math.floor(+c.no) || 0, nb: Math.floor(+c.nb), cols: ints(c.cols), dict: ints(c.dict), det: (Array.isArray(c.det) ? c.det : []).slice(0, 400).map((d) => ({ b: ints(d && d.b), lo: Math.floor(+(d && d.lo)) || 0, hi: Math.floor(+(d && d.hi)) || 0, n: Math.floor(+(d && d.n)) || 0 })) });
+const cleanCx = (c) => ({ v: 1, src: c.src === "old" ? "old" : "new", n: Math.min(7000000, Math.floor(+c.n) || 0), ok: Math.floor(+c.ok) || 0, fail: Math.floor(+c.fail) || 0, nf: Math.floor(+c.nf) || 0, no: Math.floor(+c.no) || 0, nb: Math.floor(+c.nb), cols: ints(c.cols), dict: ints(c.dict), det: (Array.isArray(c.det) ? c.det : []).slice(0, 400).map((d) => ({ b: ints(d && d.b), lo: Math.floor(+(d && d.lo)) || 0, hi: Math.floor(+(d && d.hi)) || 0, n: Math.floor(+(d && d.n)) || 0 })) });
 const cid = (v) => String(v == null ? "" : v).replace(/[^a-z0-9_-]/gi, "").slice(0, 40);
 export async function plogAction(b, ctx) {
   const { store, t, rec, env, askAI, aiFetch } = ctx, by = (rec && (rec.fullName || rec.username)) || "";
@@ -62,7 +62,7 @@ export async function plogAction(b, ctx) {
     const run = { id, at: t, by, src, f: b.f || {}, heads, rows, parts, cx: cx || undefined, msg: s(b.msg, 300), trunc: !!b.trunc, how: s(b.how, 30) || "portal", nSample: b.nSample != null ? Math.max(0, Math.floor(+b.nSample) || 0) : undefined, sum: b.sum && typeof b.sum === "object" && Array.isArray(b.sum.heads) ? b.sum : undefined, diag: b.diag && typeof b.diag === "object" ? { fast: !!b.diag.fast, err: s(b.diag.err, 60), keys: (Array.isArray(b.diag.keys) ? b.diag.keys : []).slice(0, 60).map((k) => s(k, 40)) } : null };
     if (JSON.stringify(run).length > 5_500_000) return J(413, { ok: false, error: "Too many rows to keep at once — narrow the dates" });
     await store.set("pplog:" + id, run);
-    const L = await idx(); L.unshift({ id, at: t, by, src, big: cx ? 1 : undefined, n: cx ? cx.n : parts > 1 || b.sum ? Math.min(1100000, +b.total || rows.length) : rows.length, ok: +b.okN || 0, fail: +b.failN || 0, f: b.f || {}, msg: run.msg, how: run.how });
+    const L = await idx(); L.unshift({ id, at: t, by, src, big: cx ? 1 : undefined, n: cx ? cx.n : parts > 1 || b.sum ? Math.min(7000000, +b.total || rows.length) : rows.length, ok: +b.okN || 0, fail: +b.failN || 0, f: b.f || {}, msg: run.msg, how: run.how });
     const old = L.splice(KEEP); let nb = 0; for (let i = 0; i < L.length; i++) if (L[i].big && ++nb > KEEP_BIG) { old.push(L[i]); L.splice(i--, 1); }
     await store.set("pplog:idx", L);
     for (const x of old) await delRun(x.id);
