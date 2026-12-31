@@ -1458,13 +1458,38 @@ var LOGX = (function LXF() {
     run.cx = cx; toast("📥 " + nI(cx.n) + " log rows — opening…");
     lgOpen(run).then(function () { LG.view = "all"; LG.run = run; MODE = "log"; lgDraw(); lgKeep(run, { cx: hd, rows: [], parts: up.length + 1, total: cx.n, okN: cx.ok, failN: cx.fail }, up); }, function (e) { toast("Couldn't open these rows: " + (e && e.message || e)); });
   }
-  function lgKeep(run, first, more) {   // the saved copy: first request, then the parts; the list below is refreshed when it is done
+  // 💾 slim copies of big saved log reads kept on this device (IndexedDB, the newest 3): IMEI, time, result, API, partner, model, dealer.
+  // Written by 📜 Product permissions right after a read (before its parts finish going up) and by the payout fraud check after a download.
+  var PFC = window.PFCACHE || (window.PFCACHE = (function () {
+    var db = null, open = function () { if (db) return db; db = new Promise(function (ok) { try { var q = indexedDB.open("pf-logs", 1); q.onupgradeneeded = function () { q.result.createObjectStore("r"); }; q.onsuccess = function () { ok(q.result); }; q.onerror = function () { ok(null); }; q.onblocked = function () { ok(null); }; } catch (e) { ok(null); } }); return db; };
+    var tx = function (mode, fn) { return open().then(function (d) { if (!d) return null; return new Promise(function (ok) { try { var t = d.transaction("r", mode), st = t.objectStore("r"), out = fn(st); t.oncomplete = function () { ok(out && out.result !== undefined ? out.result : null); }; t.onerror = t.onabort = function () { ok(null); }; } catch (e) { ok(null); } }); }); };
+    return {
+      keys: function () { return tx("readonly", function (st) { return st.getAllKeys(); }).then(function (K) { var o = {}; (K || []).forEach(function (k) { o[String(k).split("|")[0]] = 1; }); return o; }, function () { return {}; }); },
+      get: function (id, sh) { return tx("readonly", function (st) { return st.get(id + "|" + (sh || 0)); }).then(function (v) { if (!v || !v.im) return null; v.imei = function (i) { return v.im[i] && !(i in v.xi) ? String(v.im[i]) : v.xi[i] || ""; }; return v; }, function () { return null; }); },
+      put: function (id, sh, X) { var v = { n: X.n, src: X.src, im: X.im, t: X.t, st: X.st, p: X.p, a: X.a, m: X.m, d: X.d, N: X.N, xi: X.xi, at: Date.now() }; return tx("readwrite", function (st) { st.put(v, id + "|" + (sh || 0)); var q = st.getAllKeys(); q.onsuccess = function () { var K = q.result.filter(function (k) { return k !== id + "|" + (sh || 0); }); if (K.length > 2) K.slice(0, K.length - 2).forEach(function (k) { st.delete(k); }); }; return null; }).catch(function () { }); }
+    };
+  })());
+
+  // the saved copy: first request, then the parts — 3 at a time, each tried up to 4 times. The read is marked complete on the server only
+  // when every part is there (pp-log-done); until then it shows as "not fully saved". A big read is also kept on this phone at once, so the
+  // 🚨 payout fraud check here can use it even if the saving stops halfway (app closed, network lost).
+  var LGSAVE = null;
+  function lgKeep(run, first, more) {
     api(Object.assign({ action: "pp-log-save", src: run.src, f: run.f, heads: run.heads, msg: run.msg, trunc: run.trunc, how: run.how, diag: run.diag }, first)).then(function (x) {
-      if (!x.ok) return toast("Not saved: " + x.error); var i = 0, end = function (runs) { run.id = x.id; LGRUNS = runs || LGRUNS; if (window.PERFUI) PERFUI.kept(run); var h = $("lghist"); if (h) { h.innerHTML = lgHist(); lgHistBind(); } toast("✅ " + nI(first.total) + " log rows saved"); };
-      var next = function () { if (i >= more.length) return more.length ? api({ action: "pp-log-list" }).then(function (y) { end(y.ok ? y.runs : x.runs); }) : end(x.runs); if (more.length > 2) toast("💾 Saving " + (i + 1) + " of " + more.length + "…"); var k = i++; return api(Object.assign({ action: "pp-log-part", id: x.id, i: k + 1 }, more[k])).then(function (y) { if (!y.ok) { api({ action: "pp-log-del", id: x.id }); return toast("The rows are on the screen but couldn't be saved: " + y.error); } more[k] = null; return next(); }); };
-      next();
+      if (!x.ok) return toast("Not saved: " + x.error);
+      if (run.X && window.PFCACHE) try { PFCACHE.put(x.id, 0, run.X); } catch (e) { }
+      var n = more.length, i = 0, live = 0, got = 0, bad = "", end = function (runs) { LGSAVE = null; run.id = x.id; LGRUNS = runs || LGRUNS; if (window.PERFUI) PERFUI.kept(run); var h = $("lghist"); if (h) { h.innerHTML = lgHist(); lgHistBind(); } toast("✅ " + nI(first.total) + " log rows saved"); };
+      LGSAVE = { id: x.id, n: n, got: 0 };
+      var put = function (k, t) { return api(Object.assign({ action: "pp-log-part", id: x.id, i: k + 1 }, more[k])).then(function (y) { if (y && y.ok) return y; if (t < 3 && !/too big|not found|bad/i.test((y && y.error) || "")) return new Promise(function (r) { setTimeout(r, 1500 * (t + 1) * (t + 1)); }).then(function () { return put(k, t + 1); }); return y || { ok: false, error: "no answer" }; }); };
+      var fin = function () { api({ action: "pp-log-done", id: x.id }).then(function (z) { if (z && z.ok && !(z.missing || []).length) return api({ action: "pp-log-list" }).then(function (y) { end(y.ok ? y.runs : x.runs); }); LGSAVE = null; toast("⚠ The read is on the screen but " + ((z && z.missing || []).length || "some") + " parts didn't reach the server — read it again to keep it"); }); };
+      var go = function () {
+        if (bad) return; if (got >= n) return n ? fin() : end(x.runs);
+        while (live < 3 && i < n) (function (k) { live++; put(k, 0).then(function (y) { live--; if (bad) return; if (!y.ok) { bad = y.error || "failed"; LGSAVE = null; api({ action: "pp-log-del", id: x.id }); return toast("The rows are on the screen but couldn't be saved: " + bad); } more[k] = null; got++; LGSAVE.got = got; if (n > 2) toast("💾 Saving " + got + " of " + n + " — keep this page open"); go(); }); })(i++);
+      };
+      go();
     });
   }
+  (function () { var pb = window.__pageBack; window.__pageBack = function () { if (LGSAVE) { toast("💾 Still saving the read (" + LGSAVE.got + " of " + LGSAVE.n + ") — please wait"); return true; } return pb ? pb() : false; }; try { addEventListener("beforeunload", function (e) { if (LGSAVE) { e.preventDefault(); e.returnValue = ""; } }); } catch (e) { } })();
   function lgPending() {
     if (!BB || !BB.pending) return;
     var L = []; try { L = JSON.parse(BB.pending() || "[]"); } catch (e) { }
@@ -2222,7 +2247,7 @@ var LOGX = (function LXF() {
     var done = function (x) { if (x.ok) run.id = x.id; else toast("Not saved: " + x.error); MODE = "evd"; EV.run = run; evLoad(); };
     api({ action: "pp-log-save", src: "evd", f: run.f, heads: run.heads, rows: P[0] || [], parts: P.length, total: run.sum ? run.sum.total : run.rows.length, nSample: run.sum ? run.rows.length : undefined, sum: sumMeta, msg: run.msg, trunc: run.trunc, diag: run.diag }).then(function (x) {
       if (!x.ok || P.length < 2) return done(x);
-      var i = 1, next = function () { if (i >= P.length) return done(x); toast("💾 Saving part " + (i + 1) + " of " + P.length + "…"); var k = i++; api({ action: "pp-log-part", id: x.id, i: k, rows: P[k] }).then(function (y) { if (!y.ok) return done({ ok: false, error: y.error }); next(); }); };
+      var i = 1, next = function () { if (i >= P.length) { api({ action: "pp-log-done", id: x.id }); return done(x); } toast("💾 Saving part " + (i + 1) + " of " + P.length + "…"); var k = i++; api({ action: "pp-log-part", id: x.id, i: k, rows: P[k] }).then(function (y) { if (!y.ok) return done({ ok: false, error: y.error }); next(); }); };
       next();
     });
   }

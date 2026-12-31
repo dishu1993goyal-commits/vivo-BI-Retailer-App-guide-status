@@ -53,16 +53,24 @@ export async function plogAction(b, ctx) {
     await saveIndex(store, id, i, { src: run.src, heads: run.heads, parts: run.parts, at: run.at }, rows);
     return J(200, { ok: true });
   }
+  // a read in parts is "not fully saved" (inc) until every part is there; pp-log-done checks and clears it, pp-log-missing lists the gaps
+  const missing = async (id, parts) => { const have = new Set(); try { for (const k of await store.list("pplog:" + id + ":p")) { const m = /:p(\d+)$/.exec(k); if (m) have.add(+m[1]); } } catch (e) { return null; } const o = []; for (let i = 1; i < Math.min(parts, 400); i++) if (!have.has(i)) o.push(i); return o; };
+  if (b.action === "pp-log-done" || b.action === "pp-log-missing") {
+    const id = s(b.id, 30), run = await store.get("pplog:" + id); if (!run) return J(404, { ok: false, error: "Not found" });
+    const miss = await missing(id, +run.parts || 1);   // null: the store couldn't list — the page saw every part answer ok, so it is trusted
+    if (b.action === "pp-log-done" && (miss == null || !miss.length) && run.inc) { delete run.inc; await store.set("pplog:" + id, run); const L = await idx(); const e = L.find((x) => x.id === id); if (e) { delete e.inc; await store.set("pplog:idx", L); } }
+    return J(200, { ok: true, missing: miss || [], unknown: miss == null || undefined, parts: +run.parts || 1 });
+  }
   if (b.action === "pp-log-part-get") { const id = s(b.id, 30), i = Math.floor(+b.i); if (!(i >= 1 && i < 400)) return J(400, { ok: false, error: "Bad part" }); const x = await store.get("pplog:" + id + ":p" + i); return x ? J(200, x.ix ? { ok: true, ix: x.ix, b: x.b } : { ok: true, rows: x.rows || [] }) : J(404, { ok: false, error: "Part not found" }); }
   if (b.action === "pp-log-save") {
     const heads = (Array.isArray(b.heads) ? b.heads : []).slice(0, 100).map((h) => s(h, 60)), rows = cleanRows(b.rows), parts = Math.max(1, Math.min(400, Math.floor(+b.parts) || 1));
     const cx = b.cx && typeof b.cx === "object" && +b.cx.nb > 0 && +b.cx.nb <= 400 && +b.cx.n > 0 ? cleanCx(b.cx) : null;
     if (!heads.length || !rows.length && !cx) return J(400, { ok: false, error: "No log rows to keep" });
     const id = "lg" + t.toString(36) + Math.random().toString(36).slice(2, 6), src = b.src === "old" ? "old" : b.src === "evd" ? "evd" : "new";
-    const run = { id, at: t, by, src, f: b.f || {}, heads, rows, parts, cx: cx || undefined, msg: s(b.msg, 300), trunc: !!b.trunc, how: s(b.how, 30) || "portal", nSample: b.nSample != null ? Math.max(0, Math.floor(+b.nSample) || 0) : undefined, sum: b.sum && typeof b.sum === "object" && Array.isArray(b.sum.heads) ? b.sum : undefined, diag: b.diag && typeof b.diag === "object" ? { fast: !!b.diag.fast, err: s(b.diag.err, 60), keys: (Array.isArray(b.diag.keys) ? b.diag.keys : []).slice(0, 60).map((k) => s(k, 40)), tz: s(b.diag.tz, 10) || undefined, ts: s(b.diag.ts, 60) || undefined, zo: Number.isFinite(+b.diag.zo) ? Math.round(+b.diag.zo) : undefined } : null };
+    const run = { id, at: t, by, src, inc: parts > 1 ? 1 : undefined, f: b.f || {}, heads, rows, parts, cx: cx || undefined, msg: s(b.msg, 300), trunc: !!b.trunc, how: s(b.how, 30) || "portal", nSample: b.nSample != null ? Math.max(0, Math.floor(+b.nSample) || 0) : undefined, sum: b.sum && typeof b.sum === "object" && Array.isArray(b.sum.heads) ? b.sum : undefined, diag: b.diag && typeof b.diag === "object" ? { fast: !!b.diag.fast, err: s(b.diag.err, 60), keys: (Array.isArray(b.diag.keys) ? b.diag.keys : []).slice(0, 60).map((k) => s(k, 40)), tz: s(b.diag.tz, 10) || undefined, ts: s(b.diag.ts, 60) || undefined, zo: Number.isFinite(+b.diag.zo) ? Math.round(+b.diag.zo) : undefined } : null };
     if (JSON.stringify(run).length > 5_500_000) return J(413, { ok: false, error: "Too many rows to keep at once — narrow the dates" });
     await store.set("pplog:" + id, run);
-    const L = await idx(); L.unshift({ id, at: t, by, src, big: cx ? 1 : undefined, n: cx ? cx.n : parts > 1 || b.sum ? Math.min(7000000, +b.total || rows.length) : rows.length, ok: +b.okN || 0, fail: +b.failN || 0, f: b.f || {}, msg: run.msg, how: run.how });
+    const L = await idx(); L.unshift({ id, at: t, by, src, inc: parts > 1 ? 1 : undefined, big: cx ? 1 : undefined, n: cx ? cx.n : parts > 1 || b.sum ? Math.min(7000000, +b.total || rows.length) : rows.length, ok: +b.okN || 0, fail: +b.failN || 0, f: b.f || {}, msg: run.msg, how: run.how });
     const old = L.splice(KEEP); let nb = 0; for (let i = 0; i < L.length; i++) if (L[i].big && ++nb > KEEP_BIG) { old.push(L[i]); L.splice(i--, 1); }
     await store.set("pplog:idx", L);
     for (const x of old) await delRun(x.id);

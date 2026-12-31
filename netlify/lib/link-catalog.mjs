@@ -6281,6 +6281,7 @@ export const LINK_CATALOG = {
 "lab-run",
 "lab-vruns",
 "pp-log-del",
+"pp-log-done",
 "pp-log-get",
 "pp-log-list",
 "pp-log-part",
@@ -7223,6 +7224,7 @@ export const LINK_CATALOG = {
 "ai-ask",
 "pp-log-get",
 "pp-log-list",
+"pp-log-missing",
 "pp-log-part-get",
 "tl-use"
 ],
@@ -7857,6 +7859,7 @@ export const LINK_CATALOG = {
 "pp-log-ai",
 "pp-log-chat",
 "pp-log-del",
+"pp-log-done",
 "pp-log-get",
 "pp-log-list",
 "pp-log-part",
