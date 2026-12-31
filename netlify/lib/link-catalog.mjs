@@ -8013,11 +8013,14 @@ export const LINK_CATALOG = {
 "pp-log-ai",
 "pp-log-chat",
 "pp-log-del",
+"pp-log-dig",
+"pp-log-dig-get",
 "pp-log-done",
 "pp-log-get",
 "pp-log-list",
 "pp-log-part",
 "pp-log-part-get",
+"pp-log-perf-get",
 "pp-log-save",
 "pp-pdel",
 "pp-perms",
@@ -8092,7 +8095,7 @@ export const LINK_CATALOG = {
 ],
 [
 "cgo",
-"Compare"
+"Compare — after “📜 Log”"
 ],
 [
 "ams",
@@ -8149,6 +8152,18 @@ export const LINK_CATALOG = {
 [
 "lgup",
 "📤 Upload an exported file — after “📥 Fetch logs from”"
+],
+[
+"lgcmpgo",
+"Compare — after “📥 Fetch logs from”"
+],
+[
+"lgcmpx",
+"Cancel"
+],
+[
+"lgcmp",
+"🔀 Compare reads"
 ],
 [
 "fxgo",
@@ -8353,18 +8368,6 @@ export const LINK_CATALOG = {
 [
 "lgdb",
 "📊 AI dashboard"
-],
-[
-"lgxl",
-"⬇ Excel — after “📊 AI dashboard”"
-],
-[
-"lgcpi",
-"📋 Copy IMEIs"
-],
-[
-"lgimg",
-"🖼 Image — after “📋 Copy IMEIs”"
 ]
 ]
 },

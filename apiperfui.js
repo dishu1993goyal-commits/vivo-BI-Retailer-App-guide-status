@@ -185,8 +185,19 @@
     if (q("#pftk")) q("#pftk").onclick = function () { var v = q("#pfts").value.replace(",", ".").trim(), src = q("#pftr").value.trim(); if (v && !(parseFloat(v) >= 0)) return S.ctx.toast("Enter the seconds as a number"); if (v && !src) return S.ctx.toast("Say where the number comes from"); saveCfg({ old: { s: v ? parseFloat(v) : "", src: v ? src : "" } }).then(function () { S.ctx.toast("✓ Saved"); draw(); }); };
     if (q("#pftt")) q("#pftt").onclick = function () { var t = oldTime(); saveCfg({ old: { s: t.o.p50, src: "BI app's Old API tester, median of " + t.o.n + " calls" } }).then(function () { S.ctx.toast("✓ Saved"); draw(); }); };
     if (q("#pfb")) q("#pfb").onclick = function () { board(); };
-    if (q("#pfc")) q("#pfc").onclick = function () { var b = this; b.disabled = true; [["apicreative.js?v=2", function () { return window.APICR; }], ["apicirg.js?v=1", function () { return window.APICIRG; }], ["apicir.js?v=2", function () { return window.APICIR; }], ["apicirx.js?v=1", function () { return window.APICIR && window.APICIR.x1; }], ["apicird1.js?v=1", function () { return window.APICIR && window.APICIR.d1; }], ["apicird2.js?v=1", function () { return window.APICIR && window.APICIR.d2; }], ["apicird3.js?v=1", function () { return window.APICIR && window.APICIR.d3; }], ["apicirui.js?v=2", function () { return window.APICIR && window.APICIR.open; }]].reduce(function (p, f) { return p.then(function () { return S.ctx.lib("/" + f[0], f[1]); }); }, Promise.resolve()).then(function () { return ready(); }).then(function () { return window.APICIR.open(S, model()); }).then(function () { b.disabled = false; }, function (e) { b.disabled = false; S.ctx.toast(e && e.message || "Couldn't open the creatives"); }); };
+    if (q("#pfc")) q("#pfc").onclick = function () { var b = this; b.disabled = true; crLibs().then(function () { return ready(); }).then(function () { return window.APICIR.open(S, model()); }).then(function () { b.disabled = false; }, function (e) { b.disabled = false; S.ctx.toast(e && e.message || "Couldn't open the creatives"); }); };
     ttOn(el);
+  }
+  function crLibs() { return [["apicreative.js?v=2", function () { return window.APICR; }], ["apicirg.js?v=1", function () { return window.APICIRG; }], ["apicir.js?v=2", function () { return window.APICIR; }], ["apicirx.js?v=1", function () { return window.APICIR && window.APICIR.x1; }], ["apicird1.js?v=1", function () { return window.APICIR && window.APICIR.d1; }], ["apicird2.js?v=1", function () { return window.APICIR && window.APICIR.d2; }], ["apicird3.js?v=1", function () { return window.APICIR && window.APICIR.d3; }], ["apicird4.js?v=1", function () { return window.APICIR && window.APICIR.d4; }], ["apicirui.js?v=3", function () { return window.APICIR && window.APICIR.open; }]].reduce(function (p, f) { return p.then(function () { return S.ctx.lib("/" + f[0], f[1]); }); }, Promise.resolve()); }
+  // 🔀 the one-pagers for a comparison of saved reads: the old and the new read of the comparison become the pair of “Old SOAP vs new JSON” (the reads that were open stay as they were)
+  function cmpOpen(ctx, o, n) {
+    var keep = { ctx: S.ctx, run: S.run, D: S.D, cR: S.cR, cO: S.cO, cN: S.cN, cmp: Object.assign({}, S.cmp) }; S.ctx = ctx; ctx.toast("📄 Opening the one-pagers with this comparison…");
+    var cfg = S.cfg ? Promise.resolve() : ctx.api({ action: "pp-log-perf-get" }).then(function (r) { S.cfg = Object.assign({ w: {}, map: {}, old: {}, txt: {}, digs: [] }, r && r.ok ? r.cfg : {}, { digs: (r && r.digs) || [], tst: (r && r.tst) || {} }); }, function () { S.cfg = { w: {}, map: {}, old: {}, txt: {}, digs: [] }; });
+    var back = function () { S.ctx = keep.ctx || ctx; S.run = keep.run; S.D = keep.D; S.cR = keep.cR; S.cO = keep.cO; S.cN = keep.cN; S.cmp = keep.cmp; };
+    return cfg.then(function () { S.run = null; return Promise.all([o ? getDig(o) : Promise.resolve(null), getDig(n)]); }).then(function (r) {
+      S.D = r[1]; S.cO = r[0]; S.cN = r[1]; S.cR = r[0] ? A.compare(r[0], r[1], S.cfg.map) : null; S.cmp = { o: o, n: n, touched: 1 };
+      var M = model(); return crLibs().then(function () { return window.APICIR.open(S, M); });
+    }).then(function (x) { back(); return x; }, function (e) { back(); throw e; });
   }
   function mount(el, run, ctx) {
     css(); S.el = el; S.ctx = ctx; if (S.run !== run) { S.run = run; S.D = run.DG || (run.DG = A.digest(run, ctx.C, ctx.kind)); S.h = []; if (!S.cmp.touched) S.cR = null; }
@@ -300,5 +311,5 @@
     add("Benefits matrix", ["Point", "Old SOAP", "New JSON", "Benefit"], M.facts, [20, 56, 56, 56]);
     S.ctx.xlsx(sh).then(function (b) { S.ctx.download(b, "API_migration_dashboard_" + (M.N.to || "") + ".xlsx"); }, function (e) { S.ctx.toast("Excel didn't work: " + e.message); });
   }
-  window.PERFUI = { mount: mount, kept: kept, S: S, model: model, board: board, ready: ready, dt: dt, wins: wins, save: saveCfg, redraw: draw };
+  window.PERFUI = { mount: mount, kept: kept, S: S, model: model, board: board, ready: ready, dt: dt, wins: wins, save: saveCfg, redraw: draw, cmpOpen: cmpOpen };
 })();

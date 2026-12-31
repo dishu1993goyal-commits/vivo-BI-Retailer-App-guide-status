@@ -1363,10 +1363,19 @@ var LOGX = (function LXF() {
       '<div class="help">' + (BB ? (BB.helper ? "🧩 The vivo BI helper opens the portal in a new tab" : "📱 The app opens the portal") + " — the saved login is filled in, <b>you type the captcha</b>, then it types these filters, reads every page and brings the logs back here. Nothing on the portal is changed." : (window.BIHelper ? BIHelper.card("reading the API logs") : "Open this tool in the Admin app or install the vivo BI helper to fetch automatically. Or export the logs on the portal and use 📤 Upload.")) + "</div></div>";
   }
   function lgHist() {
-    var L = LGRUNS.filter(function (r) { return r.src !== "evd"; });
-    return L.length ? L.map(function (r) { return '<div class="card pr" style="margin-top:8px" data-lr="' + esc(r.id) + '"><div class="row" style="gap:6px;flex-wrap:wrap"><span class="pill ' + (r.src === "old" ? "o" : "") + '">' + (r.src === "old" ? "Old · Opera Logs" : "New · EMI log") + "</span><b>" + (r.big ? "📦 " : "") + nI(r.n) + " rows</b>" + (r.fail ? '<span class="pill r">' + nI(r.fail) + " failed</span>" : "") + (r.ok ? '<span class="pill g">' + nI(r.ok) + " ok</span>" : "") + '<span class="muted" style="margin-left:auto;font-size:11.5px">' + esc(new Date(r.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) + '</span></div><div class="muted" style="font-size:12px;margin-top:3px">' + esc(lgFtext(r.f, r.src)) + (r.how === "file" ? " · 📤 uploaded file" : "") + "</div></div>"; }).join("") + '<div class="muted" style="font-size:11.5px;padding:8px 2px">The last 30 reads are kept (the last 5 of the 📦 big ones).</div>' : '<div class="muted" style="padding:8px 2px">None yet.</div>';
+    var L = LGRUNS.filter(function (r) { return r.src !== "evd"; }), CM = LG.cmpSel;
+    return (L.length > 1 ? '<div class="card" style="margin-top:8px;' + (CM ? "border:2px solid #4B3FD1;position:sticky;top:6px;z-index:3" : "") + '"><div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">' + (CM ? "<b>🔀 Tick 2 to 6 reads to compare</b><span class=\"muted\" style=\"font-size:12px\">" + CM.length + " ticked" + (CM.length ? " · " + lgCmpMix(CM) : "") + '</span><button class="btn pri" id="lgcmpgo" style="margin-left:auto;padding:6px 12px"' + (CM.length < 2 ? " disabled" : "") + '>Compare ' + (CM.length || "") + '</button><button class="btn sec" id="lgcmpx" style="padding:6px 10px">Cancel</button>' : '<span class="muted" style="font-size:12.5px">Compare saved reads side by side — old against new, partner against partner, period against period.</span><button class="btn pri" id="lgcmp" style="margin-left:auto;padding:6px 12px;background:#4B3FD1">🔀 Compare reads</button>') + "</div></div>" : "") +
+      (L.length ? L.map(function (r) { var on = CM && CM.indexOf(r.id) >= 0; return '<div class="card pr" style="margin-top:8px' + (on ? ";outline:3px solid #4B3FD1;background:#F4F3FF" : "") + '" data-lr="' + esc(r.id) + '"><div class="row" style="gap:6px;flex-wrap:wrap">' + (CM ? '<span style="font-size:20px;line-height:1">' + (on ? "☑️" : "⬜") + "</span>" : "") + '<span class="pill ' + (r.src === "old" ? "o" : "") + '">' + (r.src === "old" ? "Old · Opera Logs" : "New · EMI log") + "</span><b>" + (r.big ? "📦 " : "") + nI(r.n) + " rows</b>" + (r.fail ? '<span class="pill r">' + nI(r.fail) + " failed</span>" : "") + (r.ok ? '<span class="pill g">' + nI(r.ok) + " ok</span>" : "") + '<span class="muted" style="margin-left:auto;font-size:11.5px">' + esc(new Date(r.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) + '</span></div><div class="muted" style="font-size:12px;margin-top:3px">' + esc(lgFtext(r.f, r.src)) + (r.how === "file" ? " · 📤 uploaded file" : "") + "</div></div>"; }).join("") + '<div class="muted" style="font-size:11.5px;padding:8px 2px">The last 30 reads are kept (the last 5 of the 📦 big ones).</div>' : '<div class="muted" style="padding:8px 2px">None yet.</div>');
   }
-  function lgHistBind() { [].forEach.call(document.querySelectorAll("#lghist [data-lr]"), function (c) { c.onclick = function () { toast("📥 Opening…"); api({ action: "pp-log-get", id: c.dataset.lr }).then(function (r) { if (!r.ok) return toast(r.error); lgParts(r.run, function (run) { LG.view = "all"; lgShow(run); }); }); }; }); }
+  function lgCmpMix(ids) { var o = 0, w = 0; ids.forEach(function (id) { var r = LGRUNS.filter(function (x) { return x.id === id; })[0]; if (r && r.src === "old") o++; else if (r) w++; }); return (o ? o + " old" : "") + (o && w ? " + " : "") + (w ? w + " new" : ""); }
+  function lgHistRe() { var h = $("lghist"); if (!h) return; var y = scrollY; h.innerHTML = lgHist(); lgHistBind(); scrollTo(0, y); }
+  function lgHistBind() {
+    if ($("lgcmp")) $("lgcmp").onclick = function () { LG.cmpSel = (function () { try { return JSON.parse(localStorage.getItem("pp-cmp-sel") || "[]").filter(function (id) { return LGRUNS.some(function (r) { return r.id === id; }); }); } catch (e) { return []; } })(); lgHistRe(); };
+    if ($("lgcmpx")) $("lgcmpx").onclick = function () { LG.cmpSel = null; lgHistRe(); };
+    if ($("lgcmpgo")) $("lgcmpgo").onclick = function () { var ids = LG.cmpSel.slice(); try { localStorage.setItem("pp-cmp-sel", JSON.stringify(ids)); } catch (e) { } LG.cmpSel = null; lgHistRe(); lgCmp(ids); };
+    if (LG.cmpSel) return [].forEach.call(document.querySelectorAll("#lghist [data-lr]"), function (c) { c.onclick = function () { var S = LG.cmpSel, id = c.dataset.lr, k = S.indexOf(id); if (k >= 0) S.splice(k, 1); else { if (S.length >= 6) return toast("Up to 6 reads at a time"); S.push(id); } lgHistRe(); }; });
+    [].forEach.call(document.querySelectorAll("#lghist [data-lr]"), function (c) { c.onclick = function () { toast("📥 Opening…"); api({ action: "pp-log-get", id: c.dataset.lr }).then(function (r) { if (!r.ok) return toast(r.error); lgParts(r.run, function (run) { LG.view = "all"; lgShow(run); }); }); }; });
+  }
   function lgDraw() {
     if (!LG.sim) { LG.sim = {}; api({ action: "eapi-msg-get" }).then(function (m) { if (m && m.ok && m.msg.simple) LG.sim = m.msg.simple; }, function () { }); }   // the user's own wording of the simple errors
     VIEW.innerHTML = modeBar() + lgForm() + '<div id="lgres"></div><div class="sh" style="margin-top:16px"><span><b>📚 Saved log reads</b></span></div><div id="lghist">' + lgHist() + "</div>";
@@ -2858,12 +2867,42 @@ var LOGX = (function LXF() {
   }
   // 🏆 partner performance: final score, three criteria, matrices, old SOAP ↔ new JSON, management dashboard, creatives (apiperf.js + apiperfui.js)
   function lgPerf(run, C) {
-    lgLib("/apiperf.js?v=2", function () { return window.APIPERF; }).then(function () { return lgLib("/apiperfui.js?v=4", function () { return window.PERFUI; }); }).then(function () {
+    lgLib("/apiperf.js?v=2", function () { return window.APIPERF; }).then(function () { return lgLib("/apiperfui.js?v=5", function () { return window.PERFUI; }); }).then(function () {
       var el = $("lgperf"); if (!el || LG.run !== run) return;
       PERFUI.mount(el, run, { C: C, kind: lgKind, api: api, toast: toast, download: download, exp: tbExport, lib: lgLib, xlsx: xlsxBig, sheet: sheet, runs: function () { return LGRUNS; },
         load: function (id) { return new Promise(function (res, rej) { api({ action: "pp-log-get", id: id }).then(function (r) { if (!r.ok) return rej(new Error(r.error || "This read isn't there any more")); lgParts(r.run, function (x) { try { var c = lgCtx(x); res(APIPERF.digest(x, c, lgKind)); } catch (e) { rej(e); } }); }, rej); }); },
         goOld: function () { lgKeepF(); LG.src = "old"; try { localStorage.setItem("pp-lg-src", "old"); } catch (e) { } LG.run = null; lgDraw(); scrollTo(0, 0); } });
     }, function (e) { var el = $("lgperf"); if (el) el.innerHTML = '<div class="help w">Partner performance didn\'t load: ' + esc(e.message) + "</div>"; });
+  }
+  // 🔀 compare saved reads (logcmp.js): every figure from the summaries of the reads that were ticked
+  function lgDig(id) {   // the read's summary: kept on the server, else worked out once from the read and kept
+    return api({ action: "pp-log-dig-get", id: id }).then(function (r) {
+      if (r.ok && r.dig && r.dig.v === 2) return r.dig;
+      var m = LGRUNS.filter(function (x) { return x.id === id; })[0]; toast("📥 Reading " + (m ? nI(m.n) + " rows of " : "") + "this log once…");
+      return new Promise(function (res, rej) { api({ action: "pp-log-get", id: id }).then(function (r2) { if (!r2.ok) return rej(new Error(r2.error || "This read isn't there any more")); lgParts(r2.run, function (x) { try { var d = APIPERF.digest(x, lgCtx(x), lgKind); d.id = id; api({ action: "pp-log-dig", id: id, dig: d }).then(function () { }, function () { }); res(d); } catch (e) { rej(e); } }); }, rej); });
+    }).then(function (d) { d.id = id; return d; });
+  }
+  function lgCmp(ids) {
+    var el = $("lgres"); if (!el) return; LG.run = null; el.innerHTML = '<div class="card" style="margin-top:12px"><div class="loading"><div class="spin"></div>Opening ' + ids.length + " reads to compare…</div></div>"; try { el.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { }
+    var map = {}, go = lgLib("/apiperf.js?v=2", function () { return window.APIPERF; }).then(function () { return lgLib("/logcmp.js?v=1", function () { return window.LOGCMP; }); }).then(function () { return api({ action: "pp-log-perf-get" }).then(function (r) { if (r && r.ok && r.cfg && r.cfg.map) map = r.cfg.map; }, function () { }); });
+    var D = {}, i = 0, live = 0, out = [], fail = "";
+    go.then(function () { return new Promise(function (res) { var pump = function () { while (live < 2 && i < ids.length) (function (id) { live++; lgDig(id).then(function (d) { D[id] = d; }, function (e) { fail = fail || (e && e.message) || String(e); }).then(function () { live--; if (i >= ids.length && !live) res(); else pump(); }); })(ids[i++]); }; pump(); }); }).then(function () {
+      ids.forEach(function (id) { if (D[id]) out.push({ D: D[id], meta: LGRUNS.filter(function (r) { return r.id === id; })[0] || { id: id } }); });
+      if (out.length < 2) { el.innerHTML = '<div class="err" style="margin-top:12px">Couldn\'t open enough reads to compare' + (fail ? ": " + esc(fail) : "") + "</div>"; return; }
+      if (fail) toast("One read didn't open: " + fail);
+      var M = LOGCMP.build(out, { map: map, apiMap: OLD_NEW }); LG.cmp = M;
+      LOGCMP.mount(el, M, { api: api, toast: toast, download: download, exp: tbExport, md: lgMd, close: function () { LG.cmp = null; el.innerHTML = ""; },
+        book: function (sheets, name) { var b = xlsx(sheets); if (b) download(b, name + "_" + new Date().toISOString().slice(0, 10) + ".xlsx"); },
+        creatives: function (M2) { lgCmpCr(M2); } });
+    }, function (e) { el.innerHTML = '<div class="err" style="margin-top:12px">The comparison didn\'t open: ' + esc(e && e.message || e) + "</div>"; });
+  }
+  function lgCmpCr(M) {   // 📄 the one-pagers, with this comparison: the newest new read and the old read(s) of the comparison
+    var nw = M.reads.filter(function (r) { return r.src === "new"; }), od = M.reads.filter(function (r) { return r.src === "old"; });
+    if (!nw.length) return toast("The one-pagers show the new APIs: tick at least one read of the new APIs");
+    lgLib("/apiperfui.js?v=5", function () { return window.PERFUI && window.PERFUI.cmpOpen; }).then(function () {
+      return PERFUI.cmpOpen({ kind: lgKind, api: api, toast: toast, download: download, exp: tbExport, lib: lgLib, xlsx: xlsxBig, sheet: sheet, runs: function () { return LGRUNS; },
+        load: function (id) { return lgDig(id); } }, od.length ? od[0].id : "", nw[0].id);
+    }).then(function () { }, function (e) { toast("Couldn't open the one-pagers: " + (e && e.message || e)); });
   }
   // ✨ the 9 simple errors of the EMI API tester, counted on the real log (new JSON APIs)
   function lgSimple(run, A) {
