@@ -1485,7 +1485,7 @@ export const LINK_CATALOG = {
 "onlimei.html": {
 "id": "onlimei",
 "icon": "📱",
-"name": "Online IMEI analysis (activation, stock ageing, Excel dashboard)",
+"name": "Online IMEI & any-Excel dashboard (KPIs, ageing, heatmaps, AI, formula Excel)",
 "ho": false,
 "acts": [
 "ai-ask",
@@ -1548,11 +1548,11 @@ export const LINK_CATALOG = {
 ],
 [
 "addf",
-"＋ Add Excel / CSV"
+"＋ Add Excel / CSV — after “← Back to the dashboard”"
 ],
 [
 "go",
-"📊 Make the dashboard"
+"📊 Make the dashboard — after “← Back to the dashboard”"
 ],
 [
 "smp",
@@ -1560,7 +1560,7 @@ export const LINK_CATALOG = {
 ],
 [
 "fx",
-"✕ Clear"
+"✕ Clear — after “🧪 Try with sample data”"
 ],
 [
 "xl",
@@ -1597,6 +1597,26 @@ export const LINK_CATALOG = {
 [
 "aiclr",
 "Clear"
+],
+[
+"gadd",
+"＋ Add Excel / CSV — after “Clear”"
+],
+[
+"ggo",
+"📊 Make the dashboard — after “Clear”"
+],
+[
+"gsmp",
+"🧪 Try with a sample report"
+],
+[
+"gfx",
+"✕ Clear — after “🧪 Try with a sample report”"
+],
+[
+"gcsv",
+"⤓ Download these rows (CSV)"
 ]
 ]
 },

@@ -1,31 +1,37 @@
   // ================= 🧭 the page: add the online IMEI file → dashboard (ageing, activation, models, customers, heatmaps, compare, trends), IMEI list, checks, Ask AI =================
   var VIEW = $("view");
-  var ST = { files: [], R: null, A: null, F: {}, tab: "ov", page: 0, q: "", sort: "old", chat: [], ai: null, aiBox: null, cmp: { d: "ser", v: [] } };
+  var ST = { mode: ls("oi-mode") === "gx" ? "gx" : "imei", gfiles: [], G: null, GP: null, GA: null, GF: {}, files: [], R: null, A: null, F: {}, tab: "ov", page: 0, q: "", sort: "old", chat: [], ai: null, aiBox: null, cmp: { d: "ser", v: [] } };
   var CFG = Object.assign({ asMode: "today", asDate: "", bands: [30, 60, 90, 180], old: 90, dedupe: true }, ls("oi-cfg") || {});
   var tick = function () { return new Promise(function (r) { setTimeout(r, 20); }); };
   function busy(t, p) { var b = $("busy"); if (!b) return; b.style.display = t ? "" : "none"; if (t) b.innerHTML = '<div class="spin"></div><div><b>' + esc(t) + "</b>" + (p == null ? "" : '<div class="pb"><i style="width:' + Math.round(Math.min(1, p) * 100) + '%"></i></div>') + "</div>"; }
   function mb(n) { return (n / 1048576).toFixed(n > 1e8 ? 0 : 1) + " MB"; }
   var ACTC = "#13a36b", STKC = "#257de0", OTHC = "#9AA3BD", UNKC = "#B9BFD3";
   var BSTOP = [[43, 182, 115], [155, 209, 93], [251, 179, 21], [241, 138, 89], [220, 60, 61], [139, 30, 63]];
-  function bandC(i) { var NB = ST.R ? ST.R.BD.NB : 5; if (ST.R && i >= NB) return UNKC; var t = NB > 1 ? i / (NB - 1) : 0, x = t * (BSTOP.length - 1), a = Math.floor(x), b = Math.min(BSTOP.length - 1, a + 1), f = x - a, c = BSTOP[a].map(function (v, k) { return Math.round(v + (BSTOP[b][k] - v) * f); }); return "rgb(" + c.join(",") + ")"; }
+  function BDc() { return ST.mode === "gx" ? (ST.G && ST.G.BD) : (ST.R && ST.R.BD); }
+  function bandC(i) { var BD0 = BDc(), NB = BD0 ? BD0.NB : 5; if (BD0 && i >= NB) return UNKC; var t = NB > 1 ? i / (NB - 1) : 0, x = t * (BSTOP.length - 1), a = Math.floor(x), b = Math.min(BSTOP.length - 1, a + 1), f = x - a, c = BSTOP[a].map(function (v, k) { return Math.round(v + (BSTOP[b][k] - v) * f); }); return "rgb(" + c.join(",") + ")"; }
   function dd(v) { return v == null || !isFinite(v) ? "—" : (Math.round(v * 10) / 10).toLocaleString("en-IN") + " d"; }
   function av(s, n) { return n ? s / n : null; }
   function V(v) { return { h: nI(v), v: +v || 0 }; } function P(a, b) { return { h: pc1(a, b), v: b ? { pct: a / b } : "" }; } function Dv(s, n) { var x = av(s, n); return { h: dd(x), v: x == null ? "" : Math.round(x * 10) / 10 }; }
   function cfgAsOf(R) { if (CFG.asMode === "date" && CFG.asDate) { var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(CFG.asDate); if (m) return Math.floor(Date.UTC(+m[1], m[2] - 1, +m[3]) / 864e5); } if (CFG.asMode === "file" && R) return Math.max(R.shipMax || 0, R.actMax || 0) || oiToday(); return oiToday(); }
   function bandTxt(L) { var B = oiBands(L); return B.B.map(function (b) { return b.name.replace(" days", ""); }).join(" · ") + " days"; }
 
+  // ---------------- the two modes: vivo online IMEI template, or any Excel / CSV ----------------
+  function modeBar() { return '<div class="mdb"><button data-md="imei" class="' + (ST.mode === "imei" ? "on" : "") + '"><b>📱 Online IMEI</b><small>vivo online IMEI template: activation, stock ageing</small></button><button data-md="gx" class="' + (ST.mode === "gx" ? "on" : "") + '"><b>🧩 Any Excel / CSV</b><small>vWork reports, IMEI reports, raw data — any columns</small></button></div>'; }
+  function bindMode() { [].forEach.call(VIEW.querySelectorAll("[data-md]"), function (b) { b.onclick = function () { if (ST.mode === b.dataset.md) return; ST.mode = b.dataset.md; ls("oi-mode", ST.mode); ST.tab = "ov"; ST.ai = null; ST.chat = []; ST.aiBox = null; setup(); }; }); }
+
   // ---------------- step 1: the file and the settings ----------------
   var COLS = [["im", "IMEI"], ["im2", "IMEI2"], ["sts", "IMEI status"], ["ser", "Product series"], ["mod", "Model"], ["cus", "Shipping customer name"], ["plt", "Platform/State"], ["ship", "Factory shipping date"], ["act", "Activation date"]];
   function setup() {
+    if (ST.mode === "gx") return gSetup();
     var F = ST.files, rowsAll = F.reduce(function (a, f) { return a + f.part.n; }, 0);
-    VIEW.innerHTML = (ST.R ? '<div class="bar2" style="margin:0 0 10px"><button class="btn sec" id="back">← Back to the dashboard</button></div>' : "") + '<div class="gd">' +
+    VIEW.innerHTML = modeBar() + (ST.R ? '<div class="bar2" style="margin:0 0 10px"><button class="btn sec" id="back">← Back to the dashboard</button></div>' : "") + '<div class="gd">' +
       box("📤 1 · Online IMEI file", "vivo online IMEI export (IMEI, IMEI2, IMEI status, Product series, Model, Shipping customer name, Platform/State, Factory shipping date, Activation date). Excel (.xlsx) or CSV, up to 400 MB each; every sheet with an IMEI column is read, and other columns are kept too.",
         (F.length ? F.map(function (f, i) { return '<div class="fl"><div class="flh"><b>📄 ' + esc(f.name) + '</b><span class="mut">' + mb(f.size) + " · " + nI(f.part.n) + " IMEIs" + (f.secs ? " · read in " + Math.max(1, Math.round(f.secs)) + " s" : "") + '</span><button class="ic2" data-rm="' + i + '" title="Remove">✕</button></div>' + f.sheets.filter(function (s) { return s.head; }).map(function (s) { return '<div class="fs"><span>🗂 ' + esc(s.name) + " · " + nI(s.rows) + " rows</span>" + COLS.map(function (c) { var j = s.M[c[0]]; return j != null ? '<span class="ok2" title="' + esc(s.head[j]) + '">✓ ' + esc(c[1]) + "</span>" : '<span class="' + (c[0] === "im" || c[0] === "ship" ? "rd" : "warn2") + '" style="font-size:12px">✗ ' + esc(c[1]) + "</span>"; }).join(" ") + "</div>"; }).join("") + (f.part.X.length ? '<div class="mut" style="font-size:12px;margin-top:4px">Other columns kept: ' + f.part.X.map(function (x) { return esc(x.name) + (x.full ? " (too many values, left out)" : ""); }).join(", ") + "</div>" : "") + "</div>"; }).join("") : '<div class="help">No file yet. Tip: a 400 MB file takes about a minute on a computer; on a phone keep the app open while it reads.</div>') +
         '<div class="bar2"><button class="btn pri" id="addf">＋ Add Excel / CSV</button>' + (F.length ? '<span class="mut">' + nI(rowsAll) + " rows in " + F.length + " file" + (F.length > 1 ? "s" : "") + "</span>" : "") + "</div>", "w6") +
       box("⏳ 2 · Ageing bands & settings", "Change any time later from ⚙️ on the dashboard; the file isn't read again.", settingsHtml(), "w6") + "</div>" +
       '<div class="go"><button class="btn pri big" id="go"' + (F.length ? "" : " disabled") + '>📊 Make the dashboard</button><button class="btn sec" id="smp">🧪 Try with sample data</button></div>';
     var on = function (id, fn) { var e = $(id); if (e) e.onclick = fn; };
-    on("back", function () { results(); }); on("addf", addFiles); on("go", run); on("smp", sample);
+    bindMode(); on("back", function () { results(); }); on("addf", addFiles); on("go", run); on("smp", sample);
     [].forEach.call(VIEW.querySelectorAll("[data-rm]"), function (b) { b.onclick = function () { ST.files.splice(+b.dataset.rm, 1); setup(); }; });
     bindSettings(VIEW, false);
   }
@@ -69,12 +75,13 @@
   function prepAll() { var R = ST.R; OIE.dedupe(R, CFG.dedupe); OIE.prep(R, { asOf: cfgAsOf(R), bands: CFG.bands, old: CFG.old }); var ms = new Map(); for (var i = 0; i < R.N; i++) { var m = R.MOD[i], s = R.SER[i], o = ms.get(m); if (!o) ms.set(m, o = new Set()); o.add(s); } ST.modSer = ms; calc(); }
   function calc() { ST.A = OIE.agg(ST.R, ST.F); ST.page = 0; ST.lst = null; }
   function setF(k, v) { ST.F[k] = v; if (k === "ser" && ST.F.mod >= 0 && v >= 0) { var o = ST.modSer.get(ST.F.mod); if (!o || !o.has(v)) ST.F.mod = -1; } calc(); results(); }
-  function filtTxt() { var R = ST.R, D = R.dict, F = ST.F, o = []; ["ser", "mod", "cus", "plt", "sts"].forEach(function (k, i) { if (F[k] >= 0) o.push(OI_DIMS[i][1] + ": " + (D[k][F[k]] || "(blank)")); }); if (F.stc) o.push("Status: " + OI_STC[F.stc]); if (F.sm) o.push("Shipped: " + oiMonLab(F.sm)); if (F.am) o.push("Activated: " + oiMonLab(F.am)); if (F.band >= 0) o.push("Band: " + R.BD.name[F.band]); (F.x || []).forEach(function (x) { if (x && x.v >= 0) o.push(R.XA[x.i].name + ": " + R.XA[x.i].dict[x.v]); }); return o.join(" · ") || "All IMEIs"; }
+  function filtTxt() { if (ST.mode === "gx") return gFiltTxt(); var R = ST.R, D = R.dict, F = ST.F, o = []; ["ser", "mod", "cus", "plt", "sts"].forEach(function (k, i) { if (F[k] >= 0) o.push(OI_DIMS[i][1] + ": " + (D[k][F[k]] || "(blank)")); }); if (F.stc) o.push("Status: " + OI_STC[F.stc]); if (F.sm) o.push("Shipped: " + oiMonLab(F.sm)); if (F.am) o.push("Activated: " + oiMonLab(F.am)); if (F.band >= 0) o.push("Band: " + R.BD.name[F.band]); (F.x || []).forEach(function (x) { if (x && x.v >= 0) o.push(R.XA[x.i].name + ": " + R.XA[x.i].dict[x.v]); }); return o.join(" · ") || "All IMEIs"; }
 
   // ---------------- step 2: the dashboard ----------------
   var TABS = [["ov", "📊 Overview"], ["age", "⏳ Stock ageing"], ["act", "✅ Activation"], ["mdl", "📱 Models & series"], ["cus", "🏬 Customers & platforms"], ["hm", "🔥 Heatmaps"], ["cmp", "⚖️ Compare"], ["trd", "📈 Trends & cohorts"], ["oth", "🧩 Other columns"], ["imei", "🔎 IMEI list"], ["chk", "🧾 Data checks"], ["ai", "✨ Ask AI"]];
   function tabs() { return TABS.filter(function (t) { return t[0] !== "oth" || ST.R.XA.length; }); }
   function results() {
+    if (ST.mode === "gx") return gResults();
     var R = ST.R, D = R.dict, F = ST.F, opt = function (L, v, all) { return '<option value="">' + all + "</option>" + L.map(function (o) { return '<option value="' + o[0] + '"' + (String(v) === String(o[0]) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join(""); };
     var dl = function (k, only) { return D[k].map(function (n, i) { return [i, n || "(blank)"]; }).filter(function (x) { return x[0] && (!only || only(x[0])); }).sort(function (a, b) { return a[1] < b[1] ? -1 : 1; }); };
     var mOnly = F.ser >= 0 ? function (m) { var o = ST.modSer.get(m); return o && o.has(F.ser); } : null;
@@ -116,9 +123,9 @@
   }
 
   // ---------- more charts: stacked bars, lines, a donut, % heatmap ----------
-  function bandHead() { return ST.R.BD.name.map(function (n) { return n.replace(" days", " d"); }); }
+  function bandHead() { return BDc().name.map(function (n) { return n.replace(" days", " d"); }); }
   function stackRows(L, key, act) {   // L = dims rows; key "bs" (stock) / "ba" (activated): one bar per row split by band
-    var R = ST.R, K = R.BD.K, BN = bandHead();
+    var R = { BD: BDc() }, K = R.BD.K, BN = bandHead();
     xdPush({ kind: "heat", head: ["Name"].concat(BN), money: false, rows: L.map(function (x) { return [x.name].concat(x[key].slice(0, K)); }) });
     return '<div class="hbs">' + L.map(function (x) { var t = x[key].reduce(function (a, b) { return a + b; }, 0) || 1; return '<div class="hb2"' + (act ? ' data-act="' + esc(act(x)) + '"' : "") + '><div class="hbl"><span>' + esc(x.name) + "</span><b>" + nI(t) + '</b></div><div class="sgb2" style="height:14px">' + x[key].map(function (v, i) { return v ? '<i style="flex:' + v / t + " 1 0;background:" + bandC(i) + '"' + tip(x.name + " · " + R.BD.name[i] + "\n" + nI(v) + " · " + pc1(v, t)) + "></i>" : ""; }).join("") + "</div></div>"; }).join("") + '</div><div class="lgd">' + R.BD.name.map(function (n, i) { return '<span><i style="background:' + bandC(i) + '"></i>' + esc(n) + "</span>"; }).join("") + "</div>";
   }
@@ -387,6 +394,6 @@
   }
   function md(t) { return esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/^#{1,4}\s*(.+)$/gm, "<b>$1</b>").replace(/^\s*[-•]\s+(.+)$/gm, "<span class=\"li\">• $1</span>").replace(/\n/g, "<br>"); }
 
-  window.__pageBack = function () { var o = document.querySelector(".ov2"); if (o) { o.remove(); return true; } if (ST.R && !$("tab")) { results(); return true; } return false; };
+  window.__pageBack = function () { var o = document.querySelector(".ov2"); if (o) { o.remove(); return true; } if ((ST.mode === "gx" ? ST.GA : ST.R) && !$("tab")) { results(); return true; } return false; };
   api({ action: "tl-use", tool: "onlimei" });
   setup();

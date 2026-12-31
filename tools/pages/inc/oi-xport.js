@@ -70,21 +70,22 @@
   // ---------- the whole dashboard ----------
   var XTABS = [["ov", "📊 Overview"], ["age", "⏳ Stock ageing"], ["act", "✅ Activation"], ["mdl", "📱 Models & series"], ["cus", "🏬 Customers & platforms"], ["hm", "🔥 Heatmaps"], ["cmp", "⚖️ Compare"], ["trd", "📈 Trends & cohorts"], ["oth", "🧩 Other columns"], ["chk", "🧾 Data checks"]];
   function xtabs() { return XTABS.filter(function (t) { return t[0] !== "oth" || ST.R.XA.length; }); }
+  function MD() { return ST.mode === "gx" ? gExp() : { tabs: xtabs(), tabf: TABF, line: nI(ST.A.T.n) + " IMEIs · age as of " + oiDayLab(ST.R.asOf), title: TITLE, base: "Online_IMEI", rows: ST.R.N, unit: "IMEI" }; }
   function allMenu() {
-    var big = ST.R.N > 400000;
+    var M0 = MD(), big = M0.rows > 400000;
     pick("⬇ Export the dashboard", [
-      ["📗", "Excel dashboard + every IMEI (formulas)", "Live dashboard with filters, ageing bands you can change, heatmaps, charts, all the analysis and the complete IMEI-wise raw data" + (big ? " · " + nI(ST.R.N) + " rows take a few minutes" : ""), function () { dashExcel(true); }],
-      ["📗", "Excel dashboard only (quick)", "The same, without the IMEI-wise raw data sheets", function () { dashExcel(false); }],
+      ["📗", "Excel dashboard + every row (formulas)", "Live dashboard with filters, ageing bands you can change, heatmaps, charts, all the analysis and the complete " + M0.unit + "-wise raw data" + (big ? " · " + nI(M0.rows) + " rows take a few minutes" : ""), function () { dashExcel(true); }],
+      ["📗", "Excel dashboard only (quick)", "The same, without the raw data sheets", function () { dashExcel(false); }],
       ["📕", "PDF", "Every section of every tab, page by page", function () { allShots("pdf"); }],
       ["🖼️", "Images (PNG)", "One picture per tab, in a .zip", function () { allShots("png"); }],
       ["📙", "PowerPoint", "One slide per section", function () { allShots("pptx"); }],
       ["🌐", "Web page (HTML)", "The whole dashboard in one file that opens offline", function () { allHtml(); }],
-      ["📄", "CSV of every IMEI", "All rows with status, days and band — opens anywhere, fastest for very big files", function () { rawCsv(); }]]);
+      ["📄", "CSV of every row", "All rows with days and band — opens anywhere, fastest for very big files", function () { if (ST.mode === "gx") gRawCsv(); else rawCsv(); }]]);
   }
   function renderAll() {
-    var keep = { tab: ST.tab, page: ST.page }, host = document.createElement("div"); host.className = "xall"; host.setAttribute("style", "position:fixed;left:-30000px;top:0;width:1240px;z-index:-1;pointer-events:none");
-    var head = '<div class="xhd"><h1>📱 ' + TITLE + "</h1><p>" + esc(filtTxt()) + " · " + esc(new Date().toLocaleString("en-IN")) + " · " + nI(ST.A.T.n) + " IMEIs · age as of " + esc(oiDayLab(ST.R.asOf)) + "</p></div>";
-    host.innerHTML = head + xtabs().map(function (t) { ST.tab = t[0]; ST.page = 0; XDQ.length = 0; return '<section class="xsec" data-k="' + t[0] + '"><h2>' + t[1] + "</h2>" + TABF[t[0]]() + "</section>"; }).join("") + (ST.ai && ST.ai.text ? '<section class="xsec" data-k="ai"><h2>✨ AI analysis</h2><div class="bx"><div class="md">' + md(ST.ai.text) + "</div></div>" + (ST.chat.length ? '<div class="bx">' + ST.chat.map(function (m) { return '<div class="msg ' + m.role + '">' + (m.role === "user" ? esc(m.content) : md(m.content)) + "</div>"; }).join("") + "</div>" : "") + "</section>" : "");
+    var M0 = MD(), keep = { tab: ST.tab, page: ST.page }, host = document.createElement("div"); host.className = "xall"; host.setAttribute("style", "position:fixed;left:-30000px;top:0;width:1240px;z-index:-1;pointer-events:none");
+    var head = '<div class="xhd"><h1>' + esc(M0.title) + "</h1><p>" + esc(filtTxt()) + " · " + esc(new Date().toLocaleString("en-IN")) + " · " + esc(M0.line) + "</p></div>";
+    host.innerHTML = head + M0.tabs.map(function (t) { ST.tab = t[0]; ST.page = 0; XDQ.length = 0; return '<section class="xsec" data-k="' + t[0] + '"><h2>' + t[1] + "</h2>" + M0.tabf[t[0]]() + "</section>"; }).join("") + (ST.ai && ST.ai.text ? '<section class="xsec" data-k="ai"><h2>✨ AI analysis</h2><div class="bx"><div class="md">' + md(ST.ai.text) + "</div></div>" + (ST.chat.length ? '<div class="bx">' + ST.chat.map(function (m) { return '<div class="msg ' + m.role + '">' + (m.role === "user" ? esc(m.content) : md(m.content)) + "</div>"; }).join("") + "</div>" : "") + "</section>" : "");
     ST.tab = keep.tab; ST.page = keep.page; [].forEach.call(host.querySelectorAll(".noexp,.aifab"), function (e) { e.remove(); });
     document.body.appendChild(host);
     return { host: host, secs: [].map.call(host.querySelectorAll(".xsec"), function (s) { return { key: s.dataset.k, name: s.querySelector("h2").textContent, el: s }; }) };
@@ -97,11 +98,11 @@
       else { items.push({ el: RA.host.querySelector(".xhd"), sec: "", head: 1 }); RA.secs.forEach(function (s) { var hero = s.el.querySelector(".hero2"); if (hero) items.push({ el: hero, sec: s.name }); [].forEach.call(s.el.querySelectorAll(".bx"), function (b) { if (b.offsetHeight > 20) items.push({ el: b, sec: s.name }); }); }); }
       return items.reduce(function (p, it, i) { return p.then(function () { busy("Drawing " + (i + 1) + " of " + items.length + "…", (i + 1) / (items.length + 1)); return (kind === "pdf" ? H.toJpeg(it.el, Object.assign(imgOpt(1.6), { quality: 0.9 })) : H.toPng(it.el, imgOpt(it.whole ? 1.25 : 1.6))).then(function (u) { shots.push({ u: u, w: it.el.offsetWidth, h: it.el.offsetHeight, sec: it.sec, head: it.head }); }); }); }, Promise.resolve()).then(function () { return shots; });
     }).then(function (shots) {
-      var base = "Online_IMEI_analysis_" + stamp();
+      var M0 = MD(), base = M0.base + "_analysis_" + stamp();
       if (kind === "png") { var Z = new window.JSZip(); shots.forEach(function (s, i) { Z.file((i + 1) + "_" + fname(s.sec) + ".png", u8(s.u)); }); return Z.generateAsync({ type: "blob" }).then(function (b) { download(b, base + "_images.zip"); }); }
       if (kind === "pdf") {
         var d = new window.jspdf.jsPDF({ unit: "pt", format: "a4", orientation: "landscape" }), PW = d.internal.pageSize.getWidth(), PH = d.internal.pageSize.getHeight(), y = 40, pg = 1, sec = null;
-        var foot = function () { d.setFontSize(8); d.setTextColor(120, 128, 155); d.text("vivo BI · " + TITLE + " · " + stamp() + " · page " + pg, 24, PH - 14); };
+        var foot = function () { d.setFontSize(8); d.setTextColor(120, 128, 155); d.text("vivo BI · " + M0.title + " · " + stamp() + " · page " + pg, 24, PH - 14); };
         shots.forEach(function (s) {
           var k = Math.min((PW - 48) / s.w, (PH - 80) / s.h, 0.62), w = s.w * k, h = s.h * k, needT = s.sec && s.sec !== sec;
           if (y + h + (needT ? 22 : 0) > PH - 30 && y > 40) { foot(); d.addPage(); pg++; y = 40; }
@@ -111,7 +112,7 @@
         foot(); download(d.output("blob"), base + ".pdf"); return;
       }
       var P = new window.PptxGenJS(); P.layout = "LAYOUT_WIDE";
-      var t0 = P.addSlide(); t0.background = { color: "FFFFFF" }; t0.addText(TITLE, { x: 0.6, y: 2.3, w: 12, h: 1, fontSize: 36, bold: true, color: "1F2340" }); t0.addText(filtTxt() + " · age as of " + oiDayLab(ST.R.asOf) + " · " + stamp(), { x: 0.6, y: 3.3, w: 12, h: 0.6, fontSize: 18, color: "257DE0" });
+      var t0 = P.addSlide(); t0.background = { color: "FFFFFF" }; t0.addText(M0.title, { x: 0.6, y: 2.3, w: 12, h: 1, fontSize: 36, bold: true, color: "1F2340" }); t0.addText(filtTxt() + " · " + M0.line + " · " + stamp(), { x: 0.6, y: 3.3, w: 12, h: 0.6, fontSize: 18, color: "257DE0" });
       shots.filter(function (s) { return !s.head; }).forEach(function (s) { var sl = P.addSlide(); sl.background = { color: "FFFFFF" }; sl.addText(s.sec, { x: 0.4, y: 0.15, w: 12.5, h: 0.45, fontSize: 14, bold: true, color: "1F2340" }); var k = Math.min(12.5 / (s.w / 96), 6.6 / (s.h / 96)), w = s.w / 96 * k, h = s.h / 96 * k; sl.addImage({ data: s.u, x: (13.33 - w) / 2, y: 0.7 + (6.7 - h) / 2, w: w, h: h }); });
       return P.write({ outputType: "blob" }).then(function (b) { download(b, base + ".pptx"); });
     }).then(function () { if (RA) RA.host.remove(); busy(""); toast("✅ Dashboard exported"); }, function (e) { if (RA) RA.host.remove(); fail(e); });
@@ -121,7 +122,7 @@
     setTimeout(function () {
       var RA = renderAll(), css = [].map.call(document.querySelectorAll("style"), function (s) { return s.textContent; }).join("\n"), theme = document.documentElement.getAttribute("data-theme") || "";
       var html = '<!DOCTYPE html><html lang="en"' + (theme ? ' data-theme="' + esc(theme) + '"' : "") + '><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + TITLE + " · " + stamp() + "</title><style>" + css + "\n.xsec{margin:18px auto;max-width:1240px}.xsec h2{margin:18px 4px 10px}.xhd{max-width:1240px;margin:0 auto;padding:10px 4px}</style></head><body><main style=\"padding:12px\">" + RA.host.innerHTML + "</main></body></html>";
-      RA.host.remove(); busy(""); download(new Blob([html], { type: "text/html" }), "Online_IMEI_analysis_" + stamp() + ".html"); toast("✅ Web page ready");
+      RA.host.remove(); busy(""); download(new Blob([html], { type: "text/html" }), MD().base + "_analysis_" + stamp() + ".html"); toast("✅ Web page ready");
     }, 30);
   }
   function rawCsv() {
@@ -142,9 +143,9 @@
     setTimeout(function () {
       var RA = null;
       try { RA = renderAll(); var tabsX = RA.secs.map(function (s) { return { name: s.name, boxes: [].map.call(s.el.querySelectorAll(".bx[id]"), function (b) { return XD[b.id]; }).filter(function (x) { return x && x.tables && x.tables.length; }) }; }); RA.host.remove(); RA = null;
-        var book = dashBook(withRaw, tabsX); }
+        var book = ST.mode === "gx" ? gBook(withRaw, tabsX) : dashBook(withRaw, tabsX); }
       catch (e) { if (RA) RA.host.remove(); return fail(e); }
-      PFXL.write(book, function (p) { busy("Writing the Excel… " + Math.round(p * 100) + "%", 0.1 + p * 0.9); }).then(function (b) { busy(""); download(b, "Online_IMEI_dashboard_" + stamp() + ".xlsx"); toast("✅ Excel dashboard ready"); results(); }, function (e) { results(); fail(e); });
+      PFXL.write(book, function (p) { busy("Writing the Excel… " + Math.round(p * 100) + "%", 0.1 + p * 0.9); }).then(function (b) { busy(""); download(b, MD().base + "_dashboard_" + stamp() + ".xlsx"); toast("✅ Excel dashboard ready"); results(); }, function (e) { results(); fail(e); });
     }, 40);
   }
   function dashBook(withRaw, tabsX) {
