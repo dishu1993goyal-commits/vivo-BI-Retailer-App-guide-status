@@ -1482,6 +1482,124 @@ export const LINK_CATALOG = {
 ]
 ]
 },
+"onlimei.html": {
+"id": "onlimei",
+"icon": "📱",
+"name": "Online IMEI analysis (activation, stock ageing, Excel dashboard)",
+"ho": false,
+"acts": [
+"ai-ask",
+"tl-use"
+],
+"tabs": [
+[
+"ov",
+"📊 Overview"
+],
+[
+"age",
+"⏳ Stock ageing"
+],
+[
+"act",
+"✅ Activation"
+],
+[
+"mdl",
+"📱 Models & series"
+],
+[
+"cus",
+"🏬 Customers & platforms"
+],
+[
+"hm",
+"🔥 Heatmaps"
+],
+[
+"cmp",
+"⚖️ Compare"
+],
+[
+"trd",
+"📈 Trends & cohorts"
+],
+[
+"oth",
+"🧩 Other columns"
+],
+[
+"chk",
+"🧾 Data checks"
+],
+[
+"imei",
+"🔎 IMEI list"
+],
+[
+"ai",
+"✨ Ask AI"
+]
+],
+"feats": [
+[
+"back",
+"← Back to the dashboard"
+],
+[
+"addf",
+"＋ Add Excel / CSV"
+],
+[
+"go",
+"📊 Make the dashboard"
+],
+[
+"smp",
+"🧪 Try with sample data"
+],
+[
+"fx",
+"✕ Clear"
+],
+[
+"xl",
+"⬇ Export"
+],
+[
+"new",
+"＋ Files"
+],
+[
+"aifab",
+"✨ Ask AI"
+],
+[
+"capp",
+"Apply"
+],
+[
+"aib",
+"✨ Write the AI analysis"
+],
+[
+"icsv",
+"⤓ Download this list (CSV)"
+],
+[
+"aibx",
+"✕ not this table"
+],
+[
+"aisend",
+"Send"
+],
+[
+"aiclr",
+"Clear"
+]
+]
+},
 "vbmmis.html": {
 "id": "vbmmis",
 "icon": "🧑‍💼",
