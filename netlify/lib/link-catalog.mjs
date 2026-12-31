@@ -7454,8 +7454,16 @@ export const LINK_CATALOG = {
 "✨ Write the AI summary & action plan"
 ],
 [
+"suslive",
+"🔎 Check the first"
+],
+[
 "imai",
 "✨ Ask AI about this IMEI"
+],
+[
+"imlive",
+"🔎 Check it live in Product permissions"
 ],
 [
 "aibx",

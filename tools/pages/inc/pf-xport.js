@@ -126,7 +126,7 @@
   function allCsv() {
     var R = ST.R, D = R.dict, L = PFE.suspects(R, ST.F, 2), q = function (v) { v = v == null ? "" : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     var out = ["Category,IMEI,Partner,Month,Dealer,State,Model,Total vivo,Risk score,Patterns,Final API status,Activation"];
-    L.forEach(function (r) { out.push([PF_CAT[R.SEV[r]], R.IM[r] ? String(R.IM[r]) : "", D.partner[R.PAR[r]], pfMonLab(R.MON[r]), D.dealer[R.DLR[r]], D.state[R.STA[r]], D.model[R.MOD[r]], Math.round(R.TOT[r] * 100) / 100, R.RSK[r], PFE.flagsOf(R, r).map(function (f) { return f[2]; }).join("; "), R.G[r] ? PFE.finName[R.FIN[R.G[r]]].replace(/^\W+\s*/, "") : "", PF_ABK[R.ABK[r]]].map(q).join(",")); });
+    L.forEach(function (r) { out.push([PF_CAT[R.SEV[r]], R.IM[r] ? String(R.IM[r]) : "", D.partner[R.PAR[r]], pfMonLab(R.MON[r]), D.dealer[R.DLR[r]], D.state[R.STA[r]], D.model[R.MOD[r]], Math.round(R.TOT[r] * 100) / 100, R.RSK[r], PFE.flagsOf(R, r).map(function (f) { return f[2]; }).join("; "), R.G[r] ? PFE.finName[R.FINL[r]].replace(/^\W+\s*/, "") : "", PF_ABK[R.ABK[r]]].map(q).join(",")); });
     download(new Blob(["\ufeff" + out.join("\n")], { type: "text/csv" }), "EMI_payout_suspect_lines_" + stamp() + ".csv"); toast("✅ CSV ready · " + nI(L.length) + " lines");
   }
 
@@ -151,12 +151,12 @@
     for (r = 0; r < N; r++) if (sevMin < 0 || R.SEV[r] >= sevMin) IND.push(r);
     for (drop = 0; drop < 3; drop++) {
       var GR = new Map(); GL = [];
-      for (r = 0; r < N; r++) { if (sevMin < 0 || R.SEV[r] >= sevMin) continue; var g = R.G[r], key = R.PAR[r] + "|" + R.MON[r] + "|" + R.STA[r] + "|" + (drop < 2 ? R.DLR[r] : "") + "|" + (drop < 1 ? R.MOD[r] : "") + "|" + R.SEV[r] + "|" + (g ? R.FIN[g] : 9) + "|" + R.ABK[r] + "|" + R.FL[r], o = GR.get(key); if (!o) { GR.set(key, o = { r: r, n: 0, t: 0, x: 0 }); GL.push(o); } o.n++; o.t += R.TOT[r]; o.x += R.EXC[r]; }
+      for (r = 0; r < N; r++) { if (sevMin < 0 || R.SEV[r] >= sevMin) continue; var g = R.G[r], key = R.PAR[r] + "|" + R.MON[r] + "|" + R.STA[r] + "|" + (drop < 2 ? R.DLR[r] : "") + "|" + (drop < 1 ? R.MOD[r] : "") + "|" + R.SEV[r] + "|" + (g ? R.FINL[r] : 9) + "|" + R.ABK[r] + "|" + R.FL[r], o = GR.get(key); if (!o) { GR.set(key, o = { r: r, n: 0, t: 0, x: 0 }); GL.push(o); } o.n++; o.t += R.TOT[r]; o.x += R.EXC[r]; }
       GR = null; if (IND.length + GL.length <= MAXR) break;
     }
     drop = Math.min(drop, 2); var nd = IND.length + GL.length, LR = nd + 1;
     var dHead = ["Kind", "Lines", "IMEI", "Partner", "Month", "State", "Dealer", "Model", "Category", "Total vivo (₹)", "Over-calculated (₹)", "Risk score", "Final API status", "Activation", "Days block → activation"].concat(FLG.map(function (f) { return f.name; }));
-    var fin = function (r) { return R.G[r] ? PFE.finName[R.FIN[R.G[r]]].replace(/^\W+\s*/, "") : "No IMEI"; };
+    var fin = function (r) { return R.G[r] ? PFE.finName[R.FINL[r]].replace(/^\W+\s*/, "") : "No IMEI"; };
     var dRow = function (i) {
       if (i === 0) return dHead.map(function (h) { return { v: h, s: XS.head }; });
       var ind = i - 1 < IND.length, r = ind ? IND[i - 1] : GL[i - 1 - IND.length].r, o = ind ? null : GL[i - 1 - IND.length], f = R.FL[r];
@@ -262,7 +262,7 @@
     matrix("🏪 × 📅 Fraud (₹): top dealers by month", DLR, MC, function (d, m) { return sumM(cJ, cDl + "," + qs(d.name) + "," + cM + "," + qs(m.name) + "," + cC + "," + qs(PF_CAT[3])); }, function (d, m) { return A.DM.get(d.k + "|" + m.k); }, true);
     var ACols = AK.filter(function (k) { return k; }).map(function (k) { return { k: k, name: PF_ABK[k] }; }); if (ACols.length) matrix("🤝 × ⏱ Lines: partner by activation delay", PR, ACols, function (p, a) { return sumM(cB, cP + "," + qs(p.name) + "," + cN + "," + qs(a.name)); }, function (p, a) { return A.PAB.get(p.k + "|" + a.k); }, false);
     matrix("🤝 × 🎚 Lines: partner by risk score", PR, A.rb.map(function (x, i) { return { k: i, name: x.name }; }), function (p, b) { var c = RBR[b.k]; return sumM(cB, cP + "," + qs(p.name) + "," + cL + "," + qs(c[0]) + (c[1] ? "," + cL + "," + qs(c[1]) : "")); }, function (p, b) { return A.PRB.get(p.k + "|" + b.k); }, false);
-    var FSN = [2, 3, 4, 5, 1, 0].map(function (f) { return { k: f, name: PFE.finName[f].replace(/^\W+\s*/, "") }; }), CATC = [3, 2, 1, 0].map(function (s) { return { k: s, name: PF_CAT[s] }; });
+    var FSN = [2, 3, 6, 4, 5, 0, 1].map(function (f) { return { k: f, name: PFE.finName[f].replace(/^\W+\s*/, "") }; }), CATC = [3, 2, 1, 0].map(function (s) { return { k: s, name: PF_CAT[s] }; });
     matrix("🔒 × 🎯 Lines: final API status by category", FSN, CATC, function (f, c) { return sumM(cB, cF + "," + qs(f.name) + "," + cC + "," + qs(c.name)); }, function (f, c) { return A.FS.get(f.k + "|" + c.k); }, false);
     // the suspected-fraud matrix needs its own values (partner × month, category 2)
     (function () { var V = new Map(); for (var r = 0; r < N; r++) { if (R.SEV[r] !== 2) continue; if ((F0.partner >= 0 && R.PAR[r] !== F0.partner) || (F0.month && R.MON[r] !== F0.month) || (F0.state >= 0 && R.STA[r] !== F0.state)) continue; var k = R.PAR[r] + "|" + R.MON[r]; V.set(k, (V.get(k) || 0) + R.TOT[r]); }
