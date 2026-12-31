@@ -1043,7 +1043,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
       const ck = `ai:${istDate(t)}:${app}:${key}`;
       const used = ((await store.get(ck)) || { n: 0 }).n;
       if (used >= AI_DAILY_LIMIT) return json(429, { ok: false, error: "Daily AI limit reached. Built-in answers still work." });
-      const r = await askAI(env, q, b.context, b.history, aiFetch);
+      const r = await askAI(env, q, b.context, b.history, aiFetch, b.ctxMax ? { ctxMax: Math.max(2000, Math.min(40000, Number(b.ctxMax) || 14000)) } : {});   // a tool can send a bigger context (the payout fraud check: up to 40,000 characters)
       if (r.ok) await store.set(ck, { n: used + 1 });
       return json(r.ok ? 200 : 502, r);
     }

@@ -7242,8 +7242,8 @@ export const LINK_CATALOG = {
 "🔥 Matrices & heatmaps"
 ],
 [
-"sus",
-"🕵️ Suspect IMEIs"
+"deep",
+"🧮 Deep analysis"
 ],
 [
 "prt",
@@ -7252,6 +7252,10 @@ export const LINK_CATALOG = {
 [
 "geo",
 "🗺️ States & dealers"
+],
+[
+"sus",
+"🕵️ Suspect IMEIs (first 100)"
 ],
 [
 "chk",
@@ -7297,23 +7301,35 @@ export const LINK_CATALOG = {
 ],
 [
 "xl",
-"⬇ Excel report"
-],
-[
-"pr",
-"🖨 PDF"
+"⬇ Export dashboard"
 ],
 [
 "new",
 "＋ Files"
 ],
 [
+"aifab",
+"✨ Ask AI"
+],
+[
 "aib",
 "✨ Write the AI summary & action plan"
 ],
 [
+"imai",
+"✨ Ask AI about this IMEI"
+],
+[
+"aibx",
+"✕ not this table"
+],
+[
 "aisend",
 "Send"
+],
+[
+"aiclr",
+"Clear"
 ]
 ]
 },

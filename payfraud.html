@@ -231,6 +231,10 @@ svg.cv{display:block;width:100%;height:auto}svg.cv .gr{stroke:#E6E9F2}svg.cv .xl
 .tl2{display:grid;gap:4px}.te{display:flex;gap:10px;padding:7px 8px;border-radius:10px;font-size:13px}.te i{font-style:normal;width:22px}.te small{display:block;color:var(--mut);font-size:12px}.te.no{background:#FDF2F2}.te.ok.kRelease{background:#FFF4E5}.te.ok.kBlock{background:#EEF5FE}
 .ai{background:linear-gradient(180deg,#FFF5F1,var(--card) 60%)}.md{font-size:14px;line-height:1.6}.md .li{display:block;padding-left:4px}
 .ex{display:flex;gap:6px;flex-wrap:wrap}.ex button{border:0;background:#F1F2FA;border-radius:99px;padding:8px 12px;font:600 12.6px inherit;color:var(--ink2);cursor:pointer;text-align:left}
+.bxa{display:flex;gap:4px;flex:0 0 auto}.ic3{border:0;background:#F1F2FA;color:var(--ink2);border-radius:8px;min-width:28px;height:28px;font:600 13px inherit;cursor:pointer}.ic3:hover{background:#E3E7F5}
+.aifab{position:fixed;right:16px;bottom:18px;z-index:40;border:0;border-radius:99px;padding:12px 18px;background:linear-gradient(135deg,#6a4ce2,#9E1F2E);color:#fff;font:700 14px inherit;box-shadow:0 6px 18px rgba(60,30,120,.35);cursor:pointer}
+.xpm{display:grid;gap:8px}.xpb{display:flex;gap:12px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:11px 12px;cursor:pointer;color:inherit;font:inherit}.xpb:hover{background:#F6F8FD}.xpb i{font-style:normal;font-size:22px}.xpb b{display:block;font-size:14px}.xpb small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
+.xall{background:var(--bg,#F3F4FA);padding:16px}.xhd h1{margin:0 0 4px;font-size:22px}.xhd p{margin:0;color:var(--mut);font-size:13px}.xsec h2{font-size:18px;margin:22px 2px 10px}
 .msg{border-radius:14px;padding:10px 12px;margin:8px 0;font-size:14px;line-height:1.55;max-width:92%}.msg.user{background:#9E1F2E;color:#fff;margin-left:auto}.msg.assistant{background:#F6F8FD}.dots:after{content:"…"}
 .tipx{position:fixed;z-index:90;display:none;pointer-events:none;background:#12182E;color:#fff;border-radius:10px;padding:8px 11px;font:12.6px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;white-space:pre-line;max-width:280px;box-shadow:0 8px 26px rgba(0,0,0,.3)}
 @media print{.hero,.fbar,.bar2,.go,.pager,.smr{display:none!important}.bx,.hero2{break-inside:avoid;box-shadow:none}}
@@ -1151,8 +1155,136 @@ var LOGX = (function LXF() {
     }
   };
 
+  // ================= 📗 a small .xlsx writer: formulas (with their values), styles, merged cells, colour scales, data bars, drop-down lists, native charts and pictures =================
+  // book: { sheets: [{ name, widths: [], rows: [[cell]] | n + row(i), start (first row, 1-based), merges: ["A1:F1"], cf: [{ ref, kind: "scale"|"bar", c1, c2 }], dv: [{ ref, list }],
+  //         charts: [{ type: "col"|"bar"|"doughnut"|"line", title, cat: { ref, cache }, series: [{ name, ref, cache, color }], at: [c0, r0, c1, r1], stacked, fmt }], pics: [{ png, at }],
+  //         freeze: [row, col], grid: false, tab: "RRGGBB", filter: "A1:Z1" }], calc: true }
+  // cell: null | number | string | { v, s, f } (f: formula without "=", v: its value now, s: style number from PFXL.S)
+  var PFXL = (function () {
+    var S = { def: 0, head: 1, title: 2, money: 3, pct: 4, int: 5, text: 6, totM: 7, totI: 8, sub: 9, kLab: 10, kM: 11, kI: 12, kP: 13, red: 14, org: 15, bold: 16, dt: 17, wrap: 18, sec: 19, input: 20, totP: 21, dec: 22 };
+    var te = new TextEncoder();
+    var X = function (v) { return String(v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
+    var col = function (i) { var s = ""; i++; while (i) { s = String.fromCharCode(65 + (i - 1) % 26) + s; i = Math.floor((i - 1) / 26); } return s; };
+    var MONEY = '[&gt;=10000000]&quot;₹&quot;##\\,##\\,##\\,##0;[&gt;=100000]&quot;₹&quot;##\\,##\\,##0;&quot;₹&quot;#,##0';
+    var STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      '<numFmts count="3"><numFmt numFmtId="164" formatCode="' + MONEY + '"/><numFmt numFmtId="165" formatCode="0.0%"/><numFmt numFmtId="166" formatCode="yyyy-mm-dd hh:mm"/></numFmts>' +
+      '<fonts count="9"><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="16"/><color rgb="FF1F2340"/><name val="Calibri"/></font><font><b/><sz val="10"/><name val="Calibri"/></font><font><i/><sz val="9"/><color rgb="FF6B7393"/><name val="Calibri"/></font><font><b/><sz val="16"/><color rgb="FF1F2340"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFDC3C3D"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFC9561C"/><name val="Calibri"/></font><font><sz val="9"/><color rgb="FF5B6385"/><name val="Calibri"/></font></fonts>' +
+      '<fills count="7"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF257DE0"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF2F4FA"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFDECEC"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF1E3"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE7F0FD"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+      '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFD9DEEA"/></left><right style="thin"><color rgb="FFD9DEEA"/></right><top style="thin"><color rgb="FFD9DEEA"/></top><bottom style="thin"><color rgb="FFD9DEEA"/></bottom><diagonal/></border></borders>' +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="23">' +
+      ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>',
+        '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>',
+        '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>',
+        '<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>',
+        '<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>',
+        '<xf numFmtId="3" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>',
+        '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>',
+        '<xf numFmtId="164" fontId="3" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>',
+        '<xf numFmtId="3" fontId="3" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>',
+        '<xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/>',
+        '<xf numFmtId="0" fontId="8" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf>',
+        '<xf numFmtId="164" fontId="5" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="left"/></xf>',
+        '<xf numFmtId="3" fontId="5" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="left"/></xf>',
+        '<xf numFmtId="165" fontId="5" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="left"/></xf>',
+        '<xf numFmtId="164" fontId="6" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/>',
+        '<xf numFmtId="164" fontId="7" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/>',
+        '<xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1"/>',
+        '<xf numFmtId="166" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>',
+        '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf>',
+        '<xf numFmtId="0" fontId="3" fillId="6" borderId="0" xfId="0" applyFont="1" applyFill="1"/>',
+        '<xf numFmtId="0" fontId="3" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>',
+        '<xf numFmtId="165" fontId="3" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>',
+        '<xf numFmtId="4" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>'].join("") +
+      '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="0"/></styleSheet>';
+    function cellX(c, ref) {
+      if (c == null || c === "") return "";
+      if (typeof c !== "object") c = { v: c };
+      var st = c.s ? ' s="' + c.s + '"' : "", v = c.v;
+      if (c.f) { var isN = typeof v === "number" && isFinite(v); return '<c r="' + ref + '"' + st + (isN || v == null ? "" : ' t="str"') + "><f>" + X(c.f) + "</f>" + (v == null || v === "" ? "" : "<v>" + (isN ? v : X(v)) + "</v>") + "</c>"; }
+      if (v == null || v === "") return c.s ? '<c r="' + ref + '"' + st + "/>" : "";
+      if (typeof v === "number") return isFinite(v) ? '<c r="' + ref + '"' + st + "><v>" + v + "</v></c>" : "";
+      return '<c r="' + ref + '" t="inlineStr"' + st + '><is><t xml:space="preserve">' + X(String(v).slice(0, 32000)) + "</t></is></c>";
+    }
+    function rowX(r, i) { if (!r) return ""; var o = ""; for (var j = 0; j < r.length; j++) o += cellX(r[j], col(j) + i); return o ? '<row r="' + i + '">' + o + "</row>" : ""; }
+    var esA = function (s) { return X(s).replace(/"/g, "&quot;"); };
+    function chartX(C) {
+      var head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:roundedCorners val="0"/><c:chart>';
+      var title = C.title ? '<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:pPr><a:defRPr sz="1100" b="1"/></a:pPr><a:r><a:rPr lang="en-US" sz="1100" b="1"/><a:t>' + X(C.title) + "</a:t></a:r></a:p></c:rich></c:tx><c:overlay val=\"0\"/></c:title><c:autoTitleDeleted val=\"0\"/>" : '<c:autoTitleDeleted val="1"/>';
+      var cat = function (c) { return "<c:cat><c:strRef><c:f>" + X(c.ref) + '</c:f><c:strCache><c:ptCount val="' + c.cache.length + '"/>' + c.cache.map(function (v, i) { return '<c:pt idx="' + i + '"><c:v>' + X(v) + "</c:v></c:pt>"; }).join("") + "</c:strCache></c:strRef></c:cat>"; };
+      var val = function (s) { return "<c:val><c:numRef><c:f>" + X(s.ref) + '</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="' + s.cache.length + '"/>' + s.cache.map(function (v, i) { return isFinite(+v) ? '<c:pt idx="' + i + '"><c:v>' + (+v) + "</c:v></c:pt>" : ""; }).join("") + "</c:numCache></c:numRef></c:val>"; };
+      var fill = function (c) { return '<c:spPr><a:solidFill><a:srgbClr val="' + (c || "257DE0") + '"/></a:solidFill></c:spPr>'; };
+      var body, legend = C.series.length > 1 || C.type === "doughnut";
+      if (C.type === "doughnut") {
+        var s0 = C.series[0], PAL = C.colors || ["DC3C3D", "F18A59", "FBB315", "9AA3BD", "257DE0", "6A4CE2"];
+        body = '<c:doughnutChart><c:varyColors val="1"/><c:ser><c:idx val="0"/><c:order val="0"/><c:tx><c:v>' + X(s0.name) + "</c:v></c:tx>" + s0.cache.map(function (_, i) { return '<c:dPt><c:idx val="' + i + '"/><c:bubble3D val="0"/>' + fill(PAL[i % PAL.length]) + "</c:dPt>"; }).join("") +
+          '<c:dLbls><c:showLegendKey val="0"/><c:showVal val="0"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="1"/><c:showBubbleSize val="0"/><c:showLeaderLines val="1"/></c:dLbls>' + cat(C.cat) + val(s0) + '</c:ser><c:firstSliceAng val="0"/><c:holeSize val="55"/></c:doughnutChart>';
+      } else {
+        var line = C.type === "line", ser = C.series.map(function (s, i) { return '<c:ser><c:idx val="' + i + '"/><c:order val="' + i + '"/><c:tx><c:v>' + X(s.name) + "</c:v></c:tx>" + (line ? '<c:spPr><a:ln w="22225"><a:solidFill><a:srgbClr val="' + (s.color || "257DE0") + '"/></a:solidFill></a:ln></c:spPr><c:marker><c:symbol val="circle"/><c:size val="5"/></c:marker>' : fill(s.color) + '<c:invertIfNegative val="0"/>') + cat(C.cat) + val(s) + (line ? '<c:smooth val="0"/>' : "") + "</c:ser>"; }).join("");
+        body = (line ? '<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>' + ser + '<c:marker val="1"/>' : '<c:barChart><c:barDir val="' + (C.type === "bar" ? "bar" : "col") + '"/><c:grouping val="' + (C.stacked ? "stacked" : "clustered") + '"/><c:varyColors val="0"/>' + ser + '<c:gapWidth val="60"/>' + (C.stacked ? '<c:overlap val="100"/>' : "")) + '<c:axId val="5101"/><c:axId val="5102"/>' + (line ? "</c:lineChart>" : "</c:barChart>") +
+          '<c:catAx><c:axId val="5101"/><c:scaling><c:orientation val="' + (C.type === "bar" ? "maxMin" : "minMax") + '"/></c:scaling><c:delete val="0"/><c:axPos val="' + (C.type === "bar" ? "l" : "b") + '"/><c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="800"/></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr><c:crossAx val="5102"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>' +
+          '<c:valAx><c:axId val="5102"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="' + (C.type === "bar" ? "t" : "l") + '"/><c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E3E7F0"/></a:solidFill></a:ln></c:spPr></c:majorGridlines><c:numFmt formatCode="' + esA(C.fmt || "#,##0") + '" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="800"/></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr><c:crossAx val="5101"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>';
+      }
+      return head + title + "<c:plotArea><c:layout/>" + body + "</c:plotArea>" + (legend ? '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>' : "") + '<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart><c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln><a:solidFill><a:srgbClr val="D9DEEA"/></a:solidFill></a:ln></c:spPr></c:chartSpace>';
+    }
+    function anchor(at, inner) { return '<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>' + at[0] + "</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>" + at[1] + "</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>" + at[2] + "</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>" + at[3] + "</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>" + inner + "<xdr:clientData/></xdr:twoCellAnchor>"; }
+    function write(book, prog) {
+      var sheets = book.sheets, files = [], nChart = 0, nPic = 0, nDraw = 0, ct = [];
+      var CRC = new Uint32Array(256); for (var i = 0; i < 256; i++) { var v = i; for (var k = 0; k < 8; k++) v = v & 1 ? (v >>> 1) ^ 0xEDB88320 : v >>> 1; CRC[i] = v >>> 0; }
+      var crcU = function (c, u) { for (var j = 0; j < u.length; j++) c = CRC[(c ^ u[j]) & 255] ^ (c >>> 8); return c; };
+      sheets.forEach(function (S, si) {
+        S._rels = [];
+        if ((S.charts && S.charts.length) || (S.pics && S.pics.length)) {
+          var dn = ++nDraw, dr = [], inner = "";
+          (S.charts || []).forEach(function (C, k) { var cn = ++nChart; files.push(["xl/charts/chart" + cn + ".xml", chartX(C)]); ct.push('<Override PartName="/xl/charts/chart' + cn + '.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>'); dr.push('<Relationship Id="rId' + (dr.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart' + cn + '.xml"/>');
+            inner += anchor(C.at, '<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="' + (k + 2) + '" name="Chart ' + (k + 1) + '"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId' + dr.length + '"/></a:graphicData></a:graphic></xdr:graphicFrame>'); });
+          (S.pics || []).forEach(function (P, k) { var pn = ++nPic; files.push(["xl/media/image" + pn + ".png", P.png]); dr.push('<Relationship Id="rId' + (dr.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image' + pn + '.png"/>');
+            inner += anchor(P.at, '<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="' + (200 + k) + '" name="Picture ' + (k + 1) + '"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rId' + dr.length + '"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>'); });
+          files.push(["xl/drawings/drawing" + dn + ".xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' + inner + "</xdr:wsDr>"]);
+          files.push(["xl/drawings/_rels/drawing" + dn + ".xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + dr.join("") + "</Relationships>"]);
+          ct.push('<Override PartName="/xl/drawings/drawing' + dn + '.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>');
+          S._rels.push('<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing' + dn + '.xml"/>'); S._draw = 1;
+        }
+        if (S._rels.length) files.push(["xl/worksheets/_rels/sheet" + (si + 1) + ".xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + S._rels.join("") + "</Relationships>"]);
+      });
+      var base = [["[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + sheets.map(function (_, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join("") + ct.join("") + "</Types>"],
+        ["_rels/.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+        ["xl/workbook.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="0"/></bookViews><sheets>' + sheets.map(function (s, i) { return '<sheet name="' + esA(s.name.slice(0, 31)) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join("") + '</sheets><calcPr calcId="191029"' + (book.calc ? ' fullCalcOnLoad="1"' : "") + "/></workbook>"],
+        ["xl/_rels/workbook.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map(function (_, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join("") + '<Relationship Id="rId' + (sheets.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+        ["xl/styles.xml", STYLES]].concat(files);
+      var out = [], ents = [], at = 0, tot = sheets.reduce(function (a, s) { return a + (s.n != null ? s.n : (s.rows || []).length); }, 0) || 1, did = 0;
+      var file = async function (name, gen) {
+        var cs = new CompressionStream("deflate-raw"), w = cs.writable.getWriter(), parts = [], sz = 0, crc = 0xFFFFFFFF, raw = 0, rd = (async function () { var r = cs.readable.getReader(); for (;;) { var z = await r.read(); if (z.done) break; parts.push(z.value); sz += z.value.length; } })();
+        for (;;) { var s = gen(); if (s == null) break; var u = typeof s === "string" ? te.encode(s) : s; crc = crcU(crc, u); raw += u.length; await w.write(u); await new Promise(function (r) { setTimeout(r, 0); }); } await w.close(); await rd; crc = (crc ^ 0xFFFFFFFF) >>> 0;
+        var nb = te.encode(name), h = new DataView(new ArrayBuffer(30)); h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 8, true); h.setUint32(14, crc, true); h.setUint32(18, sz, true); h.setUint32(22, raw, true); h.setUint16(26, nb.length, true);
+        ents.push({ nb: nb, crc: crc, sz: sz, raw: raw, at: at }); out.push(new Uint8Array(h.buffer), nb, new Blob(parts)); at += 30 + nb.length + sz;
+      };
+      return (async function () {
+        for (var i = 0; i < base.length; i++) { var one = base[i][1]; await file(base[i][0], function () { var v = one; one = null; return v; }); }
+        for (var k = 0; k < sheets.length; k++) {
+          var S = sheets[k], n = S.n != null ? S.n : (S.rows || []).length, r0 = S.start || 1, r = -1, fin = false;
+          await file("xl/worksheets/sheet" + (k + 1) + ".xml", function () {
+            if (fin) return null;
+            if (r < 0) { r = 0; var fz = S.freeze; return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' + (S.tab ? '<sheetPr><tabColor rgb="FF' + S.tab + '"/></sheetPr>' : "") + '<sheetViews><sheetView workbookViewId="0"' + (S.grid === false ? ' showGridLines="0"' : "") + (k === 0 ? ' tabSelected="1"' : "") + ">" + (fz ? '<pane' + (fz[1] ? ' xSplit="' + fz[1] + '"' : "") + (fz[0] ? ' ySplit="' + fz[0] + '"' : "") + ' topLeftCell="' + col(fz[1] || 0) + ((fz[0] || 0) + 1) + '" activePane="' + (fz[0] && fz[1] ? "bottomRight" : fz[0] ? "bottomLeft" : "topRight") + '" state="frozen"/>' : "") + "</sheetView></sheetViews>" + (S.widths ? "<cols>" + S.widths.map(function (w, j) { return '<col min="' + (j + 1) + '" max="' + (j + 1) + '" width="' + w + '" customWidth="1"/>'; }).join("") + "</cols>" : "") + "<sheetData>"; }
+            if (r >= n) {
+              fin = true;
+              return "</sheetData>" + (S.filter ? '<autoFilter ref="' + S.filter + '"/>' : "") + (S.merges && S.merges.length ? '<mergeCells count="' + S.merges.length + '">' + S.merges.map(function (m) { return '<mergeCell ref="' + m + '"/>'; }).join("") + "</mergeCells>" : "") +
+                (S.cf || []).map(function (c, j) { return '<conditionalFormatting sqref="' + c.ref + '">' + (c.kind === "bar" ? '<cfRule type="dataBar" priority="' + (j + 1) + '"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF' + (c.c1 || "DC3C3D") + '"/></dataBar></cfRule>' : '<cfRule type="colorScale" priority="' + (j + 1) + '"><colorScale><cfvo type="min"/><cfvo type="max"/><color rgb="FF' + (c.c1 || "FFF4EC") + '"/><color rgb="FF' + (c.c2 || "C9561C") + '"/></colorScale></cfRule>') + "</conditionalFormatting>"; }).join("") +
+                (S.dv && S.dv.length ? '<dataValidations count="' + S.dv.length + '">' + S.dv.map(function (d) { return '<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="' + d.ref + '"><formula1>' + X(d.list) + "</formula1></dataValidation>"; }).join("") + "</dataValidations>" : "") +
+                '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>' + (S._draw ? '<drawing r:id="rId1"/>' : "") + "</worksheet>";
+            }
+            var b = "", e = Math.min(n, r + 3000); for (; r < e; r++) { b += rowX(S.rows ? S.rows[r] : S.row(r), r + r0); did++; } if (prog) prog(did / tot); return b;
+          });
+        }
+        var cd = [], csz = 0; ents.forEach(function (e) { var d = new DataView(new ArrayBuffer(46)); d.setUint32(0, 0x02014b50, true); d.setUint16(4, 20, true); d.setUint16(6, 20, true); d.setUint16(8, 0x0800, true); d.setUint16(10, 8, true); d.setUint32(16, e.crc, true); d.setUint32(20, e.sz, true); d.setUint32(24, e.raw, true); d.setUint16(28, e.nb.length, true); d.setUint32(42, e.at, true); cd.push(new Uint8Array(d.buffer), e.nb); csz += 46 + e.nb.length; });
+        var z = new DataView(new ArrayBuffer(22)); z.setUint32(0, 0x06054b50, true); z.setUint16(8, ents.length, true); z.setUint16(10, ents.length, true); z.setUint32(12, csz, true); z.setUint32(16, at, true);
+        return new Blob(out.concat(cd, [new Uint8Array(z.buffer)]), { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      })();
+    }
+    return { S: S, col: col, write: write, ref: function (c, r, abs) { return abs ? "$" + col(c) + "$" + r : col(c) + r; } };
+  })();
+
   // ================= 🔎 the checks: every payout line against the IMEI's block / release history (latest successful call = final status) =================
-  var PF_FLAGS = [   // key, severity (3 wrong payout · 2 check · 1 data issue), short name, what it means
+  var PF_FLAGS = [   // key, severity (3 fraud: wrong payout · 2 suspected fraud · 1 data issue · 0 info, not counted), short name, what it means
     ["NOBLOCK", 3, "Never blocked", "Payout claimed, but no successful block of this IMEI in the API logs."],
     ["BLKFAIL", 3, "Block failed", "Every block request on this IMEI failed, yet payout was claimed."],
     ["QUERY", 3, "Only checked, never blocked", "The partner only called the query (no-block) API, never a successful block."],
@@ -1163,8 +1295,9 @@ var LOGX = (function LXF() {
     ["DUPSAME", 3, "Duplicate in the same month", "The same IMEI appears more than once in the same month's payout."],
     ["TWOPART", 3, "Claimed by two partners", "Different partners claimed payout on the same IMEI."],
     ["OTHERP", 3, "Blocked by another partner", "The successful block was made by a different partner than the one paid."],
-    ["NOTACT", 3, "Not activated", "No activation date for this IMEI (in the payout sheet's activation column or the activation file you added)."],
     ["ACTPRE", 2, "Activated before the EMI block", "The phone was activated days before the EMI block, so the sale may not have been an EMI sale."],
+    ["ACTLATE", 2, "Activated very late after the block", "Payout is allowed, but the phone was activated a long time after the EMI block (or after the payout month when there is no block) — a sign the phone may not have reached a customer when the EMI was booked."],
+    ["QUICKREL", 2, "Released within 7 days of a block", "The IMEI was blocked and released again within 7 days, yet payout was claimed — a typical block → claim → unblock pattern."],
     ["NOCOVER", 2, "No block found (logs don't cover the month)", "No successful block found, but the logs you chose don't cover the whole month — read the logs for this month to confirm."],
     ["LATEBLK", 2, "Blocked only after the payout month", "Payout was claimed for a month before the IMEI was blocked."],
     ["CYCLE", 2, "Blocked → released → blocked again", "The IMEI was released and re-blocked after this payout; check the loan was really re-booked."],
@@ -1180,10 +1313,13 @@ var LOGX = (function LXF() {
     ["TXNMOP", 1, "Amount above MOP", "Customer transaction amount is above the MOP."],
     ["ORIGLOW", 1, "Original amount below customer amount", "Original transaction amount is lower than the customer's amount."],
     ["STATE", 1, "State doesn't match dealer code", "The dealer code's state letters don't match the state written."],
-    ["ACTLATE", 1, "Activated long after the month", "Activation is more than 30 days after the payout month."]
+    ["NOTACT", 0, "Paid, not activated yet (info)", "No activation date for this IMEI. Activation is not a payout rule, so this is only shown for information and is not counted as fraud."]
   ];
   var PF_BIT = {}; PF_FLAGS.forEach(function (f, i) { PF_BIT[f[0]] = i; });
-  var PF_SEVN = ["", "Data issue", "Check", "Wrong payout"], PF_SEVI = ["", "🟡", "🟠", "🔴"];
+  var PF_SEVN = ["Info", "Data issue", "Suspected fraud", "Fraud (wrong payout)"], PF_SEVI = ["ℹ️", "🟡", "🟠", "🔴"], PF_CAT = ["No issue", "Data issue", "Suspected fraud", "Fraud (wrong payout)"];
+  // activation delay groups (days from the EMI block, or from the end of the payout month when there is no block, to activation)
+  var PF_ABK = ["No activation data", "Not activated yet", "Before the block", "0–7 days", "8–15 days", "16–30 days", "31–60 days", "61–90 days", "Over 90 days", "Activated (date not given)"];
+  var PF_RB = ["0 · no flag", "1–19", "20–39", "40–59", "60–79", "80–100"];   // risk score bands
   // dealer-code letters → state words (the first 2 letters give the state; Maharashtra's four companies use 3: MHA, MHN, MHM, MHP)
   var PF_ST = { MHA: ["aurangabad", "mh"], MHN: ["nagpur", "mh"], MHM: ["mumbai", "mh"], MHP: ["pune", "mh"], BR: ["bihar"], GJ: ["gujarat"], AP: ["telangana", "andhra", "ap", "ts"], TS: ["telangana", "andhra", "ts", "ap"], TG: ["telangana"], NE: ["north east", "northeast", "assam", "ne"], AS: ["assam", "north east"], DL: ["delhi"], HR: ["haryana"], RJ: ["rajasthan"], WB: ["west bengal", "bengal", "wb"], UP: ["uttar pradesh", "up"], UK: ["uttarakhand", "uttaranchal"], UT: ["uttarakhand"], KA: ["karnataka"], KN: ["karnataka"], TN: ["tamil", "tn"], KL: ["kerala"], KE: ["kerala"], MP: ["madhya pradesh", "mp"], CG: ["chhattisgarh", "chattisgarh", "cg"], CH: ["chhattisgarh", "chandigarh"], OR: ["odisha", "orissa"], OD: ["odisha", "orissa"], PB: ["punjab"], PJ: ["punjab"], JK: ["jammu", "kashmir"], HP: ["himachal"], JH: ["jharkhand"], GA: ["goa"] };
   function pfStateOk(dealer, state) {
@@ -1208,7 +1344,7 @@ var LOGX = (function LXF() {
   var PFE = {
     // INP: { parts: [{ part, sheets: [{ mon }], name }], logs: [{ src, X } | { src, recs }], act: { im: Float64Array sorted, day: Int32Array } | null, cfg }
     build: function (INP, prog) {
-      var cfg = Object.assign({ oldDays: 60, cover: 0.9, alias: {} }, INP.cfg || {}), T0S = LOGX.secs("1970-01-01 00:00:00"), DAYS = function (d) { return d * 86400 + T0S; };
+      var cfg = Object.assign({ oldDays: 60, cover: 0.9, actDays: 30, alias: {} }, INP.cfg || {}), T0S = LOGX.secs("1970-01-01 00:00:00"), DAYS = function (d) { return d * 86400 + T0S; };
       var MS = function (m) { return LOGX.secs(Math.floor(m / 100) + "-" + ("0" + m % 100).slice(-2) + "-01 00:00:00"); };
       var parts = INP.parts, N = 0; parts.forEach(function (P) { P.off = N; N += P.part.n; });
       var R = { N: N, parts: parts, cfg: cfg }, D = R.dict = { partner: [""], state: [""], dealer: [""], model: [""], dname: [""], scheme: [""] }, DM = {}; Object.keys(D).forEach(function (k) { DM[k] = new Map([["", 0]]); });
@@ -1273,7 +1409,7 @@ var LOGX = (function LXF() {
       var cbC = new Map(), rtC = new Map(), mfC = new Map(), memo = function (C, M, k) { var v = C.get(k); if (v === undefined) { v = M.get(k); C.set(k, v); } return v; };
       // ---- 5. every line
       if (prog) prog("Checking every payout line…");
-      var FL = R.FL = new Uint32Array(N), SEV = R.SEV = new Uint8Array(N), EXC = R.EXC = new Float32Array(N), BLK = R.BLK = new Int32Array(N).fill(-1), FIN = R.FIN = new Uint8Array(K), PREV = R.PREV = new Int32Array(N).fill(-1);
+      var FL = R.FL = new Uint32Array(N), SEV = R.SEV = new Uint8Array(N), ALAG = R.ALAG = new Int32Array(N).fill(-99999), ABK = R.ABK = new Uint8Array(N), RSK = R.RSK = new Uint8Array(N), EXC = R.EXC = new Float32Array(N), BLK = R.BLK = new Int32Array(N).fill(-1), FIN = R.FIN = new Uint8Array(K), PREV = R.PREV = new Int32Array(N).fill(-1);
       var pkey = new Map(), PK = function (p) { var k = pkey.get(p); if (k === undefined) { k = pfPKey(D.partner[p], cfg.alias); pkey.set(p, k); } return k; }, lpk = LP.map(function (s) { return pfPKey(s, cfg.alias); }), lset = {}; lpk.forEach(function (k) { if (k) lset[k] = 1; });
       R.pkMatch = function (p) { return !!lset[PK(p)]; }; R.lpk = lpk;
       var setF = function (r, k) { var b = PF_BIT[k]; FL[r] |= 1 << b; var s = PF_FLAGS[b][1]; if (s > SEV[r]) SEV[r] = s; };
@@ -1284,7 +1420,7 @@ var LOGX = (function LXF() {
         for (x = e0; x < e1; x++) { var ev = EO[x], kd = EK[ev] & 3, ok = EK[ev] & 4; if (!ok) { if (kd === 2) anyFail = true; continue; } if (kd === 1) anyQ = true; if (kd === 2) { if (okB < 0) okB = x; lastS = 2; } else if (kd === 3) lastS = 3; }
         FIN[g] = e1 === e0 ? 0 : okB < 0 ? (anyFail ? 4 : 5) : lastS === 3 ? 3 : lastS === 2 ? 2 : 1;   // 0 no log · 1 only query/other · 2 blocked · 3 released · 4 block failed · 5 query only
         if (FIN[g] === 1 && !anyQ) FIN[g] = 5;
-        var pmon = 0, pks = "";   // the latest earlier month paid · the partner(s) paid so far
+        var pmon = 0, pks = "", qrel = -1;   // the latest earlier month paid · the partner(s) paid so far · released within 7 days of a block (worked out once)
         for (var j = c0; j < c1; j++) {
           r = CORD[j]; var mo = MON[r], ms = mo ? MS(mo) : 0, me = mo ? MS(pfNextMon(mo)) : 4e9, ref = me, cov = R.cover(mo);
           if (anyLogs) {
@@ -1296,6 +1432,8 @@ var LOGX = (function LXF() {
               if (firstB >= me) setF(r, "LATEBLK");
               var relAfter = false; for (x = e0; x < e1; x++) { ev = EO[x]; if ((EK[ev] & 7) === 7 && ET[ev] >= ET[bb] && ET[ev] >= ms) { relAfter = true; break; } }
               if (relAfter && lastS === 2) setF(r, "CYCLE");
+              if (qrel < 0) { qrel = 0; var lb2 = -1; for (x = e0; x < e1; x++) { ev = EO[x]; if (!(EK[ev] & 4)) continue; if ((EK[ev] & 3) === 2) lb2 = ET[ev]; else if ((EK[ev] & 3) === 3 && lb2 >= 0 && ET[ev] - lb2 <= 7 * 86400) { qrel = 1; break; } } }
+              if (qrel === 1) setF(r, "QUICKREL");
               if (ms && ET[bb] < ms - cfg.oldDays * 86400 && !(FL[r] & (1 << PF_BIT.RELCLAIM))) setF(r, "OLDBLK");
               var pp = PK(PAR[r]), bp = lpk[EP[bb]]; if (pp && bp && lset[pp] && pp !== bp) setF(r, "OTHERP");
               var pd = pfNormDealer(D.dealer[DLR[r]]), bd = pfNormDealer(LS[ED[bb]]); if (pd && bd && pd !== bd) setF(r, "DEALER");
@@ -1312,7 +1450,15 @@ var LOGX = (function LXF() {
           var kk = PK(PAR[r]); if (kk) pks = !pks ? kk : pks === kk ? pks : "*";
           // activation: the payout sheet's own activation date column first, else the activation file (both optional)
           var aDay = 0, aKnown = false; if (HASA[r]) { aKnown = true; aDay = ACT[r]; } if (aFind && (!aKnown || !aDay)) { var ai = aFind(IM[r]); aKnown = true; if (ai >= 0) aDay = actF.day[ai] || -1; }
-          if (aKnown) { if (!aDay) setF(r, "NOTACT"); else if (aDay > 0) { var aT = DAYS(aDay); if (mo && aT > me + 30 * 86400) setF(r, "ACTLATE"); if (BLK[r] >= 0 && aT + 86400 < ET[BLK[r]] - 3 * 86400) setF(r, "ACTPRE"); } }
+          // activation isn't a payout rule: "not activated" is only info; activation long after the block (or after the month) is suspected fraud
+          if (aKnown) {
+            if (!aDay) { setF(r, "NOTACT"); ABK[r] = 1; } else if (aDay < 0) ABK[r] = 9;
+            else if (aDay > 0) {
+              var aT = DAYS(aDay), base = BLK[r] >= 0 ? ET[BLK[r]] : mo ? me : 0;
+              if (base) { var lag = Math.floor((aT + 43200 - base) / 86400); ALAG[r] = lag; ABK[r] = BLK[r] >= 0 && aT + 86400 < ET[BLK[r]] - 3 * 86400 ? 2 : lag <= 7 ? 3 : lag <= 15 ? 4 : lag <= 30 ? 5 : lag <= 60 ? 6 : lag <= 90 ? 7 : 8; if (lag > cfg.actDays) setF(r, "ACTLATE"); }
+              if (BLK[r] >= 0 && aT + 86400 < ET[BLK[r]] - 3 * 86400) setF(r, "ACTPRE");
+            }
+          }
         }
       }
       // amounts, IMEI and state checks (every line)
@@ -1334,6 +1480,8 @@ var LOGX = (function LXF() {
           EXC[r] = exc;
         }
       });
+      // risk score 0–100 per line: 40 per fraud pattern, 20 per suspected pattern, 5 per data issue
+      var W = PF_FLAGS.map(function (f) { return [0, 5, 20, 40][f[1]]; }); for (r = 0; r < N; r++) { var f = FL[r]; if (!f) continue; var sc = 0; for (var b = 0; f; b++, f >>>= 1) if (f & 1) sc += W[b]; RSK[r] = Math.min(100, sc); }
       R.months = []; var ms0 = {}; for (r = 0; r < N; r++) if (!ms0[MON[r]]) { ms0[MON[r]] = 1; R.months.push(MON[r]); } R.months.sort(function (a, b) { return a - b; });
       return R;
     },
@@ -1341,21 +1489,28 @@ var LOGX = (function LXF() {
     agg: function (R, F) {
       F = F || {}; var N = R.N, D = R.dict, NF = PF_FLAGS.length, fp = F.partner >= 0 ? F.partner : -1, fm = F.month || 0, fs = F.state >= 0 ? F.state : -1, fl = F.flag != null && F.flag !== "" ? PF_BIT[F.flag] : -1;
       var keep = function (r) { return (fp < 0 || R.PAR[r] === fp) && (!fm || R.MON[r] === fm) && (fs < 0 || R.STA[r] === fs) && (fl < 0 || R.FL[r] & (1 << fl)); };
-      var T = { rows: 0, pay: 0, wrong: 0, check: 0, excess: 0, sus: 0, susCheck: 0, data: 0, imeis: 0, susImeis: 0, wrongImeis: 0 }, flg = []; for (var b = 0; b < NF; b++) flg.push({ k: PF_FLAGS[b][0], sev: PF_FLAGS[b][1], name: PF_FLAGS[b][2], rows: 0, amt: 0, imeis: 0, _g: 0 });
-      var mk = function () { return new Map(); }, BY = { partner: mk(), month: mk(), state: mk(), dealer: mk(), model: mk() }, cell = function (M, k) { var o = M.get(k); if (!o) M.set(k, o = { k: k, rows: 0, pay: 0, wrong: 0, check: 0, excess: 0, sus: 0, imeis: 0 }); return o; };
+      var T = { rows: 0, pay: 0, wrong: 0, check: 0, excess: 0, sus: 0, susCheck: 0, data: 0, dataAmt: 0, info: 0, infoAmt: 0, imeis: 0, susImeis: 0, wrongImeis: 0, risk: 0 }, flg = []; for (var b = 0; b < NF; b++) flg.push({ k: PF_FLAGS[b][0], sev: PF_FLAGS[b][1], name: PF_FLAGS[b][2], rows: 0, amt: 0, imeis: 0, _g: 0 });
+      var mk = function () { return new Map(); }, BY = { partner: mk(), month: mk(), state: mk(), dealer: mk(), model: mk() }, cell = function (M, k) { var o = M.get(k); if (!o) M.set(k, o = { k: k, rows: 0, pay: 0, wrong: 0, check: 0, data: 0, excess: 0, sus: 0, nW: 0, nC: 0, risk: 0, fm: 0, imeis: 0 }); return o; };
+      var NA = PF_ABK.length, NR = PF_RB.length, ACTB = []; for (var a0 = 0; a0 < NA; a0++) ACTB.push({ k: a0, name: PF_ABK[a0], rows: 0, pay: 0, wrong: 0, check: 0 });
+      var RB = []; for (a0 = 0; a0 < NR; a0++) RB.push({ k: a0, name: PF_RB[a0], rows: 0, pay: 0 }); var rband = function (v) { return !v ? 0 : v < 20 ? 1 : v < 40 ? 2 : v < 60 ? 3 : v < 80 ? 4 : 5; };
+      var MF = new Map(), MOF = new Map(), PAB = new Map(), PRB = new Map(), FS = new Map(), SM = new Map(), CO = new Uint32Array(NF * NF), DFL = new Map();
       var PM = new Map(), SF = new Map(), PF = new Map(), DMx = new Map(), seenG = new Uint8Array(R.K), GL = new Uint32Array(R.K), FIN = [0, 0, 0, 0, 0, 0], HIST = { claims: [0, 0, 0, 0, 0], amtAll: new Array(12).fill(0), amtSus: new Array(12).fill(0), relDays: new Array(10).fill(0), blkLead: new Array(9).fill(0), relHW: [] }, AB = [0, 250, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 10000, 1e15];
       for (var h = 0; h < 7; h++) HIST.relHW.push(new Array(24).fill(0));
-      var add = function (o, t, s, ex) { o.rows++; o.pay += t; if (s === 3) o.wrong += t; else if (s === 2) o.check += t; if (s >= 2) o.sus++; o.excess += ex; };
+      var add = function (o, t, s, ex, rk, f) { o.rows++; o.pay += t; if (s === 3) { o.wrong += t; o.nW++; } else if (s === 2) { o.check += t; o.nC++; } else if (s === 1) o.data += t; if (s >= 2) o.sus++; o.excess += ex; o.risk += rk; o.fm |= f; };
       var bin = function (v, E) { for (var i = 1; i < E.length; i++) if (v < E[i]) return i - 1; return E.length - 2; };
       var mx = function (M, a, b, v) { var k = a + "|" + b; M.set(k, (M.get(k) || 0) + v); };
       var E = R.E, T0S = LOGX.secs("1970-01-01 00:00:00"), MS = function (m) { return LOGX.secs(Math.floor(m / 100) + "-" + ("0" + m % 100).slice(-2) + "-01 00:00:00"); };
       for (var r = 0; r < N; r++) {
         if (!keep(r)) continue; var t = R.TOT[r], s = R.SEV[r], g = R.G[r], f = R.FL[r];
-        T.rows++; T.pay += t; if (s === 3) { T.wrong += t; T.sus++; } else if (s === 2) { T.check += t; T.susCheck++; } else if (s === 1) T.data++; T.excess += R.EXC[r];
+        T.rows++; T.pay += t; if (s === 3) { T.wrong += t; T.sus++; } else if (s === 2) { T.check += t; T.susCheck++; } else if (s === 1) { T.data++; T.dataAmt += t; } T.excess += R.EXC[r];
+        var rk = R.RSK[r], ab = R.ABK[r], rb = rband(rk); T.risk += rk; if (f && !s) { T.info++; T.infoAmt += t; }
+        var A1 = ACTB[ab]; A1.rows++; A1.pay += t; if (s === 3) A1.wrong += t; else if (s === 2) A1.check += t; mx(PAB, R.PAR[r], ab, 1);
+        RB[rb].rows++; RB[rb].pay += t; mx(PRB, R.PAR[r], rb, 1); if (g) mx(FS, R.FIN[g], s, 1); if (s === 3) mx(SM, R.STA[r], R.MON[r], t);
         HIST.amtAll[bin(t, AB)]++; if (s >= 2) HIST.amtSus[bin(t, AB)]++;
         var nw = g && seenG[g] === 0; if (g) { if (nw) { T.imeis++; FIN[R.FIN[g]]++; var cn = R.COFF[g + 1] - R.COFF[g]; HIST.claims[Math.min(4, cn - 1)]++; } var s0 = seenG[g]; if (s + 1 > s0) { if (s >= 2 && s0 < 3) T.susImeis++; if (s === 3) T.wrongImeis++; seenG[g] = s + 1; } if (f) { var nb = f & ~GL[g]; GL[g] |= f; for (b = 0; nb; b++, nb >>>= 1) if (nb & 1) flg[b].imeis++; } } else if (f) { for (b = 0; b < NF; b++) if (f & (1 << b)) flg[b].imeis++; }
-        var ex = R.EXC[r]; add(cell(BY.partner, R.PAR[r]), t, s, ex); add(cell(BY.month, R.MON[r]), t, s, ex); add(cell(BY.state, R.STA[r]), t, s, ex); add(cell(BY.dealer, R.DLR[r]), t, s, ex); add(cell(BY.model, R.MOD[r]), t, s, ex);
-        if (f) for (b = 0; b < NF; b++) if (f & (1 << b)) { var q = flg[b]; q.rows++; q.amt += t; mx(SF, R.STA[r], b, 1); mx(PF, R.PAR[r], b, t); }
+        var ex = R.EXC[r]; add(cell(BY.partner, R.PAR[r]), t, s, ex, rk, f); add(cell(BY.month, R.MON[r]), t, s, ex, rk, f); add(cell(BY.state, R.STA[r]), t, s, ex, rk, f); add(cell(BY.dealer, R.DLR[r]), t, s, ex, rk, f); add(cell(BY.model, R.MOD[r]), t, s, ex, rk, f);
+        if (f) { var bl = []; for (b = 0; b < NF; b++) if (f & (1 << b)) { var q = flg[b]; q.rows++; q.amt += t; mx(SF, R.STA[r], b, 1); mx(PF, R.PAR[r], b, t); mx(MF, R.MON[r], b, 1); mx(MOF, R.MOD[r], b, t); if (s >= 2) mx(DFL, R.DLR[r], b, t); bl.push(b); }
+          for (var i1 = 0; i1 < bl.length; i1++) for (var i2 = 0; i2 < bl.length; i2++) CO[bl[i1] * NF + bl[i2]]++; }
         if (s === 3) { mx(PM, R.PAR[r], R.MON[r], t); mx(DMx, R.DLR[r], R.MON[r], t); }
         // releases after the claim, block lead time
         if (g && nw && E.n) { var e0 = E.OFF[g], e1 = E.OFF[g + 1], lb = -1, mo = R.MON[r]; for (var x = e0; x < e1; x++) { var ev = E.O[x], k = E.K[ev]; if (!(k & 4)) continue; if ((k & 3) === 2) lb = E.T[ev]; else if ((k & 3) === 3 && lb >= 0) { var dd = (E.T[ev] - lb) / 86400; HIST.relDays[bin(dd, [0, 1, 3, 7, 15, 30, 60, 90, 180, 365, 1e9])]++; var wd = new Date((E.T[ev] - T0S) * 1000); HIST.relHW[wd.getUTCDay()][wd.getUTCHours()]++; } }
@@ -1364,7 +1519,7 @@ var LOGX = (function LXF() {
       var list = function (M, nm) { var L = []; M.forEach(function (o) { o.name = nm(o.k); L.push(o); }); return L.sort(function (a, b) { return b.wrong - a.wrong || b.check - a.check || b.pay - a.pay; }); };
       return { T: T, flags: flg, fin: FIN, hist: HIST, AB: AB,
         partner: list(BY.partner, function (k) { return D.partner[k] || "(no partner)"; }), month: list(BY.month, pfMonLab).sort(function (a, b) { return a.k - b.k; }), state: list(BY.state, function (k) { return D.state[k] || "(no state)"; }), dealer: list(BY.dealer, function (k) { return D.dealer[k] || "(no dealer)"; }), model: list(BY.model, function (k) { return D.model[k] || "(no model)"; }),
-        PM: PM, SF: SF, PF: PF, DM: DMx };
+        PM: PM, SF: SF, PF: PF, DM: DMx, MF: MF, MOF: MOF, PAB: PAB, PRB: PRB, FS: FS, SM: SM, CO: CO, DFL: DFL, act: ACTB, rb: RB };
     },
     // the suspect lines (most money first) for the table and the Excel
     suspects: function (R, F, minSev) {
@@ -1444,6 +1599,10 @@ var LOGX = (function LXF() {
   var nI = function (v) { return (+v || 0).toLocaleString("en-IN"); };
   var pc1 = function (a, b) { return b ? (a / b * 100).toFixed(a / b < 0.1 ? 2 : 1) + "%" : "—"; };
   var SEVC = ["#9AA3BD", "#fbb315", "#f18a59", "#dc3c3d"];
+  // 📤 every chart / table keeps its raw numbers for the box it sits in (XD[box id] = { title, tables: [{ head, rows, money, kind }] }) — used by the box's own Excel / CSV export and by Ask AI
+  var XDQ = [], XD = {}, XDN = 0;
+  function xdPush(o) { XDQ.push(o); }
+  function stripT(s) { return String(s == null ? "" : s).replace(/<br\s*\/?>/g, "; ").replace(/<small>/g, " · ").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim(); }
   function sevPill(s) { return s ? '<span class="sv s' + s + '">' + PF_SEVI[s] + " " + PF_SEVN[s] + "</span>" : '<span class="sv s0">✓ Clean</span>'; }
   function tip(t) { return ' data-tip="' + esc(t) + '"'; }
   // one-hue ramps (light → dark): blue for counts, orange for money at risk
@@ -1452,10 +1611,12 @@ var LOGX = (function LXF() {
   // horizontal bars: L = [{ name, v, sub, c }]
   function hbars(L, fmt, opt) {
     opt = opt || {}; var mx = Math.max.apply(null, L.map(function (x) { return x.v; }).concat([1]));
+    xdPush({ kind: "bars", head: ["Name", "Value", "Details"], money: fmt === rs || fmt === rsF, rows: L.map(function (x) { return [stripT(x.name), +x.v || 0, x.sub || ""]; }) });
     return '<div class="hbs">' + L.map(function (x) { return '<div class="hb2"' + tip(x.name + "\n" + (x.tip || fmt(x.v))) + (x.act ? ' data-act="' + esc(x.act) + '"' : "") + '><div class="hbl"><span>' + esc(x.name) + (x.sub ? "<small>" + esc(x.sub) + "</small>" : "") + "</span><b>" + fmt(x.v) + '</b></div><div class="hbt"><i style="width:' + Math.max(x.v > 0 ? 1.5 : 0, x.v / mx * 100) + "%;background:" + (x.c || "#257de0") + '"></i></div></div>'; }).join("") + "</div>";
   }
   // columns (one series or two side by side): labels, S = [{ name, c, v: [] }]
   function cols(labels, S, fmt, h) {
+    xdPush({ kind: "cols", head: [""].concat(S.map(function (s) { return stripT(s.name); })), money: /₹/.test(fmt(1000)), rows: labels.map(function (lb, i) { return [String(lb)].concat(S.map(function (s) { return +s.v[i] || 0; })); }) });
     var W = 640, H = h || 190, pl = 46, pb = 34, pt = 12, n = labels.length || 1, mx = 1; S.forEach(function (s) { s.v.forEach(function (v) { if (v > mx) mx = v; }); });
     var st = Math.pow(10, Math.floor(Math.log10(mx))), top = Math.ceil(mx / st) * st; if (top / st > 6) st *= 2; var bw = (W - pl - 8) / n, gw = Math.min(46, bw * 0.72), sw = gw / S.length;
     var o = '<svg class="cv" viewBox="0 0 ' + W + " " + H + '" role="img">';
@@ -1471,17 +1632,25 @@ var LOGX = (function LXF() {
   // one bar split into parts: P = [{ name, v, c }]
   function seg(P, fmt) {
     var t = P.reduce(function (a, p) { return a + Math.max(0, p.v); }, 0) || 1;
+    xdPush({ kind: "seg", head: ["Part", "Value", "Share"], money: fmt === rs || fmt === rsF, pctCol: 2, rows: P.map(function (p) { return [stripT(p.name), +p.v || 0, (p.v || 0) / t]; }) });
     return '<div class="sgb2">' + P.filter(function (p) { return p.v > 0; }).map(function (p) { return '<i style="flex:' + p.v / t + " 1 0;background:" + p.c + '"' + tip(p.name + "\n" + fmt(p.v) + " · " + pc1(p.v, t)) + "></i>"; }).join("") + '</div><div class="lgd">' + P.map(function (p) { return '<span><i style="background:' + p.c + '"></i>' + esc(p.name) + " <b>" + fmt(p.v) + "</b> <small>" + pc1(p.v, t) + "</small></span>"; }).join("") + "</div>";
   }
   // heatmap table: rows R (labels), cols C (labels), val(i, j), money?
   function heat(title, RL, CL, val, money, h, rowAct) {
     var mx = 0, i, j; for (i = 0; i < RL.length; i++) for (j = 0; j < CL.length; j++) mx = Math.max(mx, val(i, j) || 0);
     var f = money ? rs : nI, rt = RL.map(function (_, i) { var s = 0; for (var j = 0; j < CL.length; j++) s += val(i, j) || 0; return s; });
+    xdPush({ kind: "heat", head: [title].concat(CL), money: !!money, rows: RL.map(function (r, i) { return [String(r)].concat(CL.map(function (_, j) { return +val(i, j) || 0; })); }) });
     return '<div class="hs"><table class="ht"><tr><th class="l">' + esc(title) + "</th>" + CL.map(function (c) { return "<th>" + esc(c) + "</th>"; }).join("") + "<th>Total</th></tr>" + RL.map(function (r, i) { return '<tr><th class="l"' + (rowAct ? ' data-act="' + esc(rowAct(i)) + '" style="cursor:pointer"' : "") + ">" + esc(r) + "</th>" + CL.map(function (c, j) { var v = val(i, j) || 0, k = heatC(v, mx, h || "o"); return '<td style="background:' + k.bg + ";color:" + k.fg + '"' + tip(r + " · " + c + "\n" + (money ? rsF(v) : nI(v))) + ">" + (v ? f(v).replace("₹", "") : "·") + "</td>"; }).join("") + '<td class="tt2">' + (rt[i] ? f(rt[i]) : "—") + "</td></tr>"; }).join("") + "</table></div>";
   }
-  function box(title, sub, body, cls, id) { return '<div class="bx ' + (cls || "") + '"' + (id ? ' id="' + id + '"' : "") + '><div class="bh"><div><h3>' + title + "</h3>" + (sub ? "<p>" + sub + "</p>" : "") + "</div></div>" + body + "</div>"; }
+  function box(title, sub, body, cls, id) {
+    id = id || "bx" + (++XDN); var T = XDQ.splice(0); XD[id] = { title: stripT(title), sub: stripT(sub), tables: T };
+    return '<div class="bx ' + (cls || "") + '" id="' + id + '"><div class="bh"><div><h3>' + title + "</h3>" + (sub ? "<p>" + sub + "</p>" : "") + "</div>" + (T.length ? '<span class="bxa noexp"><button class="ic3" data-bx="' + id + '" data-bxa="ai" title="Ask AI about this">✨</button><button class="ic3" data-bx="' + id + '" data-bxa="x" title="Export this: Excel, PDF, image, CSV">⤓</button></span>' : "") + "</div>" + body + "</div>";
+  }
   function kpi(l, v, s, c, t) { return '<div class="kp2 ' + (c || "") + '"' + (t ? tip(t) : "") + '><span>' + l + "</span><b>" + v + "</b>" + (s ? "<small>" + s + "</small>" : "") + "</div>"; }
-  function ttable(head, rows, numFrom, act) { return '<div class="tw"><table class="tb2"><tr>' + head.map(function (h, i) { return "<th" + (i >= numFrom ? ' class="n"' : "") + ">" + h + "</th>"; }).join("") + "</tr>" + rows.map(function (r, k) { return "<tr" + (act ? ' data-act="' + esc(act(k)) + '" class="cl"' : "") + ">" + r.map(function (c, i) { return "<td" + (i >= numFrom ? ' class="n"' : "") + ">" + c + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div>"; }
+  // cells: html, or { h: html shown, v: raw value for the exports }; text cells are exported without their tags
+  function cv(c) { return c != null && typeof c === "object" ? c.v : pfNum(stripT(c)); }
+  function pfNum(t) { var s = String(t).replace(/^—$/, "").trim(); if (!s) return ""; var m = /^(−|-)?₹?\s?([\d,]+(?:\.\d+)?)\s?(Cr|L)?$/.exec(s); if (m) { var v = +m[2].replace(/,/g, "") * (m[3] === "Cr" ? 1e7 : m[3] === "L" ? 1e5 : 1); return m[1] ? -v : v; } var p = /^(-?[\d.]+)%$/.exec(s); if (p) return { pct: +p[1] / 100 }; return s; }
+  function ttable(head, rows, numFrom, act) { xdPush({ kind: "table", head: head.map(stripT), rows: rows.map(function (r) { return r.map(cv); }), mcol: head.map(function (_, j) { return rows.some(function (r) { var c = r[j]; return c != null && (typeof c === "object" ? c.m : /^−?₹/.test(stripT(c))); }); }) }); return '<div class="tw"><table class="tb2"><tr>' + head.map(function (h, i) { return "<th" + (i >= numFrom ? ' class="n"' : "") + ">" + h + "</th>"; }).join("") + "</tr>" + rows.map(function (r, k) { return "<tr" + (act ? ' data-act="' + esc(act(k)) + '" class="cl"' : "") + ">" + r.map(function (c, i) { return "<td" + (i >= numFrom ? ' class="n"' : "") + ">" + (c != null && typeof c === "object" ? c.h : c) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div>"; }
   // the floating tooltip for every [data-tip]
   (function () {
     var T = document.createElement("div"); T.className = "tipx"; document.body.appendChild(T);
@@ -1489,10 +1658,298 @@ var LOGX = (function LXF() {
     document.addEventListener("mousemove", show); document.addEventListener("touchstart", show, { passive: true }); document.addEventListener("scroll", function () { T.style.display = "none"; }, true);
   })();
 
+  // ================= 📤 exports: each box on its own (Excel with formulas + chart, PDF, PNG, CSV) and the whole dashboard (formula-driven Excel, PDF, images, PowerPoint, HTML, CSV) =================
+  var XS = PFXL.S;
+  function fname(s) { return String(s || "export").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "_").slice(0, 60) || "export"; }
+  function stamp() { return new Date(Date.now() + 19800000).toISOString().slice(0, 10); }
+  function filtTxt() { var D = ST.R.dict, fl = ST.F; return [fl.partner >= 0 ? "Partner: " + D.partner[fl.partner] : "", fl.month ? "Month: " + pfMonLab(fl.month) : "", fl.state >= 0 ? "State: " + D.state[fl.state] : "", fl.flag ? "Pattern: " + PF_FLAGS[PF_BIT[fl.flag]][2] : ""].filter(Boolean).join(" · ") || "All partners, months and states"; }
+  function libImg() { return lgLib("/vendor/html-to-image.js", function () { return window.htmlToImage; }); }
+  function libPdf() { return lgLib("/vendor/jspdf/jspdf.umd.min.js", function () { return window.jspdf && window.jspdf.jsPDF; }); }
+  function bgCol() { var c = getComputedStyle(document.body).backgroundColor; return !c || c === "rgba(0, 0, 0, 0)" || c === "transparent" ? "#ffffff" : c; }
+  function imgOpt(px) { return { pixelRatio: px || 2, backgroundColor: bgCol(), cacheBust: true, filter: function (n) { return !(n.classList && (n.classList.contains("noexp") || n.classList.contains("tipx"))); } }; }
+  function u8(dataUrl) { var b = atob(dataUrl.split(",")[1]), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  function pick(title, opts) {   // a small sheet of buttons
+    var o = document.createElement("div"); o.className = "ov2"; o.innerHTML = '<div class="sh2"><div class="shh"><b>' + esc(title) + '</b><button class="ic2" data-x>✕</button></div><div class="shb"><div class="xpm">' + opts.map(function (x, i) { return '<button class="xpb" data-i="' + i + '"><i>' + x[0] + "</i><span><b>" + esc(x[1]) + "</b><small>" + esc(x[2] || "") + "</small></span></button>"; }).join("") + "</div></div></div>";
+    o.onclick = function (e) { var b = e.target.closest && e.target.closest("[data-i]"); if (b) { o.remove(); opts[+b.dataset.i][3](); } else if (e.target === o || e.target.hasAttribute("data-x")) o.remove(); };
+    document.body.appendChild(o);
+  }
+  function fail(e) { busy(""); toast("Export failed: " + (e && e.message || e)); }
+
+  // ---------- one box ----------
+  function boxMenu(id) {
+    var X0 = XD[id]; if (!X0) return;
+    pick("⤓ " + X0.title, [["📗", "Excel", "Its numbers with total formulas and a chart", function () { boxExcel(id); }], ["📕", "PDF", "This box as a page", function () { boxShot(id, "pdf"); }], ["🖼️", "Image (PNG)", "A picture of this box", function () { boxShot(id, "png"); }], ["📄", "CSV", "Plain numbers, opens anywhere", function () { boxCsv(id); }], ["✨", "Ask AI about this", "The AI reads this table", function () { ST.tab = "ai"; ST.aiBox = XD[id] || null; results(); }]]);
+  }
+  function cellOut(v, money, pct) { if (v != null && typeof v === "object" && "pct" in v) return { v: v.pct, s: XS.pct }; if (typeof v === "number") return { v: v, s: money ? XS.money : Math.round(v) === v ? XS.int : XS.dec }; return v === "" || v == null ? null : { v: String(v), s: XS.text }; }
+  // a box's tables as sheet rows: title, each table with a total row (SUM formulas), heat tables with row and column totals and a colour scale; one chart per chart-like table
+  function boxSheet(X0, name) {
+    var rows = [[{ v: X0.title, s: XS.title }], [{ v: (X0.sub ? X0.sub + " · " : "") + filtTxt() + " · " + stamp(), s: XS.sub }], []], cf = [], charts = [], merges = ["A1:H1"], wmax = [];
+    var ref = function (c, r) { return PFXL.col(c) + r; }, q = "'" + name.replace(/'/g, "''") + "'!";
+    X0.tables.forEach(function (T) {
+      var heat = T.kind === "heat", nc = T.head.length, start = rows.length + 1, mc = T.mcol || [];
+      var isPct = T.head.map(function (_, j) { return T.rows.some(function (r) { return r[j] && typeof r[j] === "object" && "pct" in r[j]; }) || (T.pctCol === j); });
+      var isNum = T.head.map(function (_, j) { return j > 0 && T.rows.length && T.rows.every(function (r) { var v = r[j]; return v === "" || v == null || typeof v === "number" || (typeof v === "object" && "pct" in v); }); });
+      var money = function (j) { return T.money && !isPct[j] && !(T.kind === "seg" && j === 2) || mc[j]; };
+      rows.push(T.head.concat(heat ? ["Total"] : []).map(function (h) { return { v: h || "", s: XS.head }; }));
+      T.rows.forEach(function (r, i) {
+        var rn = start + 1 + i, o = r.map(function (v, j) { if (T.kind === "seg" && j === 2) return { f: "IFERROR(" + ref(1, rn) + "/SUM(" + ref(1, start + 1) + ":" + ref(1, start + T.rows.length) + "),0)", v: typeof v === "number" ? v : 0, s: XS.pct }; return j === 0 ? { v: v == null ? "" : String(v), s: XS.bold } : cellOut(v, money(j), isPct[j]); });
+        if (heat) o.push({ f: "SUM(" + ref(1, rn) + ":" + ref(nc - 1, rn) + ")", v: r.slice(1).reduce(function (a, b) { return a + (+b || 0); }, 0), s: T.money ? XS.totM : XS.totI });
+        rows.push(o);
+      });
+      var last = start + T.rows.length;
+      if (T.rows.length > 1) { var tr = [{ v: "Total", s: XS.bold }]; for (var j = 1; j < nc + (heat ? 1 : 0); j++) { if (heat || (isNum[j] && !isPct[j] && T.kind !== "seg") || (T.kind === "seg" && j === 1)) tr.push({ f: "SUM(" + ref(j, start + 1) + ":" + ref(j, last) + ")", v: T.rows.reduce(function (a, r) { return a + (+r[j] || 0); }, 0) + (heat && j === nc ? 0 : 0), s: money(j) || (heat && T.money) ? XS.totM : XS.totI }); else tr.push({ v: "", s: XS.bold }); } if (heat) tr[nc].v = T.rows.reduce(function (a, r) { return a + r.slice(1).reduce(function (x, y) { return x + (+y || 0); }, 0); }, 0); rows.push(tr); }
+      if (heat && T.rows.length && nc > 1) cf.push({ ref: ref(1, start + 1) + ":" + ref(nc - 1, last), kind: "scale", c1: T.money ? "FFF4EC" : "EEF5FE", c2: T.money ? "C9561C" : "1757AC" });
+      T.head.forEach(function (h, j) { wmax[j] = Math.max(wmax[j] || 8, Math.min(j ? 16 : 34, String(h).length + 3)); });
+      T.rows.forEach(function (r) { wmax[0] = Math.max(wmax[0] || 8, Math.min(36, String(r[0] || "").length + 2)); });
+      if (/bars|cols|seg/.test(T.kind) && T.rows.length) {
+        var cat = { ref: q + "$A$" + (start + 1) + ":$A$" + last, cache: T.rows.map(function (r) { return String(r[0]); }) };
+        var ser = T.kind === "cols" ? T.head.slice(1).map(function (h, k) { return { name: h || "Value", ref: q + "$" + PFXL.col(k + 1) + "$" + (start + 1) + ":$" + PFXL.col(k + 1) + "$" + last, cache: T.rows.map(function (r) { return r[k + 1]; }), color: ["257DE0", "F18A59", "FBB315", "6A4CE2"][k % 4] }; }) : [{ name: T.head[1] || "Value", ref: q + "$B$" + (start + 1) + ":$B$" + last, cache: T.rows.map(function (r) { return r[1]; }), color: "DC3C3D" }];
+        if (T.kind === "cols" && T.head.length === 2) ser[0].color = "257DE0";
+        charts.push({ type: T.kind === "seg" ? "doughnut" : T.kind === "bars" ? "bar" : "col", title: X0.title, cat: cat, series: ser, at: [nc + 2, start - 1, nc + 10, start - 1 + Math.max(16, T.rows.length + 3)], fmt: T.money ? "#,##0" : "#,##0" });
+      }
+      rows.push([]);
+    });
+    return { name: name, rows: rows, widths: wmax.map(function (w) { return w || 12; }), merges: merges, cf: cf, charts: charts, grid: false, tab: "257DE0" };
+  }
+  function boxExcel(id) {
+    var X0 = XD[id]; busy("Making the Excel…", 0.3);
+    PFXL.write({ sheets: [boxSheet(X0, X0.title.replace(/[^\w ]+/g, "").trim().slice(0, 28) || "Table")], calc: true }).then(function (b) { busy(""); download(b, fname(X0.title) + "_" + stamp() + ".xlsx"); toast("✅ Excel ready"); }, fail);
+  }
+  function csvOf(tables) { var q = function (v) { if (v != null && typeof v === "object" && "pct" in v) v = (v.pct * 100).toFixed(2) + "%"; v = v == null ? "" : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }; return "\ufeff" + tables.map(function (T) { return [T.head].concat(T.rows).map(function (r) { return r.map(q).join(","); }).join("\n"); }).join("\n\n"); }
+  function boxCsv(id) { var X0 = XD[id]; download(new Blob([csvOf(X0.tables)], { type: "text/csv" }), fname(X0.title) + "_" + stamp() + ".csv"); toast("✅ CSV ready"); }
+  function boxShot(id, kind) {
+    var el = document.getElementById(id), X0 = XD[id]; if (!el) return toast("Open the tab with this box first");
+    busy("Drawing the " + (kind === "pdf" ? "PDF" : "picture") + "…", 0.3);
+    libImg().then(function () { return window.htmlToImage.toPng(el, imgOpt(2)); }).then(function (u) {
+      if (kind === "png") { busy(""); download(new Blob([u8(u)], { type: "image/png" }), fname(X0.title) + "_" + stamp() + ".png"); return toast("✅ Picture ready"); }
+      return libPdf().then(function () { var w = el.offsetWidth, h = el.offsetHeight, d = new window.jspdf.jsPDF({ unit: "pt", format: "a4", orientation: w > h ? "landscape" : "portrait" }), PW = d.internal.pageSize.getWidth(), PH = d.internal.pageSize.getHeight(), k = Math.min((PW - 48) / w, (PH - 70) / h);
+        d.setFontSize(9); d.setTextColor(90, 99, 133); d.text("vivo BI · EMI payout fraud check · " + filtTxt() + " · " + stamp(), 24, 24); d.addImage(u, "PNG", (PW - w * k) / 2, 40, w * k, h * k); busy(""); download(d.output("blob"), fname(X0.title) + "_" + stamp() + ".pdf"); toast("✅ PDF ready"); });
+    }).catch(fail);
+  }
+
+  // ---------- the whole dashboard ----------
+  var XTABS = [["ov", "📊 Overview"], ["pat", "🚩 Fraud patterns"], ["mx", "🔥 Matrices & heatmaps"], ["deep", "🧮 Deep analysis"], ["prt", "🤝 Partners"], ["geo", "🗺️ States & dealers"], ["sus", "🕵️ Suspect IMEIs (first 100)"], ["chk", "🧾 Data checks"]];
+  function allMenu() {
+    pick("⬇ Export the dashboard", [
+      ["📗", "Excel dashboard (formulas)", "Every section with live formulas, filters, charts, heatmaps and all the data behind them", function () { dashExcel(); }],
+      ["📕", "PDF", "Every section of every tab, page by page", function () { allShots("pdf"); }],
+      ["🖼️", "Images (PNG)", "One picture per tab, in a .zip", function () { allShots("png"); }],
+      ["📙", "PowerPoint", "One slide per section", function () { allShots("pptx"); }],
+      ["🌐", "Web page (HTML)", "The whole dashboard in one file that opens offline", function () { allHtml(); }],
+      ["📄", "CSV of suspect lines", "Fraud and suspected lines, plain text", function () { allCsv(); }],
+      ["📋", "Suspect lines only (very big lists)", "Every flagged line and its API history — fast, no formulas", function () { excel(); }]]);
+  }
+  // draws every tab once, out of sight, at desktop width; fn(sections) gets [{ key, name, el }]
+  function renderAll() {
+    var keep = { tab: ST.tab, page: ST.page }, host = document.createElement("div"); host.className = "xall"; host.setAttribute("style", "position:fixed;left:-30000px;top:0;width:1240px;z-index:-1;pointer-events:none");
+    var head = '<div class="xhd"><h1>🚨 EMI payout fraud check</h1><p>' + esc(filtTxt()) + " · " + esc(new Date().toLocaleString("en-IN")) + " · " + nI(ST.R.N) + " payout lines · " + nI(ST.R.LOGN.rows) + " API log rows</p></div>";
+    host.innerHTML = head + XTABS.map(function (t) { ST.tab = t[0]; ST.page = 0; XDQ.length = 0; return '<section class="xsec" data-k="' + t[0] + '"><h2>' + t[1] + "</h2>" + TABF[t[0]]() + "</section>"; }).join("") + (ST.ai && ST.ai.text ? '<section class="xsec" data-k="ai"><h2>✨ AI summary & action plan</h2><div class="bx"><div class="md">' + md(ST.ai.text) + "</div></div>" + (ST.chat.length ? '<div class="bx">' + ST.chat.map(function (m) { return '<div class="msg ' + m.role + '">' + (m.role === "user" ? esc(m.content) : md(m.content)) + "</div>"; }).join("") + "</div>" : "") + "</section>" : "");
+    ST.tab = keep.tab; ST.page = keep.page; [].forEach.call(host.querySelectorAll(".noexp,.aifab"), function (e) { e.remove(); });
+    document.body.appendChild(host);
+    return { host: host, secs: [].map.call(host.querySelectorAll(".xsec"), function (s) { return { key: s.dataset.k, name: s.querySelector("h2").textContent, el: s }; }) };
+  }
+  function allShots(kind) {
+    busy("Drawing every section…", 0.02); var RA = null;
+    libImg().then(function () { return kind === "pdf" ? libPdf() : kind === "pptx" ? lgLib("/vendor/pptx/pptxgen.bundle.js", function () { return window.PptxGenJS; }) : lgLib("/vendor/jszip.min.js", function () { return window.JSZip; }); }).then(function () {
+      RA = renderAll(); var H = window.htmlToImage, shots = [], items = [];
+      if (kind === "png") RA.secs.forEach(function (s) { items.push({ el: s.el, sec: s.name, whole: 1 }); });
+      else { items.push({ el: RA.host.querySelector(".xhd"), sec: "", head: 1 }); RA.secs.forEach(function (s) { var hero = s.el.querySelector(".hero2"); if (hero) items.push({ el: hero, sec: s.name }); [].forEach.call(s.el.querySelectorAll(".bx"), function (b) { if (b.offsetHeight > 20) items.push({ el: b, sec: s.name }); }); }); }
+      return items.reduce(function (p, it, i) { return p.then(function () { busy("Drawing " + (i + 1) + " of " + items.length + "…", (i + 1) / (items.length + 1)); return (kind === "pdf" ? H.toJpeg(it.el, Object.assign(imgOpt(1.6), { quality: 0.9 })) : H.toPng(it.el, imgOpt(it.whole ? 1.25 : 1.6))).then(function (u) { shots.push({ u: u, w: it.el.offsetWidth, h: it.el.offsetHeight, sec: it.sec, head: it.head }); }); }); }, Promise.resolve()).then(function () { return shots; });
+    }).then(function (shots) {
+      var base = "EMI_payout_fraud_dashboard_" + stamp();
+      if (kind === "png") { var Z = new window.JSZip(); shots.forEach(function (s, i) { Z.file((i + 1) + "_" + fname(s.sec) + ".png", u8(s.u)); }); return Z.generateAsync({ type: "blob" }).then(function (b) { download(b, base + "_images.zip"); }); }
+      if (kind === "pdf") {
+        var d = new window.jspdf.jsPDF({ unit: "pt", format: "a4", orientation: "landscape" }), PW = d.internal.pageSize.getWidth(), PH = d.internal.pageSize.getHeight(), y = 40, pg = 1, sec = null;
+        var foot = function () { d.setFontSize(8); d.setTextColor(120, 128, 155); d.text("vivo BI · EMI payout fraud check · " + stamp() + " · page " + pg, 24, PH - 14); };
+        shots.forEach(function (s) {
+          var k = Math.min((PW - 48) / s.w, (PH - 80) / s.h, 0.62), w = s.w * k, h = s.h * k, needT = s.sec && s.sec !== sec;
+          if (y + h + (needT ? 22 : 0) > PH - 30 && y > 40) { foot(); d.addPage(); pg++; y = 40; }
+          if (needT) { d.setFontSize(13); d.setTextColor(31, 35, 64); d.text(s.sec, 24, y + 4); y += 20; sec = s.sec; }
+          d.addImage(s.u, "JPEG", 24, y, w, h); y += h + 12;
+        });
+        foot(); download(d.output("blob"), base + ".pdf"); return;
+      }
+      var P = new window.PptxGenJS(); P.layout = "LAYOUT_WIDE";
+      var t0 = P.addSlide(); t0.background = { color: "FFFFFF" }; t0.addText("EMI payout fraud check", { x: 0.6, y: 2.3, w: 12, h: 1, fontSize: 38, bold: true, color: "1F2340" }); t0.addText(filtTxt() + " · " + stamp(), { x: 0.6, y: 3.3, w: 12, h: 0.6, fontSize: 18, color: "DC3C3D" });
+      shots.filter(function (s) { return !s.head; }).forEach(function (s) { var sl = P.addSlide(); sl.background = { color: "FFFFFF" }; sl.addText(s.sec, { x: 0.4, y: 0.15, w: 12.5, h: 0.45, fontSize: 14, bold: true, color: "1F2340" }); var k = Math.min(12.5 / (s.w / 96), 6.6 / (s.h / 96)), w = s.w / 96 * k, h = s.h / 96 * k; sl.addImage({ data: s.u, x: (13.33 - w) / 2, y: 0.7 + (6.7 - h) / 2, w: w, h: h }); });
+      return P.write({ outputType: "blob" }).then(function (b) { download(b, base + ".pptx"); });
+    }).then(function () { if (RA) RA.host.remove(); busy(""); toast("✅ Dashboard exported"); }, function (e) { if (RA) RA.host.remove(); fail(e); });
+  }
+  function allHtml() {
+    busy("Making the web page…", 0.3);
+    setTimeout(function () {
+      var RA = renderAll(), css = [].map.call(document.querySelectorAll("style"), function (s) { return s.textContent; }).join("\n"), theme = document.documentElement.getAttribute("data-theme") || "";
+      var html = '<!DOCTYPE html><html lang="en"' + (theme ? ' data-theme="' + esc(theme) + '"' : "") + '><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EMI payout fraud check · ' + stamp() + "</title><style>" + css + "\n.xsec{margin:18px auto;max-width:1240px}.xsec h2{margin:18px 4px 10px}.xhd{max-width:1240px;margin:0 auto;padding:10px 4px}</style></head><body><main style=\"padding:12px\">" + RA.host.innerHTML + "</main></body></html>";
+      RA.host.remove(); busy(""); download(new Blob([html], { type: "text/html" }), "EMI_payout_fraud_dashboard_" + stamp() + ".html"); toast("✅ Web page ready");
+    }, 30);
+  }
+  function allCsv() {
+    var R = ST.R, D = R.dict, L = PFE.suspects(R, ST.F, 2), q = function (v) { v = v == null ? "" : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var out = ["Category,IMEI,Partner,Month,Dealer,State,Model,Total vivo,Risk score,Patterns,Final API status,Activation"];
+    L.forEach(function (r) { out.push([PF_CAT[R.SEV[r]], R.IM[r] ? String(R.IM[r]) : "", D.partner[R.PAR[r]], pfMonLab(R.MON[r]), D.dealer[R.DLR[r]], D.state[R.STA[r]], D.model[R.MOD[r]], Math.round(R.TOT[r] * 100) / 100, R.RSK[r], PFE.flagsOf(R, r).map(function (f) { return f[2]; }).join("; "), R.G[r] ? PFE.finName[R.FIN[R.G[r]]].replace(/^\W+\s*/, "") : "", PF_ABK[R.ABK[r]]].map(q).join(",")); });
+    download(new Blob(["\ufeff" + out.join("\n")], { type: "text/csv" }), "EMI_payout_suspect_lines_" + stamp() + ".csv"); toast("✅ CSV ready · " + nI(L.length) + " lines");
+  }
+
+  // ---------- 📗 the formula-driven Excel dashboard ----------
+  // Data sheet: one row per payout line (fraud and suspected always; the rest grouped by partner, month, state, dealer, model, category, status and patterns when the file is very big),
+  // so every number on the Dashboard and Matrices sheets is a SUMIFS over Data that follows the filter cells (Partner / Month / State).
+  function dashExcel() {
+    busy("Making the Excel dashboard…", 0.02);
+    setTimeout(function () {
+      try { var book = dashBook(); } catch (e) { return fail(e); }
+      PFXL.write(book, function (p) { busy("Making the Excel dashboard…", 0.05 + p * 0.95); }).then(function (b) { busy(""); download(b, "EMI_payout_fraud_dashboard_" + stamp() + ".xlsx"); toast("✅ Excel dashboard ready · " + nI(book.nd) + " data rows"); }, fail);
+    }, 30);
+  }
+  function dashBook() {
+    var R = ST.R, D = R.dict, N = R.N, F0 = { partner: ST.F.partner, month: ST.F.month, state: ST.F.state, flag: "" }, A = PFE.agg(R, F0), A0 = PFE.agg(R, {});
+    var pn = function (k) { return D.partner[k] || "(no partner)"; }, sn = function (k) { return D.state[k] || "(no state)"; }, dn = function (k) { return D.dealer[k] || "(no dealer)"; }, mdn = function (k) { return D.model[k] || "(no model)"; };
+    var FLG = A0.flags.map(function (f, b) { return { b: b, k: f.k, name: f.name, sev: f.sev, rows: f.rows }; }).filter(function (f) { return f.rows; });
+    // ---- Data rows
+    // one row per line for small files; for big ones fraud / suspected lines stay one row each (up to 2.5 lakh) and the rest is grouped — first by everything, then without model, then without dealer — so Data stays under 4 lakh rows
+    var NDC = 15, CAP = 250000, MAXR = 400000, IND = [], GL = [], drop = 0, r, cnt = function (m) { var n = 0; for (var i = 0; i < N; i++) if (R.SEV[i] >= m) n++; return n; };
+    var sevMin = N <= 300000 ? -1 : cnt(2) <= CAP ? 2 : cnt(3) <= CAP ? 3 : 9;
+    for (r = 0; r < N; r++) if (sevMin < 0 || R.SEV[r] >= sevMin) IND.push(r);
+    for (drop = 0; drop < 3; drop++) {
+      var GR = new Map(); GL = [];
+      for (r = 0; r < N; r++) { if (sevMin < 0 || R.SEV[r] >= sevMin) continue; var g = R.G[r], key = R.PAR[r] + "|" + R.MON[r] + "|" + R.STA[r] + "|" + (drop < 2 ? R.DLR[r] : "") + "|" + (drop < 1 ? R.MOD[r] : "") + "|" + R.SEV[r] + "|" + (g ? R.FIN[g] : 9) + "|" + R.ABK[r] + "|" + R.FL[r], o = GR.get(key); if (!o) { GR.set(key, o = { r: r, n: 0, t: 0, x: 0 }); GL.push(o); } o.n++; o.t += R.TOT[r]; o.x += R.EXC[r]; }
+      GR = null; if (IND.length + GL.length <= MAXR) break;
+    }
+    drop = Math.min(drop, 2); var nd = IND.length + GL.length, LR = nd + 1;
+    var dHead = ["Kind", "Lines", "IMEI", "Partner", "Month", "State", "Dealer", "Model", "Category", "Total vivo (₹)", "Over-calculated (₹)", "Risk score", "Final API status", "Activation", "Days block → activation"].concat(FLG.map(function (f) { return f.name; }));
+    var fin = function (r) { return R.G[r] ? PFE.finName[R.FIN[R.G[r]]].replace(/^\W+\s*/, "") : "No IMEI"; };
+    var dRow = function (i) {
+      if (i === 0) return dHead.map(function (h) { return { v: h, s: XS.head }; });
+      var ind = i - 1 < IND.length, r = ind ? IND[i - 1] : GL[i - 1 - IND.length].r, o = ind ? null : GL[i - 1 - IND.length], f = R.FL[r];
+      var row = [ind ? "Line" : "Group", ind ? 1 : o.n, ind && R.IM[r] ? String(R.IM[r]) : "", pn(R.PAR[r]), pfMonLab(R.MON[r]), sn(R.STA[r]), ind || drop < 2 ? dn(R.DLR[r]) : "(grouped)", ind || drop < 1 ? mdn(R.MOD[r]) : "(grouped)", PF_CAT[R.SEV[r]], Math.round((ind ? R.TOT[r] : o.t) * 100) / 100, Math.round((ind ? R.EXC[r] : o.x) * 100) / 100, R.RSK[r], fin(r), PF_ABK[R.ABK[r]], ind && R.ALAG[r] > -99999 ? R.ALAG[r] : ""];
+      FLG.forEach(function (fl) { row.push(f & (1 << fl.b) ? 1 : ""); }); return row;
+    };
+    var DC = function (c) { return "Data!$" + PFXL.col(c) + "$2:$" + PFXL.col(c) + "$" + LR; }, cB = DC(1), cP = DC(3), cM = DC(4), cS = DC(5), cDl = DC(6), cMd = DC(7), cC = DC(8), cJ = DC(9), cK = DC(10), cL = DC(11), cF = DC(12), cN = DC(13), cFl = function (b) { return DC(NDC + FLG.findIndex(function (x) { return x.b === b; })); };
+    var FILT = cP + ",$E$4," + cM + ",$E$5," + cS + ",$E$6";
+    var sumF = function (col, more) { return "SUMIFS(" + col + "," + FILT + (more ? "," + more : "") + ")"; };
+    var qs = function (s) { return '"' + String(s).replace(/"/g, '""') + '"'; };
+    // ---- Lists (drop-downs)
+    var LP = ["All"].concat(A0.partner.map(function (p) { return p.name; })), LM = ["All"].concat(A0.month.map(function (m) { return m.name; })), LS = ["All"].concat(A0.state.map(function (s) { return s.name; }));
+    var lists = { name: "Lists", rows: [], widths: [30, 16, 24] }; for (var i = 0; i < Math.max(LP.length, LM.length, LS.length); i++) lists.rows.push([LP[i] || null, LM[i] || null, LS[i] || null]);
+    // ---- Dashboard
+    var Rw = [], cf = [], charts = [], merges = ["A1:R1", "A2:R2"], put = function (r, c, v) { while (Rw.length < r) Rw.push([]); var row = Rw[r - 1]; row[c] = v; };
+    var rf = function (c, r) { return PFXL.col(c) + r; }, Q = "Dashboard!";
+    put(1, 0, { v: "🚨 EMI partner payout fraud check — dashboard", s: XS.title });
+    put(2, 0, { v: "Made " + new Date().toLocaleString("en-IN") + " · " + nI(N) + " payout lines · " + nI(R.LOGN.rows) + " API log rows · Every number below is a formula over the Data sheet: change Partner, Month or State in C4:C6 and the whole dashboard and its charts follow.", s: XS.sub });
+    var fv = function (k, nm) { return k >= 0 && nm ? nm : "All"; };
+    put(4, 1, { v: "Partner", s: XS.bold }); put(4, 2, { v: fv(ST.F.partner, ST.F.partner >= 0 && pn(ST.F.partner)), s: XS.input }); put(4, 4, { f: 'IF(OR(C4="All",C4=""),"*",C4)', v: ST.F.partner >= 0 ? pn(ST.F.partner) : "*", s: XS.sub });
+    put(5, 1, { v: "Month", s: XS.bold }); put(5, 2, { v: ST.F.month ? pfMonLab(ST.F.month) : "All", s: XS.input }); put(5, 4, { f: 'IF(OR(C5="All",C5=""),"*",C5)', v: ST.F.month ? pfMonLab(ST.F.month) : "*", s: XS.sub });
+    put(6, 1, { v: "State", s: XS.bold }); put(6, 2, { v: ST.F.state >= 0 ? sn(ST.F.state) : "All", s: XS.input }); put(6, 4, { f: 'IF(OR(C6="All",C6=""),"*",C6)', v: ST.F.state >= 0 ? sn(ST.F.state) : "*", s: XS.sub });
+    put(4, 6, { v: "◀ pick from the list (All = everything). Column E is what the formulas use.", s: XS.sub });
+    var T = A.T, row = 8;
+    var sec = function (t) { put(row, 1, { v: t, s: XS.sec }); for (var c = 2; c <= 8; c++) put(row, c, { v: "", s: XS.sec }); row++; };
+    // KPIs
+    sec("Key numbers");
+    var kp = [["Payout lines checked", sumF(cB), T.rows, XS.kI], ["Payout checked", sumF(cJ), T.pay, XS.kM], ["🔴 Fraud (wrong payout)", sumF(cJ, cC + "," + qs(PF_CAT[3])), T.wrong, XS.kM], ["Fraud % of payout", null, T.pay ? T.wrong / T.pay : 0, XS.kP], ["Fraud lines", sumF(cB, cC + "," + qs(PF_CAT[3])), T.sus, XS.kI], ["🟠 Suspected fraud", sumF(cJ, cC + "," + qs(PF_CAT[2])), T.check, XS.kM], ["Suspected % of payout", null, T.pay ? T.check / T.pay : 0, XS.kP], ["Suspected lines", sumF(cB, cC + "," + qs(PF_CAT[2])), T.susCheck, XS.kI], ["🟡 Data issue", sumF(cJ, cC + "," + qs(PF_CAT[1])), T.dataAmt, XS.kM], ["Over-calculated amount", sumF(cK), T.excess, XS.kM]];
+    var na = FLG.filter(function (f) { return f.k === "NOTACT"; })[0]; if (na) kp.push(["ℹ️ Paid, not activated (lines · info only)", sumF(cB, cFl(na.b) + ",1"), A.flags[na.b].rows, XS.kI]);
+    var k0 = row; kp.forEach(function (k, i) { var rr = k0 + i; put(rr, 1, { v: k[0], s: XS.kLab }); put(rr, 2, k[1] ? { f: k[1], v: k[2], s: k[3] } : { f: "IFERROR(" + rf(2, rr - (i === 3 ? 2 : 3 - (i === 6 ? 2 : 0))) + "/$C$" + (k0 + 1) + ",0)", v: k[2], s: k[3] }); });
+    // fix the two % formulas exactly: fraud % = C(k0+2)/C(k0+1), suspected % = C(k0+5)/C(k0+1)
+    put(k0 + 3, 2, { f: "IFERROR(C" + (k0 + 2) + "/C" + (k0 + 1) + ",0)", v: T.pay ? T.wrong / T.pay : 0, s: XS.kP }); put(k0 + 6, 2, { f: "IFERROR(C" + (k0 + 5) + "/C" + (k0 + 1) + ",0)", v: T.pay ? T.check / T.pay : 0, s: XS.kP });
+    row = k0 + kp.length + 1;
+    // a table: head, rows of [label, [formula, value, style]...], total row with SUM; returns [first data row, last]
+    var table = function (title, head, items, opt) {
+      opt = opt || {}; sec(title); head.forEach(function (h, c) { put(row, 1 + c, { v: h, s: XS.head }); }); row++;
+      var r0 = row; items.forEach(function (it) { put(row, 1, { v: it[0], s: XS.bold }); it.slice(1).forEach(function (x, c) { put(row, 2 + c, x == null ? null : typeof x === "object" && !x.f && !("v" in x) ? null : x); }); row++; });
+      var r1 = row - 1;
+      if (opt.total && items.length > 1) { put(row, 1, { v: "Total", s: XS.bold }); opt.total.forEach(function (t, c) { if (t === "sum") put(row, 2 + c, { f: "SUM(" + rf(2 + c, r0) + ":" + rf(2 + c, r1) + ")", v: items.reduce(function (a, it) { return a + (+(it[1 + c] && it[1 + c].v) || 0); }, 0), s: opt.money && opt.money[c] ? XS.totM : XS.totI }); else if (t && t.pct) put(row, 2 + c, { f: "IFERROR(" + rf(2 + t.pct[0], row) + "/" + rf(2 + t.pct[1], row) + ",0)", v: t.v, s: XS.totP }); else put(row, 2 + c, { v: "", s: XS.bold }); }); row++; }
+      row++; return [r0, r1];
+    };
+    var minNext = 0, gap = function () { if (row < minNext) row = minNext; };
+    var chartAt = function (r0, h) { var at = [10, r0 - 2, 18, r0 - 2 + Math.max(15, h)]; minNext = at[3] + 2; return at; };
+    var catRef = function (r0, r1) { return { ref: Q + "$B$" + r0 + ":$B$" + r1 }; };
+    var serRef = function (c, r0, r1) { return Q + "$" + PFXL.col(c) + "$" + r0 + ":$" + PFXL.col(c) + "$" + r1; };
+    var mkChart = function (type, title, r0, r1, labels, ser, h) { charts.push({ type: type, title: title, cat: { ref: catRef(r0, r1).ref, cache: labels }, series: ser.map(function (s) { return { name: s[0], ref: serRef(s[1], r0, r1), cache: s[2], color: s[3] }; }), at: chartAt(r0, h || labels.length + 3), stacked: false }); };
+    var cell = function (f, v, s) { return { f: f, v: v, s: s }; };
+    var pctC = function (rr, a, b, v) { return { f: "IFERROR(" + rf(a, rr) + "/" + rf(b, rr) + ",0)", v: v, s: XS.pct }; };
+    // categories
+    var CAT = [3, 2, 1, 0], catV = function (s) { return s === 3 ? [T.sus, T.wrong] : s === 2 ? [T.susCheck, T.check] : s === 1 ? [T.data, T.dataAmt] : [T.rows - T.sus - T.susCheck - T.data, T.pay - T.wrong - T.check - T.dataAmt]; };
+    gap(); var rC = row + 2, tc = table("Where the money went (by category)", ["Category", "Lines", "Payout (₹)", "Share of payout"], CAT.map(function (s, i) { var rr = rC + i, v = catV(s); return [PF_CAT[s], cell(sumF(cB, cC + "," + qs(PF_CAT[s])), v[0], XS.int), cell(sumF(cJ, cC + "," + qs(PF_CAT[s])), v[1], XS.money), cell("IFERROR(D" + rr + "/SUM($D$" + rC + ":$D$" + (rC + 3) + "),0)", T.pay ? v[1] / T.pay : 0, XS.pct)]; }), { total: ["sum", "sum", null], money: [0, 1] });
+    mkChart("doughnut", "Payout by category", tc[0], tc[1], CAT.map(function (s) { return PF_CAT[s]; }), [["Payout", 3, CAT.map(function (s) { return catV(s)[1]; })]], 14); charts[charts.length - 1].colors = ["DC3C3D", "F18A59", "FBB315", "9AA3BD"];
+    // months
+    var MO = A0.month, mI = function (k) { return A.month.filter(function (m) { return m.k === k; })[0] || { rows: 0, pay: 0, wrong: 0, check: 0 }; };
+    gap(); var rM = row + 2, tm = table("Month by month", ["Month", "Lines", "Payout (₹)", "🔴 Fraud (₹)", "🟠 Suspected (₹)", "Fraud %", "Suspected %"], MO.map(function (m0, i) { var rr = rM + i, m = mI(m0.k), cr = cM + "," + qs(m0.name); return [m0.name, cell(sumF(cB, cr), m.rows, XS.int), cell(sumF(cJ, cr), m.pay, XS.money), cell(sumF(cJ, cr + "," + cC + "," + qs(PF_CAT[3])), m.wrong, XS.red), cell(sumF(cJ, cr + "," + cC + "," + qs(PF_CAT[2])), m.check, XS.org), pctC(rr, 4, 3, m.pay ? m.wrong / m.pay : 0), pctC(rr, 5, 3, m.pay ? m.check / m.pay : 0)]; }), { total: ["sum", "sum", "sum", "sum", { pct: [2, 1], v: T.pay ? T.wrong / T.pay : 0 }, { pct: [3, 1], v: T.pay ? T.check / T.pay : 0 }], money: [0, 1, 1, 1] });
+    mkChart("col", "Fraud and suspected fraud by month", tm[0], tm[1], MO.map(function (m) { return m.name; }), [["🔴 Fraud", 4, MO.map(function (m) { return mI(m.k).wrong; }), "DC3C3D"], ["🟠 Suspected", 5, MO.map(function (m) { return mI(m.k).check; }), "F18A59"]]);
+    // partners
+    var PA = A0.partner.slice(0, 40), pI = function (k) { return A.partner.filter(function (p) { return p.k === k; })[0] || { rows: 0, pay: 0, wrong: 0, check: 0, data: 0 }; };
+    gap(); var rP = row + 2, tp = table("Partners", ["Partner", "Lines", "Payout (₹)", "🔴 Fraud (₹)", "🟠 Suspected (₹)", "🟡 Data issue (₹)", "Fraud %", "Suspected %"], PA.map(function (p0, i) { var rr = rP + i, p = pI(p0.k), cr = cP + "," + qs(p0.name); return [p0.name, cell(sumF(cB, cr), p.rows, XS.int), cell(sumF(cJ, cr), p.pay, XS.money), cell(sumF(cJ, cr + "," + cC + "," + qs(PF_CAT[3])), p.wrong, XS.red), cell(sumF(cJ, cr + "," + cC + "," + qs(PF_CAT[2])), p.check, XS.org), cell(sumF(cJ, cr + "," + cC + "," + qs(PF_CAT[1])), p.data, XS.money), pctC(rr, 4, 3, p.pay ? p.wrong / p.pay : 0), pctC(rr, 5, 3, p.pay ? p.check / p.pay : 0)]; }), { total: ["sum", "sum", "sum", "sum", "sum", { pct: [2, 1], v: T.pay ? T.wrong / T.pay : 0 }, { pct: [3, 1], v: T.pay ? T.check / T.pay : 0 }], money: [0, 1, 1, 1, 1] });
+    mkChart("bar", "Fraud and suspected fraud by partner", tp[0], Math.min(tp[1], tp[0] + 14), PA.slice(0, 15).map(function (p) { return p.name; }), [["🔴 Fraud", 4, PA.slice(0, 15).map(function (p) { return pI(p.k).wrong; }), "DC3C3D"], ["🟠 Suspected", 5, PA.slice(0, 15).map(function (p) { return pI(p.k).check; }), "F18A59"]], 18);
+    // patterns
+    gap(); var FS2 = FLG.slice().sort(function (a, b) { return b.sev - a.sev || b.rows - a.rows; }), rF = row + 2;
+    var tf = table("Fraud patterns (a line can show more than one)", ["Pattern", "Category", "Lines", "Payout (₹)", "Share of payout"], FS2.map(function (f, i) { var rr = rF + i, a = A.flags[f.b]; return [f.name, { v: PF_SEVN[f.sev], s: XS.text }, cell(sumF(cB, cFl(f.b) + ",1"), a.rows, XS.int), cell(sumF(cJ, cFl(f.b) + ",1"), a.amt, f.sev === 3 ? XS.red : f.sev === 2 ? XS.org : XS.money), cell("IFERROR(E" + rr + "/$C$" + (k0 + 1) + ",0)", T.pay ? a.amt / T.pay : 0, XS.pct)]; }));
+    if (FS2.length) { cf.push({ ref: "E" + tf[0] + ":E" + tf[1], kind: "bar", c1: "DC3C3D" }); mkChart("bar", "Payout by pattern", tf[0], tf[1], FS2.map(function (f) { return f.name; }), [["Payout", 4, FS2.map(function (f) { return A.flags[f.b].amt; }), "DC3C3D"]]); }
+    // activation
+    var AK = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].filter(function (k) { return A0.act[k].rows; });
+    if (AK.some(function (k) { return k; })) { gap(); var rA = row + 2, ta = table("Activation after the EMI block (activation is not a payout rule; over " + (CFG.actDays || 30) + " days = suspected fraud)", ["Activation", "Lines", "Payout (₹)", "🔴 Fraud (₹)", "🟠 Suspected (₹)"], AK.map(function (k) { var x = A.act[k], cr = cN + "," + qs(PF_ABK[k]); return [PF_ABK[k], cell(sumF(cB, cr), x.rows, XS.int), cell(sumF(cJ, cr), x.pay, XS.money), cell(sumF(cJ, cr + "," + cC + "," + qs(PF_CAT[3])), x.wrong, XS.red), cell(sumF(cJ, cr + "," + cC + "," + qs(PF_CAT[2])), x.check, XS.org)]; }), { total: ["sum", "sum", "sum", "sum"], money: [0, 1, 1, 1] });
+      mkChart("col", "Lines by activation delay", ta[0], ta[1], AK.map(function (k) { return PF_ABK[k]; }), [["Lines", 2, AK.map(function (k) { return A.act[k].rows; }), "257DE0"]]); }
+    // risk bands
+    gap(); var RBR = [["=0", null], [">=1", "<20"], [">=20", "<40"], [">=40", "<60"], [">=60", "<80"], [">=80", null]], rR = row + 2;
+    var trb = table("Risk score per line (40 per fraud pattern, 20 per suspected, 5 per data issue)", ["Risk score", "Lines", "Payout (₹)", "Share of payout"], A.rb.map(function (x, i) { var rr = rR + i, cr = cL + "," + qs(RBR[i][0]) + (RBR[i][1] ? "," + cL + "," + qs(RBR[i][1]) : ""); return [x.name, cell(sumF(cB, cr), x.rows, XS.int), cell(sumF(cJ, cr), x.pay, XS.money), cell("IFERROR(D" + rr + "/$C$" + (k0 + 1) + ",0)", T.pay ? x.pay / T.pay : 0, XS.pct)]; }), { total: ["sum", "sum", null], money: [0, 1] });
+    mkChart("col", "Lines by risk score", trb[0], trb[1], A.rb.map(function (x) { return x.name; }), [["Lines", 2, A.rb.map(function (x) { return x.rows; }), "6A4CE2"]]);
+    // states, models, dealers
+    var top = function (L, n) { return L.filter(function (x) { return x.rows; }).sort(function (a, b) { return b.wrong + b.check - a.wrong - a.check || b.pay - a.pay; }).slice(0, n); };
+    var dimT = function (title, L, col, nmf, n, chartT) {
+      var LL = top(L, n), I = function (k) { return (title === "States" ? A.state : title === "Models" ? A.model : A.dealer).filter(function (x) { return x.k === k; })[0] || { rows: 0, pay: 0, wrong: 0, check: 0 }; }; gap(); var r0 = row + 2;
+      var tt = table(title, [title.replace(/s$/, ""), "Lines", "Payout (₹)", "🔴 Fraud (₹)", "🟠 Suspected (₹)", "Fraud %"], LL.map(function (x0, i) { var rr = r0 + i, x = I(x0.k), cr = col + "," + qs(nmf(x0.k)); return [nmf(x0.k), cell(sumF(cB, cr), x.rows, XS.int), cell(sumF(cJ, cr), x.pay, XS.money), cell(sumF(cJ, cr + "," + cC + "," + qs(PF_CAT[3])), x.wrong, XS.red), cell(sumF(cJ, cr + "," + cC + "," + qs(PF_CAT[2])), x.check, XS.org), pctC(rr, 4, 3, x.pay ? x.wrong / x.pay : 0)]; }));
+      if (LL.length && chartT) mkChart("bar", chartT, tt[0], Math.min(tt[1], tt[0] + 14), LL.slice(0, 15).map(function (x) { return nmf(x.k); }), [["🔴 Fraud", 4, LL.slice(0, 15).map(function (x) { return I(x.k).wrong; }), "DC3C3D"], ["🟠 Suspected", 5, LL.slice(0, 15).map(function (x) { return I(x.k).check; }), "F18A59"]], 18);
+    };
+    dimT("States", A0.state, cS, sn, 36, "Fraud by state"); dimT("Dealers", A0.dealer, cDl, dn, 30, "Top dealers by fraud"); dimT("Models", A0.model, cMd, mdn, 25, "Top models by fraud");
+    var dash = { name: "Dashboard", rows: Rw, widths: [2, 36, 20, 16, 16, 16, 16, 13, 13, 3, 10, 10, 10, 10, 10, 10, 10, 10], merges: merges, cf: cf, charts: charts, dv: [{ ref: "C4", list: "Lists!$A$1:$A$" + LP.length }, { ref: "C5", list: "Lists!$B$1:$B$" + LM.length }, { ref: "C6", list: "Lists!$C$1:$C$" + LS.length }], grid: false, tab: "DC3C3D" };
+    // ---- Matrices
+    var MR = [], mcf = [], mrow = 1, mput = function (r, c, v) { while (MR.length < r) MR.push([]); MR[r - 1][c] = v; };
+    mput(1, 0, { v: "🔥 Matrices — every cell is a SUMIFS over Data and follows the Dashboard filters", s: XS.title }); mput(2, 0, { v: filtTxt() + " when made · darker = more", s: XS.sub }); mrow = 4;
+    var FILTM = cP + ",Dashboard!$E$4," + cM + ",Dashboard!$E$5," + cS + ",Dashboard!$E$6", sumM = function (col, more) { return "SUMIFS(" + col + "," + FILTM + "," + more + ")"; };
+    var matrix = function (title, rowsL, colsL, fx, vx, money, c1, c2) {
+      if (!rowsL.length || !colsL.length) return; mput(mrow, 0, { v: title, s: XS.sec }); mrow++;
+      mput(mrow, 0, { v: "", s: XS.head }); colsL.forEach(function (c, j) { mput(mrow, 1 + j, { v: c.name, s: XS.head }); }); mput(mrow, 1 + colsL.length, { v: "Total", s: XS.head }); var hr = mrow; mrow++;
+      var r0 = mrow; rowsL.forEach(function (rw, i) { mput(mrow, 0, { v: rw.name, s: XS.bold }); var tot = 0; colsL.forEach(function (c, j) { var v = +vx(rw, c) || 0; tot += v; mput(mrow, 1 + j, { f: fx(rw, c, i, j), v: v, s: money ? XS.money : XS.int }); }); mput(mrow, 1 + colsL.length, { f: "SUM(" + rf(1, mrow) + ":" + rf(colsL.length, mrow) + ")", v: tot, s: money ? XS.totM : XS.totI }); mrow++; });
+      var r1 = mrow - 1; mput(mrow, 0, { v: "Total", s: XS.bold }); for (var j = 1; j <= colsL.length + 1; j++) { var s = 0; for (var rr = r0; rr <= r1; rr++) { var c0 = MR[rr - 1][j]; s += c0 && +c0.v || 0; } mput(mrow, j, { f: "SUM(" + rf(j, r0) + ":" + rf(j, r1) + ")", v: s, s: money ? XS.totM : XS.totI }); }
+      mcf.push({ ref: rf(1, r0) + ":" + rf(colsL.length, r1), kind: "scale", c1: c1 || (money ? "FFF4EC" : "EEF5FE"), c2: c2 || (money ? "C9561C" : "1757AC") }); mrow += 3;
+    };
+    var PR = A0.partner.filter(function (p) { return p.rows; }).slice(0, 20).map(function (p) { return { k: p.k, name: p.name }; }), MC = A0.month.filter(function (m) { return m.k; }).map(function (m) { return { k: m.k, name: m.name }; }), FC = FS2.slice(0, 20).map(function (f) { return { k: f.b, name: f.name }; });
+    var SR = top(A0.state, 25).map(function (s) { return { k: s.k, name: s.name }; }), MDR = top(A0.model, 15).map(function (m) { return { k: m.k, name: m.name }; }), DLR = A0.dealer.filter(function (d) { return d.wrong; }).slice(0, 15).map(function (d) { return { k: d.k, name: d.name }; });
+    var fC = function (c) { return cFl(c.k) + ",1"; };
+    matrix("🤝 × 📅 Fraud (₹): partner by month", PR, MC, function (p, m) { return sumM(cJ, cP + "," + qs(p.name) + "," + cM + "," + qs(m.name) + "," + cC + "," + qs(PF_CAT[3])); }, function (p, m) { return A.PM.get(p.k + "|" + m.k); }, true);
+    matrix("🤝 × 📅 Suspected fraud (₹): partner by month", PR, MC, function (p, m) { return sumM(cJ, cP + "," + qs(p.name) + "," + cM + "," + qs(m.name) + "," + cC + "," + qs(PF_CAT[2])); }, function (p, m) { var s = 0; return null; }, true);
+    matrix("🤝 × 🚩 Payout (₹): partner by pattern", PR, FC, function (p, c) { return sumM(cJ, cP + "," + qs(p.name) + "," + fC(c)); }, function (p, c) { return A.PF.get(p.k + "|" + c.k); }, true);
+    matrix("🗺️ × 🚩 Lines: state by pattern", SR, FC, function (s, c) { return sumM(cB, cS + "," + qs(s.name) + "," + fC(c)); }, function (s, c) { return A.SF.get(s.k + "|" + c.k); }, false);
+    matrix("📅 × 🚩 Lines: month by pattern", MC, FC, function (m, c) { return sumM(cB, cM + "," + qs(m.name) + "," + fC(c)); }, function (m, c) { return A.MF.get(m.k + "|" + c.k); }, false);
+    matrix("🗺️ × 📅 Fraud (₹): state by month", SR, MC, function (s, m) { return sumM(cJ, cS + "," + qs(s.name) + "," + cM + "," + qs(m.name) + "," + cC + "," + qs(PF_CAT[3])); }, function (s, m) { return A.SM.get(s.k + "|" + m.k); }, true);
+    matrix("📱 × 🚩 Payout (₹): model by pattern", MDR, FC, function (m, c) { return sumM(cJ, cMd + "," + qs(m.name) + "," + fC(c)); }, function (m, c) { return A.MOF.get(m.k + "|" + c.k); }, true);
+    matrix("🏪 × 📅 Fraud (₹): top dealers by month", DLR, MC, function (d, m) { return sumM(cJ, cDl + "," + qs(d.name) + "," + cM + "," + qs(m.name) + "," + cC + "," + qs(PF_CAT[3])); }, function (d, m) { return A.DM.get(d.k + "|" + m.k); }, true);
+    var ACols = AK.filter(function (k) { return k; }).map(function (k) { return { k: k, name: PF_ABK[k] }; }); if (ACols.length) matrix("🤝 × ⏱ Lines: partner by activation delay", PR, ACols, function (p, a) { return sumM(cB, cP + "," + qs(p.name) + "," + cN + "," + qs(a.name)); }, function (p, a) { return A.PAB.get(p.k + "|" + a.k); }, false);
+    matrix("🤝 × 🎚 Lines: partner by risk score", PR, A.rb.map(function (x, i) { return { k: i, name: x.name }; }), function (p, b) { var c = RBR[b.k]; return sumM(cB, cP + "," + qs(p.name) + "," + cL + "," + qs(c[0]) + (c[1] ? "," + cL + "," + qs(c[1]) : "")); }, function (p, b) { return A.PRB.get(p.k + "|" + b.k); }, false);
+    var FSN = [2, 3, 4, 5, 1, 0].map(function (f) { return { k: f, name: PFE.finName[f].replace(/^\W+\s*/, "") }; }), CATC = [3, 2, 1, 0].map(function (s) { return { k: s, name: PF_CAT[s] }; });
+    matrix("🔒 × 🎯 Lines: final API status by category", FSN, CATC, function (f, c) { return sumM(cB, cF + "," + qs(f.name) + "," + cC + "," + qs(c.name)); }, function (f, c) { return A.FS.get(f.k + "|" + c.k); }, false);
+    // the suspected-fraud matrix needs its own values (partner × month, category 2)
+    (function () { var V = new Map(); for (var r = 0; r < N; r++) { if (R.SEV[r] !== 2) continue; if ((F0.partner >= 0 && R.PAR[r] !== F0.partner) || (F0.month && R.MON[r] !== F0.month) || (F0.state >= 0 && R.STA[r] !== F0.state)) continue; var k = R.PAR[r] + "|" + R.MON[r]; V.set(k, (V.get(k) || 0) + R.TOT[r]); }
+      for (var i = 0; i < MR.length; i++) { var c0 = MR[i][0]; if (c0 && c0.v === "🤝 × 📅 Suspected fraud (₹): partner by month") { var hr = i + 2, k, j; for (k = 0; k < PR.length; k++) { var tot = 0; for (j = 0; j < MC.length; j++) { var v = V.get(PR[k].k + "|" + MC[j].k) || 0; MR[hr + k][1 + j].v = v; tot += v; } MR[hr + k][1 + MC.length].v = tot; } var tr = hr + PR.length; for (j = 1; j <= MC.length + 1; j++) { var s = 0; for (k = 0; k < PR.length; k++) s += +MR[hr + k][j].v || 0; MR[tr][j].v = s; } break; } } })();
+    var mat = { name: "Matrices", rows: MR, widths: [34].concat(new Array(24).fill(13)), cf: mcf, grid: false, tab: "F18A59", freeze: [0, 1] };
+    // ---- Data, guide, suspect details, API history, AI
+    var data = { name: "Data", n: nd + 1, row: dRow, widths: [7, 7, 18, 20, 11, 16, 14, 18, 18, 14, 14, 9, 14, 18, 10].concat(FLG.map(function () { return 12; })), freeze: [1, 3], filter: "A1:" + PFXL.col(dHead.length - 1) + "1", tab: "257DE0" };
+    var guide = { name: "Pattern guide", widths: [22, 40, 90], rows: [[{ v: "How the checks work", s: XS.title }], [{ v: "The latest successful block / release API call of each IMEI is its final status. Activation is not a payout rule: 'Paid, not activated' is info only; activation more than " + (CFG.actDays || 30) + " days after the block is suspected fraud.", s: XS.sub }], [], ["Category", "Pattern", "What it means"].map(function (h) { return { v: h, s: XS.head }; })].concat(PF_FLAGS.slice().sort(function (a, b) { return b[1] - a[1]; }).map(function (f) { return [{ v: PF_SEVN[f[1]], s: XS.text }, { v: f[2], s: XS.bold }, { v: f[3], s: XS.wrap }]; })).concat([[], [{ v: "Data sheet", s: XS.bold }, { v: nd > IND.length ? (sevMin === 2 ? "Fraud and suspected lines are one row each" : sevMin === 3 ? "Fraud lines are one row each" : "Lines are grouped") + "; the other " + nI(N - IND.length) + " lines are grouped into " + nI(GL.length) + " rows (column Lines = how many)" + (drop === 2 ? ", without dealer and model, so the dealer and model tables count only the single lines" : drop === 1 ? ", without model, so the model tables count only the single lines" : "") + ". Totals, partners, months, states, patterns, activation and risk are exact." : "One row per payout line.", s: XS.wrap }]]) };
+    var L = PFE.suspects(R, {}, 2), DET = L.length > 300000 ? L.slice(0, 300000) : L;
+    var det = { name: "Suspect lines", n: DET.length + 1, widths: [18, 18, 20, 11, 14, 16, 18, 13, 13, 9, 60, 16, 20, 12, 18, 14, 16, 10], freeze: [1, 2], filter: "A1:R1", row: function (i) {
+      if (!i) return ["Category", "IMEI", "Partner", "Month", "Dealer code", "State", "Model", "Total vivo (₹)", "Over-calculated (₹)", "Risk score", "Patterns", "Final API status", "Block time", "Blocked by", "Activation", "Days block → activation", "Earlier payout month", "File row"].map(function (h) { return { v: h, s: XS.head }; });
+      var r = DET[i - 1], bb = R.BLK[r], a = R.at(r);
+      return [PF_CAT[R.SEV[r]], R.IM[r] ? String(R.IM[r]) : "", pn(R.PAR[r]), pfMonLab(R.MON[r]), D.dealer[R.DLR[r]], D.state[R.STA[r]], D.model[R.MOD[r]], { v: Math.round(R.TOT[r] * 100) / 100, s: R.SEV[r] === 3 ? XS.red : XS.org }, { v: Math.round(R.EXC[r] * 100) / 100, s: XS.money }, R.RSK[r], PFE.flagsOf(R, r).map(function (f) { return f[2]; }).join("; "), fin(r), bb >= 0 ? LOGX.tstr(R.E.T[bb]) : "", bb >= 0 ? R.lp[R.E.P[bb]] : "", PF_ABK[R.ABK[r]], R.ALAG[r] > -99999 ? R.ALAG[r] : "", R.PREV[r] >= 0 ? pfMonLab(R.MON[R.PREV[r]]) : "", a ? a[0].name + " · row " + a[0].part.rn[a[1]] : ""];
+    } };
+    var ev = []; L.forEach(function (r) { if (R.SEV[r] === 3 && R.G[r] && ev.length < 200000) PFE.events(R, R.G[r]).forEach(function (e) { ev.push([String(R.IM[r]), e.time, e.kind, e.ok ? "Success" : "Failed", e.partner, e.dealer, e.model]); }); });
+    var seenE = {}; ev = ev.filter(function (e) { var k = e.join("|"); if (seenE[k]) return false; seenE[k] = 1; return true; });
+    var hist = { name: "API history (fraud)", n: ev.length + 1, widths: [18, 18, 10, 10, 16, 14, 18], freeze: [1, 1], row: function (i) { return i ? ev[i - 1] : ["IMEI", "Time", "Call", "Result", "Partner", "Dealer", "Model"].map(function (h) { return { v: h, s: XS.head }; }); } };
+    var sheets = [dash, mat];
+    if (ST.ai && ST.ai.text || ST.chat.length) sheets.push({ name: "AI", widths: [120], rows: [[{ v: "✨ AI summary, action plan and questions", s: XS.title }], []].concat(ST.ai && ST.ai.text ? [[{ v: ST.ai.text, s: XS.wrap }], []] : []).concat(ST.chat.map(function (m) { return [{ v: (m.role === "user" ? "Q: " : "A: ") + m.content, s: m.role === "user" ? XS.bold : XS.wrap }]; })) });
+    sheets.push(det, hist, guide, data, lists);
+    return { sheets: sheets, calc: nd <= 200000, nd: nd };
+  }
+
   // ================= 🧭 the page: add payout sheets + API logs → check → dashboard, suspect IMEIs, Ask AI =================
   var VIEW = $("view"), BB = window.BIBot && window.BIBot.version ? window.BIBot : null;
   var ST = { files: [], runs: null, sel: ls("pf-sel") || {}, upl: [], act: null, R: null, A: null, F: { partner: -1, month: 0, state: -1, flag: "" }, tab: "ov", page: 0, q: "", sus: null, chat: [], ai: null, busy: "" };
-  var CFG = Object.assign({ oldDays: 60, cover: 0.9, alias: {} }, ls("pf-cfg") || {});
+  var CFG = Object.assign({ oldDays: 60, cover: 0.9, actDays: 30, alias: {} }, ls("pf-cfg") || {});
   var RC = {}, tick = function () { return new Promise(function (r) { setTimeout(r, 20); }); };
   function busy(t, p) { ST.busy = t || ""; var b = $("busy"); if (!b) return; b.style.display = t ? "" : "none"; if (t) b.innerHTML = '<div class="spin"></div><div><b>' + esc(t) + "</b>" + (p == null ? "" : '<div class="pb"><i style="width:' + Math.round(Math.min(1, p) * 100) + '%"></i></div>') + "</div>"; }
   function mb(n) { return (n / 1048576).toFixed(n > 1e8 ? 0 : 1) + " MB"; }
@@ -1514,7 +1971,7 @@ var LOGX = (function LXF() {
       box("✅ 3 · Activation (optional)", "Not needed for now. When the payout sheet has an <b>Activation Date</b> column it is used by itself (no date = not activated; activated long after the month or before the EMI block is flagged). Or add a separate file with IMEI + activation date.",
         (ST.act ? '<div class="fs"><span>📄 ' + esc(ST.act.name) + " · " + nI(ST.act.im.length) + ' IMEIs</span><button class="ic2" id="rmact">✕</button></div>' : "") + '<div class="bar2"><button class="btn sec" id="addact">＋ Add activation file</button></div>', "w6") +
       box("⚙️ Settings", "How partner names in the payout sheet match the API usernames, and how strict the checks are.",
-        '<div class="g2"><div><label class="lb">Old block (days before the month)</label><input id="cod" type="number" min="15" max="365" value="' + CFG.oldDays + '"></div><div><label class="lb">Logs must cover this much of a month</label><select id="ccv">' + [[0.9, "90% of the days"], [0.75, "75%"], [0.5, "50%"], [1, "Every day"]].map(function (o) { return '<option value="' + o[0] + '"' + (+CFG.cover === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + '</select></div></div><label class="lb">Partner name matches <span class="mut">(one per line: payout name = API username)</span></label><textarea class="tx" id="cal" rows="3" placeholder="Pinelabs Online = pinelabsnew">' + esc(Object.keys(CFG.alias).map(function (k) { return k + " = " + CFG.alias[k]; }).join("\n")) + '</textarea><div class="mut" style="font-size:12px">Names like Pinelabs Online / pinelabsnew / Pinelabsonline already match by themselves.</div>', "w6") +
+        '<div class="g2"><div><label class="lb">Old block (days before the month)</label><input id="cod" type="number" min="15" max="365" value="' + CFG.oldDays + '"></div><div><label class="lb">Logs must cover this much of a month</label><select id="ccv">' + [[0.9, "90% of the days"], [0.75, "75%"], [0.5, "50%"], [1, "Every day"]].map(function (o) { return '<option value="' + o[0] + '"' + (+CFG.cover === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + '</select></div><div><label class="lb">Very late activation (days after the block)</label><input id="cad" type="number" min="7" max="365" value="' + (CFG.actDays || 30) + '"></div></div><div class="mut" style="font-size:12px;margin:-4px 0 8px">Activation is not a payout rule: a paid IMEI that isn\'t activated is shown only as info. Activation more than these days after the EMI block is shown as suspected fraud.</div><label class="lb">Partner name matches <span class="mut">(one per line: payout name = API username)</span></label><textarea class="tx" id="cal" rows="3" placeholder="Pinelabs Online = pinelabsnew">' + esc(Object.keys(CFG.alias).map(function (k) { return k + " = " + CFG.alias[k]; }).join("\n")) + '</textarea><div class="mut" style="font-size:12px">Names like Pinelabs Online / pinelabsnew / Pinelabsonline already match by themselves.</div>', "w6") +
       "</div>" +
       '<div class="go"><button class="btn pri big" id="go"' + (F.length ? "" : " disabled") + '>🔎 Check the payouts</button><button class="btn sec" id="smp">🧪 Try with sample data</button></div>';
     var on = function (id, fn) { var e = $(id); if (e) e.onclick = fn; };
@@ -1524,8 +1981,8 @@ var LOGX = (function LXF() {
     [].forEach.call(VIEW.querySelectorAll("[data-ru]"), function (b) { b.onclick = function () { ST.upl.splice(+b.dataset.ru, 1); setup(); }; });
     [].forEach.call(VIEW.querySelectorAll("[data-rd]"), function (c) { c.onchange = function () { if (c.checked) ST.sel[c.dataset.rd] = 1; else delete ST.sel[c.dataset.rd]; ls("pf-sel", ST.sel); setup(); }; });
     [].forEach.call(VIEW.querySelectorAll("[data-mo]"), function (c) { c.onchange = function () { var a = c.dataset.mo.split(":"), v = c.value.replace("-", ""); ST.files[+a[0]].sheets[+a[1]].mon = +v || 0; }; });
-    var keepCfg = function () { CFG.oldDays = Math.max(15, Math.min(365, +$("cod").value || 60)); CFG.cover = +$("ccv").value || 0.9; var A = {}; String($("cal").value).split(/\n/).forEach(function (l) { var m = l.split("="); if (m.length === 2 && m[0].trim() && m[1].trim()) { var key = pfPKey(m[1].trim()); A[m[0].trim().toLowerCase()] = key; A[m[1].trim().toLowerCase()] = key; } }); CFG.alias = A; CFG.aliasText = $("cal").value; ls("pf-cfg", CFG); };
-    ["cod", "ccv", "cal"].forEach(function (id) { $(id).onchange = keepCfg; });
+    var keepCfg = function () { CFG.oldDays = Math.max(15, Math.min(365, +$("cod").value || 60)); CFG.cover = +$("ccv").value || 0.9; CFG.actDays = Math.max(7, Math.min(365, +$("cad").value || 30)); var A = {}; String($("cal").value).split(/\n/).forEach(function (l) { var m = l.split("="); if (m.length === 2 && m[0].trim() && m[1].trim()) { var key = pfPKey(m[1].trim()); A[m[0].trim().toLowerCase()] = key; A[m[1].trim().toLowerCase()] = key; } }); CFG.alias = A; CFG.aliasText = $("cal").value; ls("pf-cfg", CFG); };
+    ["cod", "ccv", "cad", "cal"].forEach(function (id) { $(id).onchange = keepCfg; });
     if (CFG.aliasText != null) $("cal").value = CFG.aliasText;
   }
   function pickFiles(acc, multi, cb) { var i = document.createElement("input"); i.type = "file"; i.accept = acc; i.multiple = !!multi; i.onchange = function () { if (i.files.length) cb([].slice.call(i.files)); }; i.click(); }
@@ -1645,38 +2102,45 @@ var LOGX = (function LXF() {
   function susList() { if (!ST.sus) ST.sus = PFE.suspects(ST.R, ST.F, ST.F.flag ? 1 : 2); return ST.sus; }
 
   // ---------------- step 3: the dashboard ----------------
-  var TABS = [["ov", "📊 Overview"], ["pat", "🚩 Fraud patterns"], ["mx", "🔥 Matrices & heatmaps"], ["sus", "🕵️ Suspect IMEIs"], ["prt", "🤝 Partners"], ["geo", "🗺️ States & dealers"], ["chk", "🧾 Data checks"], ["ai", "✨ Ask AI"]];
+  var TABS = [["ov", "📊 Overview"], ["pat", "🚩 Fraud patterns"], ["mx", "🔥 Matrices & heatmaps"], ["deep", "🧮 Deep analysis"], ["sus", "🕵️ Suspect IMEIs"], ["prt", "🤝 Partners"], ["geo", "🗺️ States & dealers"], ["chk", "🧾 Data checks"], ["ai", "✨ Ask AI"]];
   function results() {
     var R = ST.R, D = R.dict, F = ST.F, opt = function (L, v, all) { return '<option value="">' + all + "</option>" + L.map(function (o) { return '<option value="' + o[0] + '"' + (String(v) === String(o[0]) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join(""); };
     var pL = D.partner.map(function (n, i) { return [i, n]; }).filter(function (x) { return x[0] && x[1]; }), sL = D.state.map(function (n, i) { return [i, n]; }).filter(function (x) { return x[0] && x[1]; }).sort(function (a, b) { return a[1] < b[1] ? -1 : 1; });
-    VIEW.innerHTML = '<div class="fbar"><nav class="tabs0">' + TABS.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (ST.tab === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + '</nav><div class="flt"><select id="fp">' + opt(pL, F.partner >= 0 ? F.partner : "", "All partners") + '</select><select id="fm">' + opt(R.months.map(function (m) { return [m, pfMonLab(m)]; }), F.month || "", "All months") + '</select><select id="fs">' + opt(sL, F.state >= 0 ? F.state : "", "All states") + '</select><select id="ff">' + opt(PF_FLAGS.map(function (f) { return [f[0], PF_SEVI[f[1]] + " " + f[2]]; }), F.flag, "All patterns") + "</select>" + (F.partner >= 0 || F.month || F.state >= 0 || F.flag ? '<button class="lk" id="fx">✕ Clear</button>' : "") + '<span class="sp2"></span><button class="btn sec sm" id="xl">⬇ Excel report</button><button class="btn sec sm" id="pr">🖨 PDF</button><button class="btn ghost sm" id="new">＋ Files</button></div></div><div id="tab"></div>';
-    [].forEach.call(VIEW.querySelectorAll("[data-t]"), function (b) { b.onclick = function () { ST.tab = b.dataset.t; results(); }; });
+    VIEW.innerHTML = '<div class="fbar"><nav class="tabs0">' + TABS.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (ST.tab === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + '</nav><div class="flt"><select id="fp">' + opt(pL, F.partner >= 0 ? F.partner : "", "All partners") + '</select><select id="fm">' + opt(R.months.map(function (m) { return [m, pfMonLab(m)]; }), F.month || "", "All months") + '</select><select id="fs">' + opt(sL, F.state >= 0 ? F.state : "", "All states") + '</select><select id="ff">' + opt(PF_FLAGS.map(function (f) { return [f[0], PF_SEVI[f[1]] + " " + f[2]]; }), F.flag, "All patterns") + "</select>" + (F.partner >= 0 || F.month || F.state >= 0 || F.flag ? '<button class="lk" id="fx">✕ Clear</button>' : "") + '<span class="sp2"></span><button class="btn pri sm" id="xl">⬇ Export dashboard</button><button class="btn ghost sm" id="new">＋ Files</button></div></div><div id="tab"></div>';
+    [].forEach.call(VIEW.querySelectorAll("[data-t]"), function (b) { b.onclick = function () { ST.tab = b.dataset.t; if (ST.tab === "ai") ST.aiBox = null; results(); }; });
     var setF = function (k, v) { ST.F[k] = v; calc(); results(); };
     $("fp").onchange = function () { setF("partner", this.value === "" ? -1 : +this.value); }; $("fm").onchange = function () { setF("month", +this.value || 0); }; $("fs").onchange = function () { setF("state", this.value === "" ? -1 : +this.value); }; $("ff").onchange = function () { setF("flag", this.value); };
     if ($("fx")) $("fx").onclick = function () { ST.F = { partner: -1, month: 0, state: -1, flag: "" }; calc(); results(); };
-    $("xl").onclick = excel; $("pr").onclick = function () { window.print(); }; $("new").onclick = setup;
-    var T = $("tab"); T.innerHTML = ({ ov: tOv, pat: tPat, mx: tMx, sus: tSus, prt: tPrt, geo: tGeo, chk: tChk, ai: tAi })[ST.tab]();
+    $("xl").onclick = allMenu; $("new").onclick = setup;
+    XDQ.length = 0; for (var xk in XD) delete XD[xk]; var T = $("tab"); T.innerHTML = TABF[ST.tab]() + (ST.tab !== "ai" ? '<button class="aifab noexp" id="aifab">✨ Ask AI</button>' : "");
     bindTab(T);
   }
+  var TABF = { ov: function () { return tOv(); }, pat: function () { return tPat(); }, mx: function () { return tMx(); }, deep: function () { return tDeep(); }, sus: function () { return tSus(); }, prt: function () { return tPrt(); }, geo: function () { return tGeo(); }, chk: function () { return tChk(); }, ai: function () { return tAi(); } };
   function bindTab(T) {
+    [].forEach.call(T.querySelectorAll("[data-bxa]"), function (b) { b.onclick = function (e) { e.stopPropagation(); var id = b.dataset.bx; if (b.dataset.bxa === "ai") { ST.tab = "ai"; ST.aiBox = XD[id] || null; results(); } else boxMenu(id); }; });
+    if ($("aifab")) $("aifab").onclick = function () { ST.tab = "ai"; ST.aiBox = null; results(); };
     [].forEach.call(T.querySelectorAll("[data-act]"), function (el) { el.onclick = function () { var a = el.dataset.act.split(":"), k = a[0], v = a.slice(1).join(":"); if (k === "flag") { ST.F.flag = v; ST.tab = "sus"; calc(); results(); } else if (k === "p") { ST.F.partner = +v; calc(); results(); } else if (k === "m") { ST.F.month = +v; calc(); results(); } else if (k === "s") { ST.F.state = +v; calc(); results(); } else if (k === "im") imeiSheet(+v); else if (k === "tab") { ST.tab = v; results(); } else if (k === "ask") { ST.tab = "ai"; results(); ask(v); } }; });
     if ($("aib")) $("aib").onclick = aiPlan;
     if ($("sq")) { $("sq").oninput = function () { ST.q = this.value.replace(/\D/g, ""); ST.page = 0; $("sut").innerHTML = susTable(); bindTab($("sut")); }; }
     [].forEach.call(T.querySelectorAll("[data-pg]"), function (b) { b.onclick = function () { ST.page = Math.max(0, ST.page + +b.dataset.pg); $("sut").innerHTML = susTable(); bindTab($("sut")); }; });
+    if ($("aiclr")) $("aiclr").onclick = function () { ST.chat = []; ST.aiBox = null; results(); };
+    if ($("aibx")) $("aibx").onclick = function () { ST.aiBox = null; results(); };
     if ($("aiq")) { var go = function () { var q = $("aiq").value.trim(); if (q) ask(q); }; $("aisend").onclick = go; $("aiq").onkeydown = function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); go(); } }; [].forEach.call(T.querySelectorAll("[data-q]"), function (b) { b.onclick = function () { ask(b.dataset.q); }; }); }
   }
-  function verdictLine(A) { var T = A.T; return T.wrong > 0 ? rs(T.wrong) + " of " + rs(T.pay) + " (" + pc1(T.wrong, T.pay) + ") was paid on " + nI(T.wrongImeis) + " IMEIs that shouldn't have got a payout" : "No wrong payout found in " + nI(T.rows) + " lines"; }
+  // table cells with their raw value kept for the exports
+  function M(v) { return { h: rs(v), v: Math.round((+v || 0) * 100) / 100, m: 1 }; } function V(v) { return { h: nI(v), v: +v || 0 }; } function P(a, b) { return { h: pc1(a, b), v: b ? { pct: a / b } : "" }; }
+  function verdictLine(A) { var T = A.T; return T.wrong > 0 ? rs(T.wrong) + " of " + rs(T.pay) + " (" + pc1(T.wrong, T.pay) + ") was paid on " + nI(T.wrongImeis) + " IMEIs that shouldn't have got a payout" : "No fraud (wrong payout) found in " + nI(T.rows) + " lines"; }
   function tOv() {
     var R = ST.R, A = ST.A, T = A.T, hiF = A.flags.filter(function (f) { return f.rows; }).sort(function (a, b) { return b.sev - a.sev || b.amt - a.amt; }), cov = R.months.map(function (m) { return [m, R.cover(m)]; });
     var noLog = !R.hasLogs ? '<div class="help w">⚠ No API logs were used, so block / unblock checks didn\'t run. Add the old API logs for these months and check again.</div>' : cov.filter(function (c) { return c[0] && c[1] < CFG.cover; }).length ? '<div class="help w">⚠ The logs don\'t cover ' + cov.filter(function (c) { return c[0] && c[1] < CFG.cover; }).map(function (c) { return pfMonLab(c[0]) + " (" + Math.round(c[1] * 100) + "% of days)"; }).join(", ") + '. Lines of those months with no block are shown as "Check", not as wrong payout.</div>' : "";
     var mon = A.month.filter(function (m) { return m.k; });
-    return '<div class="hero2"><div><div class="lab">Wrong payout found</div><div class="hn"><b>' + rs(T.wrong) + "</b><small>" + pc1(T.wrong, T.pay) + ' of the payout</small></div><p class="vd">' + esc(verdictLine(A)) + ". Another " + rs(T.check) + " needs a check, and " + rs(T.excess) + " looks over-calculated.</p></div>" +
-      '<div class="kpg">' + kpi("Payout checked", rs(T.pay), nI(T.rows) + " lines · " + nI(T.imeis) + " IMEIs") + kpi("🔴 Wrong payout", rs(T.wrong), nI(T.sus) + " lines · " + nI(T.wrongImeis) + " IMEIs", "r", "Lines with at least one 'Wrong payout' pattern") + kpi("🟠 To check", rs(T.check), nI(T.susCheck) + " lines", "a") + kpi("🟡 Over-calculated", rs(T.excess), "extra over the usual amounts", "y", "The amount above the right formula / the usual cashback, rate and machine fee") + kpi("Suspect IMEIs", nI(T.susImeis), pc1(T.susImeis, T.imeis) + " of IMEIs") + kpi("Checked in", Math.max(1, Math.round(R.secs)) + " s", nI(R.LOGN.rows) + " log rows") + "</div></div>" + noLog +
+    return '<div class="hero2"><div><div class="lab">Fraud: wrong payout found</div><div class="hn"><b>' + rs(T.wrong) + "</b><small>" + pc1(T.wrong, T.pay) + ' of the payout</small></div><p class="vd">' + esc(verdictLine(A)) + ". Another " + rs(T.check) + " is suspected fraud, and " + rs(T.excess) + " looks over-calculated." + (T.info ? " " + nI(T.info) + " paid lines (" + rs(T.infoAmt) + ") aren't activated yet — shown only as info, not as fraud." : "") + "</p></div>" +
+      '<div class="kpg">' + kpi("Payout checked", rs(T.pay), nI(T.rows) + " lines · " + nI(T.imeis) + " IMEIs") + kpi("🔴 Fraud (wrong payout)", rs(T.wrong), nI(T.sus) + " lines · " + nI(T.wrongImeis) + " IMEIs", "r", "Lines with at least one fraud pattern: never blocked, released, paid twice and so on") + kpi("🟠 Suspected fraud", rs(T.check), nI(T.susCheck) + " lines", "a", "Lines to look into: very late activation, release within 7 days of a block, dealer differs and so on") + kpi("🟡 Over-calculated", rs(T.excess), "extra over the usual amounts", "y", "The amount above the right formula / the usual cashback, rate and machine fee") + kpi("Suspect IMEIs", nI(T.susImeis), pc1(T.susImeis, T.imeis) + " of IMEIs") + (T.info ? kpi("ℹ️ Paid, not activated", nI(T.info), rs(T.infoAmt) + " · info only", "", "Activation is not a payout rule, so these lines are not counted as fraud") : "") + kpi("Checked in", Math.max(1, Math.round(R.secs)) + " s", nI(R.LOGN.rows) + " log rows") + "</div></div>" + noLog +
       '<div class="gd">' +
-      box("💸 Where the money went", "Every rupee of the payout, by what the checks found", seg([{ name: "🔴 Wrong payout", v: T.wrong, c: SEVC[3] }, { name: "🟠 To check", v: T.check, c: SEVC[2] }, { name: "✓ No problem found", v: T.pay - T.wrong - T.check, c: "#9AA3BD" }], rs) + '<div style="margin-top:14px"><b class="st2">Final status of the paid IMEIs (latest successful API call)</b>' + seg([{ name: "🔒 Blocked", v: A.fin[2], c: "#257de0" }, { name: "🔓 Released", v: A.fin[3], c: SEVC[3] }, { name: "❌ Block failed", v: A.fin[4], c: "#f47230" }, { name: "🔎 Query only", v: A.fin[5], c: "#f2a600" }, { name: "No API log", v: A.fin[0], c: "#6a4ce2" }], nI) + "</div>", "w6") +
+      box("💸 Where the money went", "Every rupee of the payout, by what the checks found", seg([{ name: "🔴 Fraud (wrong payout)", v: T.wrong, c: SEVC[3] }, { name: "🟠 Suspected fraud", v: T.check, c: SEVC[2] }, { name: "🟡 Data issue", v: T.dataAmt, c: SEVC[1] }, { name: "✓ No problem found", v: T.pay - T.wrong - T.check - T.dataAmt, c: "#9AA3BD" }], rs) + '<div style="margin-top:14px"><b class="st2">Final status of the paid IMEIs (latest successful API call)</b>' + seg([{ name: "🔒 Blocked", v: A.fin[2], c: "#257de0" }, { name: "🔓 Released", v: A.fin[3], c: SEVC[3] }, { name: "❌ Block failed", v: A.fin[4], c: "#f47230" }, { name: "🔎 Query only", v: A.fin[5], c: "#f2a600" }, { name: "No API log", v: A.fin[0], c: "#6a4ce2" }], nI) + "</div>", "w6") +
       box("🚩 Patterns by money", "Tap a pattern to see its IMEIs. A line can show more than one pattern.", hbars(hiF.slice(0, 12).map(function (f) { return { name: PF_SEVI[f.sev] + " " + f.name, sub: nI(f.rows) + " lines · " + nI(f.imeis) + " IMEIs", v: f.amt, c: SEVC[f.sev], act: "flag:" + f.k }; }), rs) || '<div class="help">Nothing flagged.</div>', "w6") +
-      (mon.length > 1 ? box("📅 Month by month", "Wrong payout and payout to check per month", cols(mon.map(function (m) { return m.name; }), [{ name: "🔴 Wrong payout", c: SEVC[3], v: mon.map(function (m) { return m.wrong; }) }, { name: "🟠 To check", c: SEVC[2], v: mon.map(function (m) { return m.check; }) }], function (v) { return rs(v); }) + '<div class="tw" style="margin-top:6px">' + ttable(["Month", "Lines", "Payout", "Wrong", "Wrong %", "To check"], mon.map(function (m) { return [esc(m.name), nI(m.rows), rs(m.pay), '<b class="rd">' + rs(m.wrong) + "</b>", pc1(m.wrong, m.pay), rs(m.check)]; }), 1, function (k) { return "m:" + mon[k].k; }) + "</div>", "w6") : "") +
-      box("🤝 Partners", "Wrong payout by partner (tap to filter)", hbars(A.partner.slice(0, 10).map(function (p) { return { name: p.name, sub: nI(p.sus) + " suspect lines · " + pc1(p.wrong, p.pay) + " of " + rs(p.pay), v: p.wrong, c: SEVC[3], act: "p:" + p.k }; }), rs), "w6") +
+      (mon.length > 1 ? box("📅 Month by month", "Fraud and suspected fraud per month", cols(mon.map(function (m) { return m.name; }), [{ name: "🔴 Fraud", c: SEVC[3], v: mon.map(function (m) { return m.wrong; }) }, { name: "🟠 Suspected", c: SEVC[2], v: mon.map(function (m) { return m.check; }) }], function (v) { return rs(v); }) + '<div class="tw" style="margin-top:6px">' + ttable(["Month", "Lines", "Payout", "Fraud", "Fraud %", "Suspected"], mon.map(function (m) { return [esc(m.name), V(m.rows), M(m.pay), { h: '<b class="rd">' + rs(m.wrong) + "</b>", v: m.wrong, m: 1 }, P(m.wrong, m.pay), M(m.check)]; }), 1, function (k) { return "m:" + mon[k].k; }) + "</div>", "w6") : "") +
+      box("🤝 Partners", "Fraud (wrong payout) by partner — tap to filter", hbars(A.partner.slice(0, 10).map(function (p) { return { name: p.name, sub: nI(p.sus) + " suspect lines · " + pc1(p.wrong, p.pay) + " of " + rs(p.pay), v: p.wrong, c: SEVC[3], act: "p:" + p.k }; }), rs), "w6") +
       box("✨ AI summary & action plan", "The AI reads these numbers and writes what to do first", aiCard(), "w12 ai", "aic") + "</div>";
   }
   function aiCard() { var A = ST.ai; if (!A) return '<div class="bar2"><button class="btn pri" id="aib">✨ Write the AI summary & action plan</button></div>'; if (A.wait) return '<div class="loading"><div class="spin"></div>The AI is reading the results…</div>'; return '<div class="md">' + md(A.text) + '</div><div class="bar2"><button class="btn sec sm" id="aib">↻ Write again</button>' + (A.local ? '<span class="mut">Written from the numbers (the AI was busy)</span>' : "") + "</div>"; }
@@ -1693,10 +2157,10 @@ var LOGX = (function LXF() {
     var hw = H.relHW, wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], hrs = []; for (var h = 0; h < 24; h++) hrs.push(h < 10 ? "0" + h : String(h));
     var relN = H.relDays.reduce(function (a, b) { return a + b; }, 0);
     return '<div class="gd">' +
-      (M.length ? box("🤝 × 📅 Wrong payout: partner by month", "Darker = more money paid wrongly", heat("Partner", P.map(function (p) { return p.name; }), M.map(function (m) { return pfMonLab(m.k); }), pm, true, "o", function (i) { return "p:" + P[i].k; }), "w12") : "") +
+      (M.length ? box("🤝 × 📅 Fraud (wrong payout): partner by month", "Darker = more money paid wrongly", heat("Partner", P.map(function (p) { return p.name; }), M.map(function (m) { return pfMonLab(m.k); }), pm, true, "o", function (i) { return "p:" + P[i].k; }), "w12") : "") +
       box("🤝 × 🚩 Partner by pattern (₹ payout)", "Which partner shows which pattern", heat("Partner", P.map(function (p) { return p.name; }), F.map(function (f) { return f.name; }), pf, true, "o", function (i) { return "p:" + P[i].k; }), "w12") +
       box("🗺️ × 🚩 State by pattern (lines)", "Where each pattern happens", heat("State", S.map(function (s) { return s.name; }), F.map(function (f) { return f.name; }), sf, false, "b", function (i) { return "s:" + S[i].k; }), "w12") +
-      (DL.length && M.length ? box("🏪 Top dealers: wrong payout by month", "The 15 dealers with the most wrong payout", heat("Dealer", DL.map(function (d) { return d.name + (R.DNM ? "" : ""); }), M.map(function (m) { return pfMonLab(m.k); }), dm, true, "o"), "w12") : "") +
+      (DL.length && M.length ? box("🏪 Top dealers: fraud by month", "The 15 dealers with the most fraud (wrong payout)", heat("Dealer", DL.map(function (d) { return d.name + (R.DNM ? "" : ""); }), M.map(function (m) { return pfMonLab(m.k); }), dm, true, "o"), "w12") : "") +
       box("🕒 When IMEIs are released (unblocked)", "Release calls on paid IMEIs by weekday and hour — releases at night or right after month-end are a warning sign", heat("Day", wd, hrs, function (i, j) { return hw[i][j]; }, false, "b"), "w12") +
       box("📈 How soon after the block the IMEI was released", relN ? nI(relN) + " releases of paid IMEIs" : "No releases of paid IMEIs in the logs", cols(["< 1 day", "1–3 d", "3–7 d", "7–15 d", "15–30 d", "1–2 mo", "2–3 mo", "3–6 mo", "6–12 mo", "> 1 yr"], [{ name: "Releases", c: "#257de0", v: H.relDays }], function (v) { return nI(v); }), "w6") +
       box("🗓️ Block date vs the payout month", "Days from the block to the start of the payout month", cols(["After month", "In month", "0–7 d before", "7–15 d", "15–30 d", "1–2 mo", "2–3 mo", "3–6 mo", "> 6 mo"], [{ name: "Lines", c: "#257de0", v: [H.blkLead[0] + H.blkLead[1], H.blkLead[2]].concat(H.blkLead.slice(3)).slice(0, 9) }], function (v) { return nI(v); }), "w6") +
@@ -1704,9 +2168,39 @@ var LOGX = (function LXF() {
       box("💰 Payout amount per line", "All lines and suspect lines side by side", cols(["< 250", "250–500", "500–750", "750–1k", "1–1.5k", "1.5–2k", "2–3k", "3–4k", "4–6k", "6–10k", "10k +"], [{ name: "All lines", c: "#9AA3BD", v: H.amtAll.slice(0, 11) }, { name: "Suspect lines", c: SEVC[3], v: H.amtSus.slice(0, 11) }], function (v) { return nI(v); }), "w6") +
       "</div>";
   }
+  // 🧮 more criteria, side by side: categories per partner, activation delay, risk score, patterns found together, months / states / models by pattern, dealer ranking, concentration
+  function tDeep() {
+    var A = ST.A, R = ST.R, T = A.T, P = A.partner.filter(function (p) { return p.rows; }).slice(0, 14), M2 = A.month.filter(function (m) { return m.k; }), F = A.flags.filter(function (f) { return f.rows; }).sort(function (a, b) { return b.sev - a.sev || b.rows - a.rows; }).slice(0, 16), S = A.state.filter(function (s) { return s.rows; }).slice(0, 20), MD = A.model.filter(function (m) { return m.wrong + m.check; }).slice(0, 15);
+    var NF = PF_FLAGS.length, ab = A.act, hasAct = ab.slice(1).some(function (x) { return x.rows; }), abK = [1, 2, 3, 4, 5, 6, 7, 8, 9].filter(function (k) { return ab[k].rows; });
+    var DL = A.dealer.filter(function (d) { return d.wrong + d.check > 0; }).sort(function (a, b) { return b.wrong + b.check - a.wrong - a.check; }).slice(0, 50);
+    var dn = {}; for (var r = 0; r < R.N && Object.keys(dn).length < 5000; r++) if (R.DNM[r] && !dn[R.DLR[r]]) dn[R.DLR[r]] = R.dict.dname[R.DNM[r]];
+    var topF = function (dk) { var best = null; for (var b = 0; b < NF; b++) { var v = A.DFL.get(dk + "|" + b); if (v && (!best || v > best[1])) best = [PF_FLAGS[b][2], v]; } return best; };
+    var bits = function (m) { var n = 0; while (m) { n += m & 1; m >>>= 1; } return n; };
+    var conc = function (L, key) { var tot = L.reduce(function (a, x) { return a + x[key]; }, 0) || 1, S2 = L.slice().sort(function (a, b) { return b[key] - a[key]; }), out = [], acc = 0, cut = [1, 5, 10, 20, 50, 100]; S2.forEach(function (x, i) { acc += x[key]; if (cut.indexOf(i + 1) >= 0) out.push({ name: "Top " + (i + 1), v: acc / tot }); }); return out; };
+    var cD = conc(A.dealer, "wrong"), cP = conc(A.partner, "wrong");
+    var FS = [0, 2, 3, 4, 5, 1].filter(function (f) { return [0, 1, 2, 3].some(function (s) { return A.FS.get(f + "|" + s); }); });
+    return '<div class="gd">' +
+      box("🎯 Fraud categories by partner", "Each rupee of a partner's payout: fraud, suspected fraud, data issue, or no issue", cols(P.map(function (p) { return p.name; }), [{ name: "🔴 Fraud", c: SEVC[3], v: P.map(function (p) { return p.wrong; }) }, { name: "🟠 Suspected", c: SEVC[2], v: P.map(function (p) { return p.check; }) }, { name: "🟡 Data issue", c: SEVC[1], v: P.map(function (p) { return p.data; }) }], rs) +
+        ttable(["Partner", "Payout", "🔴 Fraud", "🟠 Suspected", "🟡 Data issue", "✓ No issue", "Fraud %", "Suspected %"], P.map(function (p) { return ["<b>" + esc(p.name) + "</b>", M(p.pay), M(p.wrong), M(p.check), M(p.data), M(p.pay - p.wrong - p.check - p.data), P2(p.wrong, p.pay), P2(p.check, p.pay)]; }), 1, function (k) { return "p:" + P[k].k; }), "w12") +
+      (hasAct ? box("⏱ Activation after the EMI block", "Days from the EMI block (or the end of the payout month when there is no block) to activation. Not activated = info only; over " + CFG.actDays + " days = suspected fraud", cols(abK.map(function (k) { return ab[k].name; }), [{ name: "Lines", c: "#257de0", v: abK.map(function (k) { return ab[k].rows; }) }], nI) +
+        ttable(["Activation", "Lines", "Payout", "🔴 Fraud", "🟠 Suspected"], abK.map(function (k) { var x = ab[k]; return [esc(x.name) + (k === 1 ? " <small>info only</small>" : ""), V(x.rows), M(x.pay), M(x.wrong), M(x.check)]; }), 1), "w6") +
+        box("🤝 × ⏱ Partner by activation delay (lines)", "Which partners' IMEIs get activated late", heat("Partner", P.map(function (p) { return p.name; }), abK.map(function (k) { return ab[k].name; }), function (i, j) { return A.PAB.get(P[i].k + "|" + abK[j]); }, false, "b", function (i) { return "p:" + P[i].k; }), "w6") : "") +
+      box("🎚 Risk score per payout line", "40 points per fraud pattern, 20 per suspected pattern, 5 per data issue (0–100). Average: " + (T.rows ? (T.risk / T.rows).toFixed(1) : "0"), cols(A.rb.map(function (x) { return x.name; }), [{ name: "Lines", c: "#6a4ce2", v: A.rb.map(function (x) { return x.rows; }) }], nI) +
+        ttable(["Risk score", "Lines", "Payout", "Share of payout"], A.rb.map(function (x) { return [esc(x.name), V(x.rows), M(x.pay), P2(x.pay, T.pay)]; }), 1), "w6") +
+      box("🤝 × 🎚 Partner by risk score (lines)", "High scores = many patterns on the same line", heat("Partner", P.map(function (p) { return p.name; }), A.rb.map(function (x) { return x.name; }), function (i, j) { return A.PRB.get(P[i].k + "|" + j); }, false, "o", function (i) { return "p:" + P[i].k; }), "w6") +
+      (F.length > 1 ? box("🔗 Patterns found together (lines)", "How often two patterns show on the same payout line — the diagonal is each pattern's own count", heat("Pattern", F.map(function (f) { return f.name; }), F.map(function (f) { return f.name; }), function (i, j) { return A.CO[PF_BIT[F[i].k] * NF + PF_BIT[F[j].k]]; }, false, "b", function (i) { return "flag:" + F[i].k; }), "w12") : "") +
+      (M2.length && F.length ? box("📅 × 🚩 Month by pattern (lines)", "Is a pattern growing month after month?", heat("Month", M2.map(function (m) { return m.name; }), F.map(function (f) { return f.name; }), function (i, j) { return A.MF.get(M2[i].k + "|" + PF_BIT[F[j].k]); }, false, "b", function (i) { return "m:" + M2[i].k; }), "w12") : "") +
+      (M2.length && S.length ? box("🗺️ × 📅 State by month (fraud ₹)", "Where and when the wrong payout happened", heat("State", S.map(function (s) { return s.name; }), M2.map(function (m) { return m.name; }), function (i, j) { return A.SM.get(S[i].k + "|" + M2[j].k); }, true, "o", function (i) { return "s:" + S[i].k; }), "w12") : "") +
+      (MD.length && F.length ? box("📱 × 🚩 Model by pattern (₹ payout)", "The 15 models with the most fraud and suspected fraud", heat("Model", MD.map(function (m) { return m.name; }), F.map(function (f) { return f.name; }), function (i, j) { return A.MOF.get(MD[i].k + "|" + PF_BIT[F[j].k]); }, true, "o"), "w12") : "") +
+      (DL.length ? box("🏪 Dealer risk ranking", "Top 50 dealers by fraud + suspected fraud", ttable(["Dealer", "Lines", "Payout", "🔴 Fraud", "🟠 Suspected", "Fraud %", "Patterns", "Avg risk", "Biggest pattern"], DL.map(function (d) { var tf = topF(d.k); return ["<b>" + esc(d.name) + "</b>" + (dn[d.k] ? "<small>" + esc(dn[d.k]) + "</small>" : ""), V(d.rows), M(d.pay), M(d.wrong), M(d.check), P2(d.wrong, d.pay), V(bits(d.fm)), V(Math.round(d.risk / (d.rows || 1))), tf ? esc(tf[0]) + " · " + rs(tf[1]) : "—"]; }), 1), "w12") : "") +
+      (T.wrong ? box("📈 How concentrated the fraud is", "Share of the fraud (wrong payout) from the top dealers and partners", hbars(cD.map(function (x) { return { name: x.name + " dealers", v: x.v, c: SEVC[3] }; }).concat(cP.slice(0, 3).map(function (x) { return { name: x.name + " partner" + (x.name === "Top 1" ? "" : "s"), v: x.v, c: "#6a4ce2" }; })), function (v) { return (v * 100).toFixed(1) + "%"; }), "w6") : "") +
+      (FS.length ? box("🔒 Final API status by category (lines)", "The latest successful API call on each paid IMEI, against what we found", heat("Final status", FS.map(function (f) { return PFE.finName[f]; }), [3, 2, 1, 0].map(function (s) { return PF_CAT[s]; }), function (i, j) { return A.FS.get(FS[i] + "|" + [3, 2, 1, 0][j]); }, false, "b"), "w6") : "") +
+      "</div>";
+  }
+  function P2(a, b) { return { h: pc1(a, b), v: b ? { pct: a / b } : "" }; }
   function tSus() {
     var L = susList();
-    return '<div class="bx"><div class="bh"><div><h3>🕵️ Suspect IMEIs</h3><p>' + nI(L.length) + " lines" + (ST.F.flag ? " with “" + esc(PF_FLAGS[PF_BIT[ST.F.flag]][2]) + "”" : " that are wrong payout or need a check") + ", most money first. Tap a line for the IMEI's full block / release history.</p></div></div><div class=\"smr\"><input id=\"sq\" inputmode=\"numeric\" placeholder=\"🔎 Search an IMEI…\" value=\"" + esc(ST.q) + '"></div><div id="sut">' + susTable() + "</div></div>";
+    return '<div class="bx"><div class="bh"><div><h3>🕵️ Suspect IMEIs</h3><p>' + nI(L.length) + " lines" + (ST.F.flag ? " with “" + esc(PF_FLAGS[PF_BIT[ST.F.flag]][2]) + "”" : " that are fraud (wrong payout) or suspected fraud") + ", most money first. Tap a line for the IMEI's full block / release history.</p></div></div><div class=\"smr\"><input id=\"sq\" inputmode=\"numeric\" placeholder=\"🔎 Search an IMEI…\" value=\"" + esc(ST.q) + '"></div><div id="sut">' + susTable() + "</div></div>";
   }
   function susTable() {
     var R = ST.R, D = R.dict, L = susList(); if (ST.q) L = L.filter(function (r) { return String(R.IM[r]).indexOf(ST.q) >= 0; });
@@ -1716,18 +2210,18 @@ var LOGX = (function LXF() {
   }
   function tPrt() {
     var A = ST.A, R = ST.R, L = A.partner.filter(function (p) { return p.rows; });
-    return box("🤝 Partner comparison", "Payout, wrong payout and what to recover per partner. Tap a partner to filter everything.", ttable(["Partner", "Name in API logs", "Lines", "Payout", "🔴 Wrong", "Wrong %", "🟠 To check", "Over-calculated", "Biggest pattern"], L.map(function (p) {
+    return box("🤝 Partner comparison", "Payout, fraud (wrong payout), suspected fraud and what to recover per partner. Tap a partner to filter everything.", ttable(["Partner", "Name in API logs", "Lines", "Payout", "🔴 Fraud", "Fraud %", "🟠 Suspected", "Suspected %", "🟡 Data issue", "Over-calculated", "Avg risk", "Biggest fraud pattern"], L.map(function (p) {
       var best = null; A.flags.forEach(function (f) { var v = A.PF.get(p.k + "|" + PF_BIT[f.k]) || 0; if (f.sev === 3 && v && (!best || v > best[1])) best = [f.name, v]; });
       var mt = R.hasLogs ? (R.pkMatch(p.k) ? "✓ " + esc(R.lp.filter(function (s, i) { return R.lpk[i] && R.lpk[i] === pfPKey(p.name, CFG.alias); }).slice(0, 3).join(", ")) : '<span class="warn2">Not found — set it in ⚙️ Settings</span>') : "—";
-      return ["<b>" + esc(p.name) + "</b>", mt, nI(p.rows), rs(p.pay), '<b class="rd">' + rs(p.wrong) + "</b>", '<span class="hc" style="background:' + heatC(p.wrong / (p.pay || 1), 0.2, "o").bg + '">' + pc1(p.wrong, p.pay) + "</span>", rs(p.check), rs(p.excess), best ? esc(best[0]) + " · " + rs(best[1]) : "—"];
+      return ["<b>" + esc(p.name) + "</b>", mt, V(p.rows), M(p.pay), { h: '<b class="rd">' + rs(p.wrong) + "</b>", v: Math.round(p.wrong), m: 1 }, { h: '<span class="hc" style="background:' + heatC(p.wrong / (p.pay || 1), 0.2, "o").bg + '">' + pc1(p.wrong, p.pay) + "</span>", v: p.pay ? { pct: p.wrong / p.pay } : "" }, M(p.check), P(p.check, p.pay), M(p.data), M(p.excess), V(Math.round(p.risk / (p.rows || 1))), best ? esc(best[0]) + " · " + rs(best[1]) : "—"];
     }), 2, function (k) { return "p:" + L[k].k; }));
   }
   function tGeo() {
     var A = ST.A, R = ST.R, S = A.state.filter(function (s) { return s.rows; }), DL = A.dealer.filter(function (d) { return d.sus; }).slice(0, 60);
     var dn = {}; for (var r = 0; r < R.N && Object.keys(dn).length < 5000; r++) if (R.DNM[r] && !dn[R.DLR[r]]) dn[R.DLR[r]] = R.dict.dname[R.DNM[r]];
-    return '<div class="gd">' + box("🗺️ States", "Tap a state to filter", ttable(["State", "Lines", "Payout", "🔴 Wrong", "Wrong %", "🟠 To check"], S.map(function (s) { return ["<b>" + esc(s.name) + "</b>", nI(s.rows), rs(s.pay), '<b class="rd">' + rs(s.wrong) + "</b>", pc1(s.wrong, s.pay), rs(s.check)]; }), 1, function (k) { return "s:" + S[k].k; }), "w6") +
-      box("🏪 Dealers with suspect lines", "Most wrong payout first (top 60)", ttable(["Dealer", "Lines", "Suspect", "🔴 Wrong", "🟠 To check"], DL.map(function (d) { return ["<b>" + esc(d.name) + "</b>" + (dn[d.k] ? "<small>" + esc(dn[d.k]) + "</small>" : ""), nI(d.rows), nI(d.sus), '<b class="rd">' + rs(d.wrong) + "</b>", rs(d.check)]; }), 1), "w6") +
-      box("📱 Models", "Suspect lines by model", ttable(["Model", "Lines", "Payout", "🔴 Wrong", "Wrong %"], A.model.filter(function (m) { return m.rows; }).slice(0, 30).map(function (m) { return [esc(m.name), nI(m.rows), rs(m.pay), rs(m.wrong), pc1(m.wrong, m.pay)]; }), 1), "w6") + "</div>";
+    return '<div class="gd">' + box("🗺️ States", "Tap a state to filter", ttable(["State", "Lines", "Payout", "🔴 Fraud", "Fraud %", "🟠 Suspected"], S.map(function (s) { return ["<b>" + esc(s.name) + "</b>", V(s.rows), M(s.pay), { h: '<b class="rd">' + rs(s.wrong) + "</b>", v: Math.round(s.wrong), m: 1 }, P(s.wrong, s.pay), M(s.check)]; }), 1, function (k) { return "s:" + S[k].k; }), "w6") +
+      box("🏪 Dealers with suspect lines", "Most fraud first (top 60)", ttable(["Dealer", "Lines", "Suspect lines", "🔴 Fraud", "🟠 Suspected"], DL.map(function (d) { return ["<b>" + esc(d.name) + "</b>" + (dn[d.k] ? "<small>" + esc(dn[d.k]) + "</small>" : ""), V(d.rows), V(d.sus), { h: '<b class="rd">' + rs(d.wrong) + "</b>", v: Math.round(d.wrong), m: 1 }, M(d.check)]; }), 1), "w6") +
+      box("📱 Models", "Fraud and suspected fraud by model", ttable(["Model", "Lines", "Payout", "🔴 Fraud", "Fraud %", "🟠 Suspected"], A.model.filter(function (m) { return m.rows; }).slice(0, 30).map(function (m) { return [esc(m.name), V(m.rows), M(m.pay), M(m.wrong), P(m.wrong, m.pay), M(m.check)]; }), 1), "w6") + "</div>";
   }
   function tChk() {
     var R = ST.R, NM = { tot: "Total vivo", rate: "Subvention rate", orig: "Original txn amount", txn: "Customer txn amount", sub: "Subvention", cb: "Cashback", mf: "Machine fee", pf: "PF", isv: "ISV", icb: "ICB", reb: "Rebate", imei: "IMEI", partner: "Partner", dealer: "Dealer code", dname: "Dealer name", act: "Activation date", state: "State", model: "Model", mop: "MOP", month: "Month", date: "Date", scheme: "Scheme", sno: "S.No" };
@@ -1750,7 +2244,8 @@ var LOGX = (function LXF() {
     var body = '<div class="kpg">' + kpi("IMEI", String(R.IM[r] || "—")) + kpi("Final status", g ? PFE.finName[R.FIN[g]] : "—") + kpi("Paid", cl.length + " time" + (cl.length > 1 ? "s" : ""), rs(cl.reduce(function (a, x) { return a + R.TOT[x]; }, 0))) + "</div>" +
       '<b class="st2">Payouts on this IMEI</b>' + ttable(["", "Month", "Partner", "Dealer", "Model", "Total vivo", "What we found"], cl.map(function (x) { return [sevPill(R.SEV[x]), pfMonLab(R.MON[x]), esc(D.partner[R.PAR[x]]), esc(D.dealer[R.DLR[x]]), esc(D.model[R.MOD[x]]), rsF(R.TOT[x]), PFE.flagsOf(R, x).map(function (f) { return PF_SEVI[f[1]] + " " + esc(f[2]); }).join("<br>") || "—"]; }), 5) +
       '<b class="st2">API calls (oldest first)</b>' + (ev.length ? '<div class="tl2">' + ev.map(function (e) { return '<div class="te ' + (e.ok ? "ok" : "no") + " k" + e.kind + '"><i>' + (e.kind === "Block" ? "🔒" : e.kind === "Release" ? "🔓" : e.kind === "Query" ? "🔎" : "•") + "</i><div><b>" + esc(e.kind) + (e.ok ? " ✓" : " ✕ failed") + "</b> · " + esc(e.time) + "<small>" + esc([e.partner, e.dealer, e.model].filter(Boolean).join(" · ")) + "</small></div></div>"; }).join("") + "</div>" : '<div class="help">No API call for this IMEI in the logs used.</div>');
-    sheet0("🕵️ IMEI " + (R.IM[r] || ""), body, true);
+    sheet0("🕵️ IMEI " + (R.IM[r] || ""), body + '<div class="bar2"><button class="btn sec sm" id="imai">✨ Ask AI about this IMEI</button></div>', true);
+    var ib = document.getElementById("imai"); if (ib) ib.onclick = function () { var o = document.querySelector(".ov2"); if (o) o.remove(); ST.tab = "ai"; ST.aiBox = null; results(); ask("Explain IMEI " + R.IM[r] + ": is this payout fraud, suspected fraud or fine, and why? Walk through its payouts and API calls."); };
   }
   function sheet0(title, html, wide) {
     var o = document.createElement("div"); o.className = "ov2"; o.innerHTML = '<div class="sh2' + (wide ? " w" : "") + '"><div class="shh"><b>' + esc(title) + '</b><button class="ic2" data-x>✕</button></div><div class="shb">' + html + "</div></div>";
@@ -1760,7 +2255,7 @@ var LOGX = (function LXF() {
   function excel() {
     var R = ST.R, A = ST.A, D = R.dict, L = PFE.suspects(R, ST.F, 1), T = A.T, fl = ST.F;
     var filt = [fl.partner >= 0 ? "Partner: " + D.partner[fl.partner] : "", fl.month ? "Month: " + pfMonLab(fl.month) : "", fl.state >= 0 ? "State: " + D.state[fl.state] : "", fl.flag ? "Pattern: " + PF_FLAGS[PF_BIT[fl.flag]][2] : ""].filter(Boolean).join(" · ") || "All";
-    var sum = [["EMI partner payout fraud check"], ["Filters", filt], ["Made", new Date().toLocaleString("en-IN")], [], ["Indicator", "Value"], ["Payout lines checked", T.rows], ["IMEIs", T.imeis], ["Payout checked (₹)", Math.round(T.pay)], ["Wrong payout (₹)", Math.round(T.wrong)], ["Wrong payout %", +(T.wrong / (T.pay || 1) * 100).toFixed(2)], ["Lines with wrong payout", T.sus], ["IMEIs with wrong payout", T.wrongImeis], ["To check (₹)", Math.round(T.check)], ["Over-calculated (₹)", Math.round(T.excess)], ["API log rows used", R.LOGN.rows]];
+    var sum = [["EMI partner payout fraud check"], ["Filters", filt], ["Made", new Date().toLocaleString("en-IN")], [], ["Indicator", "Value"], ["Payout lines checked", T.rows], ["IMEIs", T.imeis], ["Payout checked (₹)", Math.round(T.pay)], ["Fraud — wrong payout (₹)", Math.round(T.wrong)], ["Fraud %", +(T.wrong / (T.pay || 1) * 100).toFixed(2)], ["Fraud lines", T.sus], ["Fraud IMEIs", T.wrongImeis], ["Suspected fraud (₹)", Math.round(T.check)], ["Over-calculated (₹)", Math.round(T.excess)], ["API log rows used", R.LOGN.rows]];
     if (ST.ai && ST.ai.text) sum.push([], ["AI summary & action plan"], [ST.ai.text]);
     var ev = []; L.forEach(function (r) { if (R.SEV[r] === 3 && R.G[r] && ev.length < 300000) PFE.events(R, R.G[r]).forEach(function (e) { ev.push([R.IM[r], e.time, e.kind, e.ok ? "Success" : "Failed", e.partner, e.dealer, e.model]); }); });
     var seen = {}; ev = ev.filter(function (e) { var k = e.join("|"); if (seen[k]) return false; seen[k] = 1; return true; });
@@ -1768,51 +2263,73 @@ var LOGX = (function LXF() {
     var sheets = [
       { name: "Summary", head: ["", ""], n: sum.length, row: function (i) { return sum[i]; } },
       { name: "Patterns", head: ["Severity", "Pattern", "What it means", "Lines", "IMEIs", "Payout (₹)"], n: A.flags.length, row: function (i) { var f = A.flags[i]; return [PF_SEVN[f.sev], f.name, PF_FLAGS[PF_BIT[f.k]][3], f.rows, f.imeis, Math.round(f.amt)]; } },
-      { name: "Partners", head: ["Partner", "Lines", "Payout (₹)", "Wrong (₹)", "Wrong %", "To check (₹)", "Over-calculated (₹)", "Suspect lines"], n: A.partner.length, row: function (i) { var p = A.partner[i]; return [p.name, p.rows, Math.round(p.pay), Math.round(p.wrong), +(p.wrong / (p.pay || 1) * 100).toFixed(2), Math.round(p.check), Math.round(p.excess), p.sus]; } },
-      { name: "Months", head: ["Month", "Lines", "Payout (₹)", "Wrong (₹)", "Wrong %", "To check (₹)"], n: A.month.length, row: function (i) { var m = A.month[i]; return [m.name, m.rows, Math.round(m.pay), Math.round(m.wrong), +(m.wrong / (m.pay || 1) * 100).toFixed(2), Math.round(m.check)]; } },
-      { name: "States", head: ["State", "Lines", "Payout (₹)", "Wrong (₹)", "Wrong %", "To check (₹)"], n: A.state.length, row: function (i) { var m = A.state[i]; return [m.name, m.rows, Math.round(m.pay), Math.round(m.wrong), +(m.wrong / (m.pay || 1) * 100).toFixed(2), Math.round(m.check)]; } },
-      { name: "Dealers", head: ["Dealer", "Lines", "Payout (₹)", "Wrong (₹)", "To check (₹)", "Suspect lines"], n: A.dealer.length, row: function (i) { var m = A.dealer[i]; return [m.name, m.rows, Math.round(m.pay), Math.round(m.wrong), Math.round(m.check), m.sus]; } },
+      { name: "Partners", head: ["Partner", "Lines", "Payout (₹)", "Fraud (₹)", "Fraud %", "Suspected (₹)", "Over-calculated (₹)", "Suspect lines"], n: A.partner.length, row: function (i) { var p = A.partner[i]; return [p.name, p.rows, Math.round(p.pay), Math.round(p.wrong), +(p.wrong / (p.pay || 1) * 100).toFixed(2), Math.round(p.check), Math.round(p.excess), p.sus]; } },
+      { name: "Months", head: ["Month", "Lines", "Payout (₹)", "Fraud (₹)", "Fraud %", "Suspected (₹)"], n: A.month.length, row: function (i) { var m = A.month[i]; return [m.name, m.rows, Math.round(m.pay), Math.round(m.wrong), +(m.wrong / (m.pay || 1) * 100).toFixed(2), Math.round(m.check)]; } },
+      { name: "States", head: ["State", "Lines", "Payout (₹)", "Fraud (₹)", "Fraud %", "Suspected (₹)"], n: A.state.length, row: function (i) { var m = A.state[i]; return [m.name, m.rows, Math.round(m.pay), Math.round(m.wrong), +(m.wrong / (m.pay || 1) * 100).toFixed(2), Math.round(m.check)]; } },
+      { name: "Dealers", head: ["Dealer", "Lines", "Payout (₹)", "Fraud (₹)", "Suspected (₹)", "Suspect lines"], n: A.dealer.length, row: function (i) { var m = A.dealer[i]; return [m.name, m.rows, Math.round(m.pay), Math.round(m.wrong), Math.round(m.check), m.sus]; } },
       { name: "Suspect lines", head: ["Severity", "IMEI", "Partner", "Month", "Dealer code", "State", "Model", "MOP", "Customer amount", "Original amount", "Subvention rate", "Subvention", "Cashback", "Machine fee", "Total vivo", "Over-calculated", "Patterns", "Activation date", "Final API status", "Block time", "Blocked by", "Earlier payout month", "File", "Sheet", "Row"], n: L.length, row: function (i) {
         var r = L[i], a = at(r), P = a[0], k = a[1], bb = R.BLK[r], sh = P.sheets[P.part.sh[k]] || {};
         return [PF_SEVN[R.SEV[r]], R.IM[r] ? String(R.IM[r]) : "", D.partner[R.PAR[r]], pfMonLab(R.MON[r]), D.dealer[R.DLR[r]], D.state[R.STA[r]], D.model[R.MOD[r]], numv("mop", r), numv("txn", r), numv("orig", r), (function () { var v = R.num("rate", r); return isNaN(v) ? "" : +(v * 100).toFixed(3) + "%"; })(), numv("sub", r), numv("cb", r), numv("mf", r), Math.round(R.TOT[r] * 100) / 100, Math.round(R.EXC[r] * 100) / 100, PFE.flagsOf(R, r).map(function (f) { return f[2]; }).join("; "), R.HASA[r] ? (R.ACT[r] > 0 ? new Date(R.ACT[r] * 864e5).toISOString().slice(0, 10) : R.ACT[r] < 0 ? "Activated" : "Not activated") : "", R.G[r] ? PFE.finName[R.FIN[R.G[r]]].replace(/^\W+\s*/, "") : "", bb >= 0 ? LOGX.tstr(R.E.T[bb]) : "", bb >= 0 ? R.lp[R.E.P[bb]] : "", R.PREV[r] >= 0 ? pfMonLab(R.MON[R.PREV[r]]) : "", P.name, sh.name || "", P.part.rn[k]];
       } },
-      { name: "API history (wrong payout)", head: ["IMEI", "Time", "Call", "Result", "Partner", "Dealer", "Model"], n: ev.length, row: function (i) { var e = ev[i]; return [String(e[0])].concat(e.slice(1)); } }
+      { name: "API history (fraud)", head: ["IMEI", "Time", "Call", "Result", "Partner", "Dealer", "Model"], n: ev.length, row: function (i) { var e = ev[i]; return [String(e[0])].concat(e.slice(1)); } }
     ];
     busy("Making the Excel…", 0); xlsxBig(sheets, function (p) { busy("Making the Excel…", p); }).then(function (b) { busy(""); download(b, "EMI_payout_fraud_check_" + new Date(Date.now() + 19800000).toISOString().slice(0, 10) + ".xlsx"); toast("Excel ready · " + nI(L.length) + " suspect lines"); }, function (e) { busy(""); toast("Excel failed: " + (e && e.message || e)); });
   }
   // ---------------- ✨ Ask AI ----------------
-  function aiCtx() {
-    var R = ST.R, A = ST.A, D = R.dict, T = A.T, top = PFE.suspects(R, ST.F, 3).slice(0, 12);
-    return JSON.stringify({ about: "vivo India pays EMI affordability partners (POS, banks, NBFCs) subvention + cashback + machine fee per IMEI. Payout is valid only when the IMEI is really blocked (EMI booked) and stays blocked; the latest successful block/release API call is the final status.",
-      filters: { partner: ST.F.partner >= 0 ? D.partner[ST.F.partner] : "all", month: ST.F.month ? pfMonLab(ST.F.month) : "all", state: ST.F.state >= 0 ? D.state[ST.F.state] : "all", pattern: ST.F.flag || "all" },
-      totals: { lines: T.rows, imeis: T.imeis, payout: Math.round(T.pay), wrongPayout: Math.round(T.wrong), wrongPct: +(T.wrong / (T.pay || 1) * 100).toFixed(2), wrongLines: T.sus, wrongImeis: T.wrongImeis, toCheck: Math.round(T.check), overCalculated: Math.round(T.excess) },
+  // what the AI reads: the totals and every criterion, plus (for the question asked) the IMEIs, partners, states, dealers, models, months and patterns it names, and the box it was asked from
+  function aiCtx(q, boxId) {
+    var R = ST.R, A = ST.A, D = R.dict, T = A.T, NF = PF_FLAGS.length, ql = String(q || "").toLowerCase(), ex = {};
+    var cut = function (o, n) { var s = JSON.stringify(o); return s.length > n ? s.slice(0, n) : s; };
+    var base = { about: "vivo India pays EMI affordability partners (POS, banks, NBFCs) subvention + cashback + machine fee per IMEI. Payout is valid only when the IMEI is really blocked (EMI booked) and stays blocked; the latest successful block/release API call is the final status. Activation is NOT a payout rule: 'Paid, not activated' is info only; activation more than " + CFG.actDays + " days after the block is suspected fraud. Categories: Fraud (wrong payout) = sev 3, Suspected fraud = sev 2, Data issue = sev 1. Risk score per line: 40 per fraud pattern, 20 per suspected, 5 per data issue (max 100).",
+      filters: { partner: ST.F.partner >= 0 ? D.partner[ST.F.partner] : "all", month: ST.F.month ? pfMonLab(ST.F.month) : "all", state: ST.F.state >= 0 ? D.state[ST.F.state] : "all", pattern: ST.F.flag ? PF_FLAGS[PF_BIT[ST.F.flag]][2] : "all" },
+      totals: { lines: T.rows, imeis: T.imeis, payout: Math.round(T.pay), fraud: Math.round(T.wrong), fraudPct: +(T.wrong / (T.pay || 1) * 100).toFixed(2), fraudLines: T.sus, fraudImeis: T.wrongImeis, suspected: Math.round(T.check), suspectedLines: T.susCheck, dataIssue: Math.round(T.dataAmt), overCalculated: Math.round(T.excess), paidNotActivatedInfo: T.info, avgRisk: +(T.risk / (T.rows || 1)).toFixed(1) },
       logs: { rows: R.LOGN.rows, from: R.LOGN.tmin ? LOGX.tstr(R.LOGN.tmin).slice(0, 10) : "", to: R.LOGN.tmax ? LOGX.tstr(R.LOGN.tmax).slice(0, 10) : "", monthCoverage: R.months.filter(Boolean).map(function (m) { return pfMonLab(m) + " " + Math.round(R.cover(m) * 100) + "%"; }) },
-      patterns: A.flags.filter(function (f) { return f.rows; }).map(function (f) { return { pattern: f.name, severity: PF_SEVN[f.sev], lines: f.rows, imeis: f.imeis, payout: Math.round(f.amt) }; }),
-      partners: A.partner.slice(0, 12).map(function (p) { return { partner: p.name, payout: Math.round(p.pay), wrong: Math.round(p.wrong), wrongPct: +(p.wrong / (p.pay || 1) * 100).toFixed(2), toCheck: Math.round(p.check) }; }),
-      months: A.month.map(function (m) { return { month: m.name, payout: Math.round(m.pay), wrong: Math.round(m.wrong) }; }),
-      states: A.state.slice(0, 12).map(function (s) { return { state: s.name, wrong: Math.round(s.wrong), toCheck: Math.round(s.check) }; }),
-      dealers: A.dealer.filter(function (d) { return d.wrong; }).slice(0, 10).map(function (d) { return { dealer: d.name, wrong: Math.round(d.wrong), suspectLines: d.sus }; }),
-      finalStatusOfPaidImeis: { blocked: A.fin[2], released: A.fin[3], blockFailed: A.fin[4], queryOnly: A.fin[5], noLog: A.fin[0] },
-      examples: top.map(function (r) { return { imei: String(R.IM[r]), partner: D.partner[R.PAR[r]], month: pfMonLab(R.MON[r]), total: Math.round(R.TOT[r]), found: PFE.flagsOf(R, r).map(function (f) { return f[2]; }) }; }) }).slice(0, 12000);
+      patterns: A.flags.map(function (f, b) { if (!f.rows) return null; var tp = A.partner.map(function (p) { return [p.name, A.PF.get(p.k + "|" + b) || 0]; }).filter(function (x) { return x[1]; }).sort(function (x, y) { return y[1] - x[1]; }).slice(0, 3); return { pattern: f.name, category: PF_SEVN[f.sev], meaning: PF_FLAGS[b][3], lines: f.rows, imeis: f.imeis, payout: Math.round(f.amt), topPartners: tp.map(function (x) { return x[0] + " " + Math.round(x[1]); }) }; }).filter(Boolean),
+      partners: A.partner.slice(0, 15).map(function (p) { return { partner: p.name, lines: p.rows, payout: Math.round(p.pay), fraud: Math.round(p.wrong), fraudPct: +(p.wrong / (p.pay || 1) * 100).toFixed(2), suspected: Math.round(p.check), dataIssue: Math.round(p.data), avgRisk: +(p.risk / (p.rows || 1)).toFixed(1) }; }),
+      months: A.month.map(function (m) { return { month: m.name, payout: Math.round(m.pay), fraud: Math.round(m.wrong), suspected: Math.round(m.check) }; }),
+      states: A.state.slice(0, 12).map(function (s) { return { state: s.name, fraud: Math.round(s.wrong), suspected: Math.round(s.check) }; }),
+      dealers: A.dealer.filter(function (d) { return d.wrong + d.check; }).slice(0, 12).map(function (d) { return { dealer: d.name, lines: d.rows, fraud: Math.round(d.wrong), suspected: Math.round(d.check), avgRisk: +(d.risk / (d.rows || 1)).toFixed(1) }; }),
+      models: A.model.filter(function (m) { return m.wrong + m.check; }).slice(0, 8).map(function (m) { return { model: m.name, fraud: Math.round(m.wrong), suspected: Math.round(m.check) }; }),
+      activationAfterBlock: A.act.filter(function (x) { return x.rows; }).map(function (x) { return { group: x.name, lines: x.rows, payout: Math.round(x.pay), fraud: Math.round(x.wrong), suspected: Math.round(x.check) }; }),
+      riskBands: A.rb.map(function (x) { return { band: x.name, lines: x.rows, payout: Math.round(x.pay) }; }),
+      finalStatusOfPaidImeis: { blocked: A.fin[2], released: A.fin[3], blockFailed: A.fin[4], queryOnly: A.fin[5], noLog: A.fin[0] } };
+    // the IMEIs in the question: every payout and every API call
+    var ims = (String(q || "").match(/\d{14,17}/g) || []).slice(0, 5);
+    if (ims.length) ex.imeis = ims.map(function (s) { var g = R.find(+s); if (!g) return { imei: s, found: "not in the payout files" }; var cl = PFE.claims(R, g); return { imei: s, finalStatus: PFE.finName[R.FIN[g]], payouts: cl.map(function (x) { return { month: pfMonLab(R.MON[x]), partner: D.partner[R.PAR[x]], dealer: D.dealer[R.DLR[x]], model: D.model[R.MOD[x]], total: Math.round(R.TOT[x]), category: PF_CAT[R.SEV[x]], risk: R.RSK[x], found: PFE.flagsOf(R, x).map(function (f) { return f[2]; }), activation: PF_ABK[R.ABK[x]] }; }), apiCalls: PFE.events(R, g).slice(0, 40).map(function (e) { return e.time + " " + e.kind + (e.ok ? " ok" : " failed") + " · " + e.partner + " · " + e.dealer; }) }; });
+    // names in the question: partners, states, dealers, models, months → their split by pattern
+    var named = function (dict, field, L, byFlag) { var out = []; dict.forEach(function (n, k) { if (!k || !n || n.length < 3) return; if (ql.indexOf(String(n).toLowerCase()) < 0) return; var o = L.filter(function (x) { return x.k === k; })[0]; if (!o) return; out.push({ name: n, lines: o.rows, payout: Math.round(o.pay), fraud: Math.round(o.wrong), suspected: Math.round(o.check), byPattern: byFlag ? byFlag(k) : undefined }); }); return out.slice(0, 4); };
+    var flagSplit = function (M, k) { var o = {}; for (var b = 0; b < NF; b++) { var v = M.get(k + "|" + b); if (v) o[PF_FLAGS[b][2]] = Math.round(v); } return o; };
+    var np = named(D.partner, "partner", A.partner, function (k) { return flagSplit(A.PF, k); }), ns = named(D.state, "state", A.state, function (k) { return flagSplit(A.SF, k); }), nd = named(D.dealer, "dealer", A.dealer), nm = named(D.model, "model", A.model, function (k) { return flagSplit(A.MOF, k); });
+    if (np.length) ex.partnersAsked = np; if (ns.length) ex.statesAsked = ns; if (nd.length) ex.dealersAsked = nd; if (nm.length) ex.modelsAsked = nm;
+    // patterns named (by words of their name or key) → 12 example lines with their API calls
+    var fl = PF_FLAGS.map(function (f, b) { var w = f[2].toLowerCase().replace(/[()]/g, "").split(/[^a-z0-9]+/).filter(function (x) { return x.length > 3 && !/payout|after|before|month|lines|from|with/.test(x); }); var hit = ql.indexOf(f[0].toLowerCase()) >= 0 || (w.length && w.filter(function (x) { return ql.indexOf(x) >= 0; }).length >= Math.min(2, w.length)); return hit && A.flags[b].rows ? b : -1; }).filter(function (b) { return b >= 0; }).slice(0, 3);
+    if (!fl.length && /suspect|case|example|scenario|imei/.test(ql)) fl = A.flags.map(function (f, b) { return [b, f.amt]; }).filter(function (x) { return x[1]; }).sort(function (x, y) { return y[1] - x[1]; }).slice(0, 2).map(function (x) { return x[0]; });
+    if (fl.length) ex.patternExamples = fl.map(function (b) { return { pattern: PF_FLAGS[b][2], examples: PFE.suspects(R, Object.assign({}, ST.F, { flag: PF_FLAGS[b][0] }), 0).slice(0, 12).map(function (r) { return { imei: String(R.IM[r]), partner: D.partner[R.PAR[r]], month: pfMonLab(R.MON[r]), dealer: D.dealer[R.DLR[r]], total: Math.round(R.TOT[r]), found: PFE.flagsOf(R, r).map(function (f) { return f[2]; }), calls: R.G[r] ? PFE.events(R, R.G[r]).slice(-6).map(function (e) { return e.time.slice(0, 16) + " " + e.kind + (e.ok ? "" : " failed"); }) : [] }; }) }; });
+    if (boxId && boxId.tables) ex.tableAskedAbout = { title: boxId.title, note: boxId.sub, tables: boxId.tables.map(function (t) { return { head: t.head, rows: t.rows.slice(0, 40).map(function (r) { return r.map(function (v) { return v && typeof v === "object" && "pct" in v ? (v.pct * 100).toFixed(1) + "%" : typeof v === "number" ? Math.round(v * 100) / 100 : v; }); }) }; }) };
+    var exs = Object.keys(ex).length ? cut(ex, 16000) : "";
+    return cut(base, 30000 - exs.length) + (exs ? "\nFOR THIS QUESTION: " + exs : "");
   }
   function localPlan() {
     var A = ST.A, T = A.T, f = A.flags.filter(function (x) { return x.sev === 3 && x.rows; }).sort(function (a, b) { return b.amt - a.amt; }), p = A.partner.filter(function (x) { return x.wrong; });
     return "**Summary:** " + verdictLine(A) + ". " + rs(T.check) + " more needs a check.\n\n**Biggest patterns**\n" + f.slice(0, 4).map(function (x) { return "- " + x.name + ": " + nI(x.imeis) + " IMEIs, " + rs(x.amt); }).join("\n") + "\n\n**Recover first from**\n" + p.slice(0, 3).map(function (x) { return "- " + x.name + ": " + rs(x.wrong) + " (" + pc1(x.wrong, x.pay) + " of its payout)"; }).join("\n") +
-      "\n\n**Action plan**\n1. Send each partner its list of wrong-payout IMEIs (⬇ Excel → Suspect lines) and adjust it in the next settlement.\n2. Before every settlement, pay only IMEIs whose latest successful API call is a block, and pay each IMEI once.\n3. Ask partners to explain releases right after month-end, and re-blocks of the same IMEI.\n4. Correct the over-calculated cashback / subvention / machine-fee lines with the reconciliation team.";
+      "\n\n**Action plan**\n1. Send each partner its list of fraud (wrong-payout) IMEIs (⬇ Excel → Suspect lines) and adjust it in the next settlement.\n2. Before every settlement, pay only IMEIs whose latest successful API call is a block, and pay each IMEI once.\n3. Ask partners to explain releases right after month-end, and re-blocks of the same IMEI.\n4. Correct the over-calculated cashback / subvention / machine-fee lines with the reconciliation team.";
   }
   function aiPlan() {
     ST.ai = { wait: 1 }; if ($("aic")) $("aic").innerHTML = '<div class="bh"><div><h3>✨ AI summary & action plan</h3></div></div>' + aiCard();
-    api({ action: "ai-ask", question: "You are vivo India's Business Innovation analyst. From these EMI partner payout fraud check results, write for vivo management: 1) a 2-sentence summary with the wrong payout amount and %, 2) the 3-4 biggest fraud patterns and what each means (fraud, partner system gap or reconciliation mistake), 3) which partners, months, states and dealers to act on first with amounts, 4) a numbered action plan: recovery from partners, controls before the next settlement, API / vWork checks, and who owns each step. Short bullet points, ₹ in Indian format, only numbers from the data.", context: aiCtx(), history: [] })
+    api({ action: "ai-ask", question: "You are vivo India's Business Innovation analyst. From these EMI partner payout fraud check results, write for vivo management: 1) a 2-sentence summary with the fraud (wrong payout) amount and %, and the suspected fraud amount, 2) the 3-4 biggest fraud and suspected-fraud patterns and what each means (fraud, partner system gap or reconciliation mistake), 3) which partners, months, states and dealers to act on first with amounts, 4) a numbered action plan: recovery from partners, controls before the next settlement, API / vWork checks, and who owns each step. Activation is not a payout rule (only very late activation is suspected). Short bullet points, ₹ in Indian format, only numbers from the data.", context: aiCtx("summary action plan"), history: [], ctxMax: 36000 })
       .then(function (r) { ST.ai = r && r.ok && r.text ? { text: r.text } : { text: localPlan(), local: 1 }; }, function () { ST.ai = { text: localPlan(), local: 1 }; })
       .then(function () { if (ST.tab === "ov") results(); });
   }
   function tAi() {
-    var Q = ["Make an action plan to recover the wrong payout", "Which partner looks like deliberate fraud and why?", "Explain the block → unblock → re-block cases", "What controls stop this before the next settlement?", "Write an email to the partner with these findings"];
-    return '<div class="bx ai"><div class="bh"><div><h3>✨ Ask AI about these results</h3><p>The AI sees the totals, patterns, partners, months, states, dealers and the top suspect IMEIs of the current filters.</p></div></div><div id="aih">' + (ST.chat.length ? ST.chat.map(function (m) { return '<div class="msg ' + m.role + '">' + (m.role === "user" ? esc(m.content) : md(m.content)) + "</div>"; }).join("") : '<div class="ex">' + Q.map(function (q) { return '<button data-q="' + esc(q) + '">' + esc(q) + "</button>"; }).join("") + "</div>") + (ST.chatWait ? '<div class="msg assistant"><span class="dots">Thinking</span></div>' : "") + '</div><div class="smr sm1"><input id="aiq" placeholder="Ask anything about these payouts…"><button class="btn pri sm" id="aisend">Send</button></div></div>';
+    var A = ST.A, D = ST.R.dict, f3 = A.flags.map(function (f, b) { return [f, b]; }).filter(function (x) { return x[0].rows && x[0].sev >= 2; }).sort(function (x, y) { return y[0].amt - x[0].amt; }).slice(0, 3), tp = A.partner.filter(function (p) { return p.wrong; })[0], td = A.dealer.filter(function (d) { return d.wrong; })[0];
+    var Q = ["Make an action plan to recover the fraud (wrong payout)", "Which partner looks like deliberate fraud and why?"].concat(f3.map(function (x) { return "Explain the " + nI(x[0].rows) + " “" + x[0].name + "” cases with examples"; })).concat([tp ? "What should we do with " + tp.name + "? Show its patterns" : "", td ? "Why is dealer " + td.name + " risky?" : "", "Compare partners by fraud % and suspected fraud %", "Is very late activation concentrated in some dealers or models?", "Which IMEIs show block → unblock → re-block?", "What controls stop this before the next settlement?", tp ? "Write an email to " + tp.name + " with these findings" : "Write an email to the partners with these findings"]).filter(Boolean);
+    var bx = ST.aiBox;
+    return '<div class="bx ai"><div class="bh"><div><h3>✨ Ask AI about these results</h3><p>Ask about any criterion, scenario, partner, dealer, state, model or IMEI (type the 15 digits). The AI sees the totals, every pattern, the splits, the activation and risk analysis and — for your question — the matching suspect cases and their API calls.</p></div></div>' + (bx ? '<div class="help">📌 Asking about: <b>' + esc(bx.title) + '</b> <button class="lk" id="aibx">✕ not this table</button></div>' : "") + '<div id="aih">' + (ST.chat.length ? ST.chat.map(function (m) { return '<div class="msg ' + m.role + '">' + (m.role === "user" ? esc(m.content) : md(m.content)) + "</div>"; }).join("") : "") + (ST.chatWait ? '<div class="msg assistant"><span class="dots">Thinking</span></div>' : "") + '</div><div class="ex">' + (bx ? ["Explain this table: what stands out?", "Which rows here need action first, and why?", "Turn this table into 3 findings for management"] : Q).map(function (q) { return '<button data-q="' + esc(q) + '">' + esc(q) + "</button>"; }).join("") + '</div><div class="smr sm1"><input id="aiq" placeholder="Ask anything about these payouts…"><button class="btn pri sm" id="aisend">Send</button>' + (ST.chat.length ? '<button class="btn ghost sm" id="aiclr">Clear</button>' : "") + "</div></div>";
   }
   function ask(q) {
-    if (ST.chatWait) return; ST.chat.push({ role: "user", content: q }); ST.chatWait = 1; if (ST.tab === "ai") results();
-    api({ action: "ai-ask", question: "You are vivo India's BI analyst for EMI partner payouts (subvention, cashback, machine fee per IMEI). Answer using only the data given; be concrete, short, ₹ in Indian format.\n\nQuestion: " + q, context: aiCtx(), history: ST.chat.slice(-7, -1) })
+    if (ST.chatWait) return; var boxId = ST.aiBox || null; ST.chat.push({ role: "user", content: q }); ST.chatWait = 1; if (ST.tab === "ai") results();
+    var hist = []; for (var i = 0; i + 1 < ST.chat.length - 1; i++) if (ST.chat[i].role === "user" && ST.chat[i + 1].role === "assistant") hist.push({ q: ST.chat[i].content, a: ST.chat[i + 1].content });
+    api({ action: "ai-ask", question: "You are vivo India's BI analyst for EMI partner payouts (subvention, cashback, machine fee per IMEI). Answer using only the data given. Be concrete and short, use bullet points, ₹ in Indian format. Say which category (fraud, suspected fraud, data issue, info) a case falls in and why. If the data doesn't show something, say so.\n\nQuestion: " + q, context: aiCtx(q, boxId), history: hist.slice(-5), ctxMax: 36000 })
       .then(function (r) { ST.chat.push({ role: "assistant", content: r && r.ok && r.text ? r.text : (r && r.error) || "The AI is busy — try again in a minute." }); }, function () { ST.chat.push({ role: "assistant", content: "No connection — try again." }); })
       .then(function () { ST.chatWait = 0; if (ST.tab === "ai") { results(); var h = $("aih"); if (h) h.lastElementChild && h.lastElementChild.scrollIntoView({ block: "nearest" }); } });
   }
