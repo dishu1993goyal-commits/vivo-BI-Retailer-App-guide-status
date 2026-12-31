@@ -7407,7 +7407,7 @@ export const LINK_CATALOG = {
 "feats": [
 [
 "back",
-"← Back to the results"
+"← Back to the results (back)"
 ],
 [
 "addp",
@@ -7446,6 +7446,10 @@ export const LINK_CATALOG = {
 "＋ Files"
 ],
 [
+"hbtn",
+"🕘 History"
+],
+[
 "aifab",
 "✨ Ask AI"
 ],
@@ -7464,6 +7468,18 @@ export const LINK_CATALOG = {
 [
 "imlive",
 "🔎 Check it live in Product permissions"
+],
+[
+"hall",
+"See all"
+],
+[
+"hback",
+"← Back to the results — after “See all”"
+],
+[
+"hnew",
+"＋ New check"
 ],
 [
 "aibx",

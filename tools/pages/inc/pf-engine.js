@@ -135,7 +135,7 @@
       if (prog) prog("Checking every payout line…");
       var FL = R.FL = new Uint32Array(N), SEV = R.SEV = new Uint8Array(N), ALAG = R.ALAG = new Int32Array(N).fill(-99999), ABK = R.ABK = new Uint8Array(N), RSK = R.RSK = new Uint8Array(N), EXC = R.EXC = new Float32Array(N), BLK = R.BLK = new Int32Array(N).fill(-1), FIN = R.FIN = new Uint8Array(K), PREV = R.PREV = new Int32Array(N).fill(-1);
       var pkey = new Map(), PK = function (p) { var k = pkey.get(p); if (k === undefined) { k = pfPKey(D.partner[p], cfg.alias); pkey.set(p, k); } return k; }, lpk = LP.map(function (s) { return pfPKey(s, cfg.alias); }), lset = {}; lpk.forEach(function (k, i) { if (k && !lnon(i)) lset[k] = 1; });
-      R.pkMatch = function (p) { return !!lset[PK(p)]; }; R.lpk = lpk;
+      R.pkMatch = function (p) { return !!lset[PK(p)]; }; R.lpk = lpk; R.lsetK = Object.keys(lset); R.lnonA = LP.map(function (_, i) { return lnon(i); });
       var setF = function (r, k) { var b = PF_BIT[k]; FL[r] |= 1 << b; var s = PF_FLAGS[b][1]; if (s > SEV[r]) SEV[r] = s; };
       var actF = INP.act, aFind = actF ? function (v) { var A = actF.im, lo = 0, hi = A.length - 1; while (lo <= hi) { var m = (lo + hi) >> 1; if (A[m] === v) return m; if (A[m] < v) lo = m + 1; else hi = m - 1; } return -1; } : null;
       var anyLogs = R.hasLogs, FINL = R.FINL = new Uint8Array(N), LST = R.LST = new Int32Array(N).fill(-1), PUSE = R.PUSE = new Uint8Array(N);
@@ -259,6 +259,18 @@
       var N = R.N, fp = F.partner >= 0 ? F.partner : -1, fm = F.month || 0, fs = F.state >= 0 ? F.state : -1, fl = F.flag ? PF_BIT[F.flag] : -1, L = [], ms = minSev || 2;
       for (var r = 0; r < N; r++) { if (R.SEV[r] < ms && !(fl >= 0 && (R.FL[r] & (1 << fl)))) continue; if ((fp >= 0 && R.PAR[r] !== fp) || (fm && R.MON[r] !== fm) || (fs >= 0 && R.STA[r] !== fs) || (fl >= 0 && !(R.FL[r] & (1 << fl)))) continue; L.push(r); }
       return L.sort(function (a, b) { return R.SEV[b] - R.SEV[a] || R.TOT[b] - R.TOT[a]; });
+    },
+    // a check reopened from 🕘 history: put back the look-up functions that build() made
+    revive: function (R) {
+      var parts = R.parts, U = R.U, K = R.K, lset = {}; (R.lsetK || []).forEach(function (k) { lset[k] = 1; }); var alias = (R.cfg && R.cfg.alias) || {}, pk = new Map();
+      R.at = function (r) { for (var j = parts.length - 1; j >= 0; j--) if (r >= parts[j].off) return [parts[j], r - parts[j].off]; return null; };
+      R.num = function (k, r) { var a = R.at(r), x = a && a[0].part.N[k]; return x ? x[a[1]] : NaN; };
+      R.find = function (v) { var lo = 1, hi = K - 1; while (lo <= hi) { var m = (lo + hi) >> 1, x = U[m]; if (x === v) return m; if (x < v) lo = m + 1; else hi = m - 1; } return 0; };
+      var MS = function (m) { return LOGX.secs(Math.floor(m / 100) + "-" + ("0" + m % 100).slice(-2) + "-01 00:00:00"); }, DAYC = R.logDays || new Map(), covC = new Map();
+      R.cover = function (m) { if (!m || !R.hasLogs) return R.hasLogs ? 1 : 0; var c = covC.get(m); if (c != null) return c; var a = Math.floor(MS(m) / 86400) - 7, b = Math.floor(MS(pfNextMon(m)) / 86400), h = 0; for (var d = a; d < b; d++) if (DAYC.get(d)) h++; c = h / (b - a); covC.set(m, c); return c; };
+      R.pkMatch = function (p) { var k = pk.get(p); if (k === undefined) { k = pfPKey(R.dict.partner[p], alias); pk.set(p, k); } return !!lset[k]; };
+      var LN = R.lnonA || []; R.lnon = function (p) { return LN[p] || 0; };
+      return R;
     },
     flagsOf: function (R, r) { var f = R.FL[r], o = []; for (var b = 0; b < PF_FLAGS.length; b++) if (f & (1 << b)) o.push(PF_FLAGS[b]); return o.sort(function (a, b) { return b[1] - a[1]; }); },
     finName: ["No API log by this partner", "Other calls only", "🔒 Blocked", "🔓 Released", "❌ Block failed", "🔎 Query only", "🔁 Blocked by another partner"],

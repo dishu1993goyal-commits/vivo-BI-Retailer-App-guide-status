@@ -235,6 +235,7 @@ svg.cv{display:block;width:100%;height:auto}svg.cv .gr{stroke:#E6E9F2}svg.cv .xl
 .aifab{position:fixed;right:16px;bottom:18px;z-index:40;border:0;border-radius:99px;padding:12px 18px;background:linear-gradient(135deg,#6a4ce2,#9E1F2E);color:#fff;font:700 14px inherit;box-shadow:0 6px 18px rgba(60,30,120,.35);cursor:pointer}
 .xpm{display:grid;gap:8px}.xpb{display:flex;gap:12px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:11px 12px;cursor:pointer;color:inherit;font:inherit}.xpb:hover{background:#F6F8FD}.xpb i{font-style:normal;font-size:22px}.xpb b{display:block;font-size:14px}.xpb small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
 .xall{background:var(--bg,#F3F4FA);padding:16px}.xhd h1{margin:0 0 4px;font-size:22px}.xhd p{margin:0;color:var(--mut);font-size:13px}.xsec h2{font-size:18px;margin:22px 2px 10px}
+.hr2{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}.hr2>div:first-child{flex:1;min-width:0}.hr2 b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hr2 small{display:block;color:var(--mut);font-size:12px;margin-top:2px}.hk{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;font-size:12.5px}.hk i{font-style:normal;color:var(--ink2)}.hk i.r{color:#dc3c3d;font-weight:700}.hk i.a{color:#c9561c;font-weight:700}.hk i.m{background:#FFF4E5;color:#6B4300;border-radius:6px;padding:0 6px}.hb{display:flex;gap:6px;align-items:center}.hbn{margin:8px 0 0}
 .msg{border-radius:14px;padding:10px 12px;margin:8px 0;font-size:14px;line-height:1.55;max-width:92%}.msg.user{background:#9E1F2E;color:#fff;margin-left:auto}.msg.assistant{background:#F6F8FD}.dots:after{content:"…"}
 .tipx{position:fixed;z-index:90;display:none;pointer-events:none;background:#12182E;color:#fff;border-radius:10px;padding:8px 11px;font:12.6px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;white-space:pre-line;max-width:280px;box-shadow:0 8px 26px rgba(0,0,0,.3)}
 @media print{.hero,.fbar,.bar2,.go,.pager,.smr{display:none!important}.bx,.hero2{break-inside:avoid;box-shadow:none}}
@@ -1285,6 +1286,72 @@ var LOGX = (function LXF() {
     return { S: S, col: col, write: write, ref: function (c, r, abs) { return abs ? "$" + col(c) + "$" + r : col(c) + r; } };
   })();
 
+  // ================= 🕘 history reports: every check is kept on this device (the newest 20), so a past check opens again with every tab, filter, export and Ask AI =================
+  // IndexedDB "pf-hist": "m:<id>" = the summary (always kept), "d:<id>" = the whole result, packed (typed arrays + gzip). When the space for whole results (HIST_BYTES)
+  // runs out, the oldest checks keep only their summary.
+  var PFH = (function () {
+    var KEEP = 20, HIST_BYTES = 450 * 1048576;
+    var db = null, open = function () { if (db) return db; db = new Promise(function (ok) { try { var q = indexedDB.open("pf-hist", 1); q.onupgradeneeded = function () { q.result.createObjectStore("s"); }; q.onsuccess = function () { ok(q.result); }; q.onerror = function () { ok(null); }; q.onblocked = function () { ok(null); }; } catch (e) { ok(null); } }); return db; };
+    var tx = function (mode, fn) { return open().then(function (d) { if (!d) return null; return new Promise(function (ok) { try { var t = d.transaction("s", mode), st = t.objectStore("s"), out = fn(st); t.oncomplete = function () { ok(out && out.result !== undefined ? out.result : true); }; t.onerror = t.onabort = function () { ok(null); }; } catch (e) { ok(null); } }); }); };
+    var get = function (k) { return tx("readonly", function (st) { return st.get(k); }); }, put = function (k, v) { return tx("readwrite", function (st) { st.put(v, k); }); }, del = function (k) { return tx("readwrite", function (st) { st.delete(k); }); };
+    var list = function () { return tx("readonly", function (st) { return st.getAll(IDBKeyRange.bound("m:", "m:\uffff")); }).then(function (L) { return (L || []).sort(function (a, b) { return b.at - a.at; }); }); };
+    // ---- pack: any object → JSON with typed arrays moved into one binary part; functions are dropped (PFE.revive puts them back)
+    var TA = { Float64Array: Float64Array, Float32Array: Float32Array, Int32Array: Int32Array, Uint32Array: Uint32Array, Uint16Array: Uint16Array, Int16Array: Int16Array, Uint8Array: Uint8Array, Int8Array: Int8Array };
+    function pack(obj) {
+      var bufs = [], off = 0, seen = new Map();
+      var walk = function (v) {
+        if (v == null || typeof v !== "object") return typeof v === "function" ? undefined : v;
+        if (ArrayBuffer.isView(v)) { if (seen.has(v)) return seen.get(v); var al = (8 - off % 8) % 8; if (al) { bufs.push(new Uint8Array(al)); off += al; } var o = { $t: v.constructor.name, o: off, n: v.length }; bufs.push(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)); off += v.byteLength; seen.set(v, o); return o; }
+        if (v instanceof Map) { var E = []; v.forEach(function (x, k) { E.push([k, walk(x)]); }); return { $m: E }; }
+        if (Array.isArray(v)) return v.map(walk);
+        var o2 = {}; for (var k in v) { if (!Object.prototype.hasOwnProperty.call(v, k)) continue; var w = walk(v[k]); if (w !== undefined) o2[k] = w; } return o2;
+      };
+      var head = new TextEncoder().encode(JSON.stringify(walk(obj))), hl = new Uint8Array(8); new DataView(hl.buffer).setFloat64(0, head.length, true);
+      var pad = new Uint8Array((8 - head.length % 8) % 8);
+      return new Blob([hl, head, pad].concat(bufs));
+    }
+    function unpack(buf) {
+      var hl = new DataView(buf, 0, 8).getFloat64(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, hl))), base = 8 + hl + (8 - hl % 8) % 8;
+      var back = function (v) {
+        if (v == null || typeof v !== "object") return v;
+        if (v.$t) { var C = TA[v.$t]; return new C(buf.slice(base + v.o, base + v.o + v.n * C.BYTES_PER_ELEMENT)); }
+        if (v.$m) { var M = new Map(); v.$m.forEach(function (e) { M.set(e[0], back(e[1])); }); return M; }
+        if (Array.isArray(v)) return v.map(back);
+        for (var k in v) v[k] = back(v[k]); return v;
+      };
+      return back(head);
+    }
+    var gz = function (b) { return new Response(b.stream().pipeThrough(new CompressionStream("gzip"))).blob(); };
+    var ungz = function (b) { return new Response(b.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); };
+    // ---- what is kept of a check: R without the pieces that only the reading needed
+    function slimR(R) {
+      var o = {}; for (var k in R) if (typeof R[k] !== "function" && k !== "parts" && k !== "E") o[k] = R[k];
+      o.E = R.E; o.parts = R.parts.map(function (P) { var p = P.part; return { name: P.name, size: P.size, secs: P.secs, off: P.off, sheets: P.sheets.map(function (s) { var c = {}; for (var k in s) if (k !== "rowsData") c[k] = s[k]; return c; }), part: { n: p.n, rn: p.rn, sh: p.sh, N: p.N, badEg: p.badEg } }; });
+      return o;
+    }
+    function summary(R, A, meta) {
+      var D = R.dict, L = PFE.suspects(R, {}, 2).slice(0, 200);
+      return Object.assign({ T: A.T, fin: A.fin, flags: A.flags.filter(function (f) { return f.rows; }).map(function (f) { return { k: f.k, sev: f.sev, name: f.name, rows: f.rows, imeis: f.imeis, amt: f.amt }; }),
+        partners: A.partner.slice(0, 25).map(function (p) { return { name: p.name, rows: p.rows, pay: p.pay, wrong: p.wrong, check: p.check }; }), months: A.month.map(function (m) { return { name: m.name, rows: m.rows, pay: m.pay, wrong: m.wrong, check: m.check }; }),
+        top: L.map(function (r) { return [String(R.IM[r] || ""), D.partner[R.PAR[r]], pfMonLab(R.MON[r]), Math.round(R.TOT[r]), PF_CAT[R.SEV[r]], PFE.flagsOf(R, r).map(function (f) { return f[2]; }).join("; "), PFE.finName[R.FINL[r]]]; }) }, meta);
+    }
+    // ---- save a finished check; the oldest beyond 20 go; whole results beyond the space keep only their summary
+    function save(R, meta) {
+      var id = "h" + Date.now().toString(36), A = PFE.agg(R, {}), M = summary(R, A, Object.assign({ id: id, at: Date.now(), full: 0, bytes: 0 }, meta));
+      return put("m:" + id, M).then(function () { return gz(pack(slimR(R))); }).then(function (b) { return put("d:" + id, b).then(function (ok) { if (ok) { M.full = 1; M.bytes = b.size; return put("m:" + id, M); } }); }).then(trim).then(function () { return M; });
+    }
+    function trim() {
+      return list().then(function (L) {
+        var jobs = [], used = 0; L.forEach(function (m, i) { if (i >= KEEP) { jobs.push(del("m:" + m.id), del("d:" + m.id)); return; } if (!m.full) return; used += m.bytes || 0; if (used > HIST_BYTES && i > 0) { m.full = 0; m.dropped = 1; jobs.push(del("d:" + m.id), put("m:" + m.id, m)); } });
+        return Promise.all(jobs);
+      });
+    }
+    function load(id) { return get("d:" + id).then(function (b) { if (!b) throw new Error("Only the summary of this check is kept on this device."); return ungz(b); }).then(function (buf) { return PFE.revive(unpack(buf)); }); }
+    function note(id, patch) { return get("m:" + id).then(function (m) { if (!m) return; Object.assign(m, patch); return put("m:" + id, m); }); }
+    function remove(id) { return Promise.all([del("m:" + id), del("d:" + id)]); }
+    return { list: list, save: save, load: load, note: note, remove: remove, KEEP: KEEP };
+  })();
+
   // ================= 🔎 the checks: every payout line against the IMEI's block / release history (latest successful call = final status) =================
   var PF_FLAGS = [   // key, severity (3 fraud: wrong payout · 2 suspected fraud · 1 data issue · 0 info, not counted), short name, what it means
     ["NOBLOCK", 3, "Never blocked", "Payout claimed, but the paid partner has no successful block of this IMEI in the API logs."],
@@ -1422,7 +1489,7 @@ var LOGX = (function LXF() {
       if (prog) prog("Checking every payout line…");
       var FL = R.FL = new Uint32Array(N), SEV = R.SEV = new Uint8Array(N), ALAG = R.ALAG = new Int32Array(N).fill(-99999), ABK = R.ABK = new Uint8Array(N), RSK = R.RSK = new Uint8Array(N), EXC = R.EXC = new Float32Array(N), BLK = R.BLK = new Int32Array(N).fill(-1), FIN = R.FIN = new Uint8Array(K), PREV = R.PREV = new Int32Array(N).fill(-1);
       var pkey = new Map(), PK = function (p) { var k = pkey.get(p); if (k === undefined) { k = pfPKey(D.partner[p], cfg.alias); pkey.set(p, k); } return k; }, lpk = LP.map(function (s) { return pfPKey(s, cfg.alias); }), lset = {}; lpk.forEach(function (k, i) { if (k && !lnon(i)) lset[k] = 1; });
-      R.pkMatch = function (p) { return !!lset[PK(p)]; }; R.lpk = lpk;
+      R.pkMatch = function (p) { return !!lset[PK(p)]; }; R.lpk = lpk; R.lsetK = Object.keys(lset); R.lnonA = LP.map(function (_, i) { return lnon(i); });
       var setF = function (r, k) { var b = PF_BIT[k]; FL[r] |= 1 << b; var s = PF_FLAGS[b][1]; if (s > SEV[r]) SEV[r] = s; };
       var actF = INP.act, aFind = actF ? function (v) { var A = actF.im, lo = 0, hi = A.length - 1; while (lo <= hi) { var m = (lo + hi) >> 1; if (A[m] === v) return m; if (A[m] < v) lo = m + 1; else hi = m - 1; } return -1; } : null;
       var anyLogs = R.hasLogs, FINL = R.FINL = new Uint8Array(N), LST = R.LST = new Int32Array(N).fill(-1), PUSE = R.PUSE = new Uint8Array(N);
@@ -1546,6 +1613,18 @@ var LOGX = (function LXF() {
       var N = R.N, fp = F.partner >= 0 ? F.partner : -1, fm = F.month || 0, fs = F.state >= 0 ? F.state : -1, fl = F.flag ? PF_BIT[F.flag] : -1, L = [], ms = minSev || 2;
       for (var r = 0; r < N; r++) { if (R.SEV[r] < ms && !(fl >= 0 && (R.FL[r] & (1 << fl)))) continue; if ((fp >= 0 && R.PAR[r] !== fp) || (fm && R.MON[r] !== fm) || (fs >= 0 && R.STA[r] !== fs) || (fl >= 0 && !(R.FL[r] & (1 << fl)))) continue; L.push(r); }
       return L.sort(function (a, b) { return R.SEV[b] - R.SEV[a] || R.TOT[b] - R.TOT[a]; });
+    },
+    // a check reopened from 🕘 history: put back the look-up functions that build() made
+    revive: function (R) {
+      var parts = R.parts, U = R.U, K = R.K, lset = {}; (R.lsetK || []).forEach(function (k) { lset[k] = 1; }); var alias = (R.cfg && R.cfg.alias) || {}, pk = new Map();
+      R.at = function (r) { for (var j = parts.length - 1; j >= 0; j--) if (r >= parts[j].off) return [parts[j], r - parts[j].off]; return null; };
+      R.num = function (k, r) { var a = R.at(r), x = a && a[0].part.N[k]; return x ? x[a[1]] : NaN; };
+      R.find = function (v) { var lo = 1, hi = K - 1; while (lo <= hi) { var m = (lo + hi) >> 1, x = U[m]; if (x === v) return m; if (x < v) lo = m + 1; else hi = m - 1; } return 0; };
+      var MS = function (m) { return LOGX.secs(Math.floor(m / 100) + "-" + ("0" + m % 100).slice(-2) + "-01 00:00:00"); }, DAYC = R.logDays || new Map(), covC = new Map();
+      R.cover = function (m) { if (!m || !R.hasLogs) return R.hasLogs ? 1 : 0; var c = covC.get(m); if (c != null) return c; var a = Math.floor(MS(m) / 86400) - 7, b = Math.floor(MS(pfNextMon(m)) / 86400), h = 0; for (var d = a; d < b; d++) if (DAYC.get(d)) h++; c = h / (b - a); covC.set(m, c); return c; };
+      R.pkMatch = function (p) { var k = pk.get(p); if (k === undefined) { k = pfPKey(R.dict.partner[p], alias); pk.set(p, k); } return !!lset[k]; };
+      var LN = R.lnonA || []; R.lnon = function (p) { return LN[p] || 0; };
+      return R;
     },
     flagsOf: function (R, r) { var f = R.FL[r], o = []; for (var b = 0; b < PF_FLAGS.length; b++) if (f & (1 << b)) o.push(PF_FLAGS[b]); return o.sort(function (a, b) { return b[1] - a[1]; }); },
     finName: ["No API log by this partner", "Other calls only", "🔒 Blocked", "🔓 Released", "❌ Block failed", "🔎 Query only", "🔁 Blocked by another partner"],
@@ -1982,7 +2061,7 @@ var LOGX = (function LXF() {
     var F = ST.files, L = (ST.runs || []).filter(function (r) { return r.src === "old" || r.src === "new"; }), nSel = L.filter(function (r) { return ST.sel[r.id]; }).length + ST.upl.length;
     var rowsAll = F.reduce(function (a, f) { return a + f.part.n; }, 0);
     VIEW.innerHTML = (ST.R ? '<div class="bar2" style="margin:0 0 10px"><button class="btn sec" id="back">← Back to the results</button></div>' : "") +
-      '<div class="gd">' +
+      '<div class="gd">' + histBox() +
       box("💰 1 · Payout settlement sheets", "The month-wise IMEI payout sheets settled to partners (vivo template). Excel or CSV, up to 400 MB each; every sheet with an IMEI column is read.",
         (F.length ? F.map(function (f, i) { return '<div class="fl"><div class="flh"><b>📄 ' + esc(f.name) + '</b><span class="mut">' + mb(f.size) + " · " + nI(f.part.n) + ' lines</span><button class="ic2" data-rm="' + i + '" title="Remove">✕</button></div>' + f.sheets.filter(function (s) { return s.head; }).map(function (s) { var si = f.sheets.indexOf(s), miss = ["imei", "partner", "tot"].filter(function (k) { return s.M[k] == null; }), nm = { imei: "IMEI", partner: "Partner name", tot: "Total vivo amount" }; return '<div class="fs"><span>🗂 ' + esc(s.name) + " · " + nI(s.rows) + ' lines</span><label>Payout month <input type="month" data-mo="' + i + ":" + si + '" value="' + inMon(s.mon) + '"' + (s.M.month != null || s.M.date != null ? ' title="Lines with their own month / date column use it"' : "") + "></label>" + (s.M.act != null ? '<span class="ok2">📅 Activation: “' + esc(s.head[s.M.act]) + '”</span>' : '<span class="mut">No activation column — activation checks off</span>') + (miss.length ? '<span class="warn2">⚠ No ' + miss.map(function (k) { return nm[k]; }).join(", ") + " column</span>" : '<span class="ok2">✓ ' + Object.keys(s.M).length + " columns matched</span>") + "</div>"; }).join("") + (f.sheets.some(function (s) { return !s.head; }) ? '<div class="mut" style="font-size:12px">Skipped (no IMEI heading): ' + f.sheets.filter(function (s) { return !s.head; }).map(function (s) { return esc(s.name); }).join(", ") + "</div>" : "") + "</div>"; }).join("") : '<div class="help">No payout sheet yet.</div>') +
         '<div class="bar2"><button class="btn pri" id="addp">＋ Add payout files</button>' + (F.length ? '<span class="mut">' + nI(rowsAll) + " lines in " + F.length + " file" + (F.length > 1 ? "s" : "") + "</span>" : "") + "</div>", "w6") +
@@ -1997,7 +2076,7 @@ var LOGX = (function LXF() {
       "</div>" +
       '<div class="go"><button class="btn pri big" id="go"' + (F.length ? "" : " disabled") + '>🔎 Check the payouts</button><button class="btn sec" id="smp">🧪 Try with sample data</button></div>';
     var on = function (id, fn) { var e = $(id); if (e) e.onclick = fn; };
-    on("back", function () { results(); }); on("addp", addPay); on("uplog", function () { lgUpload(); }); on("relist", loadRuns); on("addact", addAct); on("go", run); on("smp", sample); on("rmact", function () { ST.act = null; setup(); });
+    on("back", function () { results(); }); on("hall", histView); [].forEach.call(VIEW.querySelectorAll("[data-ho]"), function (b) { b.onclick = function () { histOpen(b.dataset.ho); }; }); on("addp", addPay); on("uplog", function () { lgUpload(); }); on("relist", loadRuns); on("addact", addAct); on("go", run); on("smp", sample); on("rmact", function () { ST.act = null; setup(); });
     on("fetch", function () { try { localStorage.setItem("pp-mode", "log"); localStorage.setItem("pp-lg-src", "old"); } catch (e) { } location.href = "prodperm.html"; });
     [].forEach.call(VIEW.querySelectorAll("[data-rm]"), function (b) { b.onclick = function () { ST.files.splice(+b.dataset.rm, 1); setup(); }; });
     [].forEach.call(VIEW.querySelectorAll("[data-ru]"), function (b) { b.onclick = function () { ST.upl.splice(+b.dataset.ru, 1); setup(); }; });
@@ -2040,7 +2119,7 @@ var LOGX = (function LXF() {
     var P = st.cx ? (run.cx = st.cx, lgOpen(run)) : Promise.resolve(run);
     P.then(function () { var n = run.X ? run.X.n : run.rows.length; ST.upl.push({ name: String(st.msg || "file").replace(/^Uploaded /, ""), n: n, run: run }); setup(); toast("✓ " + nI(n) + " log rows added"); }, function (e) { toast("Couldn't open these rows: " + (e && e.message || e)); });
   }
-  function loadRuns() { ST.runs = null; setup(); Promise.all([api({ action: "pp-log-list" }), PFC.keys()]).then(function (A) { var r = A[0]; ST.kept = A[1] || {}; ST.runs = r.ok ? r.runs || [] : []; if (!r.ok && r.error) toast(r.error); setup(); }); }
+  function loadRuns() { ST.runs = null; setup(); Promise.all([api({ action: "pp-log-list" }), PFC.keys(), PFH.list().catch(function () { return []; })]).then(function (A) { var r = A[0]; ST.kept = A[1] || {}; ST.hist = A[2] || []; ST.runs = r.ok ? r.runs || [] : []; if (!r.ok && r.error) toast(r.error); if (!ST.R || !$("tab")) setup(); }); }
   // a saved read from Product permissions. A packed (📦) read comes in parts of ~3 MB: only the parts with the columns this check needs are
   // fetched (the kept request / response texts are skipped), 6 at a time, each tried again if it fails, and unpacked while it arrives.
   // The slim copy (IMEI, time, result, API, partner, model, dealer) is then kept on this device, so the next check opens it at once.
@@ -2114,10 +2193,10 @@ var LOGX = (function LXF() {
     if (!ST.files.length) return toast("Add a payout sheet first");
     var ids = (ST.runs || []).filter(function (r) { return ST.sel[r.id] && (r.src === "old" || r.src === "new"); }).map(function (r) { return r.id; }), logs = [], t0 = Date.now(), n = 0;
     if (!ST.sampleOnly && !ids.length && !ST.upl.length && !confirm("No API logs are chosen, so only duplicates and amounts can be checked (not block / unblock). Go on?")) return;
-    busy("Loading the saved logs…", 0.02); ST.readWarn = [];
+    busy("Loading the saved logs…", 0.02); ST.readWarn = []; var smp = !!ST.sampleOnly;
     return ids.reduce(function (p, id) { return p.then(function () { var k = n, m = (ST.runs || []).filter(function (r) { return r.id === id; })[0] || {}, nm = (m.src === "old" ? "old API" : "new API") + " read (" + nI(m.n) + " rows)"; busy("Loading the " + nm + "…", k / ids.length); return loadRun(id, function (f, t) { busy("Loading the " + nm + " · " + Math.round(f * 100) + "% · " + t, (k + f) / ids.length); }).then(function (run) { n++; var wm = String(m.msg || run.msg || ""); if (/didn't answer|stopped at the limit|portal counted|narrow the dates/i.test(wm) || run.trunc || m.inc) ST.readWarn.push({ name: nm, msg: wm.replace(/^⚡\s*/, ""), from: m.f && m.f.from || "", to: m.f && m.f.to || "" }); busy(run.cached ? "Opened the " + nm + " kept on this device" : "Loaded the " + nm, n / ids.length); logs.push(run.X ? { src: run.src, X: run.X, name: id } : { src: run.src, recs: lgRecs(run), name: id }); return tick(); }); }); }, Promise.resolve())
       .then(function () { ST.upl.forEach(function (u) { logs.push(u.run.X ? { src: u.run.src, X: u.run.X, name: u.name } : { src: u.run.src, recs: u.recs || (u.recs = lgRecs(u.run)), name: u.name }); }); busy("Checking every payout line…", 0.4); return tick(); })
-      .then(function () { var R = PFE.build({ parts: ST.files, logs: logs, act: ST.act, cfg: CFG }, function (t) { busy(t); }); R.secs = (Date.now() - t0) / 1000; ST.R = R; ST.F = { partner: -1, month: 0, state: -1, flag: "" }; ST.tab = "ov"; ST.ai = null; ST.chat = []; ST.sampleOnly = false; calc(); busy(""); results(); api({ action: "tl-use", tool: "payfraud", kind: "acts" }); })
+      .then(function () { var R = PFE.build({ parts: ST.files, logs: logs, act: ST.act, cfg: CFG }, function (t) { busy(t); }); R.secs = (Date.now() - t0) / 1000; ST.R = R; ST.F = { partner: -1, month: 0, state: -1, flag: "" }; ST.tab = "ov"; ST.ai = null; ST.chat = []; ST.sampleOnly = false; ST.histId = null; ST.histMeta = null; calc(); busy(""); results(); if (!smp) histSave(R); api({ action: "tl-use", tool: "payfraud", kind: "acts" }); })
       .catch(function (e) { busy(""); sheet0("The check stopped", esc(e && e.message || e)); });
   }
   function calc() { ST.A = PFE.agg(ST.R, ST.F); ST.sus = null; ST.page = 0; }
@@ -2128,12 +2207,12 @@ var LOGX = (function LXF() {
   function results() {
     var R = ST.R, D = R.dict, F = ST.F, opt = function (L, v, all) { return '<option value="">' + all + "</option>" + L.map(function (o) { return '<option value="' + o[0] + '"' + (String(v) === String(o[0]) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join(""); };
     var pL = D.partner.map(function (n, i) { return [i, n]; }).filter(function (x) { return x[0] && x[1]; }), sL = D.state.map(function (n, i) { return [i, n]; }).filter(function (x) { return x[0] && x[1]; }).sort(function (a, b) { return a[1] < b[1] ? -1 : 1; });
-    VIEW.innerHTML = '<div class="fbar"><nav class="tabs0">' + TABS.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (ST.tab === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + '</nav><div class="flt"><select id="fp">' + opt(pL, F.partner >= 0 ? F.partner : "", "All partners") + '</select><select id="fm">' + opt(R.months.map(function (m) { return [m, pfMonLab(m)]; }), F.month || "", "All months") + '</select><select id="fs">' + opt(sL, F.state >= 0 ? F.state : "", "All states") + '</select><select id="ff">' + opt(PF_FLAGS.map(function (f) { return [f[0], PF_SEVI[f[1]] + " " + f[2]]; }), F.flag, "All patterns") + "</select>" + (F.partner >= 0 || F.month || F.state >= 0 || F.flag ? '<button class="lk" id="fx">✕ Clear</button>' : "") + '<span class="sp2"></span><button class="btn pri sm" id="xl">⬇ Export dashboard</button><button class="btn ghost sm" id="new">＋ Files</button></div></div><div id="tab"></div>';
+    VIEW.innerHTML = '<div class="fbar"><nav class="tabs0">' + TABS.map(function (t) { return '<button data-t="' + t[0] + '" class="' + (ST.tab === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + '</nav><div class="flt"><select id="fp">' + opt(pL, F.partner >= 0 ? F.partner : "", "All partners") + '</select><select id="fm">' + opt(R.months.map(function (m) { return [m, pfMonLab(m)]; }), F.month || "", "All months") + '</select><select id="fs">' + opt(sL, F.state >= 0 ? F.state : "", "All states") + '</select><select id="ff">' + opt(PF_FLAGS.map(function (f) { return [f[0], PF_SEVI[f[1]] + " " + f[2]]; }), F.flag, "All patterns") + "</select>" + (F.partner >= 0 || F.month || F.state >= 0 || F.flag ? '<button class="lk" id="fx">✕ Clear</button>' : "") + '<span class="sp2"></span><button class="btn pri sm" id="xl">⬇ Export dashboard</button><button class="btn ghost sm" id="new">＋ Files</button><button class="btn ghost sm" id="hbtn">🕘 History</button></div></div>' + (ST.histMeta ? '<div class="help hbn">📂 Saved check from <b>' + esc(new Date(ST.histMeta.at).toLocaleString("en-IN")) + "</b> · " + esc(ST.histMeta.title || "") + "</div>" : "") + '<div id="tab"></div>';
     [].forEach.call(VIEW.querySelectorAll("[data-t]"), function (b) { b.onclick = function () { ST.tab = b.dataset.t; if (ST.tab === "ai") ST.aiBox = null; results(); }; });
     var setF = function (k, v) { ST.F[k] = v; calc(); results(); };
     $("fp").onchange = function () { setF("partner", this.value === "" ? -1 : +this.value); }; $("fm").onchange = function () { setF("month", +this.value || 0); }; $("fs").onchange = function () { setF("state", this.value === "" ? -1 : +this.value); }; $("ff").onchange = function () { setF("flag", this.value); };
     if ($("fx")) $("fx").onclick = function () { ST.F = { partner: -1, month: 0, state: -1, flag: "" }; calc(); results(); };
-    $("xl").onclick = allMenu; $("new").onclick = setup;
+    $("xl").onclick = allMenu; $("new").onclick = setup; $("hbtn").onclick = histView;
     XDQ.length = 0; for (var xk in XD) delete XD[xk]; var T = $("tab"); T.innerHTML = TABF[ST.tab]() + (ST.tab !== "ai" ? '<button class="aifab noexp" id="aifab">✨ Ask AI</button>' : "");
     bindTab(T);
   }
@@ -2255,7 +2334,7 @@ var LOGX = (function LXF() {
   }
   function tChk() {
     var R = ST.R, NM = { tot: "Total vivo", rate: "Subvention rate", orig: "Original txn amount", txn: "Customer txn amount", sub: "Subvention", cb: "Cashback", mf: "Machine fee", pf: "PF", isv: "ISV", icb: "ICB", reb: "Rebate", imei: "IMEI", partner: "Partner", dealer: "Dealer code", dname: "Dealer name", act: "Activation date", state: "State", model: "Model", mop: "MOP", month: "Month", date: "Date", scheme: "Scheme", sno: "S.No" };
-    var files = ST.files.map(function (f) { return f.sheets.filter(function (s) { return s.head; }).map(function (s) {
+    var files = (ST.R.parts || ST.files).map(function (f) { return f.sheets.filter(function (s) { return s.head; }).map(function (s) {
       var rev = {}; Object.keys(s.M).forEach(function (k) { rev[s.M[k]] = k; });
       var tr = (s.pre || []).filter(function (r) { return r.filter(function (v) { return typeof v === "number"; }).length >= 2; }).pop(), chk = [];
       if (tr) s.head.forEach(function (h, j) { if (typeof tr[j] === "number" && s.stat[j] && s.stat[j].nn) { var d = s.stat[j].sum - tr[j]; chk.push([esc(h), rsF(tr[j]), rsF(s.stat[j].sum), Math.abs(d) <= Math.max(2, Math.abs(tr[j]) * 0.0005) ? '<span class="ok2">✓ matches</span>' : '<span class="warn2">differs by ' + rsF(d) + "</span>"]); } });
@@ -2264,7 +2343,7 @@ var LOGX = (function LXF() {
         '<b class="st2">Every column</b>' + ttable(["Column", "Used as", "Filled", "Numbers", "Sum", "Min", "Max", "Examples"], s.head.map(function (h, j) { var st = s.stat[j] || {}; return [esc(h || "(blank)"), rev[j] != null ? "<b>" + NM[rev[j]] + "</b>" : '<span class="mut">extra</span>', pc1(st.f, s.rows), nI(st.nn), st.nn ? nI(Math.round(st.sum)) : "—", st.mn != null ? nI(st.mn) : "—", st.mx != null ? nI(st.mx) : "—", esc((st.ex || []).join(", "))]; }), 2), "w12");
     }).join(""); }).join("");
     var L = R.LOGN, cov = R.months.filter(Boolean).map(function (m) { var c = R.cover(m); return [pfMonLab(m), Math.round(c * 100) + "%", c >= CFG.cover ? '<span class="ok2">✓ checked</span>' : '<span class="warn2">partly — read more logs</span>']; });
-    var bad = []; ST.files.forEach(function (f) { (f.part.badEg || []).slice(0, 20).forEach(function (b) { bad.push([esc(f.name), esc(b[0]), nI(b[1]), esc(b[2])]); }); });
+    var bad = []; (ST.R.parts || ST.files).forEach(function (f) { (f.part.badEg || []).slice(0, 20).forEach(function (b) { bad.push([esc(f.name), esc(b[0]), nI(b[1]), esc(b[2])]); }); });
     return logNote() + '<div class="gd">' + box("📜 API logs used", nI(L.rows) + " log rows · " + nI(L.matched) + " calls on paid IMEIs" + (L.tmin ? " · " + esc(LOGX.tstr(L.tmin).slice(0, 10)) + " → " + esc(LOGX.tstr(L.tmax).slice(0, 10)) : ""), ttable(["Source", "Rows", "Calls on paid IMEIs"], L.srcs.map(function (s) { return [(s.src === "old" ? "🟨 Old APIs" : "🟦 New APIs") + " · " + esc(s.name), nI(s.rows), nI(s.matched)]; }), 1) + (cov.length ? '<b class="st2">Do the logs cover each payout month?</b>' + ttable(["Month", "Days with logs", ""], cov, 1) : ""), "w6") +
       (bad.length ? box("⚠️ IMEIs that couldn't be read", "Saved as text with letters, cut short, or as a rounded number (like 8.64E+14)", ttable(["File", "Sheet", "Row", "Value"], bad, 2), "w6") : "") + files + "</div>";
   }
@@ -2281,6 +2360,51 @@ var LOGX = (function LXF() {
     sheet0("🕵️ IMEI " + (R.IM[r] || ""), body + '<div class="bar2"><button class="btn sec sm" id="imai">✨ Ask AI about this IMEI</button><button class="btn sec sm" id="imlive">🔎 Check it live in Product permissions</button></div>', true);
     var il = document.getElementById("imlive"); if (il) il.onclick = function () { liveCheck([String(R.IM[r])]); };
     var ib = document.getElementById("imai"); if (ib) ib.onclick = function () { var o = document.querySelector(".ov2"); if (o) o.remove(); ST.tab = "ai"; ST.aiBox = null; results(); ask("Explain IMEI " + R.IM[r] + ": is this payout fraud, suspected fraud or fine, and why? Walk through its payouts and API calls."); };
+  }
+  // ---------------- 🕘 history reports ----------------
+  function histMetaOf(R) {
+    var T = PFE.agg(R, {}).T, files = (R.parts || []).map(function (P) { return { name: P.name, size: P.size, lines: P.part.n }; });
+    return { title: files.map(function (f) { return f.name.replace(/\.(xlsx|xlsm|xls|csv|txt)$/i, ""); }).join(" + ").slice(0, 140), files: files, logs: R.LOGN.srcs.map(function (s) { return { src: s.src, name: s.name, rows: s.rows }; }), from: R.LOGN.tmin ? LOGX.tstr(R.LOGN.tmin) : "", to: R.LOGN.tmax ? LOGX.tstr(R.LOGN.tmax) : "", lines: T.rows, partners: R.dict.partner.filter(Boolean).slice(0, 8), months: R.months.filter(Boolean).map(pfMonLab), readWarn: ST.readWarn || [], cfg: { actDays: CFG.actDays, cover: CFG.cover, oldDays: CFG.oldDays } };
+  }
+  function histSave(R) {
+    var meta = histMetaOf(R);
+    PFH.save(R, meta).then(function (M) { if (ST.R === R) { ST.histId = M.id; if (ST.ai || ST.chat.length) histNote(); } toast(M.full ? "🕘 Saved to History reports" : "🕘 Saved the summary to History reports (not enough space on this device for the whole check)"); return PFH.list(); }).then(function (L) { if (L) ST.hist = L; }, function (e) { toast("Couldn't save to History reports: " + (e && e.message || e)); });
+  }
+  function histNote() { if (ST.histId) PFH.note(ST.histId, { ai: ST.ai && ST.ai.text ? ST.ai : null, chat: ST.chat.slice(-40) }); }
+  function histRow(m) {
+    var T = m.T || {};
+    return '<div class="hr2"><div><b>' + esc(m.title || "Payout check") + '</b><small>' + esc(new Date(m.at).toLocaleString("en-IN")) + " · " + nI(T.rows) + " lines · " + (m.months || []).slice(0, 4).join(", ") + ((m.months || []).length > 4 ? " …" : "") + (m.to ? " · logs to " + esc(m.to.slice(0, 10)) : "") + '</small><span class="hk"><i class="r">🔴 ' + rs(T.wrong) + '</i><i class="a">🟠 ' + rs(T.check) + "</i><i>of " + rs(T.pay) + "</i>" + (m.full ? "" : '<i class="m">summary only</i>') + '</span></div><div class="hb"><button class="btn sec sm" data-ho="' + esc(m.id) + '">Open</button></div></div>';
+  }
+  function histBox() {
+    var L = ST.hist || []; if (!L.length) return "";
+    return box("🕘 History reports", "Your last " + Math.min(L.length, PFH.KEEP) + " checks, kept on this device — open one to see every tab, filter, export and Ask AI again.", L.slice(0, 5).map(histRow).join("") + (L.length > 5 ? '<div class="bar2"><button class="btn ghost sm" id="hall">See all ' + L.length + " →</button></div>" : ""), "w12");
+  }
+  function histView() {
+    busy("Opening History reports…", 0.3);
+    PFH.list().then(function (L) {
+      busy(""); ST.hist = L;
+      VIEW.innerHTML = '<div class="bar2" style="margin:0 0 10px">' + (ST.R ? '<button class="btn sec" id="hback">← Back to the results</button>' : "") + '<button class="btn ghost" id="hnew">＋ New check</button></div>' +
+        box("🕘 History reports", L.length ? "The last " + PFH.KEEP + " EMI payout fraud checks on this device, newest first. A check opens with every tab, filter, export and Ask AI, as it was." : "No checks yet. Every check you run is kept here (the last " + PFH.KEEP + ").", L.map(function (m) { return histRow(m).replace('<div class="hb">', '<div class="hb"><button class="ic2" data-hd="' + esc(m.id) + '" title="Delete">🗑</button>'); }).join("") + '<div class="mut" style="font-size:12px;margin-top:8px">Kept only on this device (phone or computer) and only for you — clearing the app\'s data removes them. When space runs short, the oldest checks keep only their summary.</div>', "w12");
+      if ($("hback")) $("hback").onclick = function () { results(); }; $("hnew").onclick = setup;
+      [].forEach.call(VIEW.querySelectorAll("[data-ho]"), function (b) { b.onclick = function () { histOpen(b.dataset.ho); }; });
+      [].forEach.call(VIEW.querySelectorAll("[data-hd]"), function (b) { b.onclick = function () { if (!confirm("Delete this check from History reports?")) return; PFH.remove(b.dataset.hd).then(histView); }; });
+    }, function () { busy(""); toast("History reports couldn't be opened on this device"); });
+  }
+  function histOpen(id) {
+    var m = (ST.hist || []).filter(function (x) { return x.id === id; })[0]; if (!m) return;
+    if (!m.full) return histSummary(m);
+    busy("Opening the saved check…", 0.2);
+    PFH.load(id).then(function (R) {
+      ST.R = R; ST.F = { partner: -1, month: 0, state: -1, flag: "" }; ST.tab = "ov"; ST.ai = m.ai || null; ST.chat = m.chat || []; ST.histId = id; ST.histMeta = m; ST.readWarn = m.readWarn || []; ST.q = ""; ST.aiBox = null;
+      calc(); busy(""); results();
+    }).catch(function (e) { busy(""); toast(e && e.message || "Couldn't open it"); histSummary(m); });
+  }
+  function histSummary(m) {
+    var T = m.T || {};
+    sheet0("🕘 " + (m.title || "Payout check") + " · " + new Date(m.at).toLocaleString("en-IN"), '<div class="help w">Only the summary of this check is kept on this device. To see every tab again, run the check again with the same files.</div><div class="kpg">' + kpi("Payout checked", rs(T.pay), nI(T.rows) + " lines") + kpi("🔴 Fraud", rs(T.wrong), nI(T.sus) + " lines", "r") + kpi("🟠 Suspected", rs(T.check), nI(T.susCheck) + " lines", "a") + "</div>" +
+      '<b class="st2">Partners</b>' + ttable(["Partner", "Lines", "Payout", "Fraud", "Suspected"], (m.partners || []).map(function (p) { return [esc(p.name), nI(p.rows), rs(p.pay), rs(p.wrong), rs(p.check)]; }), 1) +
+      '<b class="st2">Patterns</b>' + ttable(["Pattern", "Lines", "IMEIs", "Payout"], (m.flags || []).map(function (f) { return [PF_SEVI[f.sev] + " " + esc(f.name), nI(f.rows), nI(f.imeis), rs(f.amt)]; }), 1) +
+      '<b class="st2">Top suspect lines</b>' + ttable(["IMEI", "Partner", "Month", "Total", "Category", "Found", "Final status"], (m.top || []).slice(0, 100).map(function (x) { return [x[0], esc(x[1]), esc(x[2]), rsF(x[3]), esc(x[4]), esc(x[5]), esc(x[6])]; }), 3), true);
   }
   // 🔎 a second opinion straight from the portals: Product permissions' IMEI search reads every old / new API log of these IMEIs (up to 500)
   function liveCheck(L) {
@@ -2359,7 +2483,7 @@ var LOGX = (function LXF() {
     ST.ai = { wait: 1 }; if ($("aic")) $("aic").innerHTML = '<div class="bh"><div><h3>✨ AI summary & action plan</h3></div></div>' + aiCard();
     api({ action: "ai-ask", question: "You are vivo India's Business Innovation analyst. From these EMI partner payout fraud check results, write for vivo management: 1) a 2-sentence summary with the fraud (wrong payout) amount and %, and the suspected fraud amount, 2) the 3-4 biggest fraud and suspected-fraud patterns and what each means (fraud, partner system gap or reconciliation mistake), 3) which partners, months, states and dealers to act on first with amounts, 4) a numbered action plan: recovery from partners, controls before the next settlement, API / vWork checks, and who owns each step. Activation is not a payout rule (only very late activation is suspected). Short bullet points, ₹ in Indian format, only numbers from the data.", context: aiCtx("summary action plan"), history: [], ctxMax: 36000 })
       .then(function (r) { ST.ai = r && r.ok && r.text ? { text: r.text } : { text: localPlan(), local: 1 }; }, function () { ST.ai = { text: localPlan(), local: 1 }; })
-      .then(function () { if (ST.tab === "ov") results(); });
+      .then(function () { histNote(); if (ST.tab === "ov") results(); });
   }
   function tAi() {
     var A = ST.A, D = ST.R.dict, f3 = A.flags.map(function (f, b) { return [f, b]; }).filter(function (x) { return x[0].rows && x[0].sev >= 2; }).sort(function (x, y) { return y[0].amt - x[0].amt; }).slice(0, 3), tp = A.partner.filter(function (p) { return p.wrong; })[0], td = A.dealer.filter(function (d) { return d.wrong; })[0];
@@ -2372,7 +2496,7 @@ var LOGX = (function LXF() {
     var hist = []; for (var i = 0; i + 1 < ST.chat.length - 1; i++) if (ST.chat[i].role === "user" && ST.chat[i + 1].role === "assistant") hist.push({ q: ST.chat[i].content, a: ST.chat[i + 1].content });
     api({ action: "ai-ask", question: "You are vivo India's BI analyst for EMI partner payouts (subvention, cashback, machine fee per IMEI). Answer using only the data given. Be concrete and short, use bullet points, ₹ in Indian format. Say which category (fraud, suspected fraud, data issue, info) a case falls in and why. If the data doesn't show something, say so.\n\nQuestion: " + q, context: aiCtx(q, boxId), history: hist.slice(-5), ctxMax: 36000 })
       .then(function (r) { ST.chat.push({ role: "assistant", content: r && r.ok && r.text ? r.text : (r && r.error) || "The AI is busy — try again in a minute." }); }, function () { ST.chat.push({ role: "assistant", content: "No connection — try again." }); })
-      .then(function () { ST.chatWait = 0; if (ST.tab === "ai") { results(); var h = $("aih"); if (h) h.lastElementChild && h.lastElementChild.scrollIntoView({ block: "nearest" }); } });
+      .then(function () { ST.chatWait = 0; histNote(); if (ST.tab === "ai") { results(); var h = $("aih"); if (h) h.lastElementChild && h.lastElementChild.scrollIntoView({ block: "nearest" }); } });
   }
   function md(t) { return esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/^#{1,4}\s*(.+)$/gm, "<b>$1</b>").replace(/^\s*[-•]\s+(.+)$/gm, "<span class=\"li\">• $1</span>").replace(/\n/g, "<br>"); }
 
