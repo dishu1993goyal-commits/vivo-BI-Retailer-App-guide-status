@@ -1550,10 +1550,76 @@ var LOGX = (function LXF() {
     P.then(function () { var n = run.X ? run.X.n : run.rows.length; ST.upl.push({ name: String(st.msg || "file").replace(/^Uploaded /, ""), n: n, run: run }); setup(); toast("✓ " + nI(n) + " log rows added"); }, function (e) { toast("Couldn't open these rows: " + (e && e.message || e)); });
   }
   function loadRuns() { ST.runs = null; setup(); api({ action: "pp-log-list" }).then(function (r) { ST.runs = r.ok ? r.runs || [] : []; if (!r.ok && r.error) toast(r.error); setup(); }); }
-  function loadRun(id) {
+  // a saved read from Product permissions. A packed (📦) read comes in parts of ~3 MB: only the parts with the columns this check needs are
+  // fetched (the kept request / response texts are skipped), 6 at a time, each tried again if it fails, and unpacked while it arrives.
+  // The slim copy (IMEI, time, result, API, partner, model, dealer) is then kept on this device, so the next check opens it at once.
+  function loadRun(id, prog) {
     if (RC[id]) return Promise.resolve(RC[id]);
-    return api({ action: "pp-log-get", id: id }).then(function (r) { if (!r.ok) throw new Error(r.error || "The saved read didn't load"); return new Promise(function (ok, no) { var to = setTimeout(function () { no(new Error("The saved read didn't load completely. Check the internet connection.")); }, 300000); lgParts(r.run, function (run) { clearTimeout(to); RC[id] = run; ok(run); }); }); });
+    var meta = (ST.runs || []).filter(function (r) { return r.id === id; })[0] || {};
+    return PFC.get(id, lgTshGet(id)).then(function (X) {
+      if (X) { var run0 = { id: id, src: meta.src || X.src, X: X, cached: 1 }; RC[id] = run0; return run0; }
+      return pfApi({ action: "pp-log-get", id: id }, 3).then(function (r) {
+        if (!r.ok) throw new Error(r.error === "Not found" ? "This saved read was removed from the server (only the newest 5 big reads are kept). Read the logs again in Product permissions." : r.error || "The saved read didn't load");
+        var run = r.run;
+        if (!run.cx) return new Promise(function (ok, no) { var to = setTimeout(function () { no(new Error("The saved read didn't load completely. Check the internet connection.")); }, 600000); lgParts(run, function (x) { clearTimeout(to); RC[id] = x; ok(x); }); });
+        return pfSlim(run, prog).then(function (X) { if (lgTzOld(run) && lgTshGet(id)) { var T = X.t, sh = lgTshGet(id); for (var i = 0; i < X.n; i++) if (T[i]) T[i] += sh; } X.src = run.src; PFC.put(id, lgTshGet(id), X); var run2 = { id: id, src: run.src, X: X }; RC[id] = run2; return run2; });
+      });
+    });
   }
+  function pfApi(body, tries) {   // one server call, tried again (1 s, 3 s, 6 s …) when the connection or the server stumbles
+    var k = 0, go = function () { return api(body).then(function (r) { if (r && r.ok) return r; if (k++ < tries && !(r && /not found|bad part/i.test(r.error || ""))) return new Promise(function (res) { setTimeout(res, 1000 * k * k); }).then(go); return r; }); };
+    return go();
+  }
+  var PF_COLS = [["im", 8, Float64Array], ["t", 4, Uint32Array], ["st", 1, Uint8Array], ["du", 2, null], ["p", 2, Uint16Array], ["a", 1, Uint8Array], ["e", 4, null], ["c", 2, null], ["k", 2, null], ["m", 2, Uint16Array], ["d", 4, Uint32Array], ["nt", 2, null]];   // logx.js column order; null = not needed here
+  function pfSlim(run, prog) {
+    var cx = run.cx, n = cx.n, nParts = +run.parts || 1, need = {}, left = 0, B = new Array(cx.nb || 0), X = { n: n, N: null, xi: {} };
+    if (cx.v !== 1 || !cx.cols || !cx.cols.length) return Promise.reject(new Error("This read was saved in a format the check doesn't know yet."));
+    cx.cols.concat(cx.dict).forEach(function (i) { need[i] = 1; left++; }); var total = left, gotB = 0;
+    // the columns as they unzip: kept or skipped byte by byte, in logx.js's order
+    var V = PF_COLS.map(function (c) { var a = c[2] ? new c[2](n) : null; if (a) X[c[0]] = a; return { v: a ? new Uint8Array(a.buffer) : null, len: n * c[1] }; }), col = 0, off = 0;
+    var put = function (u) { var p = 0; while (p < u.length && col < V.length) { var C = V[col], m = Math.min(u.length - p, C.len - off); if (C.v) C.v.set(u.subarray(p, p + m), off); p += m; off += m; if (off >= C.len) { col++; off = 0; } } };
+    var ds = new DecompressionStream("gzip"), w = ds.writable.getWriter(), rd = ds.readable.getReader(), nextC = 0, wq = Promise.resolve(), shut = false;
+    var pump = function () { while (nextC < cx.cols.length && B[cx.cols[nextC]] != null) { var bi = cx.cols[nextC++], s = B[bi]; B[bi] = null; wq = wq.then((function (u) { return function () { return w.write(u); }; })(ub64x(s))); } if (nextC >= cx.cols.length && !shut) { shut = true; wq = wq.then(function () { return w.close(); }); } };
+    var reading = (function take() { return rd.read().then(function (x) { if (x.done) return; put(x.value); return take(); }); })();
+    var wErr = null;
+    var fetchAll = new Promise(function (ok, no) {
+      var i = 1, live = 0, done = false, bad = "", last = Date.now(), closed = false;
+      var dog = setInterval(function () { if (!done && Date.now() - last > 180000) { done = true; clearInterval(dog); no(new Error("No part of the saved read arrived for 3 minutes. Check the internet connection and try again.")); } }, 5000);
+      var finish = function () { if (done) return; done = true; clearInterval(dog); ok(); };
+      var go = function () {
+        if (done) return; if (left <= 0) return finish();
+        if (i >= nParts && !live) { done = true; clearInterval(dog); return no(new Error(bad || "Some parts of the saved read are missing on the server. Read the logs again in Product permissions.")); }
+        while (live < 6 && i < nParts && left > 0) (function (k) {
+          live++; pfApi({ action: "pp-log-part-get", id: run.id, i: k }, 4).then(function (y) {
+            live--; if (done) return; last = Date.now();
+            if (!y || !y.ok || !y.ix) { bad = "Part " + k + " of the saved read didn't load (" + ((y && y.error) || "no answer") + "). Try again, or read the logs again in Product permissions."; done = true; clearInterval(dog); return no(new Error(bad)); }
+            y.ix.forEach(function (ix, j) { if (need[ix] && B[ix] == null) { B[ix] = y.b[j]; left--; gotB++; } });
+            if (prog) prog(gotB / total, "part " + k + " of " + (nParts - 1));
+            pump(); go();
+          });
+        })(i++);
+      };
+      go();
+    });
+    return fetchAll.then(function () { pump(); return wq; }).then(function () { return reading; }).then(function () {
+      var D2 = cx.dict.map(function (bi) { var s = B[bi]; B[bi] = null; return s; });
+      return new Response(new Blob(D2.map(ub64x)).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+    }).then(function (t2) {
+      var J = JSON.parse(t2); X.N = { p: J.N.p, a: J.N.a, m: J.N.m, d: J.N.d }; X.xi = J.xi || {};
+      X.imei = function (i) { return X.im[i] && !(i in X.xi) ? String(X.im[i]) : X.xi[i] || ""; };
+      return X;
+    });
+  }
+  function ub64x(s) { var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  // 💾 the slim copies of saved reads, kept on this device (IndexedDB) — the newest 3
+  var PFC = (function () {
+    var db = null, open = function () { if (db) return db; db = new Promise(function (ok) { try { var q = indexedDB.open("pf-logs", 1); q.onupgradeneeded = function () { q.result.createObjectStore("r"); }; q.onsuccess = function () { ok(q.result); }; q.onerror = function () { ok(null); }; q.onblocked = function () { ok(null); }; } catch (e) { ok(null); } }); return db; };
+    var tx = function (mode, fn) { return open().then(function (d) { if (!d) return null; return new Promise(function (ok) { try { var t = d.transaction("r", mode), st = t.objectStore("r"), out = fn(st); t.oncomplete = function () { ok(out && out.result !== undefined ? out.result : null); }; t.onerror = t.onabort = function () { ok(null); }; } catch (e) { ok(null); } }); }); };
+    return {
+      get: function (id, sh) { return tx("readonly", function (st) { return st.get(id + "|" + (sh || 0)); }).then(function (v) { if (!v || !v.im) return null; v.imei = function (i) { return v.im[i] && !(i in v.xi) ? String(v.im[i]) : v.xi[i] || ""; }; return v; }, function () { return null; }); },
+      put: function (id, sh, X) { var v = { n: X.n, src: X.src, im: X.im, t: X.t, st: X.st, p: X.p, a: X.a, m: X.m, d: X.d, N: X.N, xi: X.xi, at: Date.now() }; return tx("readwrite", function (st) { st.put(v, id + "|" + (sh || 0)); var q = st.getAllKeys(); q.onsuccess = function () { var K = q.result.filter(function (k) { return k !== id + "|" + (sh || 0); }); if (K.length > 2) K.slice(0, K.length - 2).forEach(function (k) { st.delete(k); }); }; return null; }).catch(function () { }); }
+    };
+  })();
   function sample() {
     busy("Making the sample…", 0.05); tick().then(function () {
       var S = PFSAMPLE.make(11); ST.files = []; ST.upl = []; ST.sample = S.truth;
@@ -1566,7 +1632,7 @@ var LOGX = (function LXF() {
     var ids = (ST.runs || []).filter(function (r) { return ST.sel[r.id] && (r.src === "old" || r.src === "new"); }).map(function (r) { return r.id; }), logs = [], t0 = Date.now(), n = 0;
     if (!ST.sampleOnly && !ids.length && !ST.upl.length && !confirm("No API logs are chosen, so only duplicates and amounts can be checked (not block / unblock). Go on?")) return;
     busy("Loading the saved logs…", 0.02);
-    return ids.reduce(function (p, id) { return p.then(function () { return loadRun(id).then(function (run) { busy("Loading the saved logs…", ++n / ids.length); logs.push(run.X ? { src: run.src, X: run.X, name: id } : { src: run.src, recs: lgRecs(run), name: id }); }); }); }, Promise.resolve())
+    return ids.reduce(function (p, id) { return p.then(function () { var k = n, m = (ST.runs || []).filter(function (r) { return r.id === id; })[0] || {}, nm = (m.src === "old" ? "old API" : "new API") + " read (" + nI(m.n) + " rows)"; busy("Loading the " + nm + "…", k / ids.length); return loadRun(id, function (f, t) { busy("Loading the " + nm + " · " + Math.round(f * 100) + "% · " + t, (k + f) / ids.length); }).then(function (run) { n++; busy(run.cached ? "Opened the " + nm + " kept on this device" : "Loaded the " + nm, n / ids.length); logs.push(run.X ? { src: run.src, X: run.X, name: id } : { src: run.src, recs: lgRecs(run), name: id }); return tick(); }); }); }, Promise.resolve())
       .then(function () { ST.upl.forEach(function (u) { logs.push(u.run.X ? { src: u.run.src, X: u.run.X, name: u.name } : { src: u.run.src, recs: u.recs || (u.recs = lgRecs(u.run)), name: u.name }); }); busy("Checking every payout line…", 0.4); return tick(); })
       .then(function () { var R = PFE.build({ parts: ST.files, logs: logs, act: ST.act, cfg: CFG }, function (t) { busy(t); }); R.secs = (Date.now() - t0) / 1000; ST.R = R; ST.F = { partner: -1, month: 0, state: -1, flag: "" }; ST.tab = "ov"; ST.ai = null; ST.chat = []; ST.sampleOnly = false; calc(); busy(""); results(); api({ action: "tl-use", tool: "payfraud", kind: "acts" }); })
       .catch(function (e) { busy(""); sheet0("The check stopped", esc(e && e.message || e)); });
