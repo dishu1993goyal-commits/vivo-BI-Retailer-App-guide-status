@@ -36,24 +36,26 @@
     });
     var P = D.P.filter(function (p) { return !p.add; }), tot = function (f) { return P.reduce(function (a, p) { var v = f(p); return a + (v > 0 ? v : 0); }, 0); };
     var blk = tot(function (p) { return p.blk; }), rel = tot(function (p) { return p.rel; }), still = tot(function (p) { return p.still; }), req = tot(function (p) { return p.req; }), q = tot(function (p) { return p.q; }), pq = tot(function (p) { return p.pq; });
-    var X = D.x3 = { ub: blk && P.some(function (p) { return p.rel != null; }) ? rel / blk : null, cpb: still ? req / still : null, conv: q ? Math.min(1, pq / q) : null, still: still || null };
+    var N = M.N || {}, api = (N.api || []).map(function (a) { return { k: a[0], n: a[1], ok: a[2], fail: a[3], p50: a[4], p90: a[5] }; }), byA = function (re) { return api.filter(function (a) { return re.test(a.k); }).reduce(function (t, a) { return t + a.n; }, 0); };
+    D.api = api; D.ecs = (N.err || []).filter(function (e) { return e.n > 0; }); D.trunc = !!N.trunc;
+    var X = D.x3 = { q: q || byA(/query/i) || null, pq: pq || byA(/process/i) || null, ub: blk && P.some(function (p) { return p.rel != null; }) ? rel / blk : null, cpb: still ? req / still : null, conv: q ? Math.min(1, pq / q) : null, still: still || null };
     X.rated = P.filter(function (p) { return p.rate != null; }).sort(function (a, b) { return b.rate - a.rate || (b.still || 0) - (a.still || 0); });
     X.used = PAR.filter(function (m) { return P.some(function (p) { return p.rt && p.rt[m] != null; }); });
     X.clean = P.filter(function (p) { return p.ub != null && p.ub <= .05 && p.cpb != null && p.cpb <= 2; }).length;
-    var k = D.k; k.ubA = pc(X.ub); k.cpbA = X.cpb == null ? null : d1(X.cpb); k.convA = pc(X.conv); k.still = still ? nI(still) : null; k.clean = String(X.clean);
+    var k = D.k; k.qN = X.q ? nI(X.q) : null; k.pN = X.pq ? nI(X.pq) : null; k.rN = byA(/release/i) ? nI(byA(/release/i)) : null; k.ims = N.ims ? nI(N.ims) : null; k.apis = api.length ? String(api.length) : null; k.ecN = D.ecs.length ? String(D.ecs.length) : null; k.ubA = pc(X.ub); k.cpbA = X.cpb == null ? null : d1(X.cpb); k.convA = pc(X.conv); k.still = still ? nI(still) : null; k.clean = String(X.clean);
     [0, 1, 2].forEach(function (i) { var p = X.rated[i]; if (p) { k["r" + (i + 1)] = p.n; k["r" + (i + 1) + "s"] = d1(p.rate); } });
     // a log with no answered request can't say how many answers were clear
     if (!(D.sum.ok + D.sum.fail)) { D.clear = null; delete k.clear; }
     if (M.prev) { D.prev = 1; delete k.perDay; delete k.days; }
     // wording that stays the same in every log; the HO can retype it once for all designs
-    var W = { emiN: "8,85,693", emiAmt: "₹3,270.4 Cr", emiAvg: "₹36,925", emiStores: "52,428", emiStates: "24", emiAct: "95.6%", emiP: "1 to 29 December 2026", yr: "2027" };
-    Object.keys(W).forEach(function (z) { if (k[z] == null) k[z] = W[z]; }); Object.keys((D.C && D.C.tx) || {}).forEach(function (z) { if (D.C.tx[z] && W[z] != null) k[z] = D.C.tx[z]; });
+    var W = { mv: "vivo has moved to new technology APIs", mvs: "{live} EMI partners are already live on the new system", yr: "2027" };
+    Object.keys(W).forEach(function (z) { if (k[z] == null) k[z] = W[z]; }); Object.keys((D.C && D.C.tx) || {}).forEach(function (z) { if (D.C.tx[z] && W[z] != null) k[z] = D.C.tx[z]; }); k.mvs = String(k.mvs).replace("{live}", k.live || "");
     return D;
   }
   var mk0 = A.make; A.make = function (M, C) { return enrich(mk0(M, C), M); };
   A.LIM3 = LIM; A.pts3 = pts;
   A.TOK.push(["ubA", "Unblocked after blocking, all partners"], ["cpbA", "Requests per blocked IMEI, all partners"], ["convA", "Query to process, all partners"], ["still", "IMEIs still blocked"], ["clean", "Partners within both limits"], ["r1", "Best rated partner"], ["r1s", "Its rating out of 5"], ["r2", "Second rated partner"], ["r3", "Third rated partner"],
-    ["emiN", "EMI validations in December (typed)"], ["emiAmt", "Finance amount in December (typed)"], ["emiAvg", "Average finance amount (typed)"], ["emiStores", "Stores with EMI (typed)"], ["emiStates", "States with EMI (typed)"], ["emiAct", "Validated phones activated (typed)"], ["emiP", "Period of the EMI figures (typed)"], ["yr", "New year"]);
+    ["qN", "Query calls"], ["pN", "Process calls"], ["rN", "Release calls"], ["ims", "Different IMEIs in the log"], ["apis", "API names in the log"], ["ecN", "Error codes seen in the log"], ["mv", "Headline: vivo has moved (wording)"], ["mvs", "Line: partners live on the new system (wording)"], ["yr", "New year"]);
 
   // table columns and bar measures
   Object.assign(A.COL, {
@@ -118,15 +120,14 @@
     var L = [["{live}", "partners live on the new APIs", 1], ["{req}", D.nd > 1 && !D.prev ? "requests in {days}" : "API requests in the log", D.sum.n > 0], ["{vr}", "successful requests", D.vr != null && D.vr >= .5], ["{t2}", "answered within 2 seconds", D.t2 >= .5], ["{clear}", "with a clear answer", D.clear >= .9], ["{still}", "IMEIs blocked and kept", has(D, "still")], ["{cpbA}×", "requests per blocked IMEI", has(D, "cpb")], ["{ubA}", "unblocked after blocking", has(D, "ub")]];
     return L.filter(function (a, i) { return a[2] && (skip || []).indexOf(i) < 0; }).slice(0, n);
   }
-  var SRC3 = "Partner figures: vWork EMI log of the new APIs. EMI figures: vWork EMI validation report, {emiP}.";
   function foot(p, o) { H.foot(p, o); }
 
   // ================================================================ the designs
   // 1 ---------------------------------------------------------------- new year cover
   A.add(A4({ id: "n27", n: "New year cover", tag: "Black, the year in large figures", g: ["news", "mgt"], o: { th: "black", f: "sora", fs: ["anton"], bg: { c1: "$deep", pat: "net" } }, make: function (p, D) {
     p.logo(90, 80, 70, { chip: true }).t("Business Innovation · vivo India", 700, 96, 450, 24, "$ond/70", { a: "r" });
-    p.h("{yr}", 76, 210, 1100, 400, "$acc", { f: "anton", mx: 1, lh: .95, ls: -6 }).h("vivo affordability starts the year on new JSON APIs", 90, 650, 980, 70, "$ond", { h: 240 });
-    p.t("Faster answers, a clear reason for every result, and room for far more EMI transactions.", 90, 920, 960, 32, "$ond/80", { h: 110, lh: 1.35 });
+    p.h("{yr}", 76, 210, 1100, 400, "$acc", { f: "anton", mx: 1, lh: .95, ls: -6 }).h("{mv}", 90, 650, 980, 70, "$ond", { h: 240 });
+    p.t("{mvs}: faster answers, a clear reason for every result and room for far more EMI transactions.", 90, 920, 960, 32, "$ond/80", { h: 110, lh: 1.35 });
     tiles(p, front(D, 3), 90, 1130, 1060, 240, { bg: "#FFFFFF/8", c: "$ond", lc: "$ond/70", z: 62 });
     p.g("rocket", 880, 1400, 260).t("Old APIs off from **{offd}**", 90, 1470, 700, 30, "$ond/85", { cb: "$ond" }); foot(p, { c: "$ond/60", lc: "$ond/20" });
   } }));
@@ -254,13 +255,13 @@
     p.c("podium", 70, 430, 940, 650, { z: 30 }); p.t("Ratings out of 5, {day}. Every partner gets its own sheet with the details.", 70, 1120, 940, 24, "$sub", { h: 70 }); foot(p, { m: 70 });
   } }));
 
-  // 17 --------------------------------------------------------------- EMI is growing
-  A.add(A4({ id: "grw", n: "EMI is growing", tag: "December EMI figures and why APIs carry them", g: ["mgt", "news"], o: { f: "sora", bg: { c1: "$pri", c2: "$deep", a: 160 } }, make: function (p) {
-    p.logo(90, 70, 62, { chip: true }).t("{emiP}", 640, 84, 510, 24, "$on/80", { a: "r" }).h("Every EMI sale passes through these APIs", 90, 200, 1060, 70, "$on", { h: 160 });
-    tiles(p, [["{emiN}", "phones validated for EMI"], ["{emiAmt}", "finance amount"]], 90, 430, 1060, 230, { bg: "#FFFFFF/10", c: "$on", lc: "$on/75", z: 66 });
-    tiles(p, [["{emiAvg}", "average finance per phone"], ["{emiStores}", "stores in {emiStates} states"], ["{emiAct}", "of validated phones activated"]], 90, 690, 1060, 210, { bg: "#FFFFFF/10", c: "$on", lc: "$on/75", z: 48 });
+  // 17 --------------------------------------------------------------- EMI runs on these APIs
+  A.add(A4({ id: "grw", n: "Every EMI sale runs on these APIs", tag: "Blue gradient, the log's volume in large tiles", g: ["mgt", "news"], o: { f: "sora", bg: { c1: "$pri", c2: "$deep", a: 160 } }, make: function (p, D) {
+    p.logo(90, 70, 62, { chip: true }).t("{day}", 640, 84, 510, 24, "$on/80", { a: "r" }).h("Every EMI sale passes through these APIs", 90, 200, 1060, 70, "$on", { h: 160 });
+    tiles(p, [["{req}", "API requests in the log"], [has(D, "ims") ? "{ims}" : "{live}", has(D, "ims") ? "different IMEIs checked" : "partners live"]], 90, 430, 1060, 230, { bg: "#FFFFFF/10", c: "$on", lc: "$on/75", z: 66 });
+    tiles(p, [["{blk}", "IMEIs blocked for EMI"], has(D, "still") ? ["{still}", "still blocked at the end"] : ["{blk}", "IMEIs blocked"], has(D, "vr") ? ["{vr}", "successful requests"] : ["{cpbA}×", "requests per blocked IMEI"]], 90, 690, 1060, 210, { bg: "#FFFFFF/10", c: "$on", lc: "$on/75", z: 48 });
     p.t("As EMI attach grows, the APIs decide how fast and how reliably each sale goes through. That is why the move to the new APIs matters for every state.", 90, 980, 1040, 30, "$on/90", { h: 140, lh: 1.4 });
-    p.g("growth", 880, 1240, 270); foot(p, { src: "Source: vWork EMI validation report, {emiP}, without demo phones.", c: "$on/65", lc: "$on/20" });
+    p.g("growth", 880, 1240, 270); foot(p, { c: "$on/65", lc: "$on/20" });
   } }));
 
   // 18 --------------------------------------------------------------- at the counter
@@ -348,7 +349,7 @@
   // 29 --------------------------------------------------------------- new year greeting
   A.add(PH({ id: "hny", n: "New year greeting", tag: "4:5 festive card for the ground teams", g: ["news"], o: { th: "fest", f: "playfair", fs: ["outfit"], bg: { c1: "$deep", pat: "conf" } }, make: function (p) {
     p.logo(70, 60, 62, { chip: true }).g("lights", 640, 40, 380).t("Happy New Year", 70, 380, 940, 44, "$acc", { it: 1, wt: 1 }).h("{yr}", 64, 430, 960, 250, "$ond", { mx: 1, lh: 1 });
-    p.t("Thank you, ground teams. You start the year with stronger EMI APIs: faster checks, clear reasons and room for more sales.", 70, 740, 940, 34, "$ond/90", { f: "outfit", h: 200, lh: 1.4 });
+    p.t("Thank you, ground teams. {mv}, so the year starts with faster EMI checks, clear reasons and room for more sales.", 70, 740, 940, 34, "$ond/90", { f: "outfit", h: 200, lh: 1.4 });
     p.r(70, 1040, 940, 150, "#FFFFFF/10", { rx: 22 }).t("**{live}** partners live · old APIs off from **{offd}**", 100, 1094, 880, 30, "$ond", { f: "outfit", mx: 1, a: "m" }).t("Business Innovation, vivo India", 70, 1262, 940, 24, "$ond/65", { f: "outfit", a: "m" });
   } }));
 
@@ -386,14 +387,14 @@
   // 34 --------------------------------------------------------------- state affordability news
   A.add(A4({ id: "afn", n: "State affordability news", tag: "Sand newspaper with masthead and columns", g: ["news"], o: { th: "coffee", f: "playfair", fs: ["franklin"], bg: { c1: "#FBF7F0" } }, make: function (p, D) {
     p.t("{date} · New year edition", 90, 70, 1060, 22, "$sub", { f: "franklin", a: "m" }).h("The Affordability Times", 90, 110, 1060, 92, "$ink", { a: "m", mx: 1 }).l(90, 230, 1150, 230, "$ink", 3).l(90, 240, 1150, 240, "$ink", 1);
-    p.h("All EMI partners move to vivo's new APIs", 90, 290, 1060, 64, "$ink", { h: 150 });
+    p.h("{mv}", 90, 290, 1060, 64, "$ink", { h: 150 });
     p.t("**{live} partners live.** EMI checks now run on JSON APIs inside vWork. The old APIs stop on {offd}.", 90, 460, 1060, 28, "$ink", { f: "franklin", h: 90 });
     p.t("Faster at the counter\n\nA check now comes back with a clear result and its reason, so stores know the next step at once.", 90, 600, 330, 23, "$ink", { f: "franklin", h: 420, lh: 1.42 });
     p.t("Ready for festivals\n\nThe new APIs take many requests in parallel. Peak days no longer mean “no service available”.", 455, 600, 330, 23, "$ink", { f: "franklin", h: 420, lh: 1.42 });
     p.t("New offers, faster\n\nScheme and finance amount travel with each check, so student, corporate and state offers launch with less IT work.", 820, 600, 330, 23, "$ink", { f: "franklin", h: 420, lh: 1.42 });
     p.l(437, 600, 437, 1000, "$line", 2).l(802, 600, 802, 1000, "$line", 2);
-    p.r(90, 1060, 1060, 300, "$soft", { rx: 6 }).t("December in figures", 124, 1090, 1000, 26, "$sub", { f: "franklin", wt: 1 }).t("**{emiN}** phones validated for EMI · **{emiAmt}** financed · **{emiStores}** stores", 124, 1150, 1000, 32, "$ink", { f: "franklin", h: 180, lh: 1.4 });
-    foot(p, { src: "Source: vWork EMI validation report, {emiP}." });
+    p.r(90, 1060, 1060, 300, "$soft", { rx: 6 }).t("The EMI log in figures", 124, 1090, 1000, 26, "$sub", { f: "franklin", wt: 1 }).t("**{req}** API requests · **{blk}** IMEIs blocked" + (D.vr != null ? " · **{vr}** successful" : "") + " · **{live}** partners live", 124, 1150, 1000, 32, "$ink", { f: "franklin", h: 180, lh: 1.4 });
+    foot(p);
   } }));
 
   // 35 --------------------------------------------------------------- watch list
@@ -405,7 +406,7 @@
 
   // 36 --------------------------------------------------------------- management one-pager
   A.add(A4({ id: "mg1", n: "Management one-pager", tag: "Black header, wins and next steps", g: ["mgt"], o: { th: "black", f: "manrope" }, make: function (p, D) {
-    p.r(0, 0, 1240, 600, "$deep").logo(90, 62, 66, { chip: true }).t("For management · {date}", 640, 78, 510, 24, "$ond/75", { a: "r" }).h("New EMI APIs: live, measured and improving", 90, 190, 1060, 66, "$ond", { h: 150 });
+    p.r(0, 0, 1240, 600, "$deep").logo(90, 62, 66, { chip: true }).t("For management · {date}", 640, 78, 510, 24, "$ond/75", { a: "r" }).h("{mv}", 90, 190, 1060, 66, "$ond", { h: 90, mx: 1 }).t("{mvs}. Live, measured and improving.", 90, 290, 1060, 28, "$ond/80", { mx: 1 });
     var K = front(D, 4); tiles(p, K, 90, 380, 1060, 180, { bg: 0, c: "$acc", lc: "$ond/75", z: 50, g: 20 });
     p.t("What we have achieved", 90, 660, 1060, 30, "$pt", { wt: 1 }).t("All live partners on JSON APIs before the old APIs stop on {offd}.\nEvery failure has a named code and every request a traceId.\nOffers checked with scheme and finance amount in one call.", 90, 712, 1060, 25, "$ink", { bl: "check", bc: "$pt", h: 230, ps: .4 });
     p.t("What we do next", 90, 1000, 1060, 30, "$pt", { wt: 1 }).t("Weekly review of each partner against the limits; partners above them get a written action plan.\nSOP for every new partner and scheme, with live monitoring on go-live days.\nIoT bundle validation and CD / SD programmes on the same APIs in {yr}.", 90, 1052, 1060, 25, "$ink", { bl: "num", h: 260, ps: .4 });
@@ -418,5 +419,138 @@
     p.logo(70, 60, 54).t("{day}", 560, 72, 450, 22, "$sub", { a: "r" }).h("Status of every request", 70, 170, 940, 62, "$ink", { mx: 1 }).t("Each request on the new APIs ends as a success or with a reason. Requests without any answer are watched every day.", 70, 256, 940, 25, "$sub", { h: 80 });
     if (D.sum.ok + D.sum.fail + D.sum.nores > 0) p.c("rstat", 70, 380, 940, 520, { z: 26 }); else slot(p, 70, 380, 940, 520, "Successful, failed and unanswered requests");
     foot(p, { m: 70 });
+  } }));
+
+  // ================================================================ more API graphics (200 × 200, coloured by the design)
+  var GL = window.APICIRG;
+  if (GL && GL.G) {
+    var gr = function (x, y, w, h, f, rx, o) { return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + f + '"' + (rx ? ' rx="' + rx + '"' : "") + (o || "") + "/>"; },
+      gc = function (x, y, z, f, o) { return '<circle cx="' + x + '" cy="' + y + '" r="' + z + '" fill="' + f + '"' + (o || "") + "/>"; },
+      gp = function (d, f, o) { return '<path d="' + d + '" fill="' + f + '"' + (o || "") + "/>"; },
+      gl = function (d, s, w, o) { return '<path d="' + d + '" fill="none" stroke="' + s + '" stroke-width="' + (w || 6) + '" stroke-linecap="round" stroke-linejoin="round"' + (o || "") + "/>"; },
+      gt = function (x, y, s, z, f, o) { return '<text x="' + x + '" y="' + y + '" font-family="\'BI JetBrains Mono\', monospace" font-weight="700" font-size="' + z + '" fill="' + f + '" text-anchor="middle"' + (o || "") + ">" + s + "</text>"; };
+    Object.assign(GL.G, {
+      jsondoc: function (q) { return gr(34, 18, 132, 164, q.w, 16, ' stroke="' + q.m + '" stroke-width="4"') + gl("M70 52c-12 0-12 8-12 18s-4 16-12 16c8 0 12 6 12 16s0 18 12 18", q.a, 7) + gl("M130 52c12 0 12 8 12 18s4 16 12 16c-8 0-12 6-12 16s0 18-12 18", q.a, 7) + gr(80, 64, 40, 8, q.b, 4) + gr(80, 82, 32, 8, q.m, 4) + gr(80, 100, 40, 8, q.m, 4) + gr(52, 150, 96, 12, q.s, 6); },
+      gateway: function (q) { var s = gc(100, 100, 92, q.s); [[22, 50], [22, 100], [22, 150]].forEach(function (a) { s += gl("M" + (a[0] + 14) + " " + a[1] + "H70", q.m, 6) + gc(a[0], a[1], 12, q.b); }); [[178, 60], [178, 140]].forEach(function (a) { s += gl("M130 100L" + (a[0] - 14) + " " + a[1], q.m, 6) + gc(a[0], a[1], 12, q.a); }); return s + gr(66, 62, 68, 76, q.a, 16) + gt(100, 108, "API", 22, q.w); },
+      latency: function (q) { return gc(100, 108, 78, q.s) + gc(100, 108, 62, q.w, ' stroke="' + q.a + '" stroke-width="8"') + gr(88, 14, 24, 16, q.a, 4) + gl("M100 108L132 78", q.k, 8) + gc(100, 108, 8, q.k) + gp("M146 40l-22 34h16l-10 28 26-38h-16z", q.b) + gt(100, 156, "ms", 18, q.a); },
+      pipeline: function (q) { var s = gr(10, 84, 180, 32, q.s, 16) + gr(10, 84, 180, 32, "none", 16, ' stroke="' + q.m + '" stroke-width="4"'); [30, 70, 110, 150].forEach(function (x, i) { s += gr(x, 90, 22, 20, i % 2 ? q.b : q.a, 5); }); return s + gl("M100 40v30M88 58l12 12 12-12", q.a, 6) + gl("M100 160v-30M88 142l12-12 12 12", q.b, 6) + gt(100, 34, "{ }", 22, q.a); },
+      endpoint: function (q) { return gr(20, 60, 90, 80, q.a, 18) + gr(110, 78, 22, 12, q.k, 3) + gr(110, 110, 22, 12, q.k, 3) + gr(146, 56, 40, 88, q.s, 12) + gr(150, 80, 14, 10, q.m, 3) + gr(150, 110, 14, 10, q.m, 3) + gt(65, 108, "200", 26, q.w) + gt(166, 166, "OK", 18, q.b); },
+      cloudapi: function (q) { var s = gp("M50 132a34 34 0 0 1-2-68 46 46 0 0 1 88-10 40 40 0 0 1 10 78z", q.s) + gp("M50 132a34 34 0 0 1-2-68 46 46 0 0 1 88-10 40 40 0 0 1 10 78z", "none", ' stroke="' + q.a + '" stroke-width="6"'); [[60, 168], [100, 180], [140, 168]].forEach(function (a) { s += gl("M" + a[0] + " 134L" + a[0] + " " + (a[1] - 10), q.m, 5) + gc(a[0], a[1], 10, q.b); }); return s + gt(98, 108, "API", 26, q.a); },
+      loadbal: function (q) { var s = gr(70, 18, 60, 40, q.a, 10) + gt(100, 46, "LB", 18, q.w); [[30, 140], [100, 140], [170, 140]].forEach(function (a, i) { s += gl("M100 58L" + a[0] + " " + (a[1] - 26), q.m, 5) + gr(a[0] - 24, a[1] - 26, 48, 60, i === 1 ? q.a : q.s, 8) + gr(a[0] - 14, a[1] - 14, 28, 6, i === 1 ? q.w : q.m, 3) + gr(a[0] - 14, a[1], 28, 6, i === 1 ? q.w : q.m, 3) + gc(a[0] + 12, a[1] + 22, 4, q.b); }); return s; },
+      secapi: function (q) { return gp("M100 12l70 26v50c0 46-30 80-70 100-40-20-70-54-70-100V38z", q.a) + gp("M100 30l54 20v40c0 36-23 62-54 78-31-16-54-42-54-78V50z", q.s) + gl("M84 76l-18 22 18 22M116 76l18 22-18 22", q.a, 8) + gl("M106 70l-12 56", q.b, 7); },
+      pulse: function (q) { return gr(14, 30, 172, 120, q.k, 14) + gr(24, 40, 152, 100, q.s, 8) + gl("M30 96h30l12-30 18 58 16-44 10 16h54", q.a, 6) + gc(170, 96, 7, q.b) + gr(84, 156, 32, 18, q.k, 3) + gr(60, 172, 80, 8, q.m, 4); },
+      migrate: function (q) { return gr(10, 56, 70, 88, q.s, 12) + gt(45, 92, "SOAP", 15, q.g) + gr(24, 104, 42, 6, q.g, 3) + gr(24, 116, 32, 6, q.g, 3) + gl("M88 100h30M108 88l12 12-12 12", q.b, 7) + gr(124, 46, 68, 108, q.a, 14) + gt(158, 92, "JSON", 16, q.w) + gr(138, 104, 40, 6, q.w, 3) + gr(138, 116, 30, 6, q.w, 3) + gr(138, 128, 36, 6, q.w, 3); },
+      term200: function (q) { return gr(12, 34, 176, 132, q.k, 14) + gc(32, 52, 5, "#FF6B6B") + gc(48, 52, 5, "#FFC145") + gc(64, 52, 5, "#2ECC71") + '<text x="28" y="92" font-family="\'BI JetBrains Mono\', monospace" font-weight="700" font-size="17" fill="' + q.m + '">POST /emi</text><text x="28" y="122" font-family="\'BI JetBrains Mono\', monospace" font-weight="700" font-size="22" fill="#7EE2A8">200 OK</text>' + gr(28, 136, 84, 8, q.a, 4); },
+      apinet: function (q) { var P = [[100, 100], [40, 44], [160, 44], [30, 140], [170, 140], [100, 176], [100, 22]], s = ""; P.slice(1).forEach(function (a, i) { s += gl("M100 100L" + a[0] + " " + a[1], q.m, 4) + (i < 5 ? gl("M" + a[0] + " " + a[1] + "L" + P[i + 2][0] + " " + P[i + 2][1], q.s, 3) : ""); }); P.slice(1).forEach(function (a, i) { s += gc(a[0], a[1], 13, i % 2 ? q.b : q.a) + gc(a[0], a[1], 5, q.w); }); return s + gc(100, 100, 30, q.a) + gt(100, 108, "API", 18, q.w); }
+    });
+    if (GL.CAT) GL.CAT.push(["New API set", [["jsondoc", "JSON document"], ["gateway", "API gateway"], ["latency", "Latency dial"], ["pipeline", "Data pipeline"], ["endpoint", "Endpoint 200 OK"], ["cloudapi", "Cloud API"], ["loadbal", "Load balancer"], ["secapi", "Secure API"], ["pulse", "Live monitor"], ["migrate", "SOAP to JSON"], ["term200", "Terminal 200 OK"], ["apinet", "API network"]]]);
+  }
+
+  // ================================================================ more charts from the log
+  A.CH.apis = ["Requests by API name", function (b, e, D, P, S, I, main) {
+    var L = (D.api || []).slice().sort(function (a, c) { return c.n - a.n; }).slice(0, e.n || 8), z = e.z || 22; if (!L.length) return A.noData(b, e, S, I, "Requests by API name fill from the EMI log of the new APIs");
+    var mx = L[0].n, rh = Math.min(e.h / L.length, z * 3.6), nw = e.w * .36;
+    L.forEach(function (a, i) { var y = e.y + i * rh, an = a.ok + a.fail, sub = (an ? pc(a.ok / an) + " successful" : "") + (a.p50 != null ? (an ? " · " : "") + U.sec(a.p50) + " usual" : ""); T1(b, S, e.x, y + z * 1.05, a.k, z * .95, I.ink, { w: 1, max: nw - z, f: "jet" }); if (sub) T1(b, S, e.x, y + z * 2.1, sub, z * .72, I.sub, { max: nw - z }); var w = Math.max(z * .5, (e.w - nw - z * 5) * a.n / mx); b.r(e.x + nw, y + z * .45, w, z * 1.1, i ? mix(main, I.bg, .35) : main, { rx: z * .3 }); T1(b, S, e.x + nw + w + z * .4, y + z * 1.25, nI(a.n), z, I.ink, { w: 2 }); });
+  }];
+  A.CH.codes = ["Top error codes", function (b, e, D, P, S, I, main) {
+    var L = (D.ecs || []).slice(0, e.n || 7), z = e.z || 22; if (!L.length) return A.noData(b, e, S, I, "Error codes fill from the EMI log of the new APIs");
+    var mx = L[0].n, rh = Math.min(e.h / L.length, z * 3.6);
+    L.forEach(function (x, i) { var y = e.y + i * rh, code = x.ec || x.code || "message only", cw = Math.min(e.w * .42, tw(S, code, z * .78, 1) + z * 1.2); b.r(e.x, y + z * .2, cw, z * 1.35, i ? I.soft === I.bg ? I.line : I.soft : main, { rx: z * .3 }); T1(b, S, e.x + z * .6, y + z * 1.12, code, z * .78, i ? I.ink : "#FFFFFF", { w: 1, f: "jet", max: cw - z }); T1(b, S, e.x + e.w, y + z * 1.12, nI(x.n), z, I.ink, { w: 2, a: "end" }); T1(b, S, e.x + cw + z * .6, y + z * 1.12, x.k, z * .82, I.sub, { max: e.w - cw - z * 5.5 }); b.r(e.x, y + z * 1.9, e.w, z * .3, I.soft === I.bg ? I.line : I.soft, { rx: z * .15 }).r(e.x, y + z * 1.9, Math.max(z * .3, e.w * x.n / mx), z * .3, main, { rx: z * .15 }); });
+  }];
+  A.CH.funnel = ["From query to blocked IMEI", function (b, e, D, P, S, I, main) {
+    var X = D.x3 || {}, L = [["Query calls", X.q], ["Process calls", X.pq], ["IMEIs blocked", D.sum.blk || null], ["Still blocked at the end", X.still]].filter(function (r) { return r[1] > 0; }), z = e.z || 24; if (L.length < 2) return A.noData(b, e, S, I, "The funnel needs query and process requests from the EMI log of the new APIs");
+    var mx = Math.max.apply(null, L.map(function (r) { return r[1]; })), rh = e.h / L.length;
+    L.forEach(function (r, i) { var y = e.y + i * rh, w = Math.max(e.w * .22, e.w * r[1] / mx), x = e.x + (e.w - w) / 2, c = mix(main, I.bg, i * .18); b.r(x, y + rh * .08, w, rh * .8, c, { rx: 14 }); var tc = A.lum(c) > .45 ? "#12162E" : "#FFFFFF"; T1(b, S, e.x + e.w / 2, y + rh * .44, nI(r[1]), z * 1.3, tc, { w: 2, a: "middle" }); T1(b, S, e.x + e.w / 2, y + rh * .44 + z * 1.3, r[0] + (i ? "  ·  " + pc(r[1] / L[0][1]) : ""), z * .8, tc, { a: "middle", max: w - z }); });
+  }];
+  A.CH.pcards = ["Partner cards", function (b, e, D, P, S, I, main) {
+    var L = D.P.filter(function (p) { return !p.add && p.req; }).sort(function (a, c) { return c.req - a.req; }).slice(0, e.n || 12), z = e.z || 20; if (!L.length) return A.noData(b, e, S, I, "Partner cards fill from the EMI log of the new APIs");
+    var cols = e.cols2 || 4, rows = Math.ceil(L.length / cols), g = z * .8, cw = (e.w - g * (cols - 1)) / cols, ch = (e.h - g * (rows - 1)) / rows;
+    L.forEach(function (p, i) { var x = e.x + (i % cols) * (cw + g), y = e.y + Math.floor(i / cols) * (ch + g), rc = p.rate == null ? I.grey : p.rate >= 4 ? I.ok : p.rate < 2.5 ? I.bad : main; b.r(x, y, cw, ch, I.soft === I.bg ? I.line : I.soft, { rx: 16 }).r(x, y, 8, ch, rc, { rx: 4 }); T1(b, S, x + z, y + z * 1.6, p.n, z * 1.05, I.ink, { w: 2, max: cw - z * 4.5 }); if (p.rate != null) { b.r(x + cw - z * 3.4, y + z * .55, z * 2.7, z * 1.4, rc, { rx: z * .7 }); T1(b, S, x + cw - z * 2.05, y + z * 1.52, d1(p.rate), z * .85, "#FFFFFF", { w: 2, a: "middle" }); }
+      var F = [["Requests", nI(p.req)], ["Still blocked", p.still == null ? dash : nI(p.still)], ["Per blocked IMEI", p.cpb == null ? dash : d1(p.cpb) + "×"], ["Unblocked again", pc(p.ub) || dash]].concat(p.vr != null ? [["Success", pc(p.vr)]] : []).slice(0, Math.max(2, Math.floor((ch - z * 2.6) / (z * 1.5))));
+      F.forEach(function (f, j) { var yy = y + z * 3.1 + j * z * 1.45; T1(b, S, x + z, yy, f[0], z * .78, I.sub, { max: cw * .55 }); T1(b, S, x + cw - z * .8, yy, f[1], z * .85, I.ink, { w: 2, a: "end" }); }); });
+  }];
+  A.CH.kwall = ["Wall of key figures", function (b, e, D, P, S, I, main) {
+    var k = D.k, L = [[k.req, "API requests"], [k.blk, "IMEIs blocked"], [k.still, "still blocked"], [k.vr, "successful"], [k.p50, "usual answer time"], [k.cpbA ? k.cpbA + "×" : null, "requests per blocked IMEI"], [k.ubA, "unblocked again"], [k.live, "partners live"], [k.pkN, "in the busiest hour"]].filter(function (r) { return r[0] != null && r[0] !== ""; }).slice(0, e.n || 6), z = e.z || 26; if (!L.length) return A.noData(b, e, S, I, "Key figures fill from the EMI log");
+    var cols = L.length > 4 ? 3 : 2, rows = Math.ceil(L.length / cols), g = z * .7, cw = (e.w - g * (cols - 1)) / cols, ch = (e.h - g * (rows - 1)) / rows;
+    L.forEach(function (r, i) { var x = e.x + (i % cols) * (cw + g), y = e.y + Math.floor(i / cols) * (ch + g); b.r(x, y, cw, ch, i === 0 ? main : "#FFFFFF", { rx: 18, fo: i === 0 ? 1 : .08 }); T1(b, S, x + z * .9, y + ch * .52, String(r[0]).replace(/\u00a0/g, " "), z * 1.6, i === 0 ? "#FFFFFF" : I.ink, { w: 2, max: cw - z * 1.6 }); T1(b, S, x + z * .9, y + ch * .52 + z * 1.4, r[1], z * .8, i === 0 ? "#FFFFFF" : I.sub, { max: cw - z * 1.6 }); });
+  }];
+
+  // ================================================================ designs 38 to 51
+  // 38 --------------------------------------------------------------- vivo has moved
+  A.add(WD({ id: "mvd", n: "vivo has moved to new technology APIs", tag: "Wide hero, SOAP to JSON picture and the log's key figures", g: ["news", "mgt"], o: { th: "vivo", f: "sora", bg: { c1: "$pri", c2: "$deep", a: 120, pat: "circuit" } }, make: function (p, D) {
+    p.logo(90, 64, 60, { chip: true }).t("{day}", 1230, 76, 600, 24, "$on/80", { a: "r" }).h("{mv}", 90, 200, 1060, 92, "$on", { h: 230 }).t("{mvs}. Faster answers, a named reason for every result and room for far more EMI sales.", 90, 460, 1040, 30, "$on/85", { h: 100, lh: 1.35 });
+    p.g("migrate", 1270, 150, 520); tiles(p, front(D, 3), 90, 700, 1740, 220, { bg: "#FFFFFF/10", c: "$on", lc: "$on/75", z: 64 }); foot(p, { m: 90, c: "$on/65", lc: "$on/20" });
+  } }));
+  // 39 --------------------------------------------------------------- requests by API
+  A.add(A4({ id: "apim", n: "Requests by API name", tag: "Query, process and release calls from the log", g: ["biz", "par"], o: { th: "vivo", f: "manrope", fs: ["jet"] }, make: function (p, D) {
+    p.logo(90, 70, 60).t("{day}", 640, 82, 510, 24, "$sub", { a: "r" }).h("What the partners ask the new APIs", 90, 190, 1060, 62, "$ink", { h: 140 }).t("Every call in the EMI log, by API name, with its success and usual answer time.", 90, 350, 1060, 26, "$sub", { mx: 1 });
+    p.g("gateway", 930, 1320, 220); if ((D.api || []).length) p.c("apis", 90, 450, 1060, 820, { z: 30 }); else slot(p, 90, 450, 1060, 820, "Requests by API name: queryInstallment, processInstallment, releaseInstallment and the others");
+    p.t(D.k.qN ? "**{qN}** query calls, **{pN}** process calls" + (D.k.rN ? ", **{rN}** release calls." : ".") : "Query, process and release calls are counted from the log.", 90, 1330, 800, 26, "$ink", { h: 120 }); foot(p);
+  } }));
+  // 40 --------------------------------------------------------------- top error codes
+  A.add(A4({ id: "ecds", n: "Top error codes in the log", tag: "Black, the named codes partners received", g: ["biz", "par"], o: { th: "vivo", f: "space", fs: ["jet"], bg: { c1: "#0E1120" } }, make: function (p, D) {
+    p.logo(90, 70, 60, { chip: true }).h("The error codes partners get, by name", 90, 190, 1060, 64, "#FFFFFF", { h: 150 }).t("No more bare status numbers: every refusal in the EMI log carries a code that tells the partner what to fix.", 90, 360, 1040, 27, "#FFFFFF/70", { h: 84 });
+    if ((D.ecs || []).length) p.c("codes", 90, 500, 1060, 900, { z: 30, n: 8, on: 0 }); else slot(p, 90, 500, 1060, 900, "Error codes with their counts", "#FFFFFF");
+    p.g("term200", 960, 1430, 190); foot(p, { c: "#FFFFFF/55", lc: "#FFFFFF/15" });
+  } }));
+  // 41 --------------------------------------------------------------- one gateway
+  A.add(SQ({ id: "gtw", n: "One gateway for every partner", tag: "Square, API gateway picture", g: ["mgt", "news"], o: { th: "indigo", f: "outfit", bg: { c1: "#F5F4FF" } }, make: function (p, D) {
+    p.logo(70, 60, 54).g("gateway", 600, 40, 400).h("One gateway for every partner", 70, 430, 940, 64, "$ink", { mx: 1 }).t("Banks, NBFCs and POS partners reach vWork through the same JSON APIs, with the same rules and the same log.", 70, 520, 940, 27, "$sub", { h: 90 });
+    tiles(p, [["{live}", "partners on the gateway"], ["{req}", "requests in the log"]], 70, 680, 940, 200, { bg: "#FFFFFF" }); foot(p, { m: 70 });
+  } }));
+  // 42 --------------------------------------------------------------- load balanced
+  A.add(WD({ id: "lbal", n: "Ready for peak load", tag: "Wide, load balancer picture and peak figures", g: ["load"], o: { th: "teal", f: "archivo" }, make: function (p, D) {
+    p.logo(90, 60, 56).h("Ready for peak load", 90, 150, 1000, 72, "$ink", { mx: 1 }).t("Requests are spread across vWork's servers, so a festival rush is answered like a normal hour.", 90, 250, 1000, 28, "$sub", { h: 80 });
+    p.g("loadbal", 1240, 90, 560); var K = [has(D, "pk") ? ["{pkN}", "requests in the busiest hour ({pkH})"] : null, has(D, "pm") ? ["{pm}", "most requests in one minute"] : null, has(D, "pk") ? ["{pkV}", "successful in the busiest hour"] : null, ["{req}", "requests in this log"]].filter(Boolean).slice(0, 3);
+    tiles(p, K, 90, 420, 1080, 260, {}); if (!has(D, "pk")) slot(p, 90, 720, 1080, 200, "Busiest hour and busiest minute"); foot(p, { m: 90 });
+  } }));
+  // 43 --------------------------------------------------------------- JSON in, answer out
+  A.add(PH({ id: "jio", n: "JSON in, answer out", tag: "4:5 black with a terminal", g: ["biz"], o: { th: "vivo", f: "space", fs: ["jet"], bg: { c1: "#0B0E1C" } }, make: function (p, D) {
+    p.logo(70, 60, 60, { chip: true }).g("term200", 600, 40, 420).h("JSON in. A clear answer out.", 70, 470, 940, 66, "#FFFFFF", { h: 160 });
+    p.r(70, 660, 940, 260, "#FFFFFF/6", { rx: 20 }).t("{ \"imei\": \"86…\", \"scheme\": \"…\", \"financeAmount\": 24999 }\n→ { \"processStatus\": true, \"traceId\": \"…\" }", 100, 700, 880, 24, "#7EE2A8", { f: "jet", h: 200, lh: 1.6 });
+    p.t(has(D, "vr") ? "**{vr}** of answered requests succeeded" + (has(D, "t") ? ", usually within **{p50}**." : ".") : "Success and answer time fill from the EMI log.", 70, 980, 940, 30, "#FFFFFF/85", { h: 120, cb: "#FFFFFF" }); foot(p, { m: 70, c: "#FFFFFF/55", lc: "#FFFFFF/15" });
+  } }));
+  // 44 --------------------------------------------------------------- live watch
+  A.add(WD({ id: "lwch", n: "Watched live, every day", tag: "Black, monitor picture and requests by day", g: ["mgt", "load"], o: { th: "vivo", f: "manrope", bg: { c1: "#0E1120" } }, make: function (p, D) {
+    p.logo(90, 60, 56, { chip: true }).h("Watched live, every day", 90, 150, 900, 66, "#FFFFFF", { mx: 1 }).t("The BI team reads the EMI log of the new APIs every day and follows up any partner that crosses a limit.", 90, 240, 960, 27, "#FFFFFF/70", { h: 80 });
+    p.g("pulse", 1380, 60, 440); if (has(D, "days")) p.c("days", 90, 400, 1740, 500, { z: 22, on: 0 }); else slot(p, 90, 400, 1740, 500, "Requests on each day", "#FFFFFF"); foot(p, { m: 90, c: "#FFFFFF/55", lc: "#FFFFFF/15" });
+  } }));
+  // 45 --------------------------------------------------------------- secure API
+  A.add(A4({ id: "sapi", n: "Secure and clear", tag: "Navy, shield picture with clear-answer figures", g: ["mgt", "biz"], o: { th: "navy", f: "outfit" }, make: function (p, D) {
+    p.r(0, 0, 1240, 720, "$deep").logo(90, 70, 62, { chip: true }).g("secapi", 760, 140, 400).h("Secure by design, clear by default", 90, 250, 640, 70, "$ond", { h: 240 }).t("Separate credentials per partner, checked fields and a named answer for every request.", 90, 520, 640, 28, "$ond/80", { h: 120 });
+    if (has(D, "clear")) tiles(p, [["{clear}", "requests with a clear answer"], ["{unclear}", "without a clear answer, followed up"]], 90, 790, 1060, 240, {}); else slot(p, 90, 790, 1060, 240, "Requests with a clear answer");
+    p.t("What is checked on every call", 90, 1100, 1060, 30, "$pt", { wt: 1 }).t("Partner credentials\nMandatory fields: IMEI, model, scheme, finance amount, dealer code\nIMEI status, model permission and activation time in vWork", 90, 1150, 1060, 26, "$ink", { bl: "check", bc: "$pt", h: 260, ps: .4 }); foot(p);
+  } }));
+  // 46 --------------------------------------------------------------- cloud-ready scale
+  A.add(SQ({ id: "cldx", n: "Built to scale", tag: "Square, cloud API picture with peak figures", g: ["load", "news"], o: { th: "sky", f: "sora", bg: { c1: "#EEF7FD" } }, make: function (p, D) {
+    p.logo(70, 60, 54).g("cloudapi", 620, 30, 380).h("Built to scale with EMI growth", 70, 420, 940, 62, "$ink", { h: 140 });
+    if (has(D, "pm")) tiles(p, [["{pm}", "most requests in one minute"], ["{ps}", "most in one second"]], 70, 600, 940, 220, { bg: "#FFFFFF" }); else tiles(p, [["{req}", "requests in this log"], ["{live}", "partners at the same time"]], 70, 600, 940, 220, { bg: "#FFFFFF" });
+    foot(p, { m: 70 });
+  } }));
+  // 47 --------------------------------------------------------------- one pipeline
+  A.add(WD({ id: "pipe", n: "From partner to vWork in one pipeline", tag: "Wide, pipeline picture with call counts", g: ["biz", "par"], o: { th: "vivo", f: "outfit", bg: { c1: "#F4F6FC" } }, make: function (p, D) {
+    p.logo(90, 60, 56).h("From partner to vWork in one pipeline", 90, 150, 1500, 64, "$ink", { mx: 1 });
+    p.g("pipeline", 90, 260, 300); var S = [["Query", D.k.qN || "–", "IMEI and model checked"], ["Process", D.k.pN || "–", "IMEI blocked for the EMI"], ["Blocked", D.k.blk || "–", "IMEIs blocked"], ["Kept", D.k.still || "–", "still blocked at the end"]];
+    S.forEach(function (a, i) { var x = 440 + i * 350; p.grp(function () { p.r(x, 280, 320, 300, "#FFFFFF", { rx: 22 }).t(a[0], x + 28, 310, 270, 26, "$sub", { wt: 1 }).t(a[1], x + 28, 360, 270, 54, "$pt", { wt: 2, mx: 1 }).t(a[2], x + 28, 450, 270, 23, "$sub", { h: 90 }); }); if (i < 3) p.l(x + 322, 430, x + 346, 430, "$pri", 5, { ar: 1 }); });
+    p.t(D.k.qN ? "Counted from the EMI log of the new APIs, {day}." : "Query and process counts fill from the EMI log of the new APIs.", 90, 660, 1740, 26, "$ink", { mx: 1 }); foot(p, { m: 90 });
+  } }));
+  // 48 --------------------------------------------------------------- funnel
+  A.add(A4({ id: "fnl", n: "Query to blocked IMEI funnel", tag: "Teal funnel from the log", g: ["par", "mgt"], o: { th: "teal", f: "manrope" }, make: function (p, D) {
+    p.logo(90, 70, 60).t("{day}", 640, 82, 510, 24, "$sub", { a: "r" }).h("From query to a blocked IMEI", 90, 190, 1060, 62, "$ink", { mx: 1 }).t("How many calls become a real EMI sale. A narrow drop means few trial calls and few reversals.", 90, 280, 1060, 26, "$sub", { h: 80 });
+    p.c("funnel", 90, 420, 1060, 900, { z: 30 }); p.t(has(D, "ub") ? "**{ubA}** of blocked IMEIs were unblocked again; **{cpbA}** requests for each IMEI that stayed blocked." : "Unblocking and repeat calls fill from the log.", 90, 1380, 1060, 26, "$ink", { h: 90 }); foot(p);
+  } }));
+  // 49 --------------------------------------------------------------- partner cards
+  A.add(LS({ id: "pcrd", n: "Partner snapshot cards", tag: "A4 landscape, one card for each partner", g: ["par"], o: { th: "vivo", f: "franklin" }, make: function (p, D) {
+    p.logo(80, 60, 56).t("{day}", 1074, 74, 600, 24, "$sub", { a: "r" }).h("Every partner on the new APIs at a glance", 80, 144, 1594, 56, "$ink", { mx: 1 });
+    p.c("pcards", 80, 240, 1594, 860, { z: 20, cols2: 4 }); p.t("Card colour: green = rating 4 or more, red = under 2.5. Rating: average points of the parameters the log has.", 80, 1120, 1594, 20, "$sub", { mx: 1 }); foot(p, { m: 80 });
+  } }));
+  // 50 --------------------------------------------------------------- key figure wall
+  A.add(SQ({ id: "kwl", n: "Key figures wall", tag: "Square, dark, six figures of the log", g: ["mgt", "news"], o: { th: "vivo", f: "sora", bg: { c1: "#0E1120", pat: "dots" } }, make: function (p, D) {
+    p.logo(70, 60, 54, { chip: true }).g("apinet", 820, 30, 190).h("{mv}", 70, 170, 900, 54, "#FFFFFF", { h: 130 }).c("kwall", 70, 340, 940, 620, { z: 26, n: 6, on: 0 }); foot(p, { m: 70, c: "#FFFFFF/55", lc: "#FFFFFF/15" });
+  } }));
+  // 51 --------------------------------------------------------------- poster: vivo has moved
+  A.add(PH({ id: "mvp", n: "Poster: vivo has moved", tag: "4:5 bold poster with the JSON picture", g: ["news"], o: { th: "fest", f: "archivo", bg: { c1: "#FFF6EA" } }, make: function (p, D) {
+    p.logo(70, 60, 60).g("jsondoc", 640, 60, 360).h("{mv}", 70, 470, 940, 84, "$ink", { h: 280 }).t("{mvs}.", 70, 780, 940, 32, "$pt", { wt: 1, h: 90 });
+    tiles(p, front(D, 2), 70, 900, 940, 210, { bg: "#FFFFFF" }); foot(p, { m: 70 });
   } }));
 })();
