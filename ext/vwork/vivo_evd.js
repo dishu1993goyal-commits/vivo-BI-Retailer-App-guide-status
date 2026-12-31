@@ -359,8 +359,8 @@
       try {
         var x = new w.XMLHttpRequest(); x.open(rq.method || "GET", r.url, true); x.withCredentials = true; try { x.__biOwn = 1; if (x.__bi) x.__bi.mine = 1; } catch (e) { }
         Object.keys(rq.headers || {}).forEach(function (k) { try { x.setRequestHeader(k, rq.headers[k]); } catch (e) { } });
-        x.timeout = 90000; x.onload = function () { try { var j = JSON.parse(x.responseText); res({ arr: findArr(j) || [], total: totalIn(j) }); } catch (e) { rej("parse"); } };
-        x.onerror = x.ontimeout = function () { rej("net"); }; x.send(r.body);
+        x.timeout = 90000; x.onload = function () { if (x.status >= 400) return rej("net"); try { var j = JSON.parse(x.responseText); res({ arr: findArr(j) || [], total: totalIn(j) }); } catch (e) { rej("parse"); } };
+        x.onerror = x.ontimeout = x.onabort = function () { rej("net"); }; setTimeout(function () { rej("net"); try { x.abort(); } catch (e) { } }, 105000); x.send(r.body);
       } catch (e) { rej("send"); }
     });
   }
@@ -675,7 +675,7 @@
       var PK = PACK ? pkNew(F, hd, f, pk) : null, end = function () { if (!PK) { F.done = 1; return; } pkCut(PK).then(function () { F.got -= PK.cut || 0; F.pk = { nb: PK.nb, n: PK.n, g: F.got, rm: PK.rm, notes: PK.lf ? PK.lf.notes : [], err: PK.err || "" }; F.done = 1; }); };
       var take = function (pg, arr) { var R0 = KR(arr); if (PK) return pkAdd(PK, R0); if (G) sumAdd(G, R0); if (kept < FULLMAX) { pages[pg] = R0; kept += R0.length; size += JSON.stringify(R0).length; } };
       take(1, a.arr); F.got = a.arr.length;
-      // vWork answers at most ~50,000 rows for one query: a long period is read one day at a time (then half-days are not needed — one day is far below that)
+      // vWork answers at most ~50,000 rows a query: a long period is read day by day
       var days = function (a1, b1) { var L = [], d = Date.parse(a1 + "T00:00:00Z"), e = Date.parse(b1 + "T00:00:00Z"); if (!(d <= e)) return L; for (; d <= e && L.length < 400; d += 864e5) L.push(new Date(d).toISOString().slice(0, 10)); return L; };
       var DL = G && f.from && f.to ? days(f.from, f.to) : [], dayRq = DL.length > 1 && (tot < 0 || tot >= 45000) ? DL.map(function (d) { var r1 = fixDates(rq0, d, d); return r1 !== rq0 && String(r1.body || "").concat(" ", r1.url).replace(/%2F/gi, "/").replace(/[\/.]/g, "-").indexOf(d) >= 0 ? r1 : null; }) : [];   // the day that vWork shows by itself (yesterday) looks unchanged: it counts too
       if (dayRq.length && dayRq.every(Boolean)) {
@@ -812,7 +812,7 @@
     if (n > 9) return "fail";
     var r = P.root, N = null, c = signOf(P.root); overIt(c || P.ins[P.ins.length - 1]);
     for (var k = 0; k < 3 && r && !N; k++, r = r.parentElement) { if ([].filter.call(r.querySelectorAll("input"), vis).length > 2) break; var L = [].slice.call(r.querySelectorAll("[class*=clear]:not([class*=clearable]),[class*=close-icon],[class*=icon-close],[aria-label*=clear],[aria-label*=close]")).filter(function (x) { return !x.querySelector("input"); }); N = L.filter(vis)[0] || L[0]; }
-    if (n <= 5) {   // the ✕ by its name, shown or hidden · the calendar sign, which is the ✕ while the mouse is over the box · small hidden things · like a finger
+    if (n <= 5) {   // the ✕ by name, shown or hidden · the calendar sign (the ✕ under the mouse)
       if (n === 1 && !N) return "wait"; if (n === 3 && !N) hidSigns(P.root).some(function (x) { pressIt(x); return !full(); }); c = n === 1 || n === 4 ? N || signOf(P.root) : signOf(P.root) || N; if (c && full()) pressIt(c, n > 3 ? "touch" : "mouse");
       setTimeout(function () { if (!full() || n > 1) esc0(); }, 120); return "wait";
     }
@@ -2292,7 +2292,7 @@ W.__biXL = { streamBook: streamBook };
         return out({ s: "run", pct: 4, msg: "Looking for EMI Mgmt in vWork…" });
       }
       if (!formOn() && S.st !== "read") { if (since() > 40) return fin("err", "The EMI validation detail page closed"); return out({ s: "run", pct: 10, msg: "Waiting for EMI validation detail…" }); }
-      if (S.st === "filters") {   // ☑ every list of the form: opened once, each value searched and ticked, checked, closed (evdFilters works on its own, this only tells how far it is)
+      if (S.st === "filters") {   // ☑ each list of the form: opened, values searched and ticked, checked, closed
         var PW = W.__biEvdPick; if (!PW || PW.id !== S.id) { PW = W.__biEvdPick = { id: S.id, pct: 12, msg: "Setting the filters…", cf: [], pk: [], dbg: [] }; evdFilters(f, PW).then(function () { PW.done = 1; }, function (e) { PW.err = String(e && e.message || e).slice(0, 120); PW.dbg.push("filters: " + PW.err); FIELDS.forEach(function (d) { if (wants(f, d[0]).length && !(PW.ok || {})[d[0]]) PW.cf.push(d[0]); }); PW.done = 1; }); }
         if (!PW.done && since() < 260) return out({ s: "run", pct: PW.pct, msg: PW.msg }); if (!PW.done) FIELDS.forEach(function (d) { if (wants(f, d[0]).length && !(PW.ok || {})[d[0]]) PW.cf.push(d[0]); });
         S.cf = PW.cf.slice(); S.pk = PW.pk; S.dbg = PW.dbg.slice(-8); if (PW.none) return fin("err", PW.none); closeDrop(); step("imei"); return out({ s: "run", pct: 26, msg: PW.pk.length ? "Select product: " + pkTxt(PW.pk) : "Filters set" });
@@ -2335,10 +2335,6 @@ W.__biXL = { streamBook: streamBook };
         step("read");
       }
       if (S.st === "read") {
-        if (busy()) { if (since() > 90) return fin(X.rows.length ? "done" : "err", "vWork stopped loading"); return out({ s: "run", pct: 40, msg: "Loading…" }); }
-        var t = tableEl();
-        if (!t) { if (/set more filter criteria/i.test(qa("body").map(txt).join(" "))) return fin("err", "vWork needs a filter: give a Validation Period or IMEIs"); if (since() > 40) return fin(X.rows.length ? "done" : "err", X.rows.length ? "Read " + X.rows.length + " rows" : "No report table on the screen"); return out({ s: "run", pct: 40, msg: "Waiting for the report…" }); }
-        if (S.pgWait) { if (since() < 2) return out({ s: "run", pct: 42, msg: "Opening page " + (S.pages + 1) + "…" }); S.pgWait = 0; var sc0 = scroller(t); if (sc0) { sc0.scrollTop = 0; try { sc0.dispatchEvent(new Event("scroll")); } catch (x) { } } save(S); return out({ s: "run", pct: 42, msg: "Reading page " + (S.pages + 1) + "…" }); }
         var FS = W.__biEvdFast;
         if (FS && FS.on) {
           if (FS.err) { FS.on = 0; S.slow = 1; save(S); }
@@ -2346,6 +2342,10 @@ W.__biXL = { streamBook: streamBook };
           else if (FS.pk) { X.heads = FS.heads; X.rows = []; S.lf = FS.pk.notes; S.pkd = FS.pk; S.total = FS.total > 0 ? FS.total : FS.got; save(S); if (FS.pk.err) return fin("err", "The rows couldn't be packed: " + FS.pk.err); if (!FS.pk.n && FS.got) return fin("err", "vWork has " + FS.got + " rows for this period, but none of " + (wants(f, "product").join(", ") || "your filters")); return fin("done", "⚡ Read all " + FS.got + (FS.total > 0 && FS.total !== FS.got ? " of " + FS.total : "") + " rows · " + X.heads.length + " columns" + (FS.pk.rm ? " · " + FS.pk.rm + " rows outside the filters removed" : "") + (FS.trunc ? " · stopped at " + ROWMAX + " rows" : "")); }
           else { X.heads = FS.heads; X.sum = FS.sum || null; var LF = localFilter(FS.heads, FS.rows, f, S.pk); X.rows = LF.rows; S.lf = LF.notes; X.trunc = !!FS.trunc; S.total = FS.sum ? FS.sum.total : LF.rows.length < FS.rows.length ? LF.rows.length : FS.total > 0 ? FS.total : FS.rows.length; save(S); var nAll = FS.kp ? FS.got : FS.sum ? FS.sum.total : FS.rows.length, cut0 = FS.sum ? (FS.kp ? nAll - FS.sum.total : 0) : nAll - X.rows.length, n1 = FS.sum ? FS.sum.total : X.rows.length; if (!n1 && nAll) return fin("err", "vWork has " + nAll + " rows for this period, but none of " + (wants(f, "product").join(", ") || "your filters")); return fin("done", "⚡ Read all " + nAll + (FS.total > 0 && FS.total !== nAll ? " of " + FS.total : "") + " rows" + (FS.sum ? " (first " + X.rows.length + " in full detail, all in the analysis)" : "") + " · " + X.heads.length + " columns" + (cut0 > 0 ? " · " + n1 + " match your filters" + (FS.kp ? " (vWork didn't take " + FS.kp.map(function (k) { return LBL[k]; }).join(", ") + ": the BI app kept the right rows)" : "") : "") + (S.pk && S.pk.length ? " · Select product: " + pkTxt(S.pk) : "") + (FS.miss ? " (" + FS.miss + " pages didn't answer — read again)" : "") + (FS.samePage ? " (vWork sent only one page)" : "") + (FS.byDay ? " · read day by day (" + FS.days + " days)" : "") + (FS.capDays && FS.capDays.length ? " · ⚠ vWork stopped at 50,000 on " + FS.capDays.join(", ") : "") + (FS.sum && FS.sum.drop && FS.sum.drop.length ? " · to keep all rows on the phone these breakdowns were folded away: " + FS.sum.drop.join(", ") : "") + (X.trunc ? " (limit of " + ROWMAX.toLocaleString("en-IN") + " rows — narrow the dates)" : "") + tIn(FS.t0)); }
         }
+        if (busy()) { if (since() > 90) return fin(X.rows.length ? "done" : "err", "vWork stopped loading"); return out({ s: "run", pct: 40, msg: "Loading…" }); }
+        var t = tableEl();
+        if (!t) { if (/set more filter criteria/i.test(qa("body").map(txt).join(" "))) return fin("err", "vWork needs a filter: give a Validation Period or IMEIs"); if (since() > 40) return fin(X.rows.length ? "done" : "err", X.rows.length ? "Read " + X.rows.length + " rows" : "No report table on the screen"); return out({ s: "run", pct: 40, msg: "Waiting for the report…" }); }
+        if (S.pgWait) { if (since() < 2) return out({ s: "run", pct: 42, msg: "Opening page " + (S.pages + 1) + "…" }); S.pgWait = 0; var sc0 = scroller(t); if (sc0) { sc0.scrollTop = 0; try { sc0.dispatchEvent(new Event("scroll")); } catch (x) { } } save(S); return out({ s: "run", pct: 42, msg: "Reading page " + (S.pages + 1) + "…" }); }
         var R = readTable(t);
         if (!S.slow && !W.__biEvdReq && since() >= 1) {   // the period on the screen had no rows: vWork's request is known all the same — the right dates are put on it
           var e0 = (W.__biEimNet || []).filter(function (q) { return q.at >= (W.__biEvdQAt || 0) && /\d{4}-\d{2}-\d{2}|\d{15}/.test(String(q.rq.body || "") + decodeURIComponent(String(q.rq.url || "").replace(/%(?![0-9a-f]{2})/gi, "%25"))) && reqWith(q.rq, 1, 10) && /"(list|rows|records|data|items|result)"\s*:/i.test(q.t.slice(0, 4000)); }).pop();

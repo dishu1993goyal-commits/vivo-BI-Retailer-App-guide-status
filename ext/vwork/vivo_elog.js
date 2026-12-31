@@ -356,18 +356,29 @@ var LOGX = (function LXF() {
     if (qi >= 0) { url = url.slice(0, qi + 1) + url.slice(qi + 1).split("&").map(function (p) { var kv = p.split("="), k = decodeURIComponent(kv[0]); if (PG_RX.test(k)) { done = true; return kv[0] + "=" + pg; } if (SZ_RX.test(k)) return kv[0] + "=" + sz; return p; }).join("&"); }
     return done ? { url: url, body: body } : null;
   }
-  function callList(rq, pg, sz) {
+  function callList(rq, pg, sz, tmo) {   // 🛡 every call ends: answer, error, refusal, cancel or a hard stop — a call that never answers can't hold the read
     var r = reqWith(rq, pg, sz); if (!r) return Promise.reject("nopage");
-    var w = rq.w || W;
+    var w = rq.w || W, T = tmo || 120000;
     return new Promise(function (res, rej) {
+      var ok = 0, x = null, dog = 0, end = function (f, v) { if (ok) return; ok = 1; clearTimeout(dog); try { if (x) x.onload = x.onerror = x.ontimeout = x.onabort = null; } catch (e) { } f(v); };
       try {
-        var x = new w.XMLHttpRequest(); x.open(rq.method || "GET", r.url, true); x.withCredentials = true; try { x.__biOwn = 1; if (x.__bi) x.__bi.mine = 1; } catch (e) { }   // 🚫 the reader's own pages are not copied again by the page's watchers (they kept up to 60 pages of rows and re-read them every second)
+        x = new w.XMLHttpRequest(); x.open(rq.method || "GET", r.url, true); x.withCredentials = true; try { x.__biOwn = 1; if (x.__bi) x.__bi.mine = 1; } catch (e) { }   // 🚫 the reader's own pages are not copied again by the page's watchers (they kept up to 60 pages of rows and re-read them every second)
         Object.keys(rq.headers || {}).forEach(function (k) { try { x.setRequestHeader(k, rq.headers[k]); } catch (e) { } });
-        x.timeout = 120000; x.onload = function () { try { var j = JSON.parse(x.responseText); res({ arr: findArr(j) || [], total: totalIn(j) }); } catch (e) { rej("parse"); } };
-        x.onerror = x.ontimeout = function () { rej("net"); }; x.send(r.body);
-      } catch (e) { rej("send"); }
+        x.timeout = T; x.onload = function () {
+          var st = x.status, tx = x.responseText || ""; x.onload = null;
+          if (st && (st < 200 || st >= 300)) return end(rej, st === 401 || st === 403 ? "login" : "http " + st);
+          var j; try { j = JSON.parse(tx); } catch (e) { return end(rej, /<form|<html|login|sign\s*in/i.test(tx.slice(0, 3000)) ? "login" : "parse"); }
+          var arr = findArr(j), tt = totalIn(j);
+          if (!arr) { if (tt > 0) return end(rej, "no rows in vWork's answer"); if (tt < 0) { var hd = tx.slice(0, 4000); if (/token|login|log in|sign in|expire|unauthori|session|登录|未登录|过期/i.test(hd) && !/\[\s*\]/.test(hd)) return end(rej, "login"); if (!/\[\s*\]/.test(tx)) return end(rej, "vWork: " + (pickMsg(j) || "no list in the answer")); } arr = []; }   // an empty piece says total 0 or has an empty list; anything else is a failed call
+          end(res, { arr: arr, total: tt, len: tx.length });
+        };
+        x.onerror = function () { end(rej, "net"); }; x.ontimeout = function () { end(rej, "timeout"); }; x.onabort = function () { end(rej, "cancelled"); };
+        dog = setTimeout(function () { end(rej, "timeout"); try { x.abort(); } catch (e) { } }, T + 15000);
+        x.send(r.body);
+      } catch (e) { end(rej, "send"); }
     });
   }
+  function pickMsg(j) { var m = ""; (function f(o, d) { if (m || !o || typeof o !== "object" || d > 3) return; for (var k in o) { if (/^(msg|message|errmsg|errormsg|error|desc)$/i.test(k) && typeof o[k] === "string" && o[k].trim()) { m = o[k].trim().slice(0, 80); return; } } for (var k2 in o) f(o[k2], d + 1); })(j, 0); return m; }
   // ⏱ which field a time column wants by its name — Request Time and Response Time often show the same second, so values alone can't tell them apart
   function timeAff(h) {
     h = String(h).toLowerCase(); if (!/time|date/.test(h)) return null;
@@ -449,8 +460,10 @@ var LOGX = (function LXF() {
         v = c.k ? o[c.k] : ""; if (c.f) { var tv = o[c.f.k]; if (tv === c.lv && tv !== undefined) { x[j] = c.lo; continue; } var nv = naive(tv); v = isNaN(nv) ? v : LOGX.ist(tv, c.f.off); v = cutF(sval(v), c.cut); if (isNaN(nv)) c.lv = undefined; else { c.lv = tv; c.lo = v; } x[j] = v; continue; }
         else if (c.tm && v != null && typeof v !== "object") { v = /^-?\d+(\.\d+)?$/.test(String(v).trim()) && +v < 1e11 ? v : LOGX.ist(v, c.o0); }   // 🕒 epoch / UTC → India time (a small number is a duration: kept)
         x[j] = cutF(sval(v), c.cut); } R[i] = x; } return R; };
-    callList(rq, 1, SZ).catch(function (e) { if (SZ === 1000) throw e; SZ = 1000; return callList(rq, 1, SZ); }).then(function (a) {
+    var first = function (n) { return callList(rq, 1, SZ).catch(function (e) { if (e === "login" || n >= 3) throw e; if (SZ > 1000 && n >= 1) SZ = 1000; return new Promise(function (ok) { setTimeout(ok, 1500 * (n + 1)); }).then(function () { return first(n + 1); }); }); };   // 🔁 the first page is asked up to 4 times (a smaller page after a failure)
+    first(0).then(function (a) {
       if (!a.arr.length) { F.err = "empty"; return; }
+      F.bpr = a.len / Math.max(1, a.arr.length);   // 📏 bytes per row in vWork's answer: sets how many rows a call asks for and how many calls run at once (a phone has little memory)
       var tot = a.total >= 0 ? a.total : rq.total; if (a.arr.length < SZ && tot > a.arr.length) SZ = a.arr.length;   // the service caps the page size
       km = keyMap(heads, screen, a.arr); try { TF = timeFix(heads, screen, a.arr); F.timeFix = TF; } catch (e) { TF = {}; }
       try { var tk0 = Object.keys(TF)[0], kT = tk0 != null ? TF[tk0].k : Object.keys(a.arr[0] || {}).filter(function (k) { return /^req\w*time$|requesttime|^createtime$|^createdtime$/i.test(k); })[0]; F.tz = { ts: kT ? sval(a.arr[0][kT]).slice(0, 40) : "", zo: tk0 != null ? TF[tk0].off : 0 }; } catch (e) { F.tz = { ts: "", zo: 0 }; }   // 🕒 how vWork writes the times (kept with the read, to check)
@@ -472,12 +485,12 @@ var LOGX = (function LXF() {
       if (N <= 1) return finish();
       var pump = function () {
         while (live < PAR && next <= N && !F.stop) {
-          (function (pg) { live++; var tryN = 0, go = function () { callList(rq, pg, SZ).then(function (b) { pages[pg] = toRows(b.arr); F.got += b.arr.length; size += JSON.stringify(pages[pg]).length; if (size > CAP || F.got >= ROWMAX) { F.trunc = 1; next = N + 1; } live--; pump(); }, function () { if (++tryN < 3) return setTimeout(go, 800 * tryN); live--; F.miss = (F.miss || 0) + 1; pump(); }); }; go(); })(next++);
+          (function (pg) { live++; var tryN = 0, go = function () { callList(rq, pg, SZ).then(function (b) { try { pages[pg] = toRows(b.arr); } catch (e) { pages[pg] = []; F.miss = (F.miss || 0) + 1; } F.got += b.arr.length; size += JSON.stringify(pages[pg]).length; if (size > CAP || F.got >= ROWMAX) { F.trunc = 1; next = N + 1; } live--; pump(); }, function () { if (++tryN < 3) return setTimeout(go, 800 * tryN); live--; F.miss = (F.miss || 0) + 1; pump(); }); }; go(); })(next++);
         }
         if (!live && next > N) finish();
       };
       pump();
-    }, function (e) { F.err = String(e); });
+    }, function (e) { F.err = String(e); }).catch(function (e) { if (!F.done) F.err = "code: " + String(e && e.message || e).slice(0, 80); });   // 🛡 a slip in this code can't leave the read waiting for ever
   }
   function cutF(v, n) { return v.length > n ? v.slice(0, n) + "…" : v; }
   function sval(v) { return v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v); }
@@ -525,31 +538,71 @@ var LOGX = (function LXF() {
     var rep = function (x) { if (!x) return x; enc.forEach(function (e) { x = x.split(e(R.lo)).join("\u0001A").split(e(R.hi)).join("\u0001B"); }); var plain = /^\s*[{\[]/.test(x); return x.split("\u0001A").join(plain ? f(a, R.lo) : encodeURIComponent(f(a, R.lo))).split("\u0001B").join(plain ? f(b, R.hi) : encodeURIComponent(f(b, R.hi))); };
     return { kind: rq.kind, method: rq.method, headers: rq.headers, w: rq.w, url: rep(rq.url), body: rep(rq.body), total: -1 };
   }
-  function bigRead(F, rq, toRows, SZ, tot, first, noDates) {
+  function bigRead(F, rq, toRows, SZ0, tot, first, noDates) {
     var H = F.heads.map(function (h) { return String(h).toLowerCase(); }), ix = function (re) { return H.findIndex(function (h) { return re.test(h); }); }, I = { im: ix(/^imei/), co: ix(/company|partner/), api: ix(/^api/), t: ix(/request\s*time/), rq: ix(/request\s*param|^request$/), rs: ix(/response\s*param|^response$/), du: ix(/^response time \(s\)$/) };
-    var E = new LOGX.Enc("new", EO), RG = noDates ? null : rangeOf(rq), Q = [], live = 0, PAR = /Android/i.test((W.navigator || {}).userAgent || "") ? 8 : 16, LIM = 9000, TG = SZ >= 2500 ? Math.floor(SZ * 0.8) : 6000, ended = 0; F.big = 1; F.total = tot; F.got = 0; F.miss = 0; F.cuts = 0;   // ⚡ 16 calls at a time (8 on a phone: its connection is shared by fewer, so none waits past the time limit); a time piece aims at one page
-    // ⚡ how many time pieces: by the count when vWork gives it, else (vWork stopped counting at 10,000) by how many seconds one full page of the newest rows covers
-    var cutN = function (tt, R, a, b) { var ex = tt > 0 && tt % 10000 !== 0, est = tt > 0 ? tt : 0; if (!ex && R && R.length >= SZ && I.t >= 0) { var t1 = LOGX.secs(R[0][I.t]), t2 = LOGX.secs(R[R.length - 1][I.t]); if (t1 && t2) est = Math.max(est, SZ * (b - a + 1) / (Math.abs(t1 - t2) + 1)); } return Math.max(2, Math.min(ex ? 400 : 64, Math.ceil(est / TG))); };
+    // 📱 a phone has little memory and a shared connection: a page is kept to ~4 MB of vWork's answer and the calls in flight to ~24 MB (a computer: 16 MB / 160 MB)
+    var PH = /Android|iPhone|iPad|Mobile/i.test((W.navigator || {}).userAgent || ""), BPR = Math.max(200, F.bpr || 2000), PGB = PH ? 4e6 : 16e6, FLB = PH ? 24e6 : 160e6;
+    var SZ = SZ0, s1 = Math.floor(PGB / BPR / 500) * 500; if (s1 < SZ) SZ = Math.max(500, s1);   // vWork answers any page size up to the one it gave first
+    var PMAX = Math.max(2, Math.min(PH ? 8 : 16, Math.floor(FLB / (SZ * BPR)))), PAR = Math.min(PMAX, PH ? 4 : 8), okRun = 0;   // ⚡ starts at 4 (phone) / 8 calls at a time, grows while vWork answers well, halves when it is slow or refuses
+    var E = new LOGX.Enc("new", EO), RG = noDates ? null : rangeOf(rq), Q = [], gen = 0, live = 0, LIM = 9000, TG = Math.floor(SZ * 0.8), ended = 0, last = Date.now(), FAIL = [], round = 1, why = {}, pid = 0, PC = {}, hb = 0;
+    F.big = 1; F.total = tot; F.got = 0; F.miss = 0; F.cuts = 0; F.retry = 0; F.par = PAR; F.sz = SZ; F.note = "";
+    var cutN = function (tt, R, a, b) { var ex = tt > 0 && tt % 10000 !== 0, est = tt > 0 ? tt : 0; if (!ex && R && R.length >= Math.min(SZ, 500) && I.t >= 0) { var t1 = LOGX.secs(R[0][I.t]), t2 = LOGX.secs(R[R.length - 1][I.t]); if (t1 && t2) est = Math.max(est, R.length * (b - a + 1) / (Math.abs(t1 - t2) + 1)); } return Math.max(2, Math.min(ex ? 600 : 64, Math.ceil(est / TG))); };
     var add = function (R) { var L = [], m = Math.min(R.length, Math.max(0, ROWMAX - E.q)); if (m < R.length) F.trunc = 1; for (var i = 0; i < m; i++) { var r = R[i]; L.push({ imei: r[I.im], partner: r[I.co], api: r[I.api], time: r[I.t], req: r[I.rq], res: r[I.rs], dur: I.du >= 0 && r[I.du] !== "" ? +r[I.du] : null }); } E.feed(L); F.got = E.q; if (F.got > F.total) F.total = F.got; };   // ⚡ the whole page at once (worked out on the other processor cores when the page allows it)
-    var pages = function (r1, n, from) { for (var p = Math.ceil(Math.min(n, ROWMAX) / SZ); p >= (from || 2); p--) Q.push({ rq: r1, pg: p }); };
-    var finish = function () { if (ended) return; ended = 1; E.done().then(function (h) { F.cx = h; F.total = Math.max(F.total, E.n); F.nOk = E.ok; F.nFail = E.fail; F.done = 1; }, function (e) { F.err = "pack: " + String(e && e.message || e); F.done = 1; }); };
-    var work = function () { while (live < PAR && Q.length && !F.stop && E.q < ROWMAX) { live++; run(Q.pop()); } if (!live && (!Q.length || F.stop || E.q >= ROWMAX)) { if (Q.length && !F.stop) F.trunc = 1; finish(); } };
-    var plain = function () { RG = null; Q = []; F.got = 0; E = new LOGX.Enc("new", EO); add(first); pages(rq, tot, 2); };   // no usable dates in the request: page after page
-    var run = function (j) { var n0 = 0, go = function () {
-      var r1 = j.b ? setRange(rq, RG, j.a, j.b) : j.rq;
-      callList(r1, j.pg || 1, SZ).then(function (c) {
-        live--; var R = toRows(c.arr);
-        if (j.b) {
-          var bad = RG && R.length && I.t >= 0 && [R[0], R[R.length - 1]].some(function (r) { var t = LOGX.secs(r[I.t]) + RG.off; return t && (t < j.a - 61 || t > j.b + 61); });
-          if (!RG) return work(); if (bad) { plain(); return work(); }   // vWork didn't take the new times
-          var t = c.total >= 0 ? c.total : c.arr.length < SZ ? c.arr.length : LIM;
-          if (t >= LIM && j.b - j.a > 5) { var k = cutN(c.total, R, j.a, j.b), w = (j.b - j.a + 1) / k; F.cuts++; for (var q = 0; q < k; q++) { var a2 = j.a + Math.round(q * w), b2 = q === k - 1 ? j.b : j.a + Math.round((q + 1) * w) - 1; if (b2 >= a2) Q.push({ a: a2, b: b2 }); } return work(); }   // known total: cut into pieces of ~6,000 at once (fewer wasted calls than halving)
-          add(R); pages(r1, t, 2);
-        } else add(R);
+    // 🧩 every time piece is followed until all its pages are in, so a stop can say exactly which Request Time span is complete
+    var piece = function (a, b, par) { var k = ++pid; PC[k] = { a: a, b: b, left: 1, par: par || 0, ok: 0 }; if (par && PC[par]) PC[par].left++; return k; };
+    var pdone = function (k) { var c = PC[k]; if (!c) return; if (--c.left > 0) return; c.ok = 1; if (c.par) pdone(c.par); };
+    var pushP = function (a, b, par) { Q.push({ a: a, b: b, g: gen, pc: piece(a, b, par) }); };
+    var pages = function (r1, n, from, pc) { for (var p = Math.ceil(Math.min(n, ROWMAX) / SZ); p >= (from || 2); p--) { if (pc && PC[pc]) PC[pc].left++; Q.push({ rq: r1, pg: p, g: gen, pc: pc }); } };
+    var span = function () {   // the newest Request Time span read completely, and the first second still missing before it
+      if (!RG) return null; var L = []; for (var k in PC) { var c = PC[k]; if (c.ok) L.push([c.a, c.b]); }
+      L.sort(function (x, y) { return y[1] - x[1]; }); var hi = RG.b, lo = RG.b + 1; for (var i = 0; i < L.length; i++) { if (L[i][1] >= lo - 1 && L[i][0] < lo) lo = L[i][0]; } if (lo > RG.b) return { none: 1 }; return { lo: lo, hi: hi, all: lo <= RG.a };
+    };
+    var ts = function (v) { return RG ? LOGX.tstr(v - RG.off) : ""; };
+    var finish = function () { if (ended) return; ended = 1; clearInterval(hb); var sp = span(); F.span = sp ? { lo: sp.none ? "" : ts(sp.lo), hi: sp.none ? "" : ts(sp.hi), from: ts(RG.a), to: ts(RG.b), all: !!sp.all, none: !!sp.none } : null; F.why = Object.keys(why).map(function (k) { return k + " ×" + why[k]; }).join(", ");
+      if (RG && FAIL.length) { var G = FAIL.map(function (j) { var c = j.b ? j : PC[j.pc] || {}; return [c.a, c.b]; }).filter(function (g) { return g[0] != null; }).sort(function (x, y) { return y[0] - x[0]; }), M = []; G.forEach(function (g) { var m = M[M.length - 1]; if (m && g[1] >= m[0] - 1) m[0] = Math.min(m[0], g[0]); else M.push([g[0], g[1]]); }); F.gaps = M.map(function (g) { return ts(g[0]) + " to " + ts(g[1]); }); }   // 🕳 the exact Request Time spans that are still missing
+      E.done().then(function (h) { F.cx = h; F.total = Math.max(F.total, E.n); F.nOk = E.ok; F.nFail = E.fail; F.done = 1; }, function (e) { F.err = "pack: " + String(e && e.message || e); F.done = 1; }); };
+    var stopAll = function (r) { if (F.fatal) return; F.fatal = r; Q = []; FAIL = []; };   // vWork logged out: nothing more can be read — the rows so far are kept
+    var work = function () {
+      if (ended) return;
+      while (live < PAR && Q.length && !F.stop && !F.fatal && E.q < ROWMAX) { live++; run(Q.pop()); }
+      if (!live && !Q.length && FAIL.length && round < 3 && !F.stop && !F.fatal) { round++; Q = FAIL.reverse(); FAIL = []; PAR = Math.max(1, Math.min(PAR, 2)); F.note = "trying " + Q.length + " pieces again, slowly"; return setTimeout(work, 4000); }   // 🔁 what failed is asked again at the end, 2 at a time
+      if (!live && (!Q.length || F.stop || F.fatal || E.q >= ROWMAX)) { if (Q.length && !F.stop && !F.fatal) F.trunc = 1; F.miss = FAIL.length; finish(); }
+    };
+    var plain = function () { gen++; RG = null; Q = []; FAIL = []; PC = {}; F.got = 0; E = new LOGX.Enc("new", EO); pages(rq, tot, 1); };   // no usable dates in the request: page after page (page 1 again too: the page size may have changed)
+    var fail = function (j, e) { why[e] = (why[e] || 0) + 1; F.note = "vWork " + (e === "timeout" ? "slow to answer" : e === "net" ? "connection dropped" : e) + " — retrying"; if (PAR > 1) PAR = Math.max(1, Math.floor(PAR / 2)); okRun = 0; F.par = PAR; };
+    var run = function (j) { var n0 = 0, t0 = 0, go = function () {
+      var r1 = j.b ? setRange(rq, RG, j.a, j.b) : j.rq; t0 = Date.now();
+      callList(r1, j.pg || 1, SZ, PH ? 90000 : 120000).then(function (c) {
+        live--; last = Date.now(); if (j.g !== gen) return work();   // asked before the read changed to page after page: not used
+        try {
+          var R = toRows(c.arr);
+          if (j.b) {
+            if (!RG) return work();
+            var bad = R.length && I.t >= 0 && [R[0], R[R.length - 1]].some(function (r) { var t = LOGX.secs(r[I.t]) + RG.off; return t && (t < j.a - 61 || t > j.b + 61); });
+            if (bad) { plain(); return work(); }   // vWork didn't take the new times
+            var t = c.total >= 0 ? c.total : c.arr.length < SZ ? c.arr.length : LIM;
+            if (t >= LIM && j.b - j.a > 5) { var k = cutN(c.total, R, j.a, j.b), w = (j.b - j.a + 1) / k; F.cuts++; for (var q = 0; q < k; q++) { var a2 = j.a + Math.round(q * w), b2 = q === k - 1 ? j.b : j.a + Math.round((q + 1) * w) - 1; if (b2 >= a2) pushP(a2, b2, j.pc); } pdone(j.pc); return work(); }
+            add(R); pages(r1, t, 2, j.pc); pdone(j.pc);
+          } else { add(R); pdone(j.pc); }
+          if (Date.now() - t0 < (PH ? 25000 : 40000) && ++okRun >= PAR && PAR < PMAX) { PAR++; okRun = 0; F.par = PAR; }   // vWork answers well: one more call at a time
+          if (F.note && !FAIL.length && round === 1) F.note = "";
+        } catch (e) { live++; return er("code: " + String(e && e.message || e).slice(0, 60)); }
         work();
-      }, function () { if (++n0 < 4 && !F.stop) return setTimeout(go, 900 * n0); live--; F.miss++; work(); });
+      }, er);
+      function er(e) {
+        e = String(e || "error"); if (j.g !== gen) { live--; return work(); } if (e === "login") { live--; why.login = 1; stopAll("vWork logged out"); return work(); }
+        fail(j, e); F.retry++;
+        if (j.b && j.b - j.a > 5 && (e === "timeout" || /http 5/.test(e)) && n0 >= 1) { live--; var m = Math.floor((j.a + j.b) / 2); F.cuts++; pushP(j.a, m, j.pc); pushP(m + 1, j.b, j.pc); pdone(j.pc); return work(); }   // ✂ a slow piece is cut in two: smaller answers come back faster
+        if (++n0 < 5 && !F.stop && !F.fatal) return setTimeout(go, Math.min(20000, 1500 * n0 * n0));
+        live--; FAIL.push(j); work();
+      }
     }; go(); };
-    if (RG) { var k0 = cutN(tot, first, RG.a, RG.b), w0 = (RG.b - RG.a + 1) / k0; for (var q0 = 0; q0 < k0; q0++) { var a0 = RG.a + Math.round(q0 * w0), b0 = q0 === k0 - 1 ? RG.b : RG.a + Math.round((q0 + 1) * w0) - 1; if (b0 >= a0) Q.push({ a: a0, b: b0 }); } } else { add(first); pages(rq, tot, 2); }   // ⚡ the total is known: cut into pieces of about one page at once (was: halves first)
+    hb = setInterval(function () {   // 💓 nothing can hang quietly: with no call running the read moves on, and calls that never end are given up after a while
+      if (ended) return clearInterval(hb);
+      if (!live) return work();
+      if (Date.now() - last > (PH ? 240000 : 300000)) { F.note = "vWork isn't answering — still trying"; last = Date.now(); }
+    }, 5000);
+    if (RG) { var k0 = cutN(tot, first, RG.a, RG.b), w0 = (RG.b - RG.a + 1) / k0; for (var q0 = 0; q0 < k0; q0++) { var a0 = RG.a + Math.round(q0 * w0), b0 = q0 === k0 - 1 ? RG.b : RG.a + Math.round((q0 + 1) * w0) - 1; if (b0 >= a0) pushP(a0, b0, 0); } } else if (SZ === SZ0) { add(first); pages(rq, tot, 2); } else pages(rq, tot, 1);
     work();
   }
 
@@ -571,7 +624,7 @@ var LOGX = (function LXF() {
       var lg = loginPage(job); if (lg) return out(lg);
       S.tick++; save(S);
       var since = function () { return S.tick - S.t0; }, step = function (st) { S.st = st; S.t0 = S.tick; S.tries = 0; save(S); };
-      if (S.tick > ((W.__biElogFast || {}).big ? 3600 : 900)) return fin(X.rows.length ? "done" : "err", X.rows.length ? "Read " + X.rows.length + " rows (time limit)" : "vWork took too long");
+      var FB0 = W.__biElogFast || {}; if (!(FB0.big && !FB0.done && !FB0.err) && S.tick > (FB0.big ? 3600 : 900)) return fin(X.rows.length ? "done" : "err", X.rows.length ? "Read " + X.rows.length + " rows (time limit)" : "vWork took too long");
       if (S.st === "open") {   // Workbench → EMI Mgmt → EMI configuration → EMI log
         if (onLog()) { step("imei"); return out({ s: "run", pct: 12, msg: "EMI log open" }); }
         var lk = leaf(/^emi\s*log$/i)[0];
@@ -688,18 +741,24 @@ var LOGX = (function LXF() {
         }
         if (!S.sized) { S.sized = biggestPageSize() ? 1 : 2; save(S); } if (since() < 3 || busy()) return out({ s: "run", pct: 34, msg: "Loading the list…" }); S.total = totalNum(); step("read"); }
       if (S.st === "read") {
+        var FS = W.__biElogFast;   // ⚡ while the fast read runs, the screen is not read or checked (a spinner or a redrawn list on vWork's page can't end the read)
+        if (FS && FS.on && !FS.err) {
+          var nf = function (n) { return (+n || 0).toLocaleString("en-IN"); };
+          if (!FS.done) return out({ s: "run", pct: Math.min(95, 42 + Math.round(53 * FS.got / Math.max(1, FS.total))), msg: "⚡ Fast read · " + nf(FS.got) + (FS.total > 0 ? " of " + nf(FS.total) : "") + " rows" + (FS.big ? " · keep this open" : "") + (FS.note ? " · " + FS.note : "") });
+          if (FS.big) {
+            var sp = FS.span, part = FS.fatal || FS.miss, rest = sp && !sp.all && !sp.none ? " Rows from " + sp.lo + " to " + sp.hi + " are complete — read " + sp.from + " to " + sp.lo + " again for the rest." : sp && sp.none && part ? " Read the same dates again." : "";
+            X.heads = FS.heads; X.cx = FS.cx; X.rows = []; X.trunc = !!FS.trunc; S.total = FS.total; S.full = 1; save(S);
+            if (FS.fatal) return fin("done", "⚠ Stopped at " + nf(FS.got) + " of " + nf(FS.total) + " EMI log rows: " + FS.fatal + "." + rest + " The rows read so far are kept." + tIn(FS.t0));
+            return fin("done", "⚡ Read " + nf(FS.got) + (FS.total > FS.got ? " of " + nf(FS.total) : "") + " EMI log rows" + (FS.miss ? " · ⚠ vWork didn't answer for " + (FS.gaps && FS.gaps.length ? "Request Time " + FS.gaps.slice(0, 3).join(", ") + (FS.gaps.length > 3 ? " and " + (FS.gaps.length - 3) + " more spans" : "") + " — read those times again" : FS.miss + " pages — read the same dates again") + " (" + (FS.why || "no answer") + ")." : "") + (X.trunc ? " (limit of " + ROWMAX.toLocaleString("en-IN") + " rows — narrow the dates)" : "") + (S.cf && S.cf.length ? " · filtered in the BI app: " + S.cf.join(", ") : "") + tIn(FS.t0));
+          }
+          X.heads = FS.heads; X.rows = FS.rows; X.trunc = !!FS.trunc; S.total = FS.total; S.full = 1; save(S); return fin("done", "⚡ Read " + X.rows.length + (FS.total > 0 ? " of " + FS.total : "") + " EMI log rows" + (FS.miss ? " (" + FS.miss + " pages didn't answer)" : "") + (X.trunc ? " (limit of " + (ROWMAX < 1e9 ? ROWMAX.toLocaleString("en-IN") + " rows" : "the size") + " — narrow the dates)" : "") + (S.cf && S.cf.length ? " · filtered in the BI app: " + S.cf.join(", ") : ""));
+        }
+        if (FS && FS.on && FS.err) { FS.on = 0; S.slow = 1; save(S); }
         if (busy()) { if (since() > 60) return fin(X.rows.length ? "done" : "err", "vWork stopped loading"); return out({ s: "run", pct: 40, msg: "Loading…" }); }
         var t = tableEl();
         if (!t) { if (/set more filter criteria/i.test(qa("body").map(txt).join(" "))) return fin("err", "vWork needs a filter: give a Request Time range or IMEIs"); if (since() > 30) return fin(X.rows.length ? "done" : "err", X.rows.length ? "Read " + X.rows.length + " rows" : "No EMI log list on the screen"); return out({ s: "run", pct: 40, msg: "Waiting for the list…" }); }
         if (!S.wide) { widen(); S.wide = 1; save(S); return out({ s: "run", pct: 41, msg: "Widening Request / Response Parameters…" }); }
         if (S.pgWait) { if (since() < 2) return out({ s: "run", pct: 42, msg: "Opening page " + (S.pages + 1) + "…" }); S.pgWait = 0; var sc0 = scroller(t); if (sc0) { sc0.scrollTop = 0; try { sc0.dispatchEvent(new Event("scroll")); } catch (x) { } } save(S); return out({ s: "run", pct: 42, msg: "Reading page " + (S.pages + 1) + "…" }); }
-        var FS = W.__biElogFast;   // ⚡ while the fast read runs, the screen is not read every second (that work slowed the read and grew with every page)
-        if (FS && FS.on) {   // fast read running
-          if (FS.err) { FS.on = 0; S.slow = 1; save(S); }
-          else if (!FS.done) return out({ s: "run", pct: Math.min(95, 42 + Math.round(53 * FS.got / Math.max(1, FS.total))), msg: "⚡ Fast read · " + FS.got.toLocaleString("en-IN") + (FS.total > 0 ? " of " + FS.total.toLocaleString("en-IN") : "") + " rows" + (FS.big ? " · keep this open" : "") });
-          else if (FS.big) { X.heads = FS.heads; X.cx = FS.cx; X.rows = []; X.trunc = !!FS.trunc; S.total = FS.total; S.full = 1; save(S); return fin("done", "⚡ Read " + FS.got.toLocaleString("en-IN") + (FS.total > FS.got ? " of " + FS.total.toLocaleString("en-IN") : "") + " EMI log rows" + (FS.miss ? " (" + FS.miss + " pages didn't answer — fetch again for them)" : "") + (X.trunc ? " (limit of " + ROWMAX.toLocaleString("en-IN") + " rows — narrow the dates)" : "") + (S.cf && S.cf.length ? " · filtered in the BI app: " + S.cf.join(", ") : "") + tIn(FS.t0)); }
-          else { X.heads = FS.heads; X.rows = FS.rows; X.trunc = !!FS.trunc; S.total = FS.total; S.full = 1; save(S); return fin("done", "⚡ Read " + X.rows.length + (FS.total > 0 ? " of " + FS.total : "") + " EMI log rows" + (FS.miss ? " (" + FS.miss + " pages didn't answer)" : "") + (X.trunc ? " (limit of " + (ROWMAX < 1e9 ? ROWMAX.toLocaleString("en-IN") + " rows" : "the size") + " — narrow the dates)" : "") + (S.cf && S.cf.length ? " · filtered in the BI app: " + S.cf.join(", ") : "")); }
-        }
         var R = readTable(t), full = fillFull(R); if (full) S.full = (S.full || 0) + 1;
         if (!S.slow && !S.fastTry && W.__biElogReq && R.rows.length && R.heads.length) { S.fastTry = 1; save(S); startFast(R.heads, R.rows); return out({ s: "run", pct: 43, msg: "⚡ Fast read starting…" }); }
         var cutN = R.rows.filter(function (r) { return r.some(function (c) { return /(…|\.\.\.)$/.test(c); }); }).length; S.cutN = (S.cutN || 0) + (full ? 0 : cutN);
