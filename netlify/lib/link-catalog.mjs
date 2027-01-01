@@ -4095,6 +4095,112 @@ export const LINK_CATALOG = {
 ]
 ]
 },
+"trainstudio.html": {
+"id": "trainstudio",
+"icon": "🎬",
+"name": "Training Studio (animated video + test · short link · live tracking)",
+"ho": false,
+"acts": [
+"ar-job",
+"ar-job-get",
+"ar-tts",
+"trn-cfg-get",
+"trn-cfg-set",
+"trn-del",
+"trn-delv",
+"trn-get",
+"trn-list",
+"trn-reset",
+"trn-save",
+"trn-seed",
+"trn-status",
+"trn-track",
+"trn-voice-status"
+],
+"tabs": [],
+"feats": [
+[
+"mk",
+"✨ Make a course"
+],
+[
+"bk",
+"← Courses"
+],
+[
+"ed",
+"✏️ Edit"
+],
+[
+"sh",
+"Share on WhatsApp / vChat"
+],
+[
+"tr",
+"📊 Live tracking"
+],
+[
+"rec",
+"🎞 Make the video file"
+],
+[
+"vo",
+"🎙 Prepare AI voice"
+],
+[
+"mgo",
+"✨ Make the course"
+],
+[
+"mblank",
+"Start from an empty course"
+],
+[
+"pv",
+"▶ Preview all"
+],
+[
+"as",
+"＋ Scene"
+],
+[
+"aq",
+"＋ Question"
+],
+[
+"sd",
+"💾 Save as draft"
+],
+[
+"sl",
+"🚀 Publish (get the link)"
+],
+[
+"off",
+"⏸ Switch the link off"
+],
+[
+"del",
+"🗑 Delete course and results"
+],
+[
+"pvx",
+"Close preview"
+],
+[
+"xl",
+"⬇ Excel"
+],
+[
+"cs",
+"Save defaults"
+],
+[
+"rs",
+"Reinstall ready courses"
+]
+]
+},
 "circular.html": {
 "id": "circular",
 "icon": "📜",

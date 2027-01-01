@@ -69,6 +69,12 @@
   to = "/shop.html"
   status = 200
 
+# 🎬 training links: /t/K7M2PQ opens the course page (video + test, no login)
+[[redirects]]
+  from = "/t/*"
+  to = "/t.html"
+  status = 200
+
 # 🔗 info links: /i/k7m2pq opens the page with the consent screen
 [[redirects]]
   from = "/i/*"

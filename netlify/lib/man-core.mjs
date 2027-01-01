@@ -212,13 +212,18 @@ async function ttsSarvam(key, text, lang, voice, f) {   // Sarvam AI Bulbul: Ind
   }
   return { ok: false, error: "Sarvam voice " + last };
 }
+// the cache key of a voice clip: 🎬 Training Studio's public course page reads clips that were made here (same text → same key)
+export function ttsKey(raw, lang, v) {
+  const text = String(raw || "").replace(/[\u{1F000}-\u{1FAFF}\u2600-\u27BF]/gu, "").replace(/\s+/g, " ").trim().slice(0, 700), voice = v === "m" ? "m" : "f";
+  let h = 0; for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) >>> 0;
+  return { text, ck: `mantts:${lang}:${voice}:${h.toString(36)}:${text.length}` };
+}
 export async function manTts(b, ctx, lang) {
   const { store } = ctx, f = ctx.aiFetch || fetch, kc = (await store.get("config:aikeys")) || {}, env = Object.assign({}, ctx.env || {}, { SARVAM_API_KEY: (ctx.env && ctx.env.SARVAM_API_KEY) || kc.sarvam || "", GROQ_API_KEY: (ctx.env && ctx.env.GROQ_API_KEY) || kc.groq || "" });
-  const text = String(b.text || "").replace(/[\u{1F000}-\u{1FAFF}\u2600-\u27BF]/gu, "").replace(/\s+/g, " ").trim().slice(0, 700), voice = b.voice === "m" ? "m" : "f";
+  const { text, ck } = ttsKey(b.text, lang, b.voice), voice = b.voice === "m" ? "m" : "f";
   if (!text) return json(400, { ok: false, error: "Nothing to read." });
   if (!env.SARVAM_API_KEY && !env.GEMINI_API_KEY && !env.GROQ_API_KEY) return json(200, { ok: false, notConfigured: true, error: "No AI voice is connected — add a Sarvam AI key in 🎙️ Voice settings." });
-  let h = 0; for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) >>> 0;
-  const ck = `mantts:${lang}:${voice}:${h.toString(36)}:${text.length}`, hit = await store.get(ck);
+  const hit = await store.get(ck);
   if (hit && hit.b64) return json(200, { ok: true, b64: hit.b64, src: hit.src, cached: true });
   // fastest first; a busy engine never blocks — the next one is tried straight away, "retry" only if all of them are busy
   const errs = [], plan = []; let r = null, busy = 0;
