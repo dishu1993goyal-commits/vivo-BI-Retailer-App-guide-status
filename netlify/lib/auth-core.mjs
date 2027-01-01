@@ -1173,6 +1173,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
     if (/^fsw-/.test(b.action)) { const { fswAction } = await import("./fsw-core.mjs"); return fswAction(b, Object.assign(surveyCtx(), { jobFetch })); }   // 🎭 Face Swap Studio
     if (/^alg-/.test(b.action)) { const { alogAction } = await import("./alog-core.mjs"); return alogAction(b, surveyCtx()); }   // 🧠 API logic builder
     if (/^vrs-/.test(b.action)) { const { vrsAction } = await import("./vrs-core.mjs"); return vrsAction(b, surveyCtx()); }   // 🧾 VRS invoice studio
+    if (/^acs-/.test(b.action)) { const { acsAction } = await import("./acs-core.mjs"); return acsAction(b, surveyCtx()); }   // 🪄 AI Creative Studio
     if (/^pco-/.test(b.action)) { const { pcoAction } = await import("./pco-core.mjs"); return pcoAction(b, surveyCtx()); }   // 📄 Project one-pagers
     if (/^ims-/.test(b.action)) { const { imsAction } = await import("./ims-core.mjs"); return imsAction(b, Object.assign(surveyCtx(), { apiFetch: mailFetch })); }   // 🔎 IMEI search engine
     if (/^ivr-/.test(b.action)) { const { ivrAction } = await import("./inv-core.mjs"); return ivrAction(b, surveyCtx()); }   // 📦 Inventory report (String Query of vWork)

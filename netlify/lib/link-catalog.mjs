@@ -2639,6 +2639,110 @@ export const LINK_CATALOG = {
 ]
 ]
 },
+"aicreate.html": {
+"id": "aicreate",
+"icon": "🪄",
+"name": "AI Creative Studio (dashboard · 180 one-pagers · PPT from any file or prompt)",
+"ho": false,
+"acts": [
+"acs-brief",
+"acs-del",
+"acs-get",
+"acs-list",
+"acs-see",
+"acs-set",
+"acs-sl-list",
+"aid-build",
+"aid-del",
+"aid-get",
+"aid-list",
+"tl-use"
+],
+"tabs": [
+[
+"all",
+"🧭 Overall picture"
+],
+[
+"risk",
+"⚠️ Risks & gaps"
+],
+[
+"opp",
+"🚀 Opportunities"
+],
+[
+"act",
+"✅ Action plan"
+]
+],
+"feats": [
+[
+"nw",
+"🪄 Start"
+],
+[
+"bk",
+"← Back"
+],
+[
+"go",
+"✨ Make with AI"
+],
+[
+"ct",
+"📝 Check and change the content"
+],
+[
+"ag",
+"✨ Change with a new prompt or files"
+],
+[
+"b1",
+"📈AI dashboardKey figures, charts, compar"
+],
+[
+"b2",
+"🎨One-page creatives"
+],
+[
+"b3",
+"📊PowerPoint makerChoose the number of sl"
+],
+[
+"ed",
+"✏️ Edit the slides"
+],
+[
+"pp",
+"⬇ PowerPoint"
+],
+[
+"pd",
+"⬇ PDF"
+],
+[
+"ad",
+"＋ Slide"
+],
+[
+"re",
+"🔁 Number of slides"
+],
+[
+"de",
+"🎨 Design"
+],
+[
+"aidgo",
+"✨ Build AI dashboard"
+],
+[
+"aidback",
+"← Back to options"
+]
+]
+},
 "promostudio.html": {
 "id": "promostudio",
 "icon": "📣",

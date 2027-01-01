@@ -139,7 +139,7 @@
     css();
     var api = cfg.api, toast = cfg.toast || function (m) { alert(m); }, tabs = cfg.tabs || [], focus = cfg.focus || [["all", "🧭 Overall picture"], ["risk", "⚠️ Risks & gaps"], ["opp", "🚀 Opportunities"], ["act", "✅ Action plan"]];
     ATTR = cfg.attr || "data-t";
-    var O = { tabs: tabs.map(function (t) { return t[0]; }), focus: focus[0][0], aud: "mgmt", depth: "full", note: "" };
+    var O = { tabs: tabs.map(function (t) { return t[0]; }), focus: focus[0][0], aud: "mgmt", depth: "full", note: cfg.note || "" };
     try { var sv = JSON.parse(localStorage.getItem("aid-opt:" + cfg.tool) || "null"); if (sv) { O.tabs = (sv.tabs || O.tabs).filter(function (k) { return tabs.some(function (t) { return t[0] === k; }); }); if (!O.tabs.length) O.tabs = tabs.map(function (t) { return t[0]; }); O.focus = sv.focus || O.focus; O.aud = sv.aud || O.aud; O.depth = sv.depth || O.depth; } } catch (e) { }
     var ov = document.createElement("div"); ov.className = "aid-ov";
     ov.innerHTML = '<div class="aid-bar"><button class="x">✕ Close</button><span id="aidbtns"></span></div><div id="aidwrap"></div>';

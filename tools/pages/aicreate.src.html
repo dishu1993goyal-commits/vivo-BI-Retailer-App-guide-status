@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AI Creative Studio</title>
+<style>
+/*@@CSS@@*/
+.wrap{max-width:1180px}
+.btn.sec{margin:0;padding-bottom:11px;border:1px solid #C9CDF7}
+.dz{display:block;border:2px dashed #C3C9EA;border-radius:16px;padding:20px 14px;text-align:center;font-size:14.5px;color:var(--ink2);cursor:pointer;background:#F8F9FE}.dz b{display:block;font-size:16px;color:var(--ink);margin-bottom:4px}.dz.on{border-color:#4B5BD6;background:#EEF0FF}
+.fl{display:flex;flex-direction:column;gap:6px;margin:10px 0}.fl div{display:flex;gap:8px;align-items:center;background:#F6F7FC;border-radius:10px;padding:8px 10px;font-size:13.5px}.fl div b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fl div small{color:var(--mut)}.fl button{border:0;background:none;font-size:16px;cursor:pointer;color:#A32018}
+.pr{width:100%;min-height:96px;border:1px solid #D8DAE5;border-radius:14px;padding:12px 14px;font:inherit;font-size:15px;resize:vertical;background:#fff}
+.ex{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 2px}.ex button{border:1px solid #D8DCF0;background:#fff;border-radius:99px;padding:6px 11px;font:inherit;font-size:12.5px;cursor:pointer;color:var(--ink2)}
+.big3{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin:14px 0}.big3 button{border:0;border-radius:20px;padding:20px 18px;text-align:left;color:#fff;cursor:pointer;font:inherit;min-height:138px;display:flex;flex-direction:column;gap:6px;box-shadow:0 6px 20px rgba(20,24,51,.15)}.big3 b{font-size:19px}.big3 small{font-size:13.5px;opacity:.9;line-height:1.4}.big3 i{font-style:normal;font-size:26px}
+.bf{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px}.bf div{background:#F6F7FC;border-radius:12px;padding:10px 12px}.bf b{display:block;font-size:20px}.bf small{color:var(--mut);font-size:12px}
+.wl{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}.wl button{text-align:left;background:var(--card);border:1px solid transparent;border-radius:16px;padding:14px;cursor:pointer;font:inherit;color:inherit;box-shadow:0 1px 6px rgba(20,24,51,.06)}.wl button:hover{border-color:#C9CDF7}.wl b{display:block;font-size:15px}.wl small{color:var(--mut);font-size:12.5px;display:block;margin-top:3px}
+.ds{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin:8px 0}.ds button{border:2px solid transparent;border-radius:14px;padding:6px;background:#fff;cursor:pointer;font:inherit;font-size:13px;font-weight:700;color:var(--ink);box-shadow:0 1px 6px rgba(20,24,51,.08)}.ds button.on{border-color:#3B4CE0}.ds span{display:block;line-height:0;margin-bottom:6px;border-radius:9px;overflow:hidden}.ds svg{width:100%;height:auto;display:block}
+.sl{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-top:10px}.sl .it{background:var(--card);border-radius:14px;overflow:hidden;box-shadow:0 2px 10px rgba(20,24,51,.08);display:flex;flex-direction:column}.sl .pv{line-height:0;cursor:pointer;border:0;padding:0;background:#E3E7F3;width:100%}.sl .pv svg{width:100%;height:auto;display:block}.sl .in{padding:8px 10px;display:flex;gap:4px;align-items:center}.sl .in b{flex:1;font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sl .in button{border:0;background:#EEF0F8;border-radius:8px;width:32px;height:32px;cursor:pointer;font-size:14px}.sl .ed{font-size:11px;color:#0B7A55;font-weight:800}
+.rg{display:flex;gap:10px;align-items:center;margin:8px 0}.rg input[type=range]{flex:1}.rg output{font-weight:800;font-size:20px;min-width:44px;text-align:right}
+.step{display:flex;gap:10px;align-items:center;font-size:14px;margin:6px 0;color:var(--ink2)}.step i{font-style:normal;width:22px;text-align:center}
+@media(max-width:560px){.big3 button{min-height:112px;padding:16px}.big3 b{font-size:17px}.sl{grid-template-columns:1fr 1fr;gap:8px}}
+</style>
+</head>
+<body>
+<div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🪄</span></div>
+<h1>AI Creative Studio</h1><p>Add Excel, CSV, PDF, Word, PowerPoint or pictures, or just write a prompt. Get an AI dashboard, 180 one-pager templates and a PowerPoint with the number of slides you need. Everything can be changed.</p></div>
+<div class="wrap" id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
+<script src="/apiperf.js?v=2"></script><script src="/apicreative.js?v=2"></script><script src="/apicirg.js?v=1"></script><script src="/apicir.js?v=4"></script><script src="/apicirx.js?v=1"></script><script src="/apicirw.js?v=1"></script><script src="/apicirui.js?v=3"></script><script src="/acsc.js?v=1"></script><script src="/acs.js?v=1"></script><script src="/acsb.js?v=1"></script><script src="/acst.js?v=1"></script><script src="/acss.js?v=1"></script><script src="/acsui.js?v=1"></script><script src="/aidash.js?v=4"></script>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var V = $("view"), A = window.APICIR, C = window.ACS, UI = window.ACSUI, LB = {}, LIST = [], W = null, SRC = null, FILES = [], BUSY = 0;
+  function lib(src, test) { if (test && test()) return Promise.resolve(); return LB[src] || (LB[src] = new Promise(function (ok, no) { var s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = function () { delete LB[src]; no(new Error("A part of this page couldn't be loaded. Check the internet connection.")); }; document.head.appendChild(s); })); }
+  var ctx = { toast: toast, api: api, download: download, lib: lib };
+  var nid = function (p) { return (p || "w") + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); };
+  var EXAMPLES = ["Make it for management: results, top states and risks", "For retailers: simple words, what changes at the counter", "Focus on growth month by month and the best 3", "Announcement of the new process with steps and dates", "Compare before and now, and list next steps"];
+
+  // ================================================================ list of my works
+  function home() {
+    W = null; SRC = null; FILES = []; location.hash = "";
+    V.innerHTML = '<div class="card" style="margin-top:14px"><b style="font-size:17px">＋ Something new</b><div class="mut" style="margin:4px 0 12px">Files, a prompt, or both. The AI reads them and fills the dashboard, the one-pagers and the slides. Figures from Excel and CSV are counted exactly, never guessed.</div><button class="btn pri" id="nw">🪄 Start</button></div>' +
+      '<div class="gh" style="font-weight:800;font-size:15px;margin:20px 2px 8px">My work</div><div id="wl"><div class="loading"><div class="spin"></div></div></div>';
+    $("nw").onclick = function () { edit(null); };
+    api({ action: "acs-list" }).then(function (r) { var el = $("wl"); if (!el) return; if (!r.ok) { el.innerHTML = '<div class="err">' + esc(r.error || "Please log in again.") + "</div>"; return; } LIST = r.items || []; el.innerHTML = LIST.length ? '<div class="wl">' + LIST.map(function (x) { return '<button data-w="' + esc(x.id) + '"><b>' + esc(x.n) + "</b><small>" + esc(dt(x.at)) + (x.files && x.files.length ? " · " + esc(x.files.slice(0, 2).join(", ")) + (x.files.length > 2 ? " +" + (x.files.length - 2) : "") : " · from a prompt") + (x.decks ? " · " + x.decks + (x.decks === 1 ? " presentation" : " presentations") : "") + "</small></button>"; }).join("") + "</div>" : '<div class="empty"><div class="big">🪄</div>Nothing yet. Start with a file or a prompt.</div>'; [].forEach.call(el.querySelectorAll("[data-w]"), function (b) { b.onclick = function () { open(b.dataset.w); }; }); });
+  }
+  function open(id, then) { V.innerHTML = '<div class="loading"><div class="spin"></div>Opening…</div>'; return api({ action: "acs-get", id: id }).then(function (r) { if (!r.ok) { toast(r.error); return home(); } W = r.item; W.F = C.sheet(W.F); W.decks = W.decks || []; location.hash = "w=" + id; SRC = null; FILES = []; if (then) then(); else work(); }); }
+  function save(extra) { if (!W) return Promise.resolve(); var b = Object.assign({ action: "acs-set", id: W.id, n: W.F.n, F: W.F, prompt: W.prompt || "", files: W.files || [], decks: W.decks || [] }, extra || {}); return api(b).then(function (r) { if (!r.ok) toast(r.error || "Couldn't save"); return r; }); }
+
+  // ================================================================ files and prompt
+  function edit(keep) {
+    var again = !!W; if (!again) W = { id: nid("w"), F: null, prompt: "", files: [], decks: [] };
+    V.innerHTML = '<div class="card" style="margin-top:14px"><div class="row" style="justify-content:space-between;align-items:center"><b style="font-size:17px">' + (again ? "✨ Make again" : "🪄 New") + '</b><button class="btn ghost" id="bk">← Back</button></div>' +
+      '<label class="dz" id="dz" style="margin-top:12px"><b>📎 Add files</b>Excel, CSV, PDF, Word, PowerPoint, pictures · several at once<input type="file" id="fi" multiple accept=".xlsx,.xls,.xlsm,.csv,.tsv,.ods,.pdf,.docx,.pptx,.txt,.md,.html,.png,.jpg,.jpeg,.webp" style="display:none"></label><div class="fl" id="fl"></div>' +
+      '<div style="font-weight:800;margin:14px 0 6px">What should it show? <span class="mut" style="font-weight:500">(a prompt; optional when you add files)</span></div><textarea class="pr" id="pr" placeholder="e.g. Monthly review for management: sales by state, the best and weakest states, what to do next. Or write the whole topic here without a file.">' + esc(W.prompt || "") + '</textarea><div class="ex">' + EXAMPLES.map(function (x, i) { return '<button data-ex="' + i + '">' + esc(x) + "</button>"; }).join("") + '</div>' +
+      (again && !FILES.length && (W.files || []).length ? '<div class="mut" style="font-size:13px;margin-top:8px">The last files (' + esc(W.files.join(", ")) + ') were read before. Their figures and text are kept, so a new prompt is enough. Add the files again only if they changed.</div>' : "") +
+      '<div id="st" style="margin-top:12px"></div><button class="btn pri" id="go" style="margin-top:10px;width:100%">✨ Make with AI</button></div>';
+    $("bk").onclick = function () { if (again) work(); else home(); };
+    var fi = $("fi"), dz = $("dz"); fi.onchange = function () { addFiles([].slice.call(fi.files)); fi.value = ""; };
+    dz.ondragover = function (e) { e.preventDefault(); dz.classList.add("on"); }; dz.ondragleave = function () { dz.classList.remove("on"); }; dz.ondrop = function (e) { e.preventDefault(); dz.classList.remove("on"); addFiles([].slice.call(e.dataTransfer.files)); };
+    [].forEach.call(V.querySelectorAll("[data-ex]"), function (b) { b.onclick = function () { var t = $("pr"); t.value = (t.value.trim() ? t.value.trim() + "\n" : "") + EXAMPLES[+b.dataset.ex]; }; });
+    $("go").onclick = make; files();
+  }
+  function addFiles(L) { L.forEach(function (f) { if (FILES.length >= 12) return toast("12 files are the limit"); if (f.size > 60 * 1048576) return toast(f.name + " is larger than 60 MB"); FILES.push({ f: f, s: "ready" }); }); files(); }
+  function files() { var el = $("fl"); if (!el) return; el.innerHTML = FILES.map(function (x, i) { return "<div><span>" + icon(x.f.name) + "</span><b>" + esc(x.f.name) + "</b><small>" + esc(x.s === "ready" ? fmtN(Math.round(x.f.size / 1024)) + " KB" : x.s) + '</small><button data-rm="' + i + '" aria-label="Remove">✕</button></div>'; }).join(""); [].forEach.call(el.querySelectorAll("[data-rm]"), function (b) { b.onclick = function () { FILES.splice(+b.dataset.rm, 1); files(); }; }); }
+  function icon(n) { var e = (n.split(".").pop() || "").toLowerCase(); return /xls|csv|tsv|ods/.test(e) ? "📊" : e === "pdf" ? "📕" : /doc/.test(e) ? "📝" : /ppt/.test(e) ? "📽" : /png|jpe?g|webp/.test(e) ? "🖼" : "📄"; }
+  function say(t) { var el = $("st"); if (el) el.innerHTML += '<div class="step"><i>' + t[0] + "</i>" + esc(t[1]) + "</div>"; }
+  // read every file → brief without AI → the AI writes the texts → save
+  function make() {
+    if (BUSY) return; var prompt = $("pr").value.trim(); if (!FILES.length && !prompt && !(W && W.dig)) return toast("Add a file or write a prompt");
+    BUSY = 1; var go = $("go"); go.disabled = true; go.textContent = "⏳ Working…"; $("st").innerHTML = "";
+    var parts = []; var p = lib("/docread.js?v=2", function () { return window.DOCREAD; }).catch(function () { });
+    FILES.forEach(function (x, i) { p = p.then(function () { x.s = "reading…"; files(); return C.readFile(x.f, lib).then(function (o) { parts.push(o); x.s = "✓ " + (o.tables.length ? o.tables.length + (o.tables.length === 1 ? " table" : " tables") + ", " + fmtN(o.tables.reduce(function (a, t) { return a + t.rows.length; }, 0)) + " rows" : o.texts.length ? fmtN(o.texts.reduce(function (a, t) { return a + t.text.length; }, 0)) + " letters" : o.images.length ? o.images.length + (o.images.length === 1 ? " picture" : " pictures") : "nothing found"); files(); }, function (e) { x.s = "✕ " + (e && e.message || "couldn't be read"); files(); }); }); });
+    p.then(function () {
+      var src = C.joinSrc(parts); if (!FILES.length && W.dig) src = fromDig(W.dig, W.files); SRC = src;
+      if (!src.images.length) return src; say(["🖼", "The AI is reading " + src.images.length + (src.images.length === 1 ? " picture" : " pictures") + "…"]);
+      var q = Promise.resolve(); src.images.forEach(function (im) { q = q.then(function () { return api({ action: "acs-see", images: [im.data], name: im.name }).then(function (r) { if (r.ok && r.text) { src.texts.push({ name: im.name, text: r.text }); C.tablesFromText(r.text, im.name).forEach(function (t) { src.tables.push(t); }); } else return ocr(im).then(function (t) { if (t) src.texts.push({ name: im.name, text: t }); else say(["⚠️", im.name + ": " + (r.error || "no text found")]); }); }); }); }); return q.then(function () { return src; });
+    }).then(function (src) {
+      var base = C.auto(src, prompt), dig = C.digest(src, prompt); say(["🔢", (src.tables.length ? "Counted " + src.tables.length + (src.tables.length === 1 ? " table" : " tables") + ": " + base.kpi.length + " key figures, " + base.charts.length + " charts" : "No table found, the texts are used") + "."]);
+      say(["✨", "The AI is writing the content…"]);
+      return api({ action: "acs-brief", text: dig.text || src.texts.map(function (t) { return t.text; }).join("\n").slice(0, 30000), facts: dig.facts, prompt: prompt, files: src.files }).then(function (r) {
+        var F = base, cut = 0; if (r.ok) { F = C.merge(base, r.brief); cut = r.cut || 0; say(["✅", "Content written by the AI" + (cut ? ". " + cut + (cut === 1 ? " line had" : " lines had") + " a figure that is not in your files and " + (cut === 1 ? "was" : "were") + " left out" : "") + "."]); } else say(["ℹ️", (r.error || "The AI didn't answer") + " The content comes straight from your files."]);
+        if (!F.src && src.files.length) F.src = "Source: " + src.files.slice(0, 3).join(", ");
+        W.F = F; W.cut = cut; W.prompt = prompt; W.files = src.files.length ? src.files : W.files || []; W.dig = { sections: dig.sections, facts: dig.facts };
+        return save({ dig: W.dig }).then(function () { BUSY = 0; location.hash = "w=" + W.id; work(); });
+      });
+    }).catch(function (e) { BUSY = 0; go.disabled = false; go.textContent = "✨ Make with AI"; toast(e && e.message || "That didn't work"); });
+  }
+  function ocr(im) { return lib("/filetext.js", function () { return window.BIFILES; }).then(function () { return fetch(im.data).then(function (r) { return r.blob(); }).then(function (b) { return window.BIFILES.extract(new File([b], "picture.jpg", { type: "image/jpeg" })); }); }).then(function (r) { return String(r && (r.text || r) || "").trim(); }, function () { return ""; }); }
+  // what was read before, from the saved digest (for a new prompt without the files)
+  function fromDig(d, files) { var o = { texts: [], tables: [], images: [], files: files || [] }; (d.sections || []).forEach(function (s) { if (s.name === "Request") return; var first = (s.tables || [])[0]; if (first && /\(first rows\)$/.test(first.name)) o.tables.push({ name: s.name, head: first.head, rows: first.rows }); else if (s.text) o.texts.push({ name: s.name, text: s.text }); }); return o; }
+
+  // ================================================================ one piece of work: the three tools
+  function work() {
+    var F = W.F, n = function (a) { return (a || []).length; };
+    V.innerHTML = '<div class="card" style="margin-top:14px"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px"><div style="min-width:0"><div class="mut" style="font-size:12.5px">' + esc((W.files || []).length ? W.files.join(", ") : "From a prompt") + '</div><b style="font-size:19px">' + esc(F.n) + '</b><div class="mut" style="margin-top:3px">' + esc(F.tag || "") + '</div></div><button class="btn ghost" id="bk" style="flex:none">← My work</button></div>' +
+      '<div class="bf"><div><b>' + n(F.kpi) + '</b><small>key figures</small></div><div><b>' + n(F.charts) + '</b><small>charts</small></div><div><b>' + n(F.pts) + '</b><small>key points</small></div><div><b>' + (n(F.steps) + n(F.ms)) + '</b><small>steps and dates</small></div><div><b>' + n(F.ins) + '</b><small>insights</small></div><div><b>' + n(F.sec) + '</b><small>parts</small></div></div>' +
+      '<div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn sec" id="ct">📝 Check and change the content</button><button class="btn sec" id="ag">✨ Change with a new prompt or files</button><button class="btn ghost" id="dl">🗑</button></div></div>' +
+      '<div class="big3"><button id="b1" style="background:linear-gradient(135deg,#2E2A8F,#6D3FE0)"><i>📈</i><b>AI dashboard</b><small>Key figures, charts, comparison tables, insights and an action plan · image, PDF, web page</small></button><button id="b2" style="background:linear-gradient(135deg,#0B7A75,#12A594)"><i>🎨</i><b>One-page creatives</b><small>' + C.list.length + ' templates, no two alike · change anything · PNG, PDF, editable PowerPoint and Word</small></button><button id="b3" style="background:linear-gradient(135deg,#B4342A,#F08A00)"><i>📊</i><b>PowerPoint maker</b><small>Choose the number of slides and one of ' + C.DS.length + ' designs · edit every slide here · PPTX</small></button></div>' +
+      (W.decks.length ? '<div class="gh" style="font-weight:800;font-size:15px;margin:14px 2px 8px">My presentations</div><div class="wl">' + W.decks.map(function (d) { return '<button data-dk="' + esc(d.id) + '"><b>📊 ' + esc(d.n) + "</b><small>" + d.slides.length + " slides · " + esc(C.DS[d.ds] ? C.DS[d.ds][0] : "") + " · " + esc(dt(d.at)) + "</small></button>"; }).join("") + "</div>" : "");
+    $("bk").onclick = home; $("ag").onclick = function () { edit(1); }; $("ct").onclick = function () { ones({ content: 1 }); };
+    $("dl").onclick = function () { sheet("Delete “" + F.n + "”?", "The content, the changed one-pagers and the presentations go.", [["🗑", "Delete", function () { api({ action: "acs-del", id: W.id }).then(function (r) { if (!r.ok) return toast(r.error); home(); }); }, "danger"]]); };
+    $("b1").onclick = dash; $("b2").onclick = function () { ones({}); }; $("b3").onclick = newDeck;
+    [].forEach.call(V.querySelectorAll("[data-dk]"), function (b) { b.onclick = function () { deckView(b.dataset.dk); }; });
+    api({ action: "tl-use", tool: "aicreate", kind: "uses" });
+  }
+  function onbrief(F) { W.F = F; save(); }
+  function ones(o) { Promise.all([window.APICR.fonts(Object.keys(A.FT)), window.APICR.logo()]).then(function () { return UI.one(ctx, Object.assign({ p: W.id, F: W.F, cut: W.cut, onbrief: onbrief, onclose: function (F) { if (F) W.F = F; work(); } }, o)); }).catch(function (e) { toast(e && e.message || "That didn't work"); }); }
+
+  // ================================================================ AI dashboard (the shared AI dashboard of the BI app, fed with this work)
+  function dash() {
+    var secs = (W.dig && W.dig.sections || []).slice(), F = W.F; if (!secs.length) secs.push({ name: "Content", text: [F.n, F.sum, F.why].concat(F.kpi.map(function (k) { return k[0] + " " + k[1]; }), F.pts.map(function (p) { return p[1] + ": " + p[2]; }), F.ins).join("\n"), tables: F.charts.map(function (c) { return { name: c.t, head: ["Name"].concat(c.s || [c.u || "Figure"]), rows: c.rows }; }) });
+    window.AIDASH.open({ tool: "aicreate", title: F.n, api: api, toast: toast, download: download, tabs: [], note: W.prompt || "", sections: function () { return secs; } });
+  }
+
+  // ================================================================ PowerPoint maker
+  function thumb(d, D, w) { try { var s = A.draw(A.build(d, D), D).svg(); return s; } catch (e) { return ""; } }
+  function newDeck() {
+    var D = C.make(W.F, {}), ds = 0, N = Math.min(14, Math.max(6, C.plan(W.F, 40).made - 0));
+    V.innerHTML = '<div class="card" style="margin-top:14px"><div class="row" style="justify-content:space-between;align-items:center"><b style="font-size:17px">📊 New presentation</b><button class="btn ghost" id="bk">← Back</button></div>' +
+      '<div style="font-weight:800;margin:14px 0 4px">How many slides?</div><div class="rg"><input type="range" id="nn" min="3" max="40" value="' + N + '"><output id="no">' + N + '</output></div><div class="mut" style="font-size:12.5px" id="nh"></div>' +
+      '<div style="font-weight:800;margin:16px 0 4px">Design</div><div class="ds" id="ds"></div>' +
+      '<div class="fld" style="margin-top:12px"><label for="dn" style="font-weight:800">Name</label><input class="tx" id="dn" value="' + esc(W.F.short || W.F.n) + '"></div><button class="btn pri" id="go" style="width:100%;margin-top:12px">📊 Make the presentation</button></div>';
+    $("bk").onclick = work; var hint = function () { var P = C.plan(W.F, +$("nn").value); $("nh").textContent = P.full ? "Your content fills about " + P.made + " slides without repeating itself. More slides add section breaks only; add more content (files or a longer prompt) for more." : "Cover, " + (P.made - 2) + " content slides and a closing slide. Long lists go over several slides, so nothing is crowded."; };
+    $("nn").oninput = function () { $("no").textContent = this.value; hint(); }; hint();
+    $("ds").innerHTML = C.DS.map(function (S, i) { var d = C.sby["s" + String(i + 1).padStart(2, "0") + "-cover"]; return '<button data-ds="' + i + '" class="' + (i === ds ? "on" : "") + '"><span>' + thumb(d, D) + "</span>" + esc(S[0]) + "</button>"; }).join("");
+    [].forEach.call(V.querySelectorAll("[data-ds]"), function (b) { b.onclick = function () { ds = +b.dataset.ds; [].forEach.call(V.querySelectorAll("[data-ds]"), function (x) { x.classList.toggle("on", x === b); }); }; });
+    $("go").onclick = function () { var P = C.plan(W.F, +$("nn").value), dk = { id: nid("d"), n: $("dn").value.trim() || W.F.short || "Presentation", ds: ds, N: P.asked, slides: P.slides, at: Date.now() }; W.decks.unshift(dk); save().then(function () { if (P.full) toast("Made " + P.made + " slides: your content doesn't fill " + P.asked + " slides without repeating itself"); deckView(dk.id); }); };
+  }
+  function deckOf(id) { return W.decks.filter(function (d) { return d.id === id; })[0]; }
+  function deckView(id) {
+    var dk = deckOf(id); if (!dk) return work(); var D = C.make(W.F, {}), L = C.deckDesigns(dk, D);
+    V.innerHTML = '<div class="card" style="margin-top:14px"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><div><b style="font-size:17px">📊 ' + esc(dk.n) + '</b><div class="mut" style="font-size:12.5px">' + dk.slides.length + " slides · " + esc(C.DS[dk.ds][0]) + '</div></div><button class="btn ghost" id="bk">← Back</button></div>' +
+      '<div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn pri" id="ed">✏️ Edit the slides</button><button class="btn sec" id="pp">⬇ PowerPoint</button><button class="btn sec" id="pd">⬇ PDF</button><button class="btn sec" id="ad">＋ Slide</button><button class="btn sec" id="re">🔁 Number of slides</button><button class="btn sec" id="de">🎨 Design</button><button class="btn ghost" id="rm">🗑</button></div>' +
+      '<div class="sl" id="sl"></div></div>';
+    $("bk").onclick = work; $("ed").onclick = function () { edSlide(dk, null); }; $("pp").onclick = function () { files2(dk, "ppt", this); }; $("pd").onclick = function () { files2(dk, "pdf", this); };
+    $("ad").onclick = function () { sheet("Add a slide", "It goes after the last content slide. Change it later like any slide.", Object.keys(C.TY).filter(function (k) { return C.TY[k][1] || k === "section"; }).map(function (k) { return ["＋", C.TY[k][0], function () { var at = dk.slides.length - (dk.slides[dk.slides.length - 1].r === "close" ? 1 : 0); dk.slides.splice(at, 0, { u: nid("s"), r: k, i: 0, a: 0, n: k === "points" ? 4 : k === "insights" ? 3 : 6, t: k === "chart" ? "{ch1t}" : k === "section" ? "New section" : C.TY[k][0] }); save().then(function () { deckView(dk.id); }); }]; })); };
+    $("re").onclick = function () { var ov = sheet("Number of slides", "The slides are made again from the content. Slides you changed are kept only if they are still in the plan.", [["🔁", "Make again", function (o) { var P = C.plan(W.F, +o.querySelector("#rn").value), old = {}; dk.slides.forEach(function (s) { old[s.r + ":" + (s.i || 0) + ":" + (s.a || 0)] = s.u; }); P.slides.forEach(function (s) { var k = s.r + ":" + (s.i || 0) + ":" + (s.a || 0); if (old[k]) { s.u = old[k]; delete old[k]; } }); dk.slides = P.slides; dk.N = P.asked; save().then(function () { if (P.full) toast("Made " + P.made + " slides: your content doesn't fill " + P.asked + " slides without repeating itself"); deckView(dk.id); }); }]], '<div class="rg"><input type="range" id="rn" min="3" max="40" value="' + dk.slides.length + '"><output id="ro">' + dk.slides.length + "</output></div>"); ov.querySelector("#rn").oninput = function () { ov.querySelector("#ro").textContent = this.value; }; };
+    $("de").onclick = function () { var ov = sheet("Design of the presentation", "All slides take the new design. Slides you changed keep their own look.", [], '<div class="ds">' + C.DS.map(function (S, i) { return '<button data-d2="' + i + '" class="' + (i === dk.ds ? "on" : "") + '"><span>' + thumb(C.sby["s" + String(i + 1).padStart(2, "0") + "-cover"], D) + "</span>" + esc(S[0]) + "</button>"; }).join("") + "</div>"); [].forEach.call(ov.querySelectorAll("[data-d2]"), function (b) { b.onclick = function () { dk.ds = +b.dataset.d2; ov.remove(); save().then(function () { deckView(dk.id); }); }; }); };
+    $("rm").onclick = function () { sheet("Delete “" + dk.n + "”?", "", [["🗑", "Delete", function () { W.decks = W.decks.filter(function (d) { return d !== dk; }); save().then(work); }, "danger"]]); };
+    var el = $("sl"); el.innerHTML = L.map(function (d, i) { return '<div class="it"><button class="pv" data-e="' + esc(d.id) + '" data-pv="' + i + '" aria-label="Edit slide ' + (i + 1) + '"></button><div class="in"><b>' + esc(d.n) + '</b><span class="ed" data-ed="' + esc(d.id) + '"></span><button data-up="' + i + '" title="Earlier" aria-label="Earlier">↑</button><button data-cp="' + i + '" title="Copy" aria-label="Copy">⧉</button><button data-dl="' + i + '" title="Delete" aria-label="Delete">✕</button></div></div>'; }).join("");
+    var show = function (b) { if (b.dataset.d) return; b.dataset.d = 1; b.innerHTML = thumb(L[+b.dataset.pv], D); };
+    var io = window.IntersectionObserver ? new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); show(e.target); } }); }, { rootMargin: "300px" }) : null; [].forEach.call(el.querySelectorAll("[data-pv]"), function (b) { if (io) io.observe(b); else show(b); });
+    api({ action: "acs-sl-list", p: W.id, d: dk.id }).then(function (r) { ((r && r.docs) || []).forEach(function (x) { if (x.copy) return; var s = el.querySelector('[data-ed="' + x.id.replace(/^d-/, "") + '"]'); if (s) s.textContent = "✏️ changed"; }); });
+    [].forEach.call(el.querySelectorAll("[data-e]"), function (b) { b.onclick = function () { edSlide(dk, b.dataset.e); }; });
+    [].forEach.call(el.querySelectorAll("[data-up]"), function (b) { b.onclick = function () { var i = +b.dataset.up; if (!i) return; var x = dk.slides[i]; dk.slides[i] = dk.slides[i - 1]; dk.slides[i - 1] = x; save().then(function () { deckView(dk.id); }); }; });
+    [].forEach.call(el.querySelectorAll("[data-cp]"), function (b) { b.onclick = function () { var i = +b.dataset.cp, x = JSON.parse(JSON.stringify(dk.slides[i])); x.u = nid("s"); dk.slides.splice(i + 1, 0, x); save().then(function () { deckView(dk.id); }); }; });
+    [].forEach.call(el.querySelectorAll("[data-dl]"), function (b) { b.onclick = function () { if (dk.slides.length <= 1) return toast("A presentation needs one slide"); dk.slides.splice(+b.dataset.dl, 1); save().then(function () { deckView(dk.id); }); }; });
+  }
+  function edSlide(dk, u) { Promise.all([window.APICR.fonts(Object.keys(A.FT)), window.APICR.logo()]).then(function () { return UI.deck(ctx, { p: W.id, F: W.F, deck: dk, k: u ? "n:" + u : null, onbrief: onbrief, onclose: function (F) { if (F) W.F = F; deckView(dk.id); } }); }).catch(function (e) { toast(e && e.message || "That didn't work"); }); }
+  function files2(dk, kind, btn) { var t0 = btn.textContent; btn.disabled = true; btn.textContent = "⏳ Drawing…"; Promise.all([window.APICR.fonts(Object.keys(A.FT)), window.APICR.logo()]).then(function () { return UI.deckDocs(ctx, { p: W.id, F: W.F, deck: dk }); }).then(function (r) { r.D.title = dk.n; var step = function (i) { btn.textContent = "⏳ Slide " + (i + 1) + " of " + r.docs.length; }; return kind === "ppt" ? A.pptx(r.docs, r.D, lib, step) : A.pdf(r.docs, r.D, lib, step); }).then(function (z) { download(z, String(dk.n).replace(/[^\w]+/g, "_").replace(/^_|_$/g, "").slice(0, 50) + (kind === "ppt" ? ".pptx" : ".pdf")); toast("✓ Saved"); }).catch(function (e) { toast("Couldn't make the file: " + (e && e.message || e)); }).then(function () { btn.disabled = false; btn.textContent = t0; }); }
+
+  // ================================================================ start; #w=<id> opens a piece of work
+  if (!A || !C || !UI || !C.list.length) { V.innerHTML = '<div class="err">A part of this page couldn\'t be loaded. Check the internet connection and open it again.</div>'; return; }
+  var m = /[#&]w=([\w-]+)/.exec(location.hash); if (m) open(m[1]); else home(); api({ action: "tl-use", tool: "aicreate", kind: "opens" });
+})();
+</script>
+</body>
+</html>
