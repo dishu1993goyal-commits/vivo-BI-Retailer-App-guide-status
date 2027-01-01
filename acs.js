@@ -120,29 +120,87 @@
     return { lines: lines, heads: heads, bul: bul, sent: sent };
   }
   function textFigures(sent) { var L = [], seen = {}; sent.forEach(function (s) { var re = /(₹\s?\d[\d,]*(?:\.\d+)?\s*(?:crore|lakh|cr|k)?|\d[\d,]*(?:\.\d+)?\s?%|\d[\d,]{2,}(?:\.\d+)?(?:\s?(?:crore|lakh))?)\s+([a-z][a-z ]{3,40})/gi, m; while ((m = re.exec(s)) && L.length < 10) { var v = m[1].trim(), l = m[2].trim().split(" ").slice(0, 5).join(" "); if (seen[v]) continue; seen[v] = 1; L.push([v, l, ""]); } }); return L; }
-  function split2(s) { s = String(s).replace(/[.\s]+$/, ""); var m = /^([^:–—]{3,48})[:–—]\s+(.+)$/.exec(s); if (m) return [m[1].trim(), cut(m[2], 110)]; var w = s.split(" "); if (w.length <= 6) return [s, ""]; var i = s.indexOf(" ", 26); i = i > 0 && i < 48 ? i : s.slice(0, 44).lastIndexOf(" "); return [s.slice(0, i).replace(/[,;]$/, ""), cut(s.slice(i + 1), 110)]; }
+  function split2(s) { s = String(s).replace(/[.\s]+$/, ""); var m = /^([^:–—]{3,48})[:–—]\s+(.+)$/.exec(s); if (m) return [m[1].trim(), cut(m[2], 110)]; var w = s.split(" "); if (w.length <= 6 || s.length <= 56) return [s, ""]; var c = /^(.{18,52}?[,;])\s+(.+)$/.exec(s); if (c) return [c[1].replace(/[,;]$/, ""), cut(c[2], 140)]; var i = s.indexOf(" ", 26); i = i > 0 && i < 48 ? i : s.slice(0, 44).lastIndexOf(" "); while (i > 12 && /\b(a|an|the|of|in|on|to|for|with|and|or|by|at|from|is|are)$/i.test(s.slice(0, i))) i = s.slice(0, i).lastIndexOf(" "); return [s.slice(0, i).replace(/[,;]$/, ""), cut(s.slice(i + 1), 140)]; }
+
+  // ---------------------------------------------------------------- reading mistakes out: photos and scans give broken words ("e", "ae", "TiDecwISDEC…")
+  var SHORTW = " a i an to of in on is at by we no or as it be do if up so my us vs me go am pm re hi ok ".split(" ").reduce(function (o, w) { if (w) o[w] = 1; return o; }, {});
+  function junkTok(w) {
+    var t = String(w).replace(/^[("'“‘\[]+|[)"'”’\].,;:!?]+$/g, ""); if (!t) return true;
+    if (/^[-+]?[₹$]?\d[\d,.]*(%|k|cr|x|st|nd|rd|th)?$/i.test(t)) return false;
+    if (/[^\x00-\x7F]/.test(t) && /[\u0900-\u097F\u0A00-\u0DFF]/.test(t)) return false;   // Hindi and other Indian scripts
+    if (/[^A-Za-z0-9₹%&\/+\-.,'’@#()]/.test(t)) return true;
+    var letters = t.replace(/[^A-Za-z]/g, "");
+    if (t.length <= 2) return !(SHORTW[t.toLowerCase()] || /^[A-Z]{2}$/.test(t) || /\d/.test(t) || t === "&");
+    var sw = (t.match(/[a-z][A-Z]|[A-Z]{2}[a-z]/g) || []).length; if (sw >= 2) return true;
+    if (/\d/.test(t) && /[A-Za-z]{2}/.test(t) && (t.match(/\d+/g) || []).length > 1) return true;
+    if (letters.length >= 4 && !/[aeiouy]/i.test(letters) && !/^[A-Z0-9&\/-]+$/.test(t)) return true;
+    return false;
+  }
+  function cleanLine(l) {
+    l = String(l).replace(/\s+/g, " ").trim(); if (/^#{1,3}\s*(page|slide|sheet)\s*\d+\s*$/i.test(l)) return ""; if (!l || /\|/.test(l) || /^--- (slide|page) \d+ ---$/.test(l)) return l;
+    var b = /^([-•*▪●◦·–]|\d{1,2}[.)])\s+/.exec(l), pre = b ? b[0] : "", w = l.slice(pre.length).split(" "), bad = w.filter(junkTok).length, good = w.filter(function (x) { return !junkTok(x) && x.replace(/[^A-Za-z\u0900-\u0DFF]/g, "").length >= 3; }).length;
+    if (!w.length || bad / w.length > .34 || (good < 2 && !(good >= 1 && /\d/.test(l)) && !(good === 1 && w.length === 1 && l.length >= 4))) return "";
+    return (pre + w.filter(function (x) { return !junkTok(x); }).join(" ")).replace(/\s+([,.;:!?])/g, "$1").replace(/^[\s,;:.–—-]+/, "").trim();
+  }
+  // lines of a photo or a PDF often break inside a sentence: join them back
+  function cleanText(T) {
+    var out = [];
+    String(T || "").split(/\r?\n/).forEach(function (raw) {
+      var l = cleanLine(raw); if (!l) return; var prev = out[out.length - 1];
+      if (prev && !/\|/.test(prev) && !/\|/.test(l) && !/^--- /.test(prev) && !/^([-•*▪●◦·–]|\d{1,2}[.)])\s/.test(l) && !/[.!?:;]$/.test(prev) && prev.length < 400 && (/^[a-z(₹&]/.test(l) || /\b(and|or|to|of|the|for|with|in|on|a|an|by|from|at|is|are|was|were|will|&)$/i.test(prev) || (/,$/.test(prev) && /^[a-z0-9₹]/.test(l)))) out[out.length - 1] = prev + " " + l;
+      else out.push(l);
+    });
+    return out.join("\n");
+  }
+  function cleanSrc(src) { var o = Object.assign({}, src); o.texts = (src.texts || []).map(function (t) { return { name: t.name, text: cleanText(t.text) }; }).filter(function (t) { return t.text.trim(); }); return o; }
+  // a line that says something: two real words, or a figure and a word
+  function good(s) { s = String(s || ""); var w = s.split(/\s+/).filter(function (x) { return !junkTok(x) && x.replace(/[^A-Za-z\u0900-\u0DFF]/g, "").length >= 3; }).length; return w >= 2 || (w >= 1 && /\d/.test(s)); }
+  function goodRow(r) { return r && good(r.filter(function (v, i) { return i > 0 || !ICONS.includes(v); }).join(" ")); }
+
+  // ---------------------------------------------------------------- empty templates: every slot filled with sample words to type over
+  function starter(n) {
+    return sheet({
+      n: n || "Your headline goes here", short: "Your topic", tag: "One line that says what this page is about", big: "Your main message\nin two short lines", kind: "report",
+      sum: "Write two or three sentences here: what happened, why it matters and what comes next. Replace every sample word with your own.", why: "Write the background in one or two sentences.", q: "Write the one message people should remember.", who: "State BI teams", by: "Business Innovation, vivo India", cta: "Write the action you want from the reader", note: "Add a short note or condition here.", date: today(),
+      kpi: [["00", "Key figure 1", "short note"], ["00%", "Key figure 2", "short note"], ["₹0 crore", "Key figure 3", "short note"], ["0 lakh", "Key figure 4", "short note"], ["00", "Key figure 5", ""], ["00%", "Key figure 6", ""]],
+      pts: [["check", "First point title", "One line of detail for the first point"], ["chart", "Second point title", "One line of detail for the second point"], ["target", "Third point title", "One line of detail for the third point"], ["users", "Fourth point title", "One line of detail for the fourth point"], ["bolt", "Fifth point title", "One line of detail for the fifth point"], ["shield", "Sixth point title", "One line of detail for the sixth point"]],
+      steps: [["First step", "What happens in this step"], ["Second step", "What happens in this step"], ["Third step", "What happens in this step"], ["Fourth step", "What happens in this step"]],
+      cmp: [["First topic", "How it was before", "How it is now"], ["Second topic", "How it was before", "How it is now"], ["Third topic", "How it was before", "How it is now"]],
+      ms: [["Jan 2027", "First milestone"], ["Feb 2027", "Second milestone"], ["Mar 2027", "Third milestone"], ["Apr 2027", "Fourth milestone"]],
+      sec: [["First part", "Two or three sentences about the first part."], ["Second part", "Two or three sentences about the second part."], ["Third part", "Two or three sentences about the third part."]],
+      faq: [["First question people ask?", "The short answer."], ["Second question people ask?", "The short answer."], ["Third question people ask?", "The short answer."]],
+      ins: ["First insight with its figure", "Second insight with its figure", "Third insight with its figure", "Fourth insight with its figure"],
+      risk: ["First risk to watch", "Second risk to watch"], next: ["First next step, who and by when", "Second next step, who and by when", "Third next step, who and by when"],
+      charts: [{ t: "Chart title 1", k: "ubar", u: "value", rows: [["Item A", "48"], ["Item B", "40"], ["Item C", "33"], ["Item D", "27"], ["Item E", "20"]] }, { t: "Chart title 2", k: "udon", u: "share %", rows: [["Part A", "40"], ["Part B", "30"], ["Part C", "20"], ["Part D", "10"]] }, { t: "Chart title 3", k: "uline", u: "value", rows: [["Jan", "20"], ["Feb", "26"], ["Mar", "31"], ["Apr", "38"], ["May", "44"], ["Jun", "50"]] }],
+      tbl: { t: "Table title", rows: [["Name", "Figure 1", "Figure 2"], ["Row 1", "00", "00%"], ["Row 2", "00", "00%"], ["Row 3", "00", "00%"], ["Row 4", "00", "00%"]] },
+      src: "Source: write where the figures come from"
+    });
+  }
 
   // ---------------------------------------------------------------- the brief without AI: from what was read and the prompt
   function auto(src, prompt) {
+    src = cleanSrc(src);
     var F = { kpi: [], pts: [], steps: [], cmp: [], ms: [], sec: [], ins: [], risk: [], next: [], charts: [], faq: [] }, T = [].concat.apply([], (src.texts || []).map(function (t) { return [t.text]; })).join("\n"), P = textParts(T + "\n" + (prompt || "")), figs = [];
     (src.tables || []).forEach(function (t, i) { var r = figures(t, (src.tables.length > 1 ? t.name : "")); figs.push(r); });
     figs.forEach(function (r, i) { r.o.kpi.forEach(function (k) { if (F.kpi.length < 8 && !F.kpi.some(function (x) { return x[1] === k[1]; })) F.kpi.push(k); }); r.o.charts.forEach(function (c) { if (F.charts.length < 8) F.charts.push(c); }); if (!F.tbl && r.o.tbl) F.tbl = r.o.tbl; r.o.facts.slice(1).forEach(function (s) { if (s && F.ins.length < 6) F.ins.push(s); }); });
     textFigures(P.sent).forEach(function (k) { if (F.kpi.length < 6) F.kpi.push(k); });
     var first = (src.files && src.files[0]) || "", head = P.heads[0] || (prompt ? cut(prompt, 60) : "") || String(first).replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ") || "Your topic";
     F.n = cut(head, 70); F.short = cut(F.n, 28); F.sum = cut(P.sent.slice(0, 3).join(" ") || (figs[0] ? figs[0].o.facts.slice(1, 3).join(". ") + "." : "") || prompt || "", 420); F.tag = cut(P.sent[0] || (figs[0] && figs[0].o.facts[1]) || "", 110); F.big = cut(F.n, 60);
-    var pts = P.bul.length >= 3 ? P.bul : P.heads.slice(1).concat(P.sent.slice(3)); pts.slice(0, 8).forEach(function (s, i) { var q = split2(s); F.pts.push([ICONS[i % ICONS.length], cut(q[0], 48), q[1]]); });
+    var pts = P.bul.length >= 3 ? P.bul : P.heads.slice(1).concat(P.sent.slice(3)); pts.slice(0, 8).forEach(function (s, i) { var q = split2(s); F.pts.push([ICONS[i % ICONS.length], cut(q[0], 60), q[1]]); });
     if (F.pts.length < 3) F.kpi.slice(0, 6).forEach(function (k, i) { if (F.pts.length < 6) F.pts.push([ICONS[(i + 2) % ICONS.length], k[0] + " " + k[1], k[2]]); });
     var st = P.lines.filter(function (l) { return /^(step\s*\d|\d{1,2}[.)]\s)/i.test(l); }); st.slice(0, 6).forEach(function (s) { var t = s.replace(/^(step\s*\d+[:.)-]?|\d{1,2}[.)])\s*/i, ""), q = t.length <= 64 && !/[:–—]/.test(t) ? [t, ""] : split2(t); F.steps.push([cut(q[0], 64), q[1]]); });
     var heads = P.heads.slice(1, 11); heads.forEach(function (h) { var i = P.lines.indexOf(h), body = P.lines.slice(i + 1, i + 4).filter(function (l) { return P.heads.indexOf(l) < 0; }).join(" "); if (body) F.sec.push([cut(h, 60), cut(body, 260)]); });
     P.sent.forEach(function (s) { if (/\b(risk|delay|issue|problem|concern|fail|drop|decline|low)\w*\b/i.test(s) && F.risk.length < 4) F.risk.push(cut(s, 160)); else if (/\b(will|should|next|plan|need to|must|action)\b/i.test(s) && F.next.length < 5) F.next.push(cut(s, 160)); });
     if (F.ins.length < 3) P.sent.slice(0, 6).forEach(function (s) { if (F.ins.length < 5 && F.ins.indexOf(s) < 0) F.ins.push(cut(s, 170)); });
     var mo = P.lines.filter(function (l) { var m = MRX.exec(l); return m && m.index === 0 && m[2] && l.length < 140 && l.length > m[0].length + 3; }); mo.slice(0, 8).forEach(function (l) { var m = MRX.exec(l); F.ms.push([m[0].trim(), cut(l.replace(m[0], "").replace(/^[\s:–—-]+/, ""), 70)]); });
+    F.pts = F.pts.filter(goodRow); F.steps = F.steps.filter(goodRow); F.sec = F.sec.filter(goodRow); F.ms = F.ms.filter(function (r) { return good(r[1]) || good(r.join(" ")); }); ["ins", "risk", "next"].forEach(function (k) { F[k] = F[k].filter(good); }); F.kpi = F.kpi.filter(function (k) { return k[0] && good(k[0] + " " + k[1]); });
+    if (!good(F.tag)) F.tag = ""; if (!good(F.n)) F.n = String(first).replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ") || "Your topic"; F.short = cut(F.n, 28); F.big = cut(F.n, 60);
     F.q = F.kpi[0] ? F.kpi[0][0] + " " + F.kpi[0][1] : F.tag; F.src = src.files && src.files.length ? "Source: " + src.files.slice(0, 3).join(", ") + (src.files.length > 3 ? " and " + (src.files.length - 3) + " more" : "") : "";
     return sheet(F);
   }
   // figures and tables for the AI and the dashboard (never the whole file)
   function digest(src, prompt) {
-    var out = { text: "", facts: [], tables: [], sections: [] }, tx = (src.texts || []).map(function (t) { return "=== " + t.name + " ===\n" + t.text; }).join("\n\n");
+    src = cleanSrc(src); var out = { text: "", facts: [], tables: [], sections: [] }, tx = (src.texts || []).map(function (t) { return "=== " + t.name + " ===\n" + t.text; }).join("\n\n");
     out.text = tx.slice(0, 30000);
     (src.tables || []).forEach(function (t) { var r = figures(t, t.name); out.facts = out.facts.concat(r.o.facts); r.o.tables.forEach(function (x) { out.tables.push({ name: t.name + " · " + x.name, head: x.head, rows: x.rows.slice(0, 60) }); }); out.sections.push({ name: t.name, text: r.o.facts.join("\n"), tables: [{ name: t.name + " (first rows)", head: t.head.slice(0, 14), rows: t.rows.slice(0, 150).map(function (row) { return t.head.slice(0, 14).map(function (h, j) { return String(row[j] == null ? "" : row[j]).slice(0, 60); }); }) }].concat(r.o.tables.map(function (x) { return { name: x.name, head: x.head, rows: x.rows.slice(0, 60) }; })) }); });
     (src.texts || []).forEach(function (t) { out.sections.push({ name: t.name, text: t.text.slice(0, 11000), tables: [] }); });
@@ -153,7 +211,8 @@
   function merge(base, ai) {
     var F = JSON.parse(J(base)); ai = ai || {};
     ["n", "short", "tag", "big", "sum", "why", "who", "cta", "q", "note"].forEach(function (k) { if (ai[k]) F[k] = ai[k]; });
-    ["pts", "steps", "cmp", "ms", "sec", "faq", "ins", "risk", "next"].forEach(function (k) { if (Array.isArray(ai[k]) && ai[k].length) F[k] = ai[k]; });
+    ["pts", "steps", "cmp", "ms", "sec", "faq"].forEach(function (k) { var L = Array.isArray(ai[k]) ? ai[k].filter(function (r) { return Array.isArray(r) && good(r.join(" ")); }) : []; if (L.length) F[k] = L; });
+    ["ins", "risk", "next"].forEach(function (k) { var L = Array.isArray(ai[k]) ? ai[k].filter(good) : []; if (L.length) F[k] = L; });
     if (Array.isArray(ai.kpi) && ai.kpi.length) { var L = base.kpi.slice(0, 4); ai.kpi.forEach(function (k) { if (L.length < 8 && !L.some(function (x) { return String(x[0]).replace(/\s/g, "") === String(k[0]).replace(/\s/g, ""); })) L.push(k); }); F.kpi = base.kpi.length ? L : ai.kpi; }
     if (Array.isArray(ai.charts)) ai.charts.forEach(function (c) { if (F.charts.length < 8) F.charts.push(c); });
     if (!F.tbl && ai.tbl) F.tbl = ai.tbl; return sheet(F);
@@ -169,8 +228,14 @@
       return out;
     });
     if (/^(png|jpe?g|webp|gif|bmp|heic|heif)$/.test(ext)) return shrink(file, 1600).then(function (d) { out.images.push({ name: n, data: d }); return out; });
-    if (ext === "pdf" && window.DOCREAD) return window.DOCREAD.read(file, { maxPages: 24, maxSide: 1500 }).then(function (r) { var T = (r.pages || []).map(function (p) { return p.text || ""; }).join("\n").trim(); if (T.replace(/\s/g, "").length > 80 * Math.max(1, (r.pages || []).length) * .2) out.texts.push({ name: n, text: T.slice(0, 60000) }); (r.pages || []).filter(function (p) { return p.img && (p.text || "").replace(/\s/g, "").length < 60; }).slice(0, 8).forEach(function (p) { out.images.push({ name: n + " · page " + p.n, data: p.img }); }); tablesFromText(T, n).forEach(function (t) { out.tables.push(t); }); return out; });
+    if (ext === "pdf" && window.DOCREAD) return window.DOCREAD.read(file, { maxPages: 24, maxSide: 1500 }).then(function (r) { var T = (r.pages || []).map(function (p) { return p.text || ""; }).join("\n").trim(); if (T.replace(/\s/g, "").length > 80 * Math.max(1, (r.pages || []).length) * .2) out.texts.push({ name: n, text: T.slice(0, 60000) }); (r.pages || []).filter(function (p) { return p.img && (p.text || "").replace(/\s/g, "").length < 60; }).slice(0, 8).forEach(function (p) { out.images.push({ name: n + " · page " + p.n, data: p.img }); }); tablesFromText(pdfPipes(T), n).forEach(function (t) { out.tables.push(t); }); return out; });
     return lib("/filetext.js", function () { return window.BIFILES; }).then(function () { return window.BIFILES.extract(file); }).then(function (r) { var T = String(r && (r.text || r) || ""); if (T.trim()) out.texts.push({ name: n, text: T.slice(0, 60000) }); tablesFromText(T, n).forEach(function (t) { out.tables.push(t); }); return out; });
+  }
+  // PDF rows come with 2+ spaces between the cells: runs of 3+ such rows with the same number of cells (one a figure) become " | " rows
+  function pdfPipes(T) {
+    var L = String(T || "").split("\n"), cells = L.map(function (l) { var c = l.trim().split(/\s{2,}/); return c.length >= 2 && c.length <= 10 && c.some(isNum) ? c : null; }), out = L.slice(), i = 0;
+    while (i < L.length) { if (!cells[i]) { i++; continue; } var j = i, w = cells[i].length; while (j + 1 < L.length && cells[j + 1] && Math.abs(cells[j + 1].length - w) <= 1) j++; if (i > 0 && !cells[i - 1] && L[i - 1].trim().split(/\s{2,}/).length === w) i--; if (j - i >= 2) for (var k = i; k <= j; k++) out[k] = L[k].trim().split(/\s{2,}/).join(" | "); i = j + 1; }
+    return out.join("\n");
   }
   // tables inside Word, PowerPoint and PDF text: lines with " | " between the cells
   function tablesFromText(T, n) { var L = String(T || "").split("\n"), out = [], cur = []; var flush = function () { if (cur.length >= 3) { var R = cur.map(function (l) { return l.split(/\s*\|\s*/); }), w = R[0].length; if (w >= 2 && R.filter(function (r) { return r.length === w; }).length >= cur.length * .7) { var H = headed(R); if (H && H.rows.length >= 2 && H.rows.some(function (r) { return r.some(isNum); })) out.push({ name: n.replace(/\.[^.]+$/, "") + " · table " + (out.length + 1), head: H.head, rows: H.rows }); } } cur = []; }; L.forEach(function (l) { if ((l.match(/\|/g) || []).length >= 1 && l.length < 600) cur.push(l.trim()); else flush(); }); flush(); return out.slice(0, 6); }
@@ -180,5 +245,5 @@
   // ---------------------------------------------------------------- frozen copy of a design: texts and chart figures stay as they are now
   function freeze(doc, D) { doc.el.forEach(function (e) { if (e.t === "t") { e.s = A.fill(e.s != null ? e.s : e.q, D); delete e.q; } if (e.t === "c" && A.CH[e.k] && A.CH[e.k][2] === "own" && !e.ed) e.ed = edOf(A.ownRows(e, D)); }); return doc; }
 
-  window.ACS = { sheet: sheet, make: make, tokens: tokens, edOf: edOf, num: num, isNum: isNum, fmtN: fmtN, cut: cut, today: today, esc: esc, ICONS: ICONS, TXT: TXT, ROWS: ROWS, LIST: LIST, MAXR: MAXR, headed: headed, profile: profile, figures: figures, textParts: textParts, auto: auto, digest: digest, merge: merge, readFile: readFile, joinSrc: joinSrc, tablesFromText: tablesFromText, freeze: freeze, dateOf: dateOf, list: [], by: {}, slides: [], sby: {}, add: function (d) { this.list.push(d); this.by[d.id] = d; }, addS: function (d) { this.slides.push(d); this.sby[d.id] = d; } };
+  window.ACS = { starter: starter, cleanText: cleanText, cleanSrc: cleanSrc, good: good, sheet: sheet, make: make, tokens: tokens, edOf: edOf, num: num, isNum: isNum, fmtN: fmtN, cut: cut, today: today, esc: esc, ICONS: ICONS, TXT: TXT, ROWS: ROWS, LIST: LIST, MAXR: MAXR, headed: headed, profile: profile, figures: figures, textParts: textParts, auto: auto, digest: digest, merge: merge, readFile: readFile, joinSrc: joinSrc, tablesFromText: tablesFromText, freeze: freeze, dateOf: dateOf, list: [], by: {}, slides: [], sby: {}, add: function (d) { this.list.push(d); this.by[d.id] = d; }, addS: function (d) { this.slides.push(d); this.sby[d.id] = d; } };
 })();
