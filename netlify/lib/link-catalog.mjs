@@ -4109,10 +4109,14 @@ export const LINK_CATALOG = {
 "trn-del",
 "trn-delv",
 "trn-get",
+"trn-job-get",
 "trn-list",
+"trn-portal",
+"trn-remind",
 "trn-reset",
 "trn-save",
 "trn-seed",
+"trn-short",
 "trn-status",
 "trn-track",
 "trn-voice-status"
@@ -4132,20 +4136,60 @@ export const LINK_CATALOG = {
 "✏️ Edit"
 ],
 [
+"rec",
+"🎞 Make the MP4"
+],
+[
+"vo",
+"🎙 Prepare AI voice"
+],
+[
 "sh",
 "Share on WhatsApp / vChat"
+],
+[
+"mks",
+"✂️ Make a short link"
+],
+[
+"qr",
+"▦ QR code"
 ],
 [
 "tr",
 "📊 Live tracking"
 ],
 [
-"rec",
-"🎞 Make the video file"
+"pk",
+"🔑 Key, signed sample and code for vivo I"
 ],
 [
-"vo",
-"🎙 Prepare AI voice"
+"scorm",
+"⬇ SCORM package (.zip)"
+],
+[
+"emb",
+"/ Embed code for a web page"
+],
+[
+"gr",
+"⬇ Get the answers"
+],
+[
+"rmp",
+"👀 Who would get one now"
+],
+[
+"rms",
+"📨 Send reminders now"
+],
+[
+"nk",
+"🔄 Make a new key"
+],
+[
+"vcc",
+"📋 Copy for vChat"
 ],
 [
 "mgo",
@@ -4184,16 +4228,28 @@ export const LINK_CATALOG = {
 "🗑 Delete course and results"
 ],
 [
+"crs",
+"↺ Colours as the design"
+],
+[
+"ctp",
+"⬇ Sample PDF"
+],
+[
 "pvx",
 "Close preview"
 ],
 [
 "xl",
-"⬇ Excel"
+"⬇ Excel summary"
 ],
 [
 "cs",
 "Save defaults"
+],
+[
+"cs2",
+"Save"
 ],
 [
 "rs",

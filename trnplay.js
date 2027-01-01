@@ -20,7 +20,7 @@
   var S = function (v, n) { return String(v == null ? "" : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").replace(/\s+/g, " ").trim().slice(0, n); };
   var arr = function (v, n, m) { return (Array.isArray(v) ? v : typeof v === "string" ? v.split("\n") : []).map(function (x) { return S(x, m || 160); }).filter(Boolean).slice(0, n); };
   function clean(c) {
-    c = c || {}; var o = { title: S(c.title, 90) || "Training", sub: S(c.sub, 140), theme: THEMES[c.theme] ? c.theme : "blue", lang: /^(en|hi)$/.test(c.lang) ? c.lang : "en", voice: c.voice === "m" ? "m" : "f" };
+    c = c || {}; var o = { title: S(c.title, 90) || "Training", sub: S(c.sub, 140), theme: THEMES[c.theme] ? c.theme : "blue", lang: /^(en|hi)$/.test(c.lang) ? c.lang : "en", voice: c.voice === "m" ? "m" : "f", logoL: c.logoL == null ? "bi" : String(c.logoL), logoR: c.logoR == null ? "vivo" : String(c.logoR) };
     o.cast = (Array.isArray(c.cast) && c.cast.length ? c.cast : DEF_CAST).slice(0, 4).map(function (x, i) { x = x || {}; return { n: S(x.n, 24) || DEF_CAST[i % 3].n, r: S(x.r, 30), c: /^#[0-9a-f]{6}$/i.test(x.c) ? x.c : DEF_CAST[i % 3].c, acc: S(x.acc, 4), bot: x.bot ? 1 : 0, v: x.v === "m" ? "m" : "f" }; });
     o.scenes = (Array.isArray(c.scenes) ? c.scenes : []).slice(0, 30).map(cleanScene).filter(Boolean);
     return o;
@@ -107,8 +107,8 @@
   }
   function card(g, x, y, w, h, fill, r) { shadow(g, true); g.fillStyle = fill || "#fff"; rr(g, x, y, w, h, r || 22); g.fill(); shadow(g, false); }
   function head(g, s, C, th, t) {   // the scene title with an underline that draws itself
-    var a = eOut(t / 0.6); g.save(); g.globalAlpha = a; T(g, s.t || "", 70, 56 + (1 - a) * 20, { size: 46, w: 800, maxW: 1100, max: 1 });
-    g.fillStyle = th.k; rr(g, 70, 116, 160 * eOut((t - 0.2) / 0.7), 8, 4); g.fill(); g.restore();
+    var a = eOut(t / 0.6); g.save(); g.globalAlpha = a; T(g, s.t || "", 70, 64 + (1 - a) * 20, { size: 46, w: 800, maxW: 1100, max: 1 });
+    g.fillStyle = th.k; rr(g, 70, 122, 160 * eOut((t - 0.2) / 0.7), 8, 4); g.fill(); g.restore();
   }
   function appear(i, n, D, from, span) { from = from == null ? 0.06 : from; span = span == null ? 0.78 : span; return (from + (n > 1 ? i * span / n : 0)) * D; }
 
@@ -176,7 +176,7 @@
   };
   R.error = function (g, s, C, th, st) {
     var t = st.t, D = st.D, a = eOut(t / 0.5), wh = WHO[s.who] || WHO.ground;
-    g.save(); g.globalAlpha = a; T(g, s.t || "Error", 70, 46, { size: 40, w: 800, maxW: 1140, max: 1 }); g.restore();
+    g.save(); g.globalAlpha = a; T(g, s.t || "Error", 70, 60, { size: 36, w: 800, maxW: 1000, max: 1 }); g.restore();
     card(g, 70, 112, 760, 488, "#fff", 24);
     g.font = "700 19px " + MONO; var CL = wrap(g, (s.code || "").split(" · ").join("  ·  "), 670).slice(0, 3), chh = CL.length * 25 + 22;
     g.save(); g.globalAlpha = a; g.fillStyle = "#1B1F3B"; rr(g, 96, 132, 708, chh, 14); g.fill(); CL.forEach(function (l, i) { T(g, l + (i === CL.length - 1 && t % 1 < 0.5 ? " ▌" : ""), 114, 143 + i * 25, { size: 19, w: 700, font: MONO, color: "#7CF29A" }); }); g.restore();
@@ -189,7 +189,7 @@
     if (s.who === "none") { g.save(); g.globalAlpha = eOut((t - D * 0.55) / 0.4); T(g, "⚪ Information only, nothing to fix", 1020, 560, { size: 21, w: 800, align: "center", maxW: 360, max: 2 }); g.restore(); }
   };
   R.stat = function (g, s, C, th, st) {
-    var t = st.t, D = st.D; if (s.t) { g.save(); g.globalAlpha = eOut(t / 0.5); T(g, s.t, CW / 2, 70, { size: 40, w: 800, align: "center", maxW: 1100, max: 1 }); g.restore(); }
+    var t = st.t, D = st.D; if (s.t) { g.save(); g.globalAlpha = eOut(t / 0.5); T(g, s.t, CW / 2, 70, { size: 40, w: 800, align: "center", maxW: 960, max: 1 }); g.restore(); }
     var raw = s.n || "", m = /^([^\d]*)([\d,.]+)(.*)$/.exec(raw), p = eOut(t / Math.min(2.2, D * 0.4)), txt = raw;
     if (m) { var v = parseFloat(m[2].replace(/,/g, "")), dec = (m[2].split(".")[1] || "").length, cur = v * p; txt = m[1] + (dec ? cur.toFixed(dec) : Math.round(cur).toLocaleString("en-IN")) + m[3]; }
     var sc = eBack(t / 0.7); g.save(); g.translate(CW / 2, 300); g.scale(sc, sc); g.fillStyle = "rgba(255,255,255,.1)"; g.beginPath(); g.arc(0, 0, 170 + Math.sin(t * 2) * 6, 0, 7); g.fill(); T(g, txt, 0, -70, { size: txt.length > 9 ? 78 : 120, w: 900, align: "center", color: th.k }); T(g, s.unit || "", 0, 66, { size: 34, w: 700, align: "center" }); g.restore();
@@ -198,7 +198,7 @@
   };
   R.fun = function (g, s, C, th, st) {
     var t = st.t, D = st.D, a = eBack(t / 0.6), sh = Math.sin(t * 20) * Math.max(0, 1 - t / 1.2) * 14;
-    if (s.t) { g.save(); g.globalAlpha = eOut(t / 0.5); T(g, s.t, CW / 2, 56, { size: 38, w: 800, align: "center", maxW: 1100, max: 1 }); g.restore(); }
+    if (s.t) { g.save(); g.globalAlpha = eOut(t / 0.5); T(g, s.t, CW / 2, 62, { size: 38, w: 800, align: "center", maxW: 960, max: 1 }); g.restore(); }
     g.save(); g.translate(CW / 2 + sh, 270); g.scale(a, a); g.rotate(Math.sin(t * 3) * 0.06); emo(g, s.e || "😄", 0, 0, 170); g.restore();
     var b = eOut((t - 0.6) / 0.6); g.save(); g.globalAlpha = b; card(g, 190, 430, 900, 150, "#fff", 26); T(g, s.line || s.say, CW / 2, 452, { size: 29, w: 750, color: "#1B1F3B", align: "center", maxW: 840, max: 3, lh: 36 }); g.restore();
     face(g, 110, 560, 50, C.cast[1] || C.cast[0], st.talk, t, 1); face(g, 1170, 560, 50, C.cast[2] || C.cast[0], false, t + 1, -1);
@@ -208,10 +208,17 @@
     var h = L.length * 34 + 22; g.fillStyle = "rgba(8,10,30,.74)"; rr(g, 90, CH - h - 20, 1100, h, 16); g.fill();
     L.forEach(function (l, i) { T(g, l, CW / 2, CH - h - 9 + i * 34, { size: 27, w: 600, align: "center", color: "#fff", maxW: 1090, max: 1 }); });
   }
+  // the two corner logos: "bi" / "vivo" (files of this site), "none", or a picture the admin uploaded (data URL)
+  var IMGS = {};
+  function logoSrc(v) { if (!v || v === "none") return ""; if (v === "bi") return (W.TRNP_BASE || "") + "/trn-bi.png"; if (v === "vivo") return (W.TRNP_BASE || "") + "/trn-vivo.png"; return /^data:image\//.test(v) || /^https?:\/\//.test(v) || /^\//.test(v) ? v : ""; }
+  function img(src) { if (!src || typeof Image === "undefined") return null; var m = IMGS[src]; if (!m) { m = IMGS[src] = new Image(); m.src = src; } return m.complete && m.naturalWidth ? m : null; }
+  function logo(g, v, right) { var src = logoSrc(v); if (!src) return false; var m = img(src); if (!m) return true; var h = 40, w = Math.min(190, h * m.naturalWidth / m.naturalHeight), pw = w + 20, x = right ? CW - 14 - pw : 14; g.save(); g.fillStyle = "rgba(255,255,255,.94)"; shadow(g, true, "rgba(0,0,0,.18)"); rr(g, x, 10, pw, h + 12, 14); g.fill(); shadow(g, false); g.drawImage(m, x + 10, 16, w, h); g.restore(); return true; }
   function frame(g, C, i, st) {   // st: { t, D, p, talk, unit, unitT, cap, fade }
     var th = THEMES[C.theme] || THEMES.blue, s = C.scenes[i]; if (!s) return; g.save(); bg(g, th, st.t + i * 7);
     var fa = clamp(st.t / 0.35, 0, 1); g.globalAlpha = fa; (R[s.k] || R.points)(g, s, C, th, st); g.globalAlpha = 1;
-    g.fillStyle = "rgba(255,255,255,.75)"; T(g, C.title, 24, 14, { size: 17, w: 700, maxW: 700, max: 1, color: "rgba(255,255,255,.7)" }); T(g, (i + 1) + " / " + C.scenes.length, CW - 24, 14, { size: 17, w: 700, align: "right", color: "rgba(255,255,255,.7)" });
+    var hasL = logo(g, C.logoL, 0), hasR = logo(g, C.logoR, 1);
+    if (!hasL) T(g, C.title, 24, 14, { size: 17, w: 700, maxW: 560, max: 1, color: "rgba(255,255,255,.7)" });
+    if (!hasR) T(g, (i + 1) + " / " + C.scenes.length, CW - 24, 14, { size: 17, w: 700, align: "right", color: "rgba(255,255,255,.7)" });
     if (st.cap !== false && s.k !== "talk") caption(g, st.capText, th); g.restore();
   }
   function capAt(u, frac) { if (!u || !u.caps.length) return ""; var tot = u.caps.reduce(function (a, c) { return a + c.length; }, 0), acc = 0; for (var i = 0; i < u.caps.length; i++) { acc += u.caps[i].length; if (acc / tot >= frac) return u.caps[i]; } return u.caps[u.caps.length - 1]; }
@@ -322,20 +329,64 @@
   }
 
   // ---------------------------------------------------------------- recording a video file (real time: the course plays into the recorder)
+  // ---------------------------------------------------------------- video file: fast MP4 (frames encoded straight to H.264, no waiting in real time) where the browser can, else a real-time recording
+  function loadMux() { if (W.Mp4Muxer) return Promise.resolve(true); return new Promise(function (res) { var s = document.createElement("script"); s.src = (W.TRNP_BASE || "") + "/vendor/mp4muxer/mp4-muxer.min.js"; s.onload = function () { res(!!W.Mp4Muxer); }; s.onerror = function () { res(false); }; document.head.appendChild(s); }); }
+  function firstOk(L, test) { var i = 0; return (function next() { if (i >= L.length) return Promise.resolve(null); var x = L[i++]; return Promise.resolve(test(x)).then(function (r) { return r && r.supported ? x : next(); }, next); })(); }
+  function fastCfg() {
+    if (!W.VideoEncoder || !W.VideoFrame || !W.AudioEncoder || !W.AudioData || !(W.OfflineAudioContext || W.webkitOfflineAudioContext)) return Promise.resolve(null);
+    return firstOk(["avc1.640028", "avc1.4d0028", "avc1.42001f"], function (c) { return VideoEncoder.isConfigSupported({ codec: c, width: CW, height: CH, bitrate: 2500000, framerate: 25 }); }).then(function (vc) {
+      if (!vc) return null; return firstOk([["mp4a.40.2", "aac"], ["opus", "opus"]], function (a) { return AudioEncoder.isConfigSupported({ codec: a[0], sampleRate: 48000, numberOfChannels: 1, bitrate: 128000 }); }).then(function (ac) { return ac ? loadMux().then(function (ok) { return ok ? { vc: vc, ac: ac } : null; }) : null; });
+    }).catch(function () { return null; });
+  }
   function record(course, o) {
     o = o || {}; var C = clean(course), A = W.AudioContext || W.webkitAudioContext;
-    if (!W.MediaRecorder || !HTMLCanvasElement.prototype.captureStream || !A) return Promise.reject(new Error("This browser can't record video. Use Chrome on a phone or computer."));
-    var cv = document.createElement("canvas"); cv.width = CW; cv.height = CH; var g = cv.getContext("2d"), ac = new A(), dest = ac.createMediaStreamDestination(), master = ac.createGain(); master.gain.value = 1; master.connect(dest);
-    if (o.hear) master.connect(ac.destination);
-    var plan = [], total = 0, have = 0, want = 0;
+    if (!A) return Promise.reject(new Error("This browser can't make video files. Use Chrome on a phone or computer."));
+    var cv = document.createElement("canvas"); cv.width = CW; cv.height = CH; var g = cv.getContext("2d"), dac = new A();
+    preload(C); var plan = [], total = 0, have = 0, want = 0, tl = [];
     C.scenes.forEach(function (s, i) { units(s, C).forEach(function (u, k) { want++; plan.push({ i: i, k: k, u: u }); }); });
     var b64ToBuf = function (b) { var bin = atob(b), a = new Uint8Array(bin.length); for (var j = 0; j < bin.length; j++) a[j] = bin.charCodeAt(j); return a.buffer; };
-    return Promise.all(plan.map(function (x) { return Promise.resolve(o.voice ? o.voice(x.u, x.i, x.k) : null).catch(function () { return null; }).then(function (b) { if (!b) return null; return new Promise(function (ok) { ac.decodeAudioData(b64ToBuf(b), function (buf) { ok(buf); }, function () { ok(null); }); }); }).then(function (buf) { x.buf = buf; if (buf) have++; if (o.onProgress) o.onProgress({ stage: "voice", done: have, of: want }); }); })).then(function () {
+    function drawAt(tt) {
+      var sc = tl.filter(function (x) { return tt >= x.a && tt < x.b; })[0] || tl[tl.length - 1], D = sc.b - sc.a - 0.8, lt = Math.max(0, tt - sc.a), cu = sc.us.filter(function (x) { return tt >= x.at; }).pop() || sc.us[0], f = cu ? clamp((tt - cu.at) / cu.len, 0, 1) : 0, talking = cu && tt < cu.at + cu.len;
+      frame(g, C, sc.i, { t: lt, D: Math.max(1, D), p: clamp(lt / Math.max(1, D), 0, 1), talk: talking, unit: cu ? cu.k : 0, unitT: cu ? cu.at - sc.a : 0, capText: cu ? capAt(cu.u, f) : "" });
+    }
+    return Promise.all(plan.map(function (x) { return Promise.resolve(o.voice ? o.voice(x.u, x.i, x.k) : null).catch(function () { return null; }).then(function (b) { if (!b) return null; return new Promise(function (ok) { dac.decodeAudioData(b64ToBuf(b), function (buf) { ok(buf); }, function () { ok(null); }); }); }).then(function (buf) { x.buf = buf; if (buf) have++; if (o.onProgress) o.onProgress({ stage: "voice", done: have, of: want }); }); })).then(function () {
       // timeline: every unit gets its clip length (or the estimate), scenes get a short tail
-      var tl = [], t = 0.3; C.scenes.forEach(function (s, i) { var st0 = t, us = plan.filter(function (x) { return x.i === i; }); us.forEach(function (x) { x.at = t; x.len = x.buf ? x.buf.duration : est(x.u.text, C.lang); t += x.len + 0.18; }); t += 0.8; tl.push({ i: i, a: st0, b: t, us: us }); }); total = t;
+      var t = 0.3; C.scenes.forEach(function (s, i) { var st0 = t, us = plan.filter(function (x) { return x.i === i; }); us.forEach(function (x) { x.at = t; x.len = x.buf ? x.buf.duration : est(x.u.text, C.lang); t += x.len + 0.18; }); t += 0.8; tl.push({ i: i, a: st0, b: t, us: us }); }); total = t;
+      return o.fast === false ? null : fastCfg();
+    }).then(function (fc) {
+      if (fc) return fastMp4(fc).catch(function () { return realTime(); });
+      return realTime();
+    }).then(function (blob) { try { dac.close(); } catch (e) { } return blob; });
+    function fastMp4(fc) {
+      var FPS = 25, NF = Math.ceil((total + 0.5) * FPS), SR = 48000, err = null, OAC = W.OfflineAudioContext || W.webkitOfflineAudioContext;
+      var mux = new W.Mp4Muxer.Muxer({ target: new W.Mp4Muxer.ArrayBufferTarget(), video: { codec: "avc", width: CW, height: CH, frameRate: FPS }, audio: { codec: fc.ac[1], numberOfChannels: 1, sampleRate: SR }, fastStart: "in-memory", firstTimestampBehavior: "offset" });
+      var venc = new VideoEncoder({ output: function (c, m) { mux.addVideoChunk(c, m); }, error: function (e) { err = e; } });
+      venc.configure({ codec: fc.vc, width: CW, height: CH, bitrate: 2500000, framerate: FPS });
+      var oac = new OAC(1, Math.ceil((total + 0.6) * SR), SR), out = oac.createGain(); out.connect(oac.destination);
+      plan.forEach(function (x) { if (!x.buf) return; var src = oac.createBufferSource(); src.buffer = x.buf; src.connect(out); src.start(x.at); });
+      if (o.music !== false) new Music(oac, out).start(have ? 0.022 : 0.045);
+      return new Promise(function (ok, no) {
+        var i = 0; (function step() {
+          if (err) return no(err); if (venc.encodeQueueSize > 8) return setTimeout(step, 5);
+          var lim = Math.min(NF, i + 10);
+          for (; i < lim; i++) { drawAt(i / FPS); var fr = new VideoFrame(cv, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) }); venc.encode(fr, { keyFrame: i % (FPS * 2) === 0 }); fr.close(); }
+          if (o.onProgress) o.onProgress({ stage: "fast", done: i / FPS, of: NF / FPS });
+          if (i < NF) return setTimeout(step, 0);
+          venc.flush().then(function () { return oac.startRendering(); }).then(function (buf) {
+            var d = buf.getChannelData(0), aenc = new AudioEncoder({ output: function (c, m) { mux.addAudioChunk(c, m); }, error: function (e) { err = e; } });
+            aenc.configure({ codec: fc.ac[0], sampleRate: SR, numberOfChannels: 1, bitrate: 128000 });
+            for (var q = 0; q < d.length; q += 4800) { var n = Math.min(4800, d.length - q), ad = new AudioData({ format: "f32", sampleRate: SR, numberOfFrames: n, numberOfChannels: 1, timestamp: Math.round(q / SR * 1e6), data: d.slice(q, q + n) }); aenc.encode(ad); ad.close(); }
+            return aenc.flush();
+          }).then(function () { if (err) throw err; mux.finalize(); ok(new Blob([mux.target.buffer], { type: "video/mp4" })); }).catch(no);
+        })();
+      });
+    }
+    function realTime() {
+      if (!W.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return Promise.reject(new Error("This browser can't record video. Use Chrome on a phone or computer."));
+      var ac = new A(), dest = ac.createMediaStreamDestination(), master = ac.createGain(); master.gain.value = 1; master.connect(dest); if (o.hear) master.connect(ac.destination);
       if (o.music !== false) { var mu = new Music(ac, master); mu.start(have ? 0.022 : 0.045); }
       var vs = cv.captureStream(30), ms = new MediaStream(vs.getVideoTracks().concat(dest.stream.getAudioTracks())), types = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4;codecs=avc1,mp4a", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"], mt = types.filter(function (x) { try { return MediaRecorder.isTypeSupported(x); } catch (e) { return false; } })[0];
-      var mr = new MediaRecorder(ms, mt ? { mimeType: mt, videoBitsPerSecond: 2500000 } : { videoBitsPerSecond: 2500000 }), ch = [];
+      var mr = new MediaRecorder(ms, mt ? { mimeType: mt, videoBitsPerSecond: 1200000 } : { videoBitsPerSecond: 1200000 }), ch = [];
       return new Promise(function (ok, no) {
         mr.ondataavailable = function (e) { if (e.data && e.data.size) ch.push(e.data); };
         mr.onstop = function () { try { ac.close(); } catch (e) { } var ty = (mr.mimeType || mt || "video/webm").split(";")[0]; ok(new Blob(ch, { type: ty })); };
@@ -344,15 +395,14 @@
         mr.start(1000); var stop = false;
         (function draw() {
           if (stop) return; var tt = ac.currentTime - T0; if (tt >= total + 0.5) { stop = true; mr.stop(); return; }
-          var sc = tl.filter(function (x) { return tt >= x.a && tt < x.b; })[0] || tl[tl.length - 1], D = sc.b - sc.a - 0.8, lt = Math.max(0, tt - sc.a), cu = sc.us.filter(function (x) { return tt >= x.at; }).pop() || sc.us[0], f = cu ? clamp((tt - cu.at) / cu.len, 0, 1) : 0, talking = cu && tt < cu.at + cu.len;
-          frame(g, C, sc.i, { t: lt, D: Math.max(1, D), p: clamp(lt / Math.max(1, D), 0, 1), talk: talking, unit: cu ? cu.k : 0, unitT: cu ? cu.at - sc.a : 0, capText: cu ? capAt(cu.u, f) : "" });
-          if (o.onProgress) o.onProgress({ stage: "rec", done: tt, of: total });
+          drawAt(tt); if (o.onProgress) o.onProgress({ stage: "rec", done: tt, of: total });
           if (document.hidden) setTimeout(draw, 33); else requestAnimationFrame(draw);
         })();
       });
-    });
+    }
   }
-  function cover(cv, course, i) { var C = clean(course); if (!C.scenes.length) return; var g = cv.getContext("2d"); cv.width = CW; cv.height = CH; var s = C.scenes[i || 0], D = sceneSec(s, C); frame(g, C, i || 0, { t: D * 0.95, D: D, p: 1, talk: false, unit: 99, unitT: 0, capText: "", cap: false }); }
+  function preload(C, cb) { var L = [logoSrc(C.logoL), logoSrc(C.logoR)].filter(Boolean), n = L.length; if (!n || typeof Image === "undefined") return cb && cb(); L.forEach(function (s) { var m = IMGS[s] || (IMGS[s] = new Image()); if (!m.src) m.src = s; if (m.complete) { if (!--n && cb) cb(); } else { m.addEventListener("load", function () { if (!--n && cb) cb(); }); m.addEventListener("error", function () { if (!--n && cb) cb(); }); } }); }
+  function cover(cv, course, i) { var C = clean(course); if (!C.scenes.length) return; var g = cv.getContext("2d"); cv.width = CW; cv.height = CH; var s = C.scenes[i || 0], D = sceneSec(s, C), go = function () { frame(g, C, i || 0, { t: D * 0.95, D: D, p: 1, talk: false, unit: 99, unitT: 0, capText: "", cap: false }); }; go(); preload(C, go); }
 
-  W.TRNP = { mount: mount, record: record, cover: cover, dur: dur, sceneSec: sceneSec, units: units, clean: clean, cleanScene: cleanScene, sentences: sentences, KINDS: KINDS, WHO: WHO, THEMES: THEMES, CAST: DEF_CAST, frame: frame, W: CW, H: CH };
+  W.TRNP = { preload: preload, logoSrc: logoSrc, mount: mount, record: record, cover: cover, dur: dur, sceneSec: sceneSec, units: units, clean: clean, cleanScene: cleanScene, sentences: sentences, KINDS: KINDS, WHO: WHO, THEMES: THEMES, CAST: DEF_CAST, frame: frame, W: CW, H: CH };
 })(window);

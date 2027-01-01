@@ -578,7 +578,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
   if (/^ilk-p-/.test(b.action)) { const { ilkPublic } = await import("./ilk-core.mjs"); return ilkPublic(b, { store, t, cli: cliOf(req), aiFetch, sendCode: (to, code, title) => sendEmailOtp(env, to, code, "page:" + title, mailFetch) }); }   // 🔗 info link: consent first, then the page (no login)
   if (/^ux-p-/.test(b.action)) return uxPublic(b, { store, t });
   if (b.action === "vg-p-get") return vgPublic(b, { store, t });
-  if (/^trn-p-/.test(b.action)) { const { trnPublic } = await import("./trn-core.mjs"); return trnPublic(b, { store, t }); }   // 🎬 Training Studio course link /t/<code> (no login)
+  if (/^trn-p-/.test(b.action)) { const { trnPublic } = await import("./trn-core.mjs"); return trnPublic(b, { store, t, cli: cliOf(req), env }); }   // 🎬 Training Studio course link /t/<code> (no login)
   if (/^cs-p-/.test(b.action)) return csPublic(b, { store, t });   // shared lesson link (no login)   // shared step-by-step guide link   // shared UI prototype: play + user-test results   // one-tool link: sign a device in to that tool only
   if (/^(cl|pdk)-p-/.test(b.action)) { const { fxPublic } = await import("./fx-core.mjs"); return fxPublic(b, { store, t, pool, env, askAI, aiFetch }); }   // 🔐 device-lock partners post consent events (key) · 🤝 partner AI desk (secure link)
   if (/^(pdv|rly)-p-/.test(b.action)) {   // 🧑‍💻 partner developer link · 🔗 Relay form / approval link (no login)
@@ -1174,7 +1174,7 @@ export async function handle(req, { store, now = () => Date.now(), payFetch = fe
     if (/^fsw-/.test(b.action)) { const { fswAction } = await import("./fsw-core.mjs"); return fswAction(b, Object.assign(surveyCtx(), { jobFetch })); }   // 🎭 Face Swap Studio
     if (/^alg-/.test(b.action)) { const { alogAction } = await import("./alog-core.mjs"); return alogAction(b, surveyCtx()); }   // 🧠 API logic builder
     if (/^vrs-/.test(b.action)) { const { vrsAction } = await import("./vrs-core.mjs"); return vrsAction(b, surveyCtx()); }   // 🧾 VRS invoice studio
-    if (/^trn-/.test(b.action)) { const { trnAction } = await import("./trn-core.mjs"); return trnAction(b, surveyCtx()); }   // 🎬 Training Studio
+    if (/^trn-/.test(b.action)) { const { trnAction } = await import("./trn-core.mjs"); return trnAction(b, Object.assign(surveyCtx(), { jobFetch, mailFetch })); }   // 🎬 Training Studio
     if (/^acs-/.test(b.action)) { const { acsAction } = await import("./acs-core.mjs"); return acsAction(b, surveyCtx()); }   // 🪄 AI Creative Studio
     if (/^pco-/.test(b.action)) { const { pcoAction } = await import("./pco-core.mjs"); return pcoAction(b, surveyCtx()); }   // 📄 Project one-pagers
     if (/^ims-/.test(b.action)) { const { imsAction } = await import("./ims-core.mjs"); return imsAction(b, Object.assign(surveyCtx(), { apiFetch: mailFetch })); }   // 🔎 IMEI search engine
