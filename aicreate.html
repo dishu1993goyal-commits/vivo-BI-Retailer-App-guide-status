@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>AI Creative Studio</title>
 <style>
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 2px 10px}.chip{border:1px solid rgba(128,128,160,.35);background:transparent;color:inherit;border-radius:999px;padding:6px 11px;font:inherit;font-size:12.5px;cursor:pointer}.chip.on{background:#2E2A8F;border-color:#2E2A8F;color:#fff}
   .warn,.info{margin-top:12px;padding:10px 12px;border-radius:12px;font-size:13.5px;line-height:1.45}.warn{background:rgba(255,150,0,.15);border:1px solid rgba(255,150,0,.35)}.info{background:rgba(40,120,255,.12);border:1px solid rgba(40,120,255,.3)}.warn div+div{margin-top:6px}
 
 :root{
@@ -218,7 +219,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 <div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🪄</span></div>
 <h1>AI Creative Studio</h1><p>Add Excel, CSV, PDF, Word, PowerPoint or pictures, or just write a prompt. Get an AI dashboard, 180 one-pager templates and a PowerPoint with the number of slides you need. Everything can be changed.</p></div>
 <div class="wrap" id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
-<script src="/apiperf.js?v=2"></script><script src="/apicreative.js?v=2"></script><script src="/apicirg.js?v=1"></script><script src="/apicir.js?v=4"></script><script src="/apicirx.js?v=1"></script><script src="/apicirw.js?v=1"></script><script src="/apicirui.js?v=3"></script><script src="/acsc.js?v=1"></script><script src="/acs.js?v=3"></script><script src="/acsb.js?v=2"></script><script src="/acst.js?v=1"></script><script src="/acss.js?v=1"></script><script src="/acsui.js?v=1"></script><script src="/aidash.js?v=4"></script>
+<script src="/apiperf.js?v=2"></script><script src="/apicreative.js?v=2"></script><script src="/apicirg.js?v=1"></script><script src="/apicir.js?v=4"></script><script src="/apicirx.js?v=1"></script><script src="/apicirw.js?v=1"></script><script src="/apicirui.js?v=3"></script><script src="/acsc.js?v=1"></script><script src="/acs.js?v=3"></script><script src="/acsb.js?v=2"></script><script src="/acst.js?v=1"></script><script src="/acss.js?v=1"></script><script src="/acsui.js?v=1"></script><script src="/aidash.js?v=5"></script>
 <script>
 (function () {
   "use strict";
@@ -409,13 +410,31 @@ td.n,th.n{text-align:right;white-space:nowrap}
     W = null; SRC = null; FILES = []; location.hash = "";
     V.innerHTML = '<div class="card" style="margin-top:14px"><b style="font-size:17px">＋ Something new</b><div class="mut" style="margin:4px 0 12px">Files, a prompt, or both. The AI reads them and fills the dashboard, the one-pagers and the slides. Figures from Excel and CSV are counted exactly, never guessed.</div><button class="btn pri" id="nw">🪄 Start</button></div>' +
       '<div class="card" style="margin-top:12px"><b style="font-size:17px">✏️ Empty templates, no file needed</b><div class="mut" style="margin:4px 0 12px">All ' + C.list.length + ' one-pager templates and ' + C.DS.length + ' presentation designs open with sample words in every place. Type your own data over them in 📝 Content or straight on the design.</div><button class="btn sec" id="nb">✏️ Open empty templates</button></div>' +
-      '<div class="gh" style="font-weight:800;font-size:15px;margin:20px 2px 8px">My work</div><div id="wl"><div class="loading"><div class="spin"></div></div></div>';
+      '<div class="gh" style="font-weight:800;font-size:15px;margin:20px 2px 8px">💾 My saved work</div><div class="chips" id="sf"></div><div id="wl"><div class="loading"><div class="spin"></div></div></div>';
     $("nw").onclick = function () { edit(null); };
-    $("nb").onclick = function () { var nm = "My creative " + C.today(); W = { id: nid("w"), F: C.starter(nm), prompt: "", files: [], decks: [], blank: 1 }; save().then(function (r) { if (r && r.ok === false) return; location.hash = "w=" + W.id; work(); }); };
-    api({ action: "acs-list" }).then(function (r) { var el = $("wl"); if (!el) return; if (!r.ok) { el.innerHTML = '<div class="err">' + esc(r.error || "Please log in again.") + "</div>"; return; } LIST = r.items || []; el.innerHTML = LIST.length ? '<div class="wl">' + LIST.map(function (x) { return '<button data-w="' + esc(x.id) + '"><b>' + esc(x.n) + "</b><small>" + esc(dt(x.at)) + (x.files && x.files.length ? " · " + esc(x.files.slice(0, 2).join(", ")) + (x.files.length > 2 ? " +" + (x.files.length - 2) : "") : " · from a prompt") + (x.decks ? " · " + x.decks + (x.decks === 1 ? " presentation" : " presentations") : "") + "</small></button>"; }).join("") + "</div>" : '<div class="empty"><div class="big">🪄</div>Nothing yet. Start with a file or a prompt.</div>'; [].forEach.call(el.querySelectorAll("[data-w]"), function (b) { b.onclick = function () { open(b.dataset.w); }; }); });
+    $("nb").onclick = function () { var nm = "My creative " + C.today(); W = { id: nid("w"), F: C.starter(nm), prompt: "", files: [], decks: [], dash: [], blank: 1 }; save().then(function (r) { if (r && r.ok === false) return; location.hash = "w=" + W.id; work(); }); };
+    api({ action: "acs-saved" }).then(function (r) { SV = r; savedList(); });
   }
-  function open(id, then) { V.innerHTML = '<div class="loading"><div class="spin"></div>Opening…</div>'; return api({ action: "acs-get", id: id }).then(function (r) { if (!r.ok) { toast(r.error); return home(); } W = r.item; W.F = C.sheet(W.F); W.decks = W.decks || []; location.hash = "w=" + id; SRC = null; FILES = []; if (then) then(); else work(); }); }
-  function save(extra) { if (!W) return Promise.resolve(); var b = Object.assign({ action: "acs-set", id: W.id, n: W.F.n, F: W.F, prompt: W.prompt || "", files: W.files || [], decks: W.decks || [] }, extra || {}); return api(b).then(function (r) { if (!r.ok) toast(r.error || "Couldn't save"); return r; }); }
+  // ---------------------------------------------------------------- everything saved: works, one-pagers, presentations, dashboards
+  var SV = null, SVF = "all";
+  function savedList() {
+    var el = $("wl"), sf = $("sf"), r = SV; if (!el || !r) return; if (!r.ok) { el.innerHTML = '<div class="err">' + esc(r.error || "Please log in again.") + "</div>"; return; }
+    LIST = r.works || []; var G = [["all", "🗂 All my work", LIST.length], ["docs", "🎨 One-pagers", (r.docs || []).length], ["decks", "📊 Presentations", (r.decks || []).length], ["dash", "📈 Dashboards", (r.dash || []).length]];
+    sf.innerHTML = G.map(function (g) { return '<button class="chip' + (SVF === g[0] ? " on" : "") + '" data-f="' + g[0] + '">' + esc(g[1]) + " · " + g[2] + "</button>"; }).join("");
+    [].forEach.call(sf.querySelectorAll("[data-f]"), function (b) { b.onclick = function () { SVF = b.dataset.f; savedList(); }; });
+    var row = function (attr, ic, n, sub) { return "<button " + attr + "><b>" + ic + " " + esc(n) + "</b><small>" + esc(sub) + "</small></button>"; }, L = [];
+    if (SVF === "all") L = LIST.map(function (x) { return row('data-w="' + esc(x.id) + '"', "🪄", x.n, dt(x.at) + (x.files && x.files.length ? " · " + x.files.slice(0, 2).join(", ") + (x.files.length > 2 ? " +" + (x.files.length - 2) : "") : " · without files")); });
+    if (SVF === "docs") L = (r.docs || []).map(function (d) { return row('data-p="' + esc(d.p) + '" data-op="' + esc(docKey(d)) + '"', "🎨", docName(d), (d.copy ? "Saved version" : "Changed template") + " · " + d.pn + " · " + dt(d.at)); });
+    if (SVF === "decks") L = (r.decks || []).map(function (d) { return row('data-p="' + esc(d.p) + '" data-dk="' + esc(d.id) + '"', "📊", d.n, d.len + " slides · " + d.pn + " · " + dt(d.at)); });
+    if (SVF === "dash") L = (r.dash || []).map(function (d) { return row('data-p="' + esc(d.p) + '" data-da="' + esc(d.id) + '"', "📈", d.n, "AI dashboard · " + dt(d.at)); });
+    el.innerHTML = L.length ? '<div class="wl">' + L.join("") + "</div>" : '<div class="empty"><div class="big">🪄</div>' + (SVF === "all" ? "Nothing yet. Start with a file, a prompt or the empty templates." : "Nothing saved here yet. What you make and change is saved by itself.") + "</div>";
+    [].forEach.call(el.querySelectorAll("[data-w]"), function (b) { b.onclick = function () { open(b.dataset.w); }; });
+    [].forEach.call(el.querySelectorAll("[data-op]"), function (b) { b.onclick = function () { open(b.dataset.p, function () { work(); ones({ k: b.dataset.op }); }); }; });
+    [].forEach.call(el.querySelectorAll("[data-dk]"), function (b) { b.onclick = function () { open(b.dataset.p, function () { if (deckOf(b.dataset.dk)) deckView(b.dataset.dk); else work(); }); }; });
+    [].forEach.call(el.querySelectorAll("[data-da]"), function (b) { b.onclick = function () { open(b.dataset.p, function () { work(); dash(b.dataset.da); }); }; });
+  }
+  function open(id, then) { V.innerHTML = '<div class="loading"><div class="spin"></div>Opening…</div>'; return api({ action: "acs-get", id: id }).then(function (r) { if (!r.ok) { toast(r.error); return home(); } W = r.item; W.F = C.sheet(W.F); W.decks = W.decks || []; W.dash = W.dash || []; location.hash = "w=" + id; SRC = null; FILES = []; if (then) then(); else work(); }); }
+  function save(extra) { if (!W) return Promise.resolve(); var b = Object.assign({ action: "acs-set", id: W.id, n: W.F.n, F: W.F, prompt: W.prompt || "", files: W.files || [], decks: W.decks || [], dash: W.dash || [] }, extra || {}); return api(b).then(function (r) { if (!r.ok) toast(r.error || "Couldn't save"); return r; }); }
 
   // ================================================================ files and prompt
   function edit(keep) {
@@ -473,20 +492,29 @@ td.n,th.n{text-align:right;white-space:nowrap}
       (W.blank || (!(W.files || []).length && !W.prompt) ? '<div class="info">✏️ Every template holds sample words for now. Type your data once in 📝 Content and it fills all the one-pagers and slides, or change any text straight on a design.</div>' : "") + ((W.warn || []).length ? '<div class="warn">' + W.warn.map(function (x) { return "<div>⚠️ " + esc(x) + "</div>"; }).join("") + "</div>" : "") +
       '<div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn sec" id="ct">📝 Check and change the content</button><button class="btn sec" id="ag">✨ Change with a new prompt or files</button><button class="btn ghost" id="dl">🗑</button></div></div>' +
       '<div class="big3"><button id="b1" style="background:linear-gradient(135deg,#2E2A8F,#6D3FE0)"><i>📈</i><b>AI dashboard</b><small>Key figures, charts, comparison tables, insights and an action plan · image, PDF, web page</small></button><button id="b2" style="background:linear-gradient(135deg,#0B7A75,#12A594)"><i>🎨</i><b>One-page creatives</b><small>' + C.list.length + ' templates, no two alike · change anything · PNG, PDF, editable PowerPoint and Word</small></button><button id="b3" style="background:linear-gradient(135deg,#B4342A,#F08A00)"><i>📊</i><b>PowerPoint maker</b><small>Choose the number of slides and one of ' + C.DS.length + ' designs · edit every slide here · PPTX</small></button></div>' +
+      '<div class="mut" style="font-size:12.5px;margin:10px 2px 0">💾 Everything you make here is saved automatically: the content, changed one-pagers, presentations and dashboards. Find them again under My saved work.</div>' +
+      '<div id="svd"></div>' +
+      ((W.dash || []).length ? '<div class="gh" style="font-weight:800;font-size:15px;margin:14px 2px 8px">My dashboards</div><div class="wl">' + W.dash.map(function (d) { return '<button data-da="' + esc(d.id) + '"><b>📈 ' + esc(d.n) + "</b><small>AI dashboard · " + esc(dt(d.at)) + "</small></button>"; }).join("") + "</div>" : "") +
       (W.decks.length ? '<div class="gh" style="font-weight:800;font-size:15px;margin:14px 2px 8px">My presentations</div><div class="wl">' + W.decks.map(function (d) { return '<button data-dk="' + esc(d.id) + '"><b>📊 ' + esc(d.n) + "</b><small>" + d.slides.length + " slides · " + esc(C.DS[d.ds] ? C.DS[d.ds][0] : "") + " · " + esc(dt(d.at)) + "</small></button>"; }).join("") + "</div>" : "");
     $("bk").onclick = home; $("ag").onclick = function () { edit(1); }; $("ct").onclick = function () { ones({ content: 1 }); };
     $("dl").onclick = function () { sheet("Delete “" + F.n + "”?", "The content, the changed one-pagers and the presentations go.", [["🗑", "Delete", function () { api({ action: "acs-del", id: W.id }).then(function (r) { if (!r.ok) return toast(r.error); home(); }); }, "danger"]]); };
-    $("b1").onclick = dash; $("b2").onclick = function () { ones({}); }; $("b3").onclick = newDeck;
+    $("b1").onclick = function () { dash(); }; $("b2").onclick = function () { ones({}); }; $("b3").onclick = newDeck;
     [].forEach.call(V.querySelectorAll("[data-dk]"), function (b) { b.onclick = function () { deckView(b.dataset.dk); }; });
+    [].forEach.call(V.querySelectorAll("[data-da]"), function (b) { b.onclick = function () { dash(b.dataset.da); }; });
+    var me = W; api({ action: "acs-doc-list", p: W.id }).then(function (r) { var el = $("svd"); if (!el || W !== me || !r.ok || !(r.docs || []).length) return; el.innerHTML = '<div class="gh" style="font-weight:800;font-size:15px;margin:14px 2px 8px">My one-pagers</div><div class="wl">' + r.docs.map(function (d) { return '<button data-op="' + esc(docKey(d)) + '"><b>🎨 ' + esc(docName(d)) + "</b><small>" + (d.copy ? "Saved version" : "Changed template") + " · " + esc(dt(d.at)) + "</small></button>"; }).join("") + "</div>"; [].forEach.call(el.querySelectorAll("[data-op]"), function (b) { b.onclick = function () { ones({ k: b.dataset.op }); }; }); });
     api({ action: "tl-use", tool: "aicreate", kind: "uses" });
   }
+  function docKey(d) { return d.copy ? "v:" + d.id : "n:" + String(d.id).replace(/^d-/, ""); }
+  function docName(d) { if (d.copy) return d.n || "My version"; var t = C.by[String(d.id).replace(/^d-/, "")]; return t ? t.n : d.n || "One-pager"; }
   function onbrief(F) { W.F = F; save(); }
   function ones(o) { Promise.all([window.APICR.fonts(Object.keys(A.FT)), window.APICR.logo()]).then(function () { return UI.one(ctx, Object.assign({ p: W.id, F: W.F, cut: W.cut, onbrief: onbrief, onclose: function (F) { if (F) W.F = F; work(); } }, o)); }).catch(function (e) { toast(e && e.message || "That didn't work"); }); }
 
   // ================================================================ AI dashboard (the shared AI dashboard of the BI app, fed with this work)
-  function dash() {
+  function dash(openId) {
     var secs = (W.dig && W.dig.sections || []).slice(), F = W.F; if (!secs.length) secs.push({ name: "Content", text: [F.n, F.sum, F.why].concat(F.kpi.map(function (k) { return k[0] + " " + k[1]; }), F.pts.map(function (p) { return p[1] + ": " + p[2]; }), F.ins).join("\n"), tables: F.charts.map(function (c) { return { name: c.t, head: ["Name"].concat(c.s || [c.u || "Figure"]), rows: c.rows }; }) });
-    window.AIDASH.open({ tool: "aicreate", title: F.n, api: api, toast: toast, download: download, tabs: [], note: W.prompt || "", sections: function () { return secs; } });
+    window.AIDASH.open({ tool: "aicreate", title: F.n, api: api, toast: toast, download: download, tabs: [], note: W.prompt || "", sections: function () { return secs; }, openId: openId || "",
+      onbuilt: function (id) { var me = W; if (!me || !id) return; me.dash = [{ id: id, n: me.F.n, at: Date.now() }].concat((me.dash || []).filter(function (x) { return x.id !== id; })).slice(0, 20); save().then(function () { toast("💾 Dashboard saved in My saved work"); }); },   // each built dashboard is kept with this work
+      onmissing: function (id) { W.dash = (W.dash || []).filter(function (x) { return x.id !== id; }); save(); } });
   }
 
   // ================================================================ PowerPoint maker

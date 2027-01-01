@@ -200,7 +200,7 @@
         status("AI is building the dashboard (20–40 s)…");
         var fl = focus.filter(function (f) { return f[0] === O.focus; })[0], au = AUD.filter(function (f) { return f[0] === O.aud; })[0];
         return api({ action: "aid-build", tool: cfg.tool, title: cfg.title, ids: cfg.ids || null, opts: { focus: fl ? fl[1] : O.focus, aud: au ? au[1] : O.aud, depth: O.depth, note: O.note }, sections: secs });
-      }).then(function (r) { if (!r.ok) throw new Error(r.error); show(r.dash, r.id); })
+      }).then(function (r) { if (!r.ok) throw new Error(r.error); if (cfg.onbuilt) { try { cfg.onbuilt(r.id, r.dash); } catch (e) { } } show(r.dash, r.id); })
         .catch(function (e) { W.innerHTML = '<div class="aid-db"><div class="aid-warn">⚠️ ' + esc(e.message || e) + '</div><button class="aid-go" id="aidback">← Back to options</button></div>'; W.querySelector("#aidback").onclick = options; });
     }
     function show(d, id) {
@@ -227,7 +227,8 @@
         });
       }).catch(function () { toast("Couldn't make the file — try the web page option"); });
     }
-    options();
+    if (cfg.openId) { W.innerHTML = '<div class="aid-db"><div class="aid-st"><span class="aid-sp"></span>Opening…</div></div>'; api({ action: "aid-get", id: cfg.openId }).then(function (r) { if (!r.ok) { toast(r.error || "This dashboard is not there any more"); if (cfg.onmissing) cfg.onmissing(cfg.openId); return options(); } show(r.dash, r.id); }); }   // a saved dashboard, opened straight away
+    else options();
   }
   window.AIDASH = { mount: mount, open: open, html: dashHtml, chart: chartSvg, css: css };
 })();

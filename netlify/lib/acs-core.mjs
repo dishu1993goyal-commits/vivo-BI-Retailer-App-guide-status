@@ -27,18 +27,33 @@ function cleanDigest(d) {   // for the AI dashboard: text parts and counted tabl
   return { sections: secs, facts: arr(d.facts, 60, (f) => one(f, 300)) };
 }
 const cleanSlides = (L) => arr(L, 60, (s) => (s && typeof s === "object" ? { u: cid(s.u), r: cid(s.r).slice(0, 12), i: Math.max(0, Math.min(40, +s.i || 0)), a: Math.max(0, Math.min(40, +s.a || 0)), n: Math.max(0, Math.min(12, +s.n || 0)), t: one(s.t, 90), no: Math.max(0, Math.min(40, +s.no || 0)), k: one(s.k, 160), items: Array.isArray(s.items) ? s.items.slice(0, 12).map((v) => one(v, 90)) : undefined } : null)).filter((s) => s.u && s.r);
+const cleanDash = (L) => arr(L, 20, (d) => (d && typeof d === "object" && cid(d.id) ? { id: cid(d.id).slice(0, 30), n: one(d.n, 90), at: +d.at || Date.now() } : null));
 const cleanDecks = (L) => arr(L, 12, (d) => (d && typeof d === "object" ? { id: cid(d.id), n: one(d.n, 80), ds: Math.max(0, Math.min(40, +d.ds || 0)), N: Math.max(3, Math.min(40, +d.N || 10)), at: +d.at || Date.now(), slides: cleanSlides(d.slides) } : null)).filter((d) => d.id);
 
 export async function acsAction(b, ctx) {
   const { store, t, app, rec } = ctx; if (rec.linkOnly) return J(403, { ok: false, error: "Not available on a shared link." });
   const who = cid(app + "_" + (ctx.key || rec.username || "u")), ixk = `acs:ix:${who}`, ix = async () => (await store.get(ixk)) || [], pk = (id) => `acs:p:${who}:${cid(id)}`, by = one(rec.fullName || rec.username, 60);
   if (b.action === "acs-list") return J(200, { ok: true, items: await ix() });
+  // everything saved in the tool: works, changed one-pagers, presentations and dashboards
+  if (b.action === "acs-saved") {
+    const L = await ix(), docs = [], decks = [], dash = [];
+    let heavy = 0;
+    for (const w of L) {
+      let dk = w.dk, ds = w.dash;
+      if (!dk || !ds) { if (heavy++ < 20) { const p = await store.get(pk(w.id)); dk = dk || (p && p.decks || []).map((d) => ({ id: d.id, n: d.n, ds: d.ds, len: (d.slides || []).length, at: d.at })); ds = ds || (p && p.dash) || []; } }
+      (dk || []).forEach((d) => decks.push(Object.assign({ p: w.id, pn: w.n }, d)));
+      (ds || []).forEach((d) => dash.push(Object.assign({ p: w.id, pn: w.n }, d)));
+      for (const d of (await store.get(`acs:dx:${who}:${cid(w.id)}`)) || []) docs.push({ p: w.id, pn: w.n, id: d.id, n: d.n, copy: d.copy ? 1 : 0, at: d.at, w: d.w, h: d.h });
+    }
+    const by = (a, b2) => (b2.at || 0) - (a.at || 0);
+    return J(200, { ok: true, works: L.map((w) => ({ id: w.id, n: w.n, at: w.at, files: w.files })), docs: docs.sort(by).slice(0, 200), decks: decks.sort(by).slice(0, 100), dash: dash.sort(by).slice(0, 100) });
+  }
   if (b.action === "acs-get") { const p = await store.get(pk(b.id)); return p ? J(200, { ok: true, item: p }) : J(404, { ok: false, error: "This piece of work is not there any more" }); }
   if (b.action === "acs-set") {
     const id = cid(b.id); if (!id) return J(400, { ok: false, error: "No piece of work" }); const was = (await store.get(pk(id))) || {};
-    const p = { id, n: one(b.n || (b.F && b.F.n) || was.n || "Untitled", 90), F: b.F ? cleanBrief(b.F) : was.F || {}, prompt: b.prompt != null ? S(b.prompt, 4000) : was.prompt || "", files: Array.isArray(b.files) ? b.files.slice(0, 20).map((f) => one(f, 120)) : was.files || [], dig: b.dig !== undefined ? cleanDigest(b.dig) : was.dig || null, decks: b.decks ? cleanDecks(b.decks) : was.decks || [], at: t, by };
+    const p = { id, n: one(b.n || (b.F && b.F.n) || was.n || "Untitled", 90), F: b.F ? cleanBrief(b.F) : was.F || {}, prompt: b.prompt != null ? S(b.prompt, 4000) : was.prompt || "", files: Array.isArray(b.files) ? b.files.slice(0, 20).map((f) => one(f, 120)) : was.files || [], dig: b.dig !== undefined ? cleanDigest(b.dig) : was.dig || null, decks: b.decks ? cleanDecks(b.decks) : was.decks || [], dash: b.dash ? cleanDash(b.dash) : was.dash || [], at: t, by };
     const size = JSON.stringify(p).length; if (size > 2_500_000) return J(413, { ok: false, error: "This piece of work is too large to keep. Use fewer or smaller files." });
-    await store.set(pk(id), p); let L = (await ix()).filter((x) => x.id !== id); L.unshift({ id, n: p.n, at: t, files: p.files.slice(0, 6), decks: p.decks.length });
+    await store.set(pk(id), p); let L = (await ix()).filter((x) => x.id !== id); L.unshift({ id, n: p.n, at: t, files: p.files.slice(0, 6), decks: p.decks.length, dk: p.decks.map((d) => ({ id: d.id, n: d.n, ds: d.ds, len: d.slides.length, at: d.at })), dash: p.dash.slice(0, 20) });
     for (const x of L.splice(60)) { try { await store.delete(pk(x.id)); } catch (e) { } } await store.set(ixk, L); return J(200, { ok: true, items: L, at: t });
   }
   if (b.action === "acs-del") { const id = cid(b.id), L = (await ix()).filter((x) => x.id !== id); try { await store.delete(pk(id)); } catch (e) { } for (const d of (await store.get(`acs:dx:${who}:${id}`)) || []) { try { await store.delete(`acs:d:${who}:${id}:${d.id}`); } catch (e) { } } try { await store.delete(`acs:dx:${who}:${id}`); } catch (e) { } await store.set(ixk, L); return J(200, { ok: true, items: L }); }
