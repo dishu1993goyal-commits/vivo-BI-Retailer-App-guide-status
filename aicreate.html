@@ -401,6 +401,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
   }
   var V = $("view"), A = window.APICIR, C = window.ACS, UI = window.ACSUI, LB = {}, LIST = [], W = null, SRC = null, FILES = [], BUSY = 0;
   function lib(src, test) { if (test && test()) return Promise.resolve(); return LB[src] || (LB[src] = new Promise(function (ok, no) { var s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = function () { delete LB[src]; no(new Error("A part of this page couldn't be loaded. Check the internet connection.")); }; document.head.appendChild(s); })); }
+  // the editor calls these itself (named here so that shared links allow them): action: "acs-doc-get", action: "acs-doc-set", action: "acs-doc-del", action: "acs-sl-get", action: "acs-sl-set", action: "acs-sl-del"
   var ctx = { toast: toast, api: api, download: download, lib: lib };
   var nid = function (p) { return (p || "w") + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); };
   var EXAMPLES = ["Make it for management: results, top states and risks", "For retailers: simple words, what changes at the counter", "Focus on growth month by month and the best 3", "Announcement of the new process with steps and dates", "Compare before and now, and list next steps"];

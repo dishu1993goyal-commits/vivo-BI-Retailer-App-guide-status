@@ -2647,11 +2647,18 @@ export const LINK_CATALOG = {
 "acts": [
 "acs-brief",
 "acs-del",
+"acs-doc-del",
+"acs-doc-get",
+"acs-doc-list",
+"acs-doc-set",
 "acs-get",
-"acs-list",
+"acs-saved",
 "acs-see",
 "acs-set",
+"acs-sl-del",
+"acs-sl-get",
 "acs-sl-list",
+"acs-sl-set",
 "aid-build",
 "aid-del",
 "aid-get",
@@ -2680,6 +2687,10 @@ export const LINK_CATALOG = {
 [
 "nw",
 "🪄 Start"
+],
+[
+"nb",
+"✏️ Open empty templates"
 ],
 [
 "bk",
