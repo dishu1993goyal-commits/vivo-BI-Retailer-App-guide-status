@@ -1,0 +1,19 @@
+  // 🗺 one code for a state company, however it is written: “(MH)Mumbai” · “Joinmay Mumbai Electronics Private Limited” · “Mumbai - JOINMAY” · “MHMR050546” (dealer code) · “Maharashtra (Mumbai)” · “GJ”
+  var STC = (function () {
+    var L = [   // code, name, firm or other names
+      ["MHA", "Aurangabad (MH)", /aurangabad|sambhaji|junwei/], ["MHN", "Nagpur (MH)", /nagpur|unimay/], ["MHM", "Mumbai (MH)", /mumbai|joinmay/], ["MHP", "Pune (MH)", /pune|hisoa/], ["MH", "Maharashtra", /maharash/],
+      ["AP", "Andhra Pradesh", /andhra/], ["TS", "Telangana", /telang|hyderabad/], ["BR", "Bihar", /bihar|inbr02n|bubugaotrading/], ["GJ", "Gujarat", /gujar|ruichuang/], ["NE", "North East", /northeast|assam|guwahati|tripura|manipur|meghalaya|nagaland|mizoram|arunachal|sikkim|rongsheng/], ["DL", "Delhi", /delhi|haicheng/],
+      ["UK", "Uttarakhand", /uttarak|uttarkh|uttrak|uttaran|mgmsales/], ["UP", "Uttar Pradesh", /uttarpradesh|lucknow|regenvo/], ["HP", "Himachal Pradesh", /himachal|mokshaedist/], ["MP", "Madhya Pradesh", /madhya|jielian/], ["RJ", "Rajasthan", /rajas|bubugaocommunication/], ["PB", "Punjab", /punjab/], ["HR", "Haryana", /haryana/], ["CH", "Chandigarh", /chandigarh/],
+      ["JK", "Jammu & Kashmir", /jammu|kashmir|ladakh|swgtrading|visionmobile/], ["CG", "Chhattisgarh", /chh?att?isgarh|raipur|aohua/], ["OD", "Odisha", /odisha|orissa|vanguardmobile/], ["WB", "West Bengal", /westbengal|bengal|kolkata|yingjia/], ["JH", "Jharkhand", /jharkhand|bubugaomobile/], ["KA", "Karnataka", /karnat|bangalore|bengaluru|vsmart/], ["KL", "Kerala", /kerala|haijin/], ["TN", "Tamil Nadu", /tamil|chennai|fangstechnology/], ["GA", "Goa", /^goa$|goastate/],
+      ["NA", "National / online", /croma|amazon|flipkart|estore|online|national|^india$|iqoomobile/]], N = {}, C = new Map(), PX = { MHA: "MHA", MHN: "MHN", MHM: "MHM", MHP: "MHP", MH: "MH", AP: "AP", TS: "TS", TG: "TS", BR: "BR", GJ: "GJ", NE: "NE", AS: "NE", TR: "NE", DL: "DL", UP: "UP", UK: "UK", UT: "UK", UA: "UK", HP: "HP", MP: "MP", RJ: "RJ", PB: "PB", PJ: "PB", HR: "HR", CH: "CH", JK: "JK", CG: "CG", CT: "CG", OD: "OD", OR: "OD", WB: "WB", JH: "JH", KA: "KA", KN: "KA", KL: "KL", KE: "KL", TN: "TN", GA: "GA" };
+    L.forEach(function (x) { N[x[0]] = x[1]; });
+    function of(s) {   // text → code, "" = not known
+      s = String(s == null ? "" : s).trim(); if (!s) return ""; var r = C.get(s), i, t, m; if (r !== undefined) return r; r = ""; t = s.toLowerCase().replace(/[^a-z0-9]/g, ""); m = s.toUpperCase();
+      if (/^[A-Z]{2,3}$/.test(m.replace(/[^A-Z]/g, "")) && PX[m.replace(/[^A-Z]/g, "")]) r = PX[m.replace(/[^A-Z]/g, "")]; else { for (i = 0; i < L.length && !r; i++) if (L[i][2].test(t)) r = L[i][0]; if (!r && (m = /^\(?([A-Za-z]{2,3})(?:\)|\s*[-–])/.exec(s)) && PX[m[1].toUpperCase()]) r = PX[m[1].toUpperCase()]; }
+      if (C.size > 20000) C.clear(); C.set(s, r); return r;
+    }
+    function dealer(d) { d = String(d == null ? "" : d).toUpperCase().replace(/[^A-Z0-9]/g, ""); if (!/^[A-Z]{2,5}\d{3,}/.test(d)) return ""; if (d.slice(0, 2) === "MH") return PX[d.slice(0, 3)] || "MH"; return PX[d.slice(0, 2)] || ""; }   // dealer / retailer / store code
+    function grp(c) { return c === "AP" ? "TS" : c; }   // Andhra and Telangana are one state company for retailer numbers
+    function same(a, b) { if (!a || !b) return true; a = grp(a); b = grp(b); if (a === b) return true; if (a === "NA" || b === "NA" || a === "GA" || b === "GA") return true; if (a.slice(0, 2) === "MH" && b.slice(0, 2) === "MH") return a === "MH" || b === "MH"; if (a === "CH" || b === "CH") return /^(CH|PB|HR|HP)$/.test(a) && /^(CH|PB|HR|HP)$/.test(b); return false; }   // not known, national, Goa: never called different
+    return { of: of, dealer: dealer, same: same, name: function (c) { return N[c] || c || ""; }, grp: grp };
+  })();

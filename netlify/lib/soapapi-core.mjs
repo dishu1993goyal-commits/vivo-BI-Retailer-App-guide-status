@@ -2,6 +2,7 @@
 // HO admins pick an operation, a test IMEI and a partner login; the server fills the partner's saved password (never shown on a
 // screen), posts the SOAP envelope and reads the answer with the OLD rules (not JSON):
 //   validate / block APIs:  1 = success, 0 = failed (Message says why), -1 = wrong user ID / password
+//   Flag (block):           0 = success, every other code = failed (-1 = wrong user ID / password) — vivo, 2 Jan 2027
 //   unblock APIs:           0 = success, 1 or 2 = failed, -1 = wrong user ID / password
 // Store: sapicfg {url}, sapipw {company: password} (write-only), sapiimei {rows, upd, by}, sapilog [last 300 calls]
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -9,12 +10,12 @@ const str = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u001f]+/g, " 
 export const SAPI_URL = "https://in-transfer.vivo.xyz/Services/ImeiService.asmx";
 const U = ["strUID", "strPwd"], NS = "http://tempuri.org/";
 // res kinds: item = Status + Item{Input, Message, ModelName, SerialNumber1, SerialNumber2, DealerName}
-//            flag = SerialNo, DateandTime, ResponseCode, Scheme, FinanceAmount (block: 1 = ok) · unflag = same (0 = ok)
+//            flag = SerialNo, DateandTime, ResponseCode, Scheme, FinanceAmount (block: 1 = ok; with ok0: 0 = ok) · unflag = same (0 = ok)
 //            flag2 = SerialNo, DateandTime, ResponseCode · smd = Status, Message, Data · act = Status, Message, ModelName, Imei1, Imei2, ActivationDate · text
 export const SAPI_OPS = {
   GetIMEIInfo_NEW: { grp: "block", t: "Validate & block — EMI (new, with dealer, scheme, amount)", f: U.concat(["strIMEINo", "modelName", "stateCode", "dealercode", "scheme", "financeAmount"]), res: "item", doc: "GetImeiInfo_New API Document V4.0" },
   GetIMEIInfo: { grp: "block", t: "Validate & block — EMI (IMEI, model, state)", f: U.concat(["strIMEINo", "modelName", "stateCode"]), res: "item" },
-  Flag: { grp: "block", t: "Flag (block) with scheme & finance amount", f: U.concat(["strIMEINo", "stateCode", "scheme", "financeAmount"]), res: "flag" },
+  Flag: { grp: "block", t: "Flag (block) with scheme & finance amount", f: U.concat(["strIMEINo", "stateCode", "scheme", "financeAmount"]), res: "flag", ok0: 1 },
   Flag02: { grp: "block", t: "Flag02 (block) — exchange / upgrade with old phone", f: U.concat(["strIMEINo", "modelName", "oldPhoneBrand", "oldPhoneModel"]), res: "flag2" },
   Flag03: { grp: "block", t: "Flag03 (block) — IMEI only", f: U.concat(["strIMEINo"]), res: "flag" },
   Flag04: { grp: "block", t: "Flag04 (block) — IMEI, model, state, dealer", f: U.concat(["strIMEINo", "modelName", "stateCode", "dealerCode"]), res: "item" },
@@ -68,12 +69,20 @@ export function verdict(op, R) {
   if (R.none) return { ok: false, kind: "none", code: "", t: "No result in the answer", why: "The answer has no <" + op + "Result>." };
   const code = o.res === "flag" || o.res === "unflag" || o.res === "flag2" ? F.ResponseCode : F.Status;
   if (o.res === "text") return { ok: true, kind: "text", code: "", t: "Answered", why: msg };
+  if (o.ok0) {   // the Flag API: ResponseCode 0 = the IMEI is blocked, any other code = it isn't
+    const c = code == null ? "" : String(code).trim(); if (c === "0") return { ok: true, kind: "ok", code: "0", t: "Success — IMEI blocked", why: msg };
+    return c === "-1" ? { ok: false, kind: "cred", code: c, t: "Wrong user ID or password", why: msg || "ResponseCode -1: the user ID or password is incorrect." } : { ok: false, kind: "fail", code: c, t: "Failed — IMEI not blocked", why: msg || (c ? "ResponseCode " + c : "No ResponseCode") + " (" + op + ": only 0 = success)", fix: "Flag sends no reason. Run GetIMEIInfoWithNoBlock_NEW for this IMEI: its message says why, for example that it is blocked already." };
+  }
   if (String(code) === "-1") return { ok: false, kind: "cred", code: "-1", t: "Wrong user ID or password", why: msg || "Status -1: the user ID or password is incorrect." };
   if (o.res === "unflag") return String(code) === "0" ? { ok: true, kind: "ok", code: "0", t: "Unblocked", why: msg } : { ok: false, kind: "fail", code: String(code), t: "Unblock failed", why: msg || "ResponseCode " + code + " (unblock APIs: 0 = success, 1 / 2 = failed)" };
   if (String(code) === "1") return { ok: true, kind: "ok", code: "1", t: o.grp === "check" ? "OK" : "Success" + (o.grp === "block" ? " — IMEI blocked" : ""), why: msg };
   if (String(code) === "0") { const e = SAPI_ERR.find((x) => x[0] === "0" && msg && msg.toLowerCase().indexOf(x[1].toLowerCase()) >= 0); return { ok: false, kind: "fail", code: "0", t: "Failed", why: msg || "Status 0", fix: e ? e[2] : "" }; }
   return { ok: false, kind: "other", code: String(code == null ? "" : code), t: "Status " + (code == null ? "missing" : code), why: msg };
 }
+// calls that were kept with the earlier reading of Flag (1 = success) get the right result when they are shown
+export const flagNow = (x) => { const o = x && SAPI_OPS[x.ep]; if (!o || !o.ok0 || x.sys === "new" || !/^-?\d+$/.test(String(x.code))) return x; const V = verdict(x.ep, { fields: { ResponseCode: String(x.code) } }); return V.ok === !!x.ok ? x : Object.assign({}, x, { ok: V.ok, st: V.t, msg: V.why }); };
+const relast = (x) => { const l = x && x.last; if (!l || l.op !== "Flag" || l.rv >= 2 || !(l.ok || /^Failed — Status 0$/.test(l.msg || ""))) return x; return Object.assign({}, x, { last: Object.assign({}, l, l.ok ? { ok: false, msg: "Failed — IMEI not blocked — ResponseCode 1 (Flag: only 0 = success)" } : { ok: true, msg: "Success — IMEI blocked" }) }); };
+const reread = (x) => { const o = x && SAPI_OPS[x.op]; if (!o || !o.ok0 || !/^-?\d+$/.test(String(x.code)) || !(x.status === 200 || x.status == null)) return x; const V = verdict(x.op, { fields: { ResponseCode: String(x.code) } }); return V.ok === !!x.ok ? x : Object.assign({}, x, { ok: V.ok, t: V.t, why: V.why }); };
 const ICOL = { imei: 30, imei2: 30, model: 80, state: 20, dealer: 60, partner: 80, note: 200 };
 const cleanRow = (x) => { const o = {}; Object.keys(ICOL).forEach((k) => { o[k] = str(x && x[k], ICOL[k]); }); o.imei = o.imei.replace(/[\s'"]/g, ""); o.imei2 = o.imei2.replace(/[\s'"]/g, ""); return o; };
 const ckey = (s) => String(s == null ? "" : s).replace(/[\u0000-\u001f]/g, "").trim();
@@ -95,7 +104,7 @@ export async function soapApiAction(b, ctx) {
   }
   if (/^sapi-imei-/.test(a)) {
     const D = (await store.get("sapiimei")) || { rows: [] };
-    if (a === "sapi-imei-list") return json(200, { ok: true, rows: D.rows, upd: D.upd || 0, by: D.by || "" });
+    if (a === "sapi-imei-list") return json(200, { ok: true, rows: D.rows.map(relast), upd: D.upd || 0, by: D.by || "" });
     if (a === "sapi-imei-save") {
       const inRows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 20000).map(cleanRow).filter((x) => /^[A-Za-z0-9]{8,25}$/.test(x.imei));
       if (!inRows.length) return json(400, { ok: false, error: "No IMEIs / serial numbers found in the file." });
@@ -105,11 +114,11 @@ export async function soapApiAction(b, ctx) {
       return json(200, { ok: true, n: D.rows.length, added, updated });
     }
     if (a === "sapi-imei-del") { const ids = new Set((b.ids || []).map(String)); D.rows = b.all ? [] : D.rows.filter((x) => !ids.has(x.id)); D.upd = t; await store.set("sapiimei", D); return json(200, { ok: true, n: D.rows.length }); }
-    if (a === "sapi-imei-mark") { const r = D.rows.find((x) => x.imei === str(b.imei, 30)); if (r) { r.last = { op: str(b.op, 40), ok: !!b.ok, msg: str(b.msg, 160), at: t }; await store.set("sapiimei", D); } return json(200, { ok: true }); }
+    if (a === "sapi-imei-mark") { const r = D.rows.find((x) => x.imei === str(b.imei, 30)); if (r) { r.last = { op: str(b.op, 40), ok: !!b.ok, msg: str(b.msg, 160), at: t, rv: 2 }; await store.set("sapiimei", D); } return json(200, { ok: true }); }
     return json(400, { ok: false, error: "Unknown action" });
   }
   if (/^sapi-win/.test(a)) { const W = await import("./ubwin-core.mjs"); return W.winAction(b, store, "old", t, by); }
-  if (a === "sapi-log") return json(200, { ok: true, rows: (await store.get("sapilog")) || [] });
+  if (a === "sapi-log") return json(200, { ok: true, rows: ((await store.get("sapilog")) || []).map(reread) });
   if (a === "sapi-log-clear") { await store.set("sapilog", []); return json(200, { ok: true }); }
   if (a === "sapi-call") {
     const op = SAPI_OPS[b.op] ? b.op : null; if (!op) return json(400, { ok: false, error: "Choose an API" });

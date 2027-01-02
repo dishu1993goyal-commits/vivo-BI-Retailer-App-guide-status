@@ -37,15 +37,15 @@
     var ungz = function (b) { return new Response(b.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); };
     // ---- what is kept of a check: R without the pieces that only the reading needed
     function slimR(R) {
-      var o = {}; for (var k in R) if (typeof R[k] !== "function" && k !== "parts" && k !== "E") o[k] = R[k];
+      var o = {}, bare = function (S) { var c = {}; for (var k in S) if (k !== "ims") c[k] = S[k]; return c; }; for (var k in R) if (typeof R[k] !== "function" && !/^(parts|E|CF|SC)$/.test(k)) o[k] = R[k]; o.RS = (R.RS || []).map(bare); o.LC = (R.LC || []).map(bare);
       o.E = R.E; o.parts = R.parts.map(function (P) { var p = P.part; return { name: P.name, size: P.size, secs: P.secs, off: P.off, sheets: P.sheets.map(function (s) { var c = {}; for (var k in s) if (k !== "rowsData") c[k] = s[k]; return c; }), part: { n: p.n, rn: p.rn, sh: p.sh, N: p.N, badEg: p.badEg } }; });
       return o;
     }
     function summary(R, A, meta) {
-      var D = R.dict, L = PFE.suspects(R, {}, 2).slice(0, 200);
+      var D = R.dict, L = PFE.suspects(R, {}, 4).slice(0, 200);
       return Object.assign({ T: A.T, fin: A.fin, flags: A.flags.filter(function (f) { return f.rows; }).map(function (f) { return { k: f.k, sev: f.sev, name: f.name, rows: f.rows, imeis: f.imeis, amt: f.amt }; }),
         partners: A.partner.slice(0, 25).map(function (p) { return { name: p.name, rows: p.rows, pay: p.pay, wrong: p.wrong, check: p.check }; }), months: A.month.map(function (m) { return { name: m.name, rows: m.rows, pay: m.pay, wrong: m.wrong, check: m.check }; }),
-        top: L.map(function (r) { return [String(R.IM[r] || ""), D.partner[R.PAR[r]], pfMonLab(R.MON[r]), Math.round(R.TOT[r]), PF_CAT[R.SEV[r]], PFE.flagsOf(R, r).map(function (f) { return f[2]; }).join("; "), PFE.finName[R.FINL[r]]]; }) }, meta);
+        top: L.map(function (r) { return [R.imt(r), D.partner[R.PAR[r]], pfMonLab(R.MON[r]), Math.round(R.TOT[r]), PF_CAT[R.CAT[r]], PFE.flagsOf(R, r).map(function (f) { return f[2]; }).join("; "), PFE.finName[R.FINL[r]]]; }) }, meta);
     }
     // ---- save a finished check; the oldest beyond 20 go; whole results beyond the space keep only their summary
     function save(R, meta) {

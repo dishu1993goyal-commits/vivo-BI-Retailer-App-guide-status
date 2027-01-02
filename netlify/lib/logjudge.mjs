@@ -43,7 +43,7 @@ export function indexPart(src, H, rows) {
   if (src !== "evd") for (const r of rows) { const x = judgeRow(src, M, r); if (x.st === "nores") continue; const d = String(x.time).slice(0, 10), k = s(x.partner, 40) + "|" + s(x.api, 40) + "|" + d, c = R[k] || (R[k] = [0, 0]); c[0]++; if (x.st === "fail") { c[1]++; const w = s(x.partner, 40) + "|" + s(x.api, 40) + "|" + s(x.err || x.reason, 110); F[w] = (F[w] || 0) + 1; } }
   else for (const x of evdRows(H, rows)) { const k = s(x.finance, 40) + "|" + s(x.state, 40) + "|" + String(x.vt).slice(0, 10), c = R[k] || (R[k] = [0, 0, 0]); c[0]++; if (x.late) c[1]++; if (x.pre) c[2]++; }
   const top = (o, n, by) => Object.keys(o).sort((a, b) => by(o[b]) - by(o[a])).slice(0, n).reduce((m, k) => { m[k] = o[k]; return m; }, {});
-  const u = new Uint32Array([...set]); return { v: 1, src, n: rows.length, s: Buffer.from(u.buffer).toString("base64"), r: top(R, 400, (c) => c[0]), f: top(F, 80, (c) => c) };
+  const u = new Uint32Array([...set]); return { v: 1, rv: 2, src, n: rows.length, s: Buffer.from(u.buffer).toString("base64"), r: top(R, 400, (c) => c[0]), f: top(F, 80, (c) => c) };
 }
 const has = (ix, want) => { if (!ix || !ix.s) return []; const b = Buffer.from(ix.s, "base64"), u = new Uint32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)), W = new Map(want.map((x) => [+x.slice(6), x])), out = []; for (let i = 0; i < u.length; i++) { const w = W.get(u[i]); if (w) out.push(w); } return out; };
 const kx = (id, i) => `pplog:${id}:x${i}`, kp = (id, i) => (i ? `pplog:${id}:p${i}` : `pplog:${id}`);
@@ -70,19 +70,20 @@ function packedIndex(run, X) {   // calls / failures per partner|api|day and the
   const R = new Map(), F = new Map(), nd = 40000, r = {}, f = {}; for (let i = 0; i < X.n; i++) { if (X.st[i] === 2) continue; const k = (X.p[i] * 256 + X.a[i]) * nd + Math.floor(X.t[i] / 86400); let c = R.get(k); if (!c) R.set(k, c = [0, 0]); c[0]++; if (X.st[i] === 1) { c[1]++; const w = (X.p[i] * 256 + X.a[i]) * 400001 + X.e[i]; F.set(w, (F.get(w) || 0) + 1); } }
   const nm = (v) => s(X.N.p[Math.floor(v / 256)], 40) + "|" + s(X.N.a[v % 256], 40), day = (d) => (d ? new Date((d * 86400 + 946684800) * 1000).toISOString().slice(0, 10) : "");
   [...R].sort((a, b) => b[1][0] - a[1][0]).slice(0, 400).forEach(([k, c]) => { r[nm(Math.floor(k / nd)) + "|" + day(k % nd)] = c; }); [...F].sort((a, b) => b[1] - a[1]).slice(0, 80).forEach(([k, c]) => { const w = nm(Math.floor(k / 400001)) + "|" + s(rsn(X.N.e[k % 400001]), 110); f[w] = (f[w] || 0) + c; });
-  return { v: 1, packed: 1, src: run.src, n: X.n, s: "", r, f, heads: run.heads, parts: 1, at: run.at };
+  return { v: 1, rv: 2, packed: 1, src: run.src, n: X.n, s: "", r, f, heads: run.heads, parts: 1, at: run.at };
 }
+const stale = (ix, src) => !!ix && src === "old" && !(ix.rv >= 2);   // made before the Flag API was read rightly (0 = blocked): made again
 async function pool(L, n, fn) { let i = 0; await Promise.all(Array.from({ length: Math.min(n, L.length) }, async () => { while (i < L.length) { const k = i++; try { await fn(L[k], k); } catch (e) { } } })); }
 async function eachIndex(store, end, cb, o = {}) {   // newest runs first; a missing index is made on the way and kept
   const idx = ((await store.get("pplog:idx")) || []).filter((r) => !o.src || o.src.includes(r.src)).slice(0, 30); let cut = false, parts = 0; const metas = [];
   await pool(idx, 6, async (r) => {
-    if (Date.now() > end) { cut = true; return; } let m = await store.get(kx(r.id, 0));
+    if (Date.now() > end) { cut = true; return; } let m = await store.get(kx(r.id, 0)); if (stale(m, r.src)) m = null;
     if (!m || !m.heads) { const run = await store.get("pplog:" + r.id); if (!run) return; if (run.cx) { const P = await openPacked(store, r.id, end); if (!P) { cut = true; return; } m = packedIndex(run, P.X); await store.set(kx(r.id, 0), m); } else m = (await saveIndex(store, r.id, 0, run, run.rows || [])) || { heads: run.heads, parts: +run.parts || 1, src: run.src, at: run.at }; }
     metas.push({ r, m }); parts++; await cb(r, m, 0, m);
   });
   const L = []; metas.sort((x, y) => y.r.at - x.r.at).forEach(({ r, m }) => { for (let i = 1; i < (m.parts || 1); i++) L.push([r, m, i]); });
   await pool(L, 8, async ([r, m, i]) => {
-    if (Date.now() > end) { cut = true; return; } let ix = await store.get(kx(r.id, i));
+    if (Date.now() > end) { cut = true; return; } let ix = await store.get(kx(r.id, i)); if (stale(ix, m.src || r.src)) ix = null;
     if (!ix) { const p = await store.get(kp(r.id, i)); if (!p) return; ix = await saveIndex(store, r.id, i, { src: m.src || r.src, heads: m.heads, parts: m.parts }, p.rows || []); }
     parts++; if (ix) await cb(r, m, i, ix);
   });

@@ -9,6 +9,7 @@
 //     M~number~product (SKU)          O~order~from~to~created~status~remark      then the numbers of this order: “imei.model,imei.model,…”
 import { gunzipSync, gzipSync } from "node:zlib";
 import { LOGX } from "./logx.mjs";
+import { flagNow } from "./soapapi-core.mjs";
 const V = 3, t1 = (v, n) => String(v == null ? "" : v).replace(/[~\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n || 90);
 const J = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 export const modelOf = (sku) => { const s = String(sku || "").trim(); if (/_EX/i.test(s)) return s.replace(/\s*_EX[\s\S]*$/i, "").trim(); const m = /^(.*?\(\s*\d+\s*(?:\+\s*\d+)?\s*(?:GB?|TB?)?\s*\))/i.exec(s); return (m ? m[1] : s).trim(); };
@@ -95,6 +96,6 @@ export async function factsAction(b, ctx) {
   }
   const [X, cfg, ec, pw, tests] = await Promise.all([texts(store, 6000), store.get("imscfg"), store.get("eapicfg"), store.get(b.sys === "old" ? "sapipw" : "eapipw:" + (b.env === "uat" ? "uat" : "prod")), Promise.all(Q.map((q) => store.get("imst:" + q.imei)))]), B = pool(X.L), f = {}, codes = (cfg && cfg.codes) || {}, cn = (c) => String(c || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   Q.forEach((q, i) => { const F = factsOf(X.L, B, q.imei, q.model); F.tests = ((tests[i] && tests[i].r) || []).slice(0, 14); if (F.inv && F.inv.c) { const k = Object.keys(codes).find((c) => cn(c) === cn(F.inv.c)); if (k) F.stc = codes[k]; } f[q.imei] = F; });
-  if (Q.length < 6) { const A = [...new Set(Object.values(f).flatMap((F) => F.alts.map((x) => x.x)))], held = new Set(); await Promise.all(A.map(async (x) => { const d = await store.get("imst:" + x); for (const y of (d && d.r) || []) { if (!y.ok || y.env === "uat") continue; if (/release|^update|^unflag/i.test(y.ep)) return; if (/^process|^getimeiinfo(_new|_retailer)?$|^flag/i.test(y.ep)) { held.add(x); return; } } })); for (const F of Object.values(f)) F.alts = F.alts.filter((x) => !held.has(x.x)); }   // a phone that an own test holds is no help
+  if (Q.length < 6) { const A = [...new Set(Object.values(f).flatMap((F) => F.alts.map((x) => x.x)))], held = new Set(); await Promise.all(A.map(async (x) => { const d = await store.get("imst:" + x); for (const y0 of (d && d.r) || []) { const y = flagNow(y0); if (!y.ok || y.env === "uat") continue; if (/release|^update|^unflag/i.test(y.ep)) return; if (/^process|^getimeiinfo(_new|_retailer)?$|^flag/i.test(y.ep)) { held.add(x); return; } } })); for (const F of Object.values(f)) F.alts = F.alts.filter((x) => !held.has(x.x)); }   // a phone that an own test holds is no help
   const e = ec && ec.envs && ec.envs[b.env === "uat" ? "uat" : "prod"]; return J(200, { ok: true, f, names: Object.keys(pw || {}).concat(b.sys !== "old" && e && e.company ? [e.company] : []), more: X.more });
 }

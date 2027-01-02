@@ -3,7 +3,7 @@
    Columns are named "#0", "#1" … (as in the report), everything derived from them: model, variant, colour, series, co, st, age, ageb, gap, gapb, preact, "#5:day|week|month|wday|hour|year", "#5@" (names that stand in two state
    companies get the state behind them), sago / aago (days from the sale / activation to the last day of the report), rw (1 / number of days with sales), multi (the same IMEI in
    several states). A combined report (meta.comb) has no rows of its own: it opens the blocks of its parts, and every part keeps its columns, corrected spellings, filters and reading time.
-   meta.rep = "emi": 📋 EMI validation detail, one row per validation; the state company stands in its column Company. "#5:num" = a text column as numbers; nval, vnew = how often a phone was validated; vgap(b) = days from
+   meta.rep = "reg": 🗂 Registeration Imeis of the IMEI Query System, one row per phone: the finance company that holds it now. meta.rep = "emi": 📋 EMI validation detail, one row per validation; the state company stands in its column Company. "#5:num" = a text column as numbers; nval, vnew = how often a phone was validated; vgap(b) = days from
    the validation to the activation. meta.jn: inventory and EMI validations joined by the IMEI, one row per phone: columns with e = that column of the newest validation; fin, vst, svb = where the phone was found, in the same store?, sale and validation */
 (function (S) {
   "use strict";
@@ -17,12 +17,18 @@
   function ttxt(a, f) { if (a === NUL) return ""; var d = Math.floor(a / 86400), s = a - d * 86400, m = s / 60 | 0; return f === 2 ? dtxt(d) : dtxt(d) + " " + P2[m / 60 | 0] + ":" + P2[m % 60] + (f === 1 ? ":" + P2[s % 60] : ""); }
   function now2k(at) { return Math.floor(((at || Date.now()) + 19800000) / 1000) - E2K; }   // India time, as on the wall clock
   // ---------- blocks
+  // a very big report (over 30 lakh rows or 120 MB packed) keeps only the list of its packets in memory; a packet is fetched from this device when a column of it is needed
+  var LZ = [], LZB = 0, LZMAX = 9e7;
+  async function bytes(B) {
+    if (B.u) return B.u; var u = await tx("bl", "readonly", function (s) { return s.get(bkey(B.id, B.i)); }); if (!u) throw new Error("A packet of rows of this report is missing on this device. Please load the report again"); if (B.u) return B.u; B.u = u; LZ.push(B); LZB += u.length;
+    while (LZB > LZMAX && LZ.length > 1) { var o = LZ.shift(); if (o === B) { LZ.push(o); continue; } if (o.u) LZB -= o.u.length; o.u = null; } return u;
+  }
   async function openBlock(u, i) {
-    if (!(u[0] === 73 && u[1] === 78 && u[2] === 86)) throw new Error("This block can't be read"); var z = u[3] === 49, hl = new DataView(u.buffer, u.byteOffset).getUint32(4, true), H = JSON.parse(TD.decode(await gun(u.subarray(8, 8 + hl), z))), x = 8 + hl, off = H.c.map(function (c) { var o = x; x += c.z || 0; return o; });
+    if (!(u[0] === 73 && u[1] === 78 && u[2] === 86)) throw new Error("This block can't be read"); var z = u[3] === 49, hl = new DataView(u.buffer, u.byteOffset).getUint32(4, true), H = JSON.parse(TD.decode(await gun(u.subarray(8, 8 + hl), z))), x = 8 + hl; delete H.f; var off = H.c.map(function (c) { var o = x; x += c.z || 0; return o; });
     return { i: i, n: H.n, H: H, u: u, z: z, off: off, col: {}, co: H.co };
   }
   async function raw(B, k) {   // one column of one block
-    if (B.col[k]) return B.col[k]; if (B.rows) return (B.col[k] = plain(B.rows, k)); var c = B.H.c[k], r, q; if (!c) return (B.col[k] = { t: "C", v: "" }); if (c.t === "C") return (B.col[k] = { t: "C", v: c.v || "" }); var u = await gun(B.u.subarray(B.off[k], B.off[k] + c.z), B.z);
+    if (B.col[k]) return B.col[k]; if (B.rows) return (B.col[k] = plain(B.rows, k)); var c = B.H.c[k], r, q; if (!c) return (B.col[k] = { t: "C", v: "" }); if (c.t === "C") return (B.col[k] = { t: "C", v: c.v || "" }); var u0 = await bytes(B), u = await gun(u0.subarray(B.off[k], B.off[k] + c.z), B.z);
     var dic = function (w) { var dv = new DataView(u.buffer, u.byteOffset), l = dv.getUint32(0, true), d = JSON.parse(TD.decode(u.subarray(4, 4 + l))), p = (4 - (4 + l) % 4) % 4, b = u.subarray(4 + l + p), a = w > 1 ? unsh(b, w) : b.slice(); return { d: d, ix: w === 1 ? a : w === 2 ? new Uint16Array(a.buffer, 0, a.length / 2) : new Uint32Array(a.buffer, 0, a.length / 4) }; };
     if (c.t === "D") { q = dic(c.b); r = { t: "D", d: q.d, ix: q.ix }; } else if (c.t === "R") { q = dic(c.b); var P = await raw(B, c.p); r = { t: "D", d: Array.prototype.map.call(q.ix, function (x) { return q.d[x]; }), ix: P.ix }; } else if (c.t === "N") { var a8 = unsh(u, 8); r = { t: "N", a: new Float64Array(a8.buffer, 0, a8.length / 8) }; }
     else if (c.t === "E") { var P2 = await raw(B, c.p), e4 = unsh(u, 4), e = new Int32Array(e4.buffer, 0, e4.length / 4), a = new Float64Array(B.n), i; for (i = 0; i < B.n; i++) a[i] = e[i] === NUL ? NaN : P2.a[i] + e[i]; r = { t: "N", a: a }; } else if (c.t === "T") { var t4 = unsh(u, 4); r = { t: "T", a: new Int32Array(t4.buffer, 0, t4.length / 4), f: c.f || 0 }; } else r = { t: "S", L: TD.decode(u).split("\n") };
@@ -71,7 +77,7 @@
   // everything a report can be grouped by
   Data.prototype.acc = async function (key) {
     var self = this, A = self.A[key], m, k, X, Y; if (A) { A.at = Date.now(); return A; } if (key.charAt(0) === "#" && key.slice(-1) !== "@") { m = /^#(\d+)(?::(\w+))?$/.exec(key); k = +m[1]; if (!m[2]) A = await self.base(k); else { X = await self.acc("#" + k); A = m[2] === "num" ? self.nums(X) : self.parts(X, m[2]); } }
-    else if (key === "co" && self.isE() && (k = self.find(/^company$/i))) A = Object.assign({}, await self.acc(k));   // 📋 the validations of all state companies stand in one list
+    else if (key === "co" && (self.isE() || self.m.rep === "reg") && (k = self.find(/^company$/i) || self.find(/^company\s*name(\s*child)?$/i))) A = Object.assign({}, await self.acc(k));   // 📋 the validations of all state companies stand in one list
     else if (key === "co") { var nm = self.m.per || []; A = dictAcc(self, self.B.map(function (b) { return { c: (nm[b.co] || {}).co || self.m.co || "" }; })); }
     else if (key === "st") { X = await self.acc("co"); var sn = self.m.stn || {}; A = self.remap(X, function (s) { return sn[s] || s; }); }   // the state of the state company (Maharashtra has four)
     else if (key === "model" || key === "variant" || key === "colour" || key === "series" || key === "modelv") { X = await self.acc(self.skuK()); A = self.remap(X, function (s) { var q = sku(s); return key === "model" ? q.m : key === "modelv" ? (q.v ? q.m + " (" + q.v + ")" : q.m) : key === "variant" ? q.v : key === "colour" ? q.c : series(q.m); }); }
@@ -89,7 +95,7 @@
   // a text column as numbers: “16,999.00”, “₹ 1,500”, “1.5%”
   Data.prototype.nums = function (X) { var self = this; if (X.kind === "n") return X; if (X.kind === "t") return { kind: "n", B: X.B.map(function (a) { return new Float64Array(a.length).fill(NaN); }) }; var v = X.list.map(function (s) { s = String(s).replace(/^\s*(rs\.?|inr|₹)\s*/i, "").replace(/[,%\s]/g, ""); return /^-?\d+(\.\d+)?$/.test(s) ? +s : NaN; }); return { kind: "n", B: X.B.map(function (p, b) { var n = self.B[b].n, a = new Float64Array(n), i; if (p.c !== undefined) return a.fill(v[p.c]); for (i = 0; i < n; i++) a[i] = v[p.g[p.ix[i]]]; return a; }) }; };
   // ---------- 📋 EMI validations
-  var RVER = /^(emi · )?(system\s*)?(verification|validation)\s*date$/i, REAC = /^(emi · )?activation\s*date$/i, RVTM = /^(emi · )?(validation|verification)\s*time$/i, KXE = [/^(system\s*)?(verification|validation)\s*date$/i, /^(validation|verification)\s*time$/i, /^finance\s*company$/i, /^partner$/i, /^scheme$/i, /^finance\s*amount$/i];
+  var RVER = /^(emi · )?((system\s*)?(verification|validation)|registration)\s*date$/i, REAC = /^(emi · )?activation\s*date$/i, RVTM = /^(emi · )?(validation|verification)\s*time$/i, KXE = [/^(system\s*)?(verification|validation)\s*date$/i, /^(validation|verification)\s*time$/i, /^finance\s*company$/i, /^partner$/i, /^scheme$/i, /^finance\s*amount$/i];
   var VGB = ["Activated before the validation", "On the same day", "1–3 days later", "4–5 days later", "6–15 days later", "Over 15 days later", "Not activated"], NVAL = ["1 validation", "2 validations", "3 or more validations", "No validation"], VNEW = ["Newest validation of the phone", "Earlier validation of the same phone"], FIN = ["In both reports", "Only in the inventory report", "Only in the EMI validation report"], VST = ["Same store", "Another store", "Can't be told", "No validation"], SVB = ["Validated after the sale", "On the day of the sale", "1–3 days before the sale", "Over 3 days before the sale", "Validated, no sale in the report", "No validation"];
   Data.prototype.valGap = async function (bins) {   // days from the (newest) validation to the activation
     var self = this, kv = self.find(RVER), ka = self.find(REAC), kb = self.find(/^background\s*activation\s*time$/i), T = async function (k) { var X = k ? await self.acc(k) : null; return X && X.kind === "t" ? X : null; }, V = await T(kv), X = await T(ka), Y = await T(kb), d = function (a) { return Math.floor(a / 86400); };
@@ -332,11 +338,12 @@
   function b64(u) { var s = "", i; for (i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); }
   function bkey(id, i) { return id + "|" + ("0000" + i).slice(-5); }
   async function open(id, prog) {
-    if (DS[id]) return DS[id]; var m = await tx("ds", "readonly", function (s) { return s.get(id); }); if (!m) throw new Error("This report is not on this device"); if (m.comb) return (DS[id] = await openComb(m, prog)); var D = new Data(m), want = []; if (S.INVMAX) D.max = S.INVMAX; (m.per || []).forEach(function (p, c) { (p.b || []).forEach(function (i) { want.push([i, c]); }); }); var lost = [];
+    if (DS[id]) return DS[id]; var m = await tx("ds", "readonly", function (s) { return s.get(id); }); if (!m) throw new Error("This report is not on this device"); if (m.comb) return (DS[id] = await openComb(m, prog)); var D = new Data(m), want = []; if (S.INVMAX) D.max = S.INVMAX; D.lazy = big(m); (m.per || []).forEach(function (p, c) { (p.b || []).forEach(function (i) { want.push([i, c]); }); }); var lost = [];
     lost = await blocks(D, id, want, prog); if (lost.length) D.lost = lost; await doubles(D); size(D); DS[id] = D; return D;
   }
+  function big(m) { return (m.sz || 0) > 1.2e8 || (m.n || 0) > 3e6; }
   async function blocks(D, id, want, prog) {   // want: [[block, state company]] → the packets that are missing
-    var lost = []; for (var k = 0; k < want.length; k += 6) { var part = want.slice(k, k + 6), U = await Promise.all(part.map(function (w) { return tx("bl", "readonly", function (s) { return s.get(bkey(id, w[0])); }); })); for (var q = 0; q < part.length; q++) { if (!U[q]) { lost.push(part[q][0]); continue; } var B = await openBlock(U[q], part[q][0]); B.co = part[q][1]; D.B.push(B); D.n += B.n; } if (prog) prog(Math.min(1, (k + 6) / want.length)); } return lost;
+    var lost = []; for (var k = 0; k < want.length; k += 6) { var part = want.slice(k, k + 6), U = await Promise.all(part.map(function (w) { return tx("bl", "readonly", function (s) { return s.get(bkey(id, w[0])); }); })); for (var q = 0; q < part.length; q++) { if (!U[q]) { lost.push(part[q][0]); continue; } var B = await openBlock(U[q], part[q][0]); B.co = part[q][1]; B.id = id; if (D.lazy) B.u = null; D.B.push(B); D.n += B.n; } if (prog) prog(Math.min(1, (k + 6) / want.length)); } return lost;
   }
   async function doubles(D) {   // rows that vWork handed out twice while the report was read
     var m = D.m, by = {}; D.B.forEach(function (B) { by[B.i] = B; }); (m.twice || []).forEach(function (t) { var B = by[t[0]]; if (!B) return; (B.skip = B.skip || new Uint8Array(B.n))[t[1]] = 1; });
@@ -350,7 +357,7 @@
     var D = new Data(m), lost = [], i, j, L = [], tot = 0, done = 0; if (S.INVMAX) D.max = S.INVMAX; D.dup = 0;
     for (i = 0; i < m.comb.length; i++) { var pm = DS[m.comb[i].id] ? DS[m.comb[i].id].m : await tx("ds", "readonly", (function (x) { return function (s) { return s.get(x); }; })(m.comb[i].id)); if (!pm) throw new Error("One of the combined reports is not on this device: " + (m.comb[i].name || "a report")); var want = []; (pm.per || []).forEach(function (p, c) { if (m.comb[i].pc[c] >= 0) (p.b || []).forEach(function (b) { want.push([b, c]); }); }); L.push([pm, want]); tot += want.length; }
     for (i = 0; i < L.length; i++) {
-      var q = m.comb[i], P = new Data(L[i][0]), at0 = done; P.max = D.max; lost = lost.concat(await blocks(P, q.id, L[i][1], function (x) { if (prog) prog((at0 + x * L[i][1].length) / Math.max(1, tot)); })); done += L[i][1].length; await doubles(P);
+      var q = m.comb[i], P = new Data(L[i][0]), at0 = done; P.max = D.max; P.lazy = tot > 260 || big(L[i][0]); lost = lost.concat(await blocks(P, q.id, L[i][1], function (x) { if (prog) prog((at0 + x * L[i][1].length) / Math.max(1, tot)); })); done += L[i][1].length; await doubles(P);
       if (q.xf && q.xf.length) { var X = await P.mask(q.xf); P.B.forEach(function (B, b) { if (X.M[b]) B.skip = Uint8Array.from(X.M[b], function (x) { return x ? 0 : 1; }); }); }
       for (j = 0; j < (q.cut || []).length; j++) { var Z = await P.mask(q.cut[j][1]); P.B.forEach(function (B, b) { if (q.pc[B.co] !== q.cut[j][0]) return; var M = Z.M[b], s = B.skip, x; if (!M) { B.skip = new Uint8Array(B.n).fill(1); return; } if (!s) s = B.skip = new Uint8Array(B.n); for (x = 0; x < B.n; x++) if (M[x]) s[x] = 1; }); }
       P.A = {}; P.F = {}; P.o = null; P.B.forEach(function (B) { B.co = q.pc[B.co]; B.pd = P; B.mp = q.mp; B.rd = q.at; D.B.push(B); }); P.B = [];
@@ -376,6 +383,176 @@
     Object.keys(G).forEach(function (c) { var L = G[c], a, B, i, S1 = 60000; for (a = 0; a < L.length; a += S1) { B = { i: 1e6 + D.B.length, n: Math.min(S1, L.length - a), H: { c: [] }, off: [], col: {}, co: +c, eo: 1, rd: m.at }; B.er = new Int32Array(B.n); B.jc = new Uint16Array(B.n); for (i = 0; i < B.n; i++) { B.er[i] = R[L[a + i]]; B.jc[i] = Math.min(65535, C[L[a + i]]); } D.B.push(B); } });
     D.B = D.B.map(function (B, x) { return [B, x]; }).sort(function (a, b) { return a[0].co - b[0].co || (a[0].eo || 0) - (b[0].eo || 0) || a[1] - b[1]; }).map(function (x) { delete x[0].eu; return x[0]; }); D.A = {}; D.F = {}; D.o = null; E.A = {}; E.F = {}; if (E.lost) D.lost = (D.lost || []).concat(E.lost); D.jo = { val: tot, ph: u, out: out, outN: outN, dup: E.dup || 0 }; size(D); if (prog) prog(1); return D;
   }
+  /*@@EVSUM*/
+  function EVS(SMAX) {
+  var SDIM = [["Company", /^(company|company\s*name|companyname|state\s*company)$/i], ["Finance company", /^(finance\s*company|financecompany|finance\s*name|financename|finance)$/i], ["Retailer channel type", /channel\s*type|channeltype/i], ["Channel", /^(channel|channel\s*name|channelname)$/i],
+    ["Model", /^(model|model\s*name|modelname)$/i], ["Product series", /product\s*series|^series$/i], ["Business status", /business\s*status|^status$/i], ["Late Activation Ageing", /ageing|aging/i], ["Late Activation", /^(late\s*activation|lateactivation|is\s*late|lateflag)$/i], ["Pre Activation", /^(pre\s*activation|preactivation|is\s*pre|preflag)$/i],
+    ["Price Band", /price\s*band|priceband/i], ["Scheme Type", /scheme\s*type|schemetype/i], ["Area", /^(area|area\s*name|areaname)$/i], ["Validation time", /(verification|validation)\s*date|(verif|valid)\w*date|validation\s*time|validat\w*time|^create\s*time$|^createtime$/i, /(verification|validation)\s*date|(verif|valid)\w*date$/i], ["Activation Date", /^activation\s*(date|time)$|^activationdate$|^activat\w*time$/i], ["State", /^(retailer\s*(number|no|code|id)|retailernumber|retailerno|retailercode|retailerid|store\s*code|storecode|dealer\s*code|dealercode|shop\s*code|shopcode)$/i]];
+  // 🗺 state of a row from the retailer number: first 2 letters = state (Maharashtra: first 3 — MHA Aurangabad, MHN Nagpur, MHM Mumbai, MHP Pune)
+  var RETST_M = { BR: "Bihar", GJ: "Gujarat", AP: "Telangana (AP & TS)", TS: "Telangana (AP & TS)", TG: "Telangana (AP & TS)", NE: "North East", DL: "Delhi", UP: "Uttar Pradesh", RJ: "Rajasthan", PB: "Punjab", HR: "Haryana", HP: "Himachal Pradesh", JK: "Jammu & Kashmir", UK: "Uttarakhand", UT: "Uttarakhand", MP: "Madhya Pradesh", CG: "Chhattisgarh", CT: "Chhattisgarh", OD: "Odisha", OR: "Odisha", WB: "West Bengal", JH: "Jharkhand", KA: "Karnataka", KL: "Kerala", TN: "Tamil Nadu", GA: "Goa", AS: "Assam", CH: "Chandigarh" };
+  var RETST_MH = { MHA: "Maharashtra - Aurangabad", MHN: "Maharashtra - Nagpur", MHM: "Maharashtra - Mumbai", MHP: "Maharashtra - Pune" };
+  function retState(v) { var p = String(v == null ? "" : v).trim().toUpperCase().replace(/[^A-Z0-9]/g, ""); if (!/^[A-Z]{2}/.test(p)) return ""; if (p.slice(0, 2) === "MH") return RETST_MH[p.slice(0, 3)] || "Maharashtra"; return RETST_M[p.slice(0, 2)] || p.slice(0, 2); }
+
+  // 🔎 dates in any form (2026-12-18, 18/12/2026, 20261218, epoch ms) → YYYY-MM-DD (India time)
+  function ymdAny(v) { v = String(v == null ? "" : v).trim(); if (!v) return ""; var m, p = function (x) { return ("0" + x).slice(-2); };
+    if (/^\d{13}$|^\d{10}$/.test(v)) { var d = new Date(+v * (v.length === 10 ? 1000 : 1) + 19800000); return isNaN(d) ? "" : d.toISOString().slice(0, 10); }
+    if ((m = v.match(/(20\d{2})[-\/.](\d{1,2})[-\/.](\d{1,2})/))) return m[1] + "-" + p(m[2]) + "-" + p(m[3]);
+    if ((m = v.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](20\d{2})/))) return m[3] + "-" + p(m[2]) + "-" + p(m[1]);
+    if ((m = v.match(/^(20\d{2})(\d{2})(\d{2})(?!\d)/))) return m[1] + "-" + m[2] + "-" + m[3];
+    return ""; }
+  // 🔎 when a column's name is unusual, find it by what is in it
+  var FINRE = /bajaj|\bbfl\b|pine\s*lab|pinelab|\bpfl\b|poonawalla|benow|\bhdb|tvs\s*credit|idfc|home\s*credit|paytail|kotak|hdfc|icici|axis|\bsbi\b|zest|snapmint|cashe|\bdmi\b|chola|iifl|shriram|mswipe|innoviti|paytm|razorpay|easebuzz|bharatpe|finance|capital|fincorp|credit/i;
+  function sniffCols(H, rows, C) {
+    var S = rows.slice(0, 400), rate = function (i, fn) { var n = 0, k = 0; S.forEach(function (r) { var v = String(r[i] == null ? "" : r[i]).trim(); if (!v) return; n++; if (fn(v)) k++; }); return n ? k / n : 0; };
+    var best = function (fn, okH, min) { var bi = -1, bs = min; H.forEach(function (h, i) { if (okH && !okH(String(h))) return; var s = rate(i, fn); if (s > bs) { bs = s; bi = i; } }); return bi; };
+    var isD = function (v) { return !!ymdAny(v); };
+    if (C.date < 0 || rate(C.date, isD) < 0.5) { var i1 = best(isD, function (h) { return /valid|verif|creat|submit|apply|order|request/i.test(h) && !/activ/i.test(h); }, 0.5); if (i1 < 0) i1 = best(isD, function (h) { return /time|date/i.test(h) && !/activ|update|modif/i.test(h); }, 0.5); if (i1 >= 0) C.date = i1; }
+    if (C.act < 0 || rate(C.act, isD) < 0.05) { var i2 = best(isD, function (h) { return /activ/i.test(h) && !/late|pre|ageing|aging|flag/i.test(h); }, 0.05); if (i2 >= 0) C.act = i2; }
+    if (C.company < 0) C.company = best(function (v) { return /^\([A-Z]{2,3}\)\s*\S/.test(v); }, function (h) { return !/finance|partner|bank/i.test(h); }, 0.5);
+    if (C.company < 0) C.company = best(function () { return true; }, function (h) { return /compan|state|branch/i.test(h) && !/finance|partner|code|id$/i.test(h); }, 0.5);
+    if (C.finance < 0) C.finance = best(function (v) { return FINRE.test(v); }, function (h) { return !/code|id$|imei|scheme/i.test(h); }, 0.4);
+    return C;
+  }
+  function sumNew(H, sample) {
+    var fi = function (re, not) { for (var i = 0; i < H.length; i++) { var h = String(H[i]).trim(); if (re.test(h) && !(not && not.test(h))) return i; } return -1; };
+    var D = SDIM.map(function (d) { var i0 = d[2] ? fi(d[2]) : -1; return { name: d[0], i: i0 >= 0 ? i0 : fi(d[1], /code|id$/i), day: /time|date/i.test(d[0]) }; });
+    if (sample && sample.length) { var K = { Company: "company", "Finance company": "finance", "Validation time": "date", "Activation Date": "act" }, C0 = {}; D.forEach(function (d) { if (K[d.name]) C0[K[d.name]] = d.i; }); sniffCols(H, sample, C0); D.forEach(function (d) { if (d.name === "Validation time" && C0.date >= 0) d.i = C0.date; if (K[d.name] && d.i < 0 && C0[K[d.name]] >= 0 && !D.some(function (e) { return e.i === C0[K[d.name]]; })) d.i = C0[K[d.name]]; }); }
+    D = D.filter(function (d) { return d.i >= 0; }); D.forEach(function (d) { d.v = new Map([["", 0]]); d.l = [""]; });
+    return { D: D, M: new Map(), I: new Float64Array(65536), ni: 0, IS: new Set(), drop: [], n: 0, amt: fi(/invoice\s*amount|invoiceamount|invoice\s*value/i), sub: fi(/subvention/i), st: fi(/store\s*name|retailer\s*name|storename|dealer\s*name/i), ag: fi(/agent\s*name|agentname/i), im: fi(/^imei1?$/i),
+      stat: fi(/business\s*status|^status$/i), lt: fi(/^(late\s*activation|lateactivation|is\s*late|lateflag)$/i), pr: fi(/^(pre\s*activation|preactivation|is\s*pre|preflag)$/i), ag2: fi(/ageing|aging/i), S: {}, A: {} };
+  }
+  function sumAdd(G, rows) {   // ⚡ memo
+    var NUM = /^-?\d+(\.\d+)?$/, num = function (i, r) { if (i < 0) return 0; var s = String(r[i]), v = parseFloat(NUM.test(s) ? s : s.replace(/[^\d.-]/g, "")); return isFinite(v) ? v : 0; }, MZ = G.MZ || (G.MZ = { y: new Map(), s: new Map(), a: new Map() }), memo = function (M, v, f) { var x = M.get(v); if (x === undefined) { x = f(v); if (M.size > 2e5) M.clear(); M.set(v, x); } return x; };
+    var yes = function (i, r) { return i >= 0 && memo(MZ.y, String(r[i]), function (v) { return /^(yes|y|true|1)$/i.test(v.trim()); }); }, DD = G.D.map(function (d) { return d.mz || (d.mz = new Map()); }), D = G.D, nd = D.length, P = [[G.st, G.S], [G.ag, G.A]];
+    for (var ri = 0; ri < rows.length; ri++) { var r = rows[ri];
+      G.n++;
+      var k = "", j; for (j = 0; j < nd; j++) { var d = D[j], v = String(r[d.i] == null ? "" : r[d.i]).trim(); if (d.day) v = memo(DD[j], v, ymdAny); else if (d.name === "State") v = memo(DD[j], v, retState); var x = d.v.get(v); if (x === undefined) { x = d.l.length; d.l.push(v); d.v.set(v, x); } k += x + ","; }
+      var m = G.M.get(k); if (!m) G.M.set(k, m = [0, 0, 0]); var am = num(G.amt, r); m[0]++; m[1] += am; m[2] += num(G.sub, r);
+      var sold = G.stat >= 0 && memo(MZ.s, String(r[G.stat]), function (v) { return /sold|sale|activated/i.test(v) && !/not|in\s*stock/i.test(v); }) ? 1 : 0, na = G.ag2 >= 0 && memo(MZ.a, String(r[G.ag2]), function (v) { return /not\s*activ|waiting/i.test(v); }) ? 1 : 0, lt = yes(G.lt, r) ? 1 : 0, pr = yes(G.pr, r) ? 1 : 0;
+      for (j = 0; j < 2; j++) { var p = P[j]; if (p[0] < 0) continue; var nm = String(r[p[0]] == null ? "" : r[p[0]]).trim(); if (!nm) continue; var e = p[1][nm] || (p[1][nm] = [0, 0, 0, 0, 0, 0]); e[0]++; e[1] += sold; e[2] += lt; e[3] += pr; e[4] += na; e[5] += am; }
+      if (G.im >= 0) { var iv = String(r[G.im]); if (!/^\d+$/.test(iv)) iv = iv.replace(/\D/g, ""); if (iv.length > 15) G.IS.add(iv); else if (iv) { if (G.ni >= G.I.length) { var I2 = new Float64Array(G.I.length * 2); I2.set(G.I); G.I = I2; } G.I[G.ni++] = +iv; } }
+    }
+    if (G.M.size > SMAX) sumCut(G);
+  }
+
+  // too many different groups for the screen (phone 8 lakh, computer 20 lakh): the finest breakdowns are folded away one by one — every total stays exact
+  var SCUT = ["Area", "Channel", "Scheme Type", "Late Activation Ageing", "Business status", "Price Band", "Product series", "Retailer channel type", "Model", "Activation Date"];
+  function sumCut(G) {
+    for (var c = 0; c < SCUT.length && G.M.size > SMAX * 0.7; c++) {
+      var j = G.D.findIndex(function (d) { return d.name === SCUT[c]; }); if (j < 0) continue; var M = new Map();
+      G.M.forEach(function (m, k) { var p = k.split(","); p.splice(j, 1); var k2 = p.join(","), e = M.get(k2); if (e) { e[0] += m[0]; e[1] += m[1]; e[2] += m[2]; } else M.set(k2, m); });
+      G.M = M; G.D.splice(j, 1); G.drop.push(SCUT[c]);
+    }
+  }
+  function sumCols(G) { var J = [G.amt, G.sub, G.st, G.ag, G.im, G.stat, G.lt, G.pr, G.ag2]; G.D.forEach(function (d) { J.push(d.i); }); return J.filter(function (j, i) { return j >= 0 && J.indexOf(j) === i; }); }
+  function sumOut(G) {   // compact: a value list per column + rows of numbers
+    var rows = [], I = G.I.subarray(0, G.ni).sort(), u = 0, i; for (i = 0; i < I.length; i++) if (!i || I[i] !== I[i - 1]) u++;
+    G.M.forEach(function (m, k) { var p = k.split(","); p.pop(); rows.push(p.map(Number).concat([m[0], Math.round(m[1]), Math.round(m[2])])); });
+    var top = function (O) { return Object.keys(O).map(function (k) { return [k].concat(O[k].map(Math.round)); }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 5000); };
+    return { heads: G.D.map(function (d) { return d.name; }), dict: G.D.map(function (d) { return d.l; }), rows: rows, stores: top(G.S), agents: top(G.A), imeis: u + G.IS.size, total: G.n, drop: G.drop };
+  }
+  return { neu: sumNew, add: sumAdd, cols: sumCols, out: sumOut, map: function (G, to) { ["amt", "sub", "st", "ag", "im", "stat", "lt", "pr", "ag2"].forEach(function (k) { if (G[k] >= 0) G[k] = to[G[k]]; }); G.D.forEach(function (d) { d.i = to[d.i]; }); } };
+  }
+  /*@@EVSUMEND*/
+  // a serial number with letters (tablet, watch …) as a number over 1e15, where no IMEI is: the same rule in the payout sheets (inc/pf-read.js)
+  function serialKey(s) { s = String(s == null ? "" : s).toUpperCase().replace(/[^A-Z0-9]/g, ""); return s.length >= 8 && s.length <= 24 && /[A-Z]/.test(s) && /\d/.test(s) ? hash(s) : 0; }
+  // ---------- 📤 an exported Excel / CSV of a report, read piece by piece (only its directory first, then one row after the other) and packed into the same packets
+  /*@@PK*/
+  // 📦 rows → one packet of the big-report store (/invwork.js, “INV1”): every column by itself, as a list of texts, numbers, times or plain text, gzip. The same code as in vivo_evd.js
+  var PKD = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/, PKE = null;
+  function pkT(s) { var m = PKD.exec(s); return m ? Math.round(Date.UTC(+m[1], m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)) / 1000) - 946684800 : -2147483648; }
+  function pkSh(u, w) { var n = u.length / w | 0, o = new Uint8Array(n * w), b, i, x = 0; for (b = 0; b < w; b++) for (i = b; i < n * w; i += w) o[x++] = u[i]; return o; }
+  async function pkGz(u) { return typeof CompressionStream === "function" ? new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer()) : u; }
+  function pkB64(u) { var s = "", i; for (i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); }
+  async function pkBlock(rows, nc) {
+    var n = rows.length, H = { v: 1, n: n, c: [], f: {}, co: 0, rng: {} }, J = [], k, i;
+    PKE = PKE || new TextEncoder();
+    for (k = 0; k < nc; k++) {
+      var M = new Map(), tx = [], ix = new Uint32Array(n), num = true, tim = true, sec = false, v, q, h = {}, a;
+      for (i = 0; i < n; i++) { v = rows[i][k]; v = v == null ? "" : String(v).replace(/\s+/g, " ").trim(); q = M.get(v); if (q === undefined) { q = tx.length; tx.push(v); M.set(v, q); if (v !== "") { if (num && !/^([1-9]\d{0,14}|0)$/.test(v)) num = false; if (tim && !PKD.test(v)) tim = false; if (tim && /:\d\d:\d\d/.test(v)) sec = true; } } ix[i] = q; }
+      var m = tx.length; h.t = m <= 1 ? "C" : tim && m > 64 ? "T" : num && m > 255 ? "N" : m > 3000 && m > n * 0.5 ? "S" : "D";
+      if (h.t !== "C" && m <= 400) { var cn = new Array(m).fill(0); for (i = 0; i < n; i++) cn[ix[i]]++; H.f[k] = tx.map(function (s, j) { return [s, cn[j]]; }); }
+      if (h.t === "C") { h.v = tx[0] || ""; J.push(null); }
+      else if (h.t === "D") { h.m = m; h.b = m <= 256 ? 1 : m <= 65536 ? 2 : 4; a = h.b === 1 ? new Uint8Array(n) : h.b === 2 ? new Uint16Array(n) : new Uint32Array(n); a.set(ix); var j0 = PKE.encode(JSON.stringify(tx)), pd = (4 - (4 + j0.length) % 4) % 4, u = new Uint8Array(4 + j0.length + pd + a.byteLength); new DataView(u.buffer).setUint32(0, j0.length, true); u.set(j0, 4); u.set(h.b > 1 ? pkSh(new Uint8Array(a.buffer), h.b) : a, 4 + j0.length + pd); J.push(u); }
+      else if (h.t === "N") { a = new Float64Array(n); for (i = 0; i < n; i++) a[i] = tx[ix[i]] === "" ? NaN : +tx[ix[i]]; J.push(pkSh(new Uint8Array(a.buffer), 8)); }
+      else if (h.t === "T") { var tv = tx.map(pkT), lo = 9e9, hi = -9e9; tv.forEach(function (x, j) { if (tx[j]) { if (x < lo) lo = x; if (x > hi) hi = x; } }); H.rng[k] = [lo, hi]; h.f = sec ? 1 : /\d:\d/.test(tx.filter(Boolean)[0] || "") ? 0 : 2; a = new Int32Array(n); for (i = 0; i < n; i++) a[i] = tv[ix[i]]; J.push(pkSh(new Uint8Array(a.buffer), 4)); }
+      else { a = new Array(n); for (i = 0; i < n; i++) a[i] = tx[ix[i]]; J.push(PKE.encode(a.join("\n"))); }
+      H.c.push(h);
+    }
+    var Z = await Promise.all(J.map(function (u) { return u ? pkGz(u) : null; })), sum = 0; Z.forEach(function (u, j) { H.c[j].z = u ? u.length : 0; if (u) sum += u.length; }); H.g = typeof CompressionStream === "function" ? 1 : 0;
+    var hj = await pkGz(PKE.encode(JSON.stringify(H))), out = new Uint8Array(8 + hj.length + sum), x = 8 + hj.length; out[0] = 73; out[1] = 78; out[2] = 86; out[3] = H.g ? 49 : 48; new DataView(out.buffer).setUint32(4, hj.length, true); out.set(hj, 8); Z.forEach(function (u) { if (u) { out.set(u, x); x += u.length; } });
+    return out;
+  }
+  /*@@PKEND*/
+  async function importFile(m, pr) {
+    var f = m.file, rd = async function (a, z) { return new Uint8Array(await f.slice(a, z).arrayBuffer()); }, u16 = function (b, o) { return b[o] | (b[o + 1] << 8); }, u32 = function (b, o) { return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0; }, u64 = function (b, o) { return u32(b, o) + u32(b, o + 4) * 4294967296; }, T9 = new TextDecoder("utf-8"), t9 = 0;
+    var ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " }, un = function (s) { return s.indexOf("&") < 0 ? s : s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, function (a, e) { return e[0] === "#" ? String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : +e.slice(1)) : ENT[e.toLowerCase()] || a; }); };
+    var H = null, buf = [], nb = 0, n = 0, sz = 0, skip = 0, other = 0, sheets = 0, DT = [], run = Promise.resolve(), nc = 0, prog = function (x) { var t = Date.now(); if (pr && t - t9 > 300) { t9 = t; pr(Math.min(0.99, x)); } };
+    var clean = function (v) { return String(v == null ? "" : v).replace(/\s+/g, " ").trim(); }, hn = function (r) { return r.map(clean); }, isH = function (r) { var t = r.filter(function (c) { return typeof c === "string" && clean(c); }).length; return t >= 3 && r.some(function (c) { return typeof c === "string" && /^imei/i.test(clean(c)) && clean(c).length < 30; }); };
+    var dtx = function (v) { var d = new Date(Math.floor((v - 25569) * 86400 + 0.002) * 1000), s = d.toISOString(); return Math.abs(v - Math.round(v)) < 1e-9 ? s.slice(0, 10) : s.slice(0, 10) + " " + s.slice(11, 19); };
+    var cut = async function () { if (!buf.length) return; var R = buf; buf = []; var u = await pkBlock(R, nc), i = nb++; sz += u.length; await tx("bl", "readwrite", function (s) { s.put(u, bkey(m.id, i)); }); };
+    // one sheet: lines above the headings are skipped; a second sheet counts when it has the same headings
+    var Sheet = function (name) { var M = null, no = 0, dead = 0; return async function (r) {
+      if (dead) return false; if (!M) { if (!isH(r)) { if (++no > 40) { dead = 1; return false; } return; } var h = hn(r); if (!H) { H = h; while (H.length && !H[H.length - 1]) H.pop(); nc = H.length; H = H.map(function (x, i) { return x || "Column " + (i + 1); }); DT = H.map(function (x) { return /date|time/i.test(x) && !/update\s*by/i.test(x); }); M = H.map(function (x, i) { return i; }); } else { M = H.map(function (x) { return h.findIndex(function (y) { return y.toLowerCase() === x.toLowerCase(); }); }); if (M.filter(function (x) { return x >= 0; }).length < Math.max(3, nc * 0.6)) { dead = 1; other++; return false; } } sheets++; return; }
+      var o = new Array(nc), any = 0, j, v; for (j = 0; j < nc; j++) { v = M[j] >= 0 ? r[M[j]] : ""; if (v == null) v = ""; if (typeof v === "number") { if (DT[j] && v > 20000 && v < 80000) v = dtx(v); else v = Math.abs(v) >= 1e13 ? String(Math.round(v)) : String(v); } else if (v === true || v === false) v = v ? "Yes" : "No"; if (v !== "") any = 1; o[j] = v; } if (!any) return; buf.push(o); n++; if (buf.length >= 20000) await cut();
+    }; };
+    var S0 = await rd(0, 8);
+    if (S0[0] === 0x50 && S0[1] === 0x4b) {   // .xlsx (also when its name ends with .xls, as the portal's export)
+      var tl = Math.min(f.size, 65577), Z = await rd(f.size - tl, f.size), e = -1, i; for (i = Z.length - 22; i >= 0; i--) if (u32(Z, i) === 0x06054b50) { e = i; break; } if (e < 0) throw new Error("This Excel file is damaged or not completely downloaded");
+      var cnt = u16(Z, e + 10), csz = u32(Z, e + 12), cof = u32(Z, e + 16); if (cnt === 0xFFFF || csz === 0xFFFFFFFF || cof === 0xFFFFFFFF) { var l6 = e - 20; if (l6 >= 0 && u32(Z, l6) === 0x07064b50) { var of6 = u64(Z, l6 + 8), E6 = await rd(of6, of6 + 56); cnt = u64(E6, 32); csz = u64(E6, 40); cof = u64(E6, 48); } }
+      var C = await rd(cof, cof + csz), p = 0, EN = {}, k; for (k = 0; k < cnt && p + 46 <= C.length; k++) { if (u32(C, p) !== 0x02014b50) break; var cs = u32(C, p + 20), us = u32(C, p + 24), nl = u16(C, p + 28), xl = u16(C, p + 30), cl = u16(C, p + 32), lh = u32(C, p + 42), x = p + 46 + nl, xe1 = x + xl; while (x + 4 <= xe1) { var xid = u16(C, x), xs = u16(C, x + 2), y = x + 4; if (xid === 1) { if (us === 0xFFFFFFFF) { us = u64(C, y); y += 8; } if (cs === 0xFFFFFFFF) { cs = u64(C, y); y += 8; } if (lh === 0xFFFFFFFF) lh = u64(C, y); } x += 4 + xs; } EN[T9.decode(C.subarray(p + 46, p + 46 + nl)).replace(/\\/g, "/")] = { cs: cs, us: us, lh: lh, m: u16(C, p + 10) }; p += 46 + nl + xl + cl; }
+      var stm = async function (en) { var h = await rd(en.lh, en.lh + 30), o = en.lh + 30 + u16(h, 26) + u16(h, 28), s = f.slice(o, o + en.cs).stream(); if (en.m === 8) s = s.pipeThrough(new DecompressionStream("deflate-raw")); else if (en.m) throw new Error("This Excel file is packed in an unusual way. Open it in Excel and save it again"); return s.pipeThrough(new TextDecoderStream()).getReader(); }, all = async function (nm) { if (!EN[nm]) return ""; var r = await stm(EN[nm]), s = "", z; for (;;) { z = await r.read(); if (z.done) return s; s += z.value; } };
+      var wb = await all("xl/workbook.xml"), rel = await all("xl/_rels/workbook.xml.rels"), st = await all("xl/styles.xml"), R1 = {}, L = [], g, D4 = / date1904="(1|true)"/.test(wb) ? 1462 : 0; rel.replace(/<Relationship\b[^>]*>/g, function (t) { var a = /\bId="([^"]+)"/.exec(t), b = /Target="([^"]+)"/.exec(t); if (a && b) R1[a[1]] = b[1].replace(/^\/?(xl\/)?/, "xl/"); return t; }); wb.replace(/<sheet\b[^>]*>/g, function (t) { var a = /name="([^"]*)"/.exec(t), b = /r:id="([^"]+)"/.exec(t), q = b && R1[b[1]]; if (q && EN[q]) L.push([un(a ? a[1] : ""), q]); return t; }); if (!L.length) Object.keys(EN).filter(function (k) { return /^xl\/worksheets\/[^\/]+\.xml$/.test(k); }).sort().forEach(function (k) { L.push(["", k]); }); if (!L.length) throw new Error("No sheets in this Excel file");
+      var NF = {}, XF = []; st.replace(/<numFmt\b[^>]*>/g, function (t) { var a = /numFmtId="(\d+)"/.exec(t), b = /formatCode="([^"]*)"/.exec(t); if (a && b) NF[a[1]] = /[ymdhs]/i.test(un(b[1]).replace(/"[^"]*"|\[[^\]]*\]|\\./g, "")) ? 1 : 0; return t; }); (/<cellXfs\b[\s\S]*?<\/cellXfs>/.exec(st) || [""])[0].replace(/<xf\b[^>]*>/g, function (t) { var a = +(/numFmtId="(\d+)"/.exec(t) || [0, 0])[1]; XF.push((a >= 14 && a <= 22) || (a >= 45 && a <= 47) || NF[a] ? 1 : 0); return t; });
+      var SS = [], sE = EN["xl/sharedStrings.xml"]; if (sE) { var r0 = await stm(sE), s0 = "", z0, si = /<si\b[^>]*?(?:\/>|>([\s\S]*?)<\/si>)/g, g0, tx0 = function (x) { var s = "", q, re = /<t\b[^>]*?(?:\/>|>([\s\S]*?)<\/t>)/g; x = x.replace(/<rPh\b[\s\S]*?<\/rPh>/g, ""); while ((q = re.exec(x))) s += q[1] || ""; return un(s); }; for (;;) { z0 = await r0.read(); if (z0.value) s0 += z0.value; var c0 = s0.lastIndexOf("</si>"); if (c0 < 0 && !z0.done) continue; var h0 = c0 >= 0 ? s0.slice(0, c0 + 5) : s0; s0 = c0 >= 0 ? s0.slice(c0 + 5) : ""; si.lastIndex = 0; while ((g0 = si.exec(h0))) SS.push(g0[1] ? tx0(g0[1]) : ""); if (z0.done) break; } }
+      var ci = function (s) { var v = 0, c, i; for (i = 0; i < s.length; i++) { c = s.charCodeAt(i); if (c < 65 || c > 90) break; v = v * 26 + c - 64; } return v - 1; }, base = 0, sumU = L.reduce(function (a, x) { return a + (EN[x[1]].us || 0); }, 0) || 1, cells = function (x) {
+        var O = [], g, sq = 0, re = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g; while ((g = re.exec(x))) { var at = g[1], rp = at.indexOf(' r="'), ix = rp >= 0 ? ci(at.slice(rp + 4, rp + 12)) : sq, tp = at.indexOf(' t="'), t = tp >= 0 ? at.slice(tp + 4, at.indexOf('"', tp + 4)) : "n", inn = g[2] || "", v = ""; sq = ix + 1;
+          if (t === "inlineStr") { inn.replace(/<t\b[^>]*?(?:\/>|>([\s\S]*?)<\/t>)/g, function (q, w) { v += w || ""; return q; }); v = un(v); } else { var a = inn.indexOf("<v>"), raw1 = a >= 0 ? inn.slice(a + 3, inn.indexOf("</v>", a)) : ""; if (t === "s") v = SS[+raw1]; else if (raw1 === "") v = ""; else if (t === "n") { v = +raw1; var sp = at.indexOf(' s="'); if (sp >= 0 && XF[parseInt(at.slice(sp + 4), 10)] && v > 0 && v < 2958466) v = dtx(v + D4); } else if (t === "b") v = raw1 === "1"; else if (t === "d") v = raw1.replace("T", " ").slice(0, 19); else v = un(raw1); } O[ix] = v === undefined ? "" : v; }
+        for (var i = 0; i < O.length; i++) if (O[i] === undefined) O[i] = ""; return O; };
+      for (k = 0; k < L.length; k++) { var en = EN[L[k][1]], row = Sheet(L[k][0]), rr = await stm(en), s1 = "", got = 0, dead = false, z1, rx = /<row\b[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/g; for (;;) { z1 = await rr.read(); if (z1.value) { s1 += z1.value; got += z1.value.length; } var q1 = s1.lastIndexOf("</row>"); if (q1 >= 0 || z1.done) { var ch = q1 >= 0 ? s1.slice(0, q1 + 6) : s1; s1 = q1 >= 0 ? s1.slice(q1 + 6) : ""; rx.lastIndex = 0; while ((g = rx.exec(ch))) if (g[1] && (await row(cells(g[1]))) === false) { dead = true; break; } prog((base + got) / sumU); } if (z1.done || dead) { if (dead) try { rr.cancel(); } catch (x9) { } break; } } base += en.us || got; }
+    } else if (S0[0] === 0xD0 && S0[1] === 0xCF) throw new Error("This is an old Excel file (.xls). Open it in Excel and save it as .xlsx or .csv");
+    else if (/^\s*</.test(T9.decode(await rd(0, 200)).replace(/^\ufeff/, ""))) {   // a web page saved with an Excel name
+      var t2 = T9.decode(await rd(0, f.size)), row2 = Sheet(""), rx2 = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi, g2, i2 = 0; while ((g2 = rx2.exec(t2))) { var O2 = []; g2[1].replace(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi, function (q, w) { O2.push(un(w.replace(/<[^>]+>/g, " "))); return q; }); if (O2.length && (await row2(O2)) === false) break; if (++i2 % 2000 === 0) prog(g2.index / t2.length); }
+    } else {   // .csv, .tsv, .txt: quotes may hold commas and new lines
+      var rc = f.stream().pipeThrough(new TextDecoderStream()).getReader(), SEP = null, qd = false, cur = "", line = [], row3 = Sheet(""), seen = 0, stop = false, s3 = "", z3, wasQ = false, val = function (x, q) { return x; }; for (;;) { z3 = await rc.read(); if (z3.value) { s3 += z3.value; seen += z3.value.length; } if (!SEP) { var nl3 = s3.indexOf("\n"); if (nl3 < 0 && !z3.done) continue; var l3 = s3.slice(0, nl3 < 0 ? s3.length : nl3); SEP = l3.split("\t").length > l3.split(",").length ? "\t" : l3.split(";").length > l3.split(",").length ? ";" : l3.split("|").length > l3.split(",").length ? "|" : ","; if (s3.charCodeAt(0) === 65279) s3 = s3.slice(1); }
+        var keep = ""; if (!z3.done && s3.charAt(s3.length - 1) === '"') { keep = '"'; s3 = s3.slice(0, -1); } for (i = 0; i < s3.length; i++) { var c3 = s3[i]; if (qd) { if (c3 === '"') { if (s3[i + 1] === '"') { cur += '"'; i++; } else qd = false; } else cur += c3; continue; } if (c3 === '"') qd = true; else if (c3 === SEP) { line.push(val(cur)); cur = ""; } else if (c3 === "\n") { line.push(val(cur.replace(/\r$/, ""))); cur = ""; var ln = line; line = []; if ((await row3(ln)) === false) { stop = true; break; } } else cur += c3; } s3 = keep; prog(seen / f.size); if (stop) { try { rc.cancel(); } catch (x8) { } break; } if (z3.done) { if (cur || line.length) { line.push(cur); await row3(line); } break; } }
+    }
+    await cut(); if (!H) throw new Error("No row of headings with “imei” was found in this file"); return { heads: H, n: n, nb: nb, sz: sz, sheets: sheets, other: other, key: Math.max(0, H.findIndex(function (x) { return /^imei\s*(1|no\.?)?$/i.test(x); })) };
+  }
+  // m.ims = IMEIs (sorted, no doubles). Found by IMEI 1 or IMEI 2, in one pass over the packets, with the wanted columns m.cols = [[name, [patterns of the heading, best first], "n" number | "t" time | "s" text]].
+  // m.by = up to three [name, patterns]: ALL rows of the report counted by these columns (a column with times by month; "day" also gives every day), with the rows that were found and the sums of m.sum,
+  // so that the page knows what the report holds besides
+  async function matchRows(D, m, pr) {
+    var I = m.ims, nI = I.length, cap = 1024, i, b, q; while (cap < nI * 2.2) cap *= 2; var HK = new Float64Array(cap), HV = new Int32Array(cap), msk = cap - 1, hs = function (v) { var hi = Math.floor(v / 4294967296), h = Math.imul((v - hi * 4294967296) ^ Math.imul(hi, 2654435761), 1597334677); return (h ^ (h >>> 15)) & msk; };
+    for (i = 0; i < nI; i++) { var h0 = hs(I[i]); while (HK[h0]) h0 = (h0 + 1) & msk; HK[h0] = I[i]; HV[h0] = i; } var look = function (v) { if (!(v > 0)) return -1; var h = hs(v), k; while ((k = HK[h])) { if (k === v) return HV[h]; h = (h + 1) & msk; } return -1; };
+    var col = function (P) { var k = null; P.some(function (re) { return !!(k = D.find(re instanceof RegExp ? re : new RegExp(re, "i"))); }); return k; }, tn = function (t) { if (typeof t === "number") return t; t = String(t == null ? "" : t).replace(/^\s*(rs\.?|inr|₹)\s*/i, "").replace(/[,%\s]/g, ""); return /^-?\d+(\.\d+)?$/.test(t) ? +t : NaN; };
+    var imn = function (s) { s = String(s == null ? "" : s).trim(); return /^\d{14,17}$/.test(s) ? +s : serialKey(s); }, imc = function (c, n) { var a, j, d; if (c.t === "N") return c.a; a = new Float64Array(n); if (c.t === "C") return a.fill(imn(c.v)); if (c.t === "D") { d = Float64Array.from(c.d, imn); for (j = 0; j < n; j++) a[j] = d[c.ix[j]]; return a; } for (j = 0; j < n; j++) a[j] = imn(cellT(c, j)); return a; };   // serial numbers of tablets and watches get a number of their own
+    var nums = function (c, n) { var a, j, d; if (c.t === "N") return c.a; a = new Float64Array(n); if (c.t === "C") return a.fill(tn(c.v)); if (c.t === "D") { d = Float64Array.from(c.d, tn); for (j = 0; j < n; j++) a[j] = d[c.ix[j]]; return a; } for (j = 0; j < n; j++) a[j] = tn(cellT(c, j)); return a; };
+    var k1 = D.find(/^imei\s*(1|no\.?)?$/i) || "#" + D.m.key, k2 = D.find(/^imei\s*2$/i), C = m.cols.map(function (c) { return { nm: c[0], k: col(c[1]), w: c[2] || "s", a: null, L: [""], M: new Map([["", 0]]) }; }).filter(function (c) { return c.k; }), KS = C.map(function (c) { return c.k; }), X = D.m.xf && D.m.xf.length ? await D.mask(D.m.xf) : null;
+    var n = 0, size = 4096, A1 = new Float64Array(size), A2 = new Float64Array(size), G = new Int32Array(size), grow = function (a) { var z = new a.constructor(a.length * 2); z.set(a); return z; }; C.forEach(function (c) { c.a = c.w === "n" ? new Float64Array(size) : c.w === "t" ? new Int32Array(size) : new Uint32Array(size); });
+    var DIM = (m.by || []).slice(0, 3).map(function (c) { return { nm: c[0], k: col(c[1]), L: [""], M: new Map([["", 0]]) }; }), SUM = (m.sum || []).map(function (c) { return { nm: c[0], k: col(c[1]) }; }), ns = SUM.length, AK = DIM.concat(SUM).map(function (c) { return c.k; }).filter(Boolean), GB = new Map(), days = new Map(), tot = 0, rows = 0, lo = 9e9, hi = -9e9, MO = new Map();
+    var code = function (o, s, max) { var q = o.M.get(s); if (q === undefined) { if (max && o.L.length >= max) return max - 1; q = o.L.length; o.L.push(s); o.M.set(s, q); } return q; }, month = function (d) { return new Date((d * 86400 + E2K) * 1000).toISOString().slice(0, 7); };
+    for (b = 0; b < D.B.length; b++) {
+      var B = D.B[b], nb = B.n, mk = X && X.M[b], sk = B.skip, IM = await D.cells([k1].concat(k2 ? [k2] : []), b), v1 = imc(IM[0], nb), v2 = k2 ? imc(IM[1], nb) : null, hit = [], hg = new Uint8Array(nb), g; rows += nb;
+      for (i = 0; i < nb; i++) { if ((mk && !mk[i]) || (sk && sk[i])) continue; tot++; g = look(v1[i]); if (g < 0 && v2) g = look(v2[i]); if (g < 0) continue; hg[i] = 1; q = n + hit.length; hit.push(i); if (q >= size) { size *= 2; A1 = grow(A1); A2 = grow(A2); G = grow(G); C.forEach(function (c) { c.a = grow(c.a); }); } A1[q] = v1[i]; A2[q] = v2 && v2[i] > 0 ? v2[i] : 0; G[q] = g; }
+      if (AK.length) {
+        var Y = await D.cells(AK, b), yi = 0, P = DIM.map(function (o) {   // a number for every row and column
+          if (!o.k) return null; var y = Y[yi++], a = new Uint16Array(nb), j, t, d; if (y.t === "T") { for (j = 0; j < nb; j++) { t = y.a[j]; if (t === NUL) continue; d = Math.floor(t / 86400); if (o.nm === "day") { if (d < lo) lo = d; if (d > hi) hi = d; if (!((mk && !mk[j]) || (sk && sk[j]))) days.set(d, (days.get(d) || 0) + 1); } t = MO.get("c" + d); if (t === undefined) MO.set("c" + d, t = code(o, month(d), 2048)); a[j] = t; } return a; }
+          if (y.t === "C") return a.fill(code(o, String(y.v || ""), 2048)); if (y.t === "D") { d = Uint16Array.from(y.d, function (s) { return code(o, String(s), 2048); }); for (j = 0; j < nb; j++) a[j] = d[y.ix[j]]; return a; } for (j = 0; j < nb; j++) a[j] = code(o, cellT(y, j), 2048); return a; }), SU = SUM.map(function (o) { return o.k ? nums(Y[yi++], nb) : null; }), p0 = P[0], p1 = P[1], p2 = P[2], key, e, x, lk = -1, le = null;
+        for (i = 0; i < nb; i++) { if ((mk && !mk[i]) || (sk && sk[i])) continue; key = (p0 ? p0[i] : 0) + (p1 ? p1[i] : 0) * 2048 + (p2 ? p2[i] : 0) * 4194304; if (key === lk) e = le; else { e = GB.get(key); if (!e) GB.set(key, e = new Float64Array(2 + 2 * ns)); lk = key; le = e; } e[0]++; if (hg[i]) e[1]++; for (q = 0; q < ns; q++) if (SU[q] && (x = SU[q][i]) === x) { e[2 + q] += x; if (hg[i]) e[2 + ns + q] += x; } }
+      }
+      if (hit.length && KS.length) { var Z = await D.cells(KS, b); C.forEach(function (c, ci) {
+          var z = Z[ci], a = c.a, j, r, t, d, L = hit.length; if (z.t === "T" && (z.f || 0) + 1 > (c.f || 0)) c.f = (z.f || 0) + 1;
+          if (c.w === "n") { if (z.t === "N") { for (j = 0; j < L; j++) a[n + j] = z.a[hit[j]]; } else if (z.t === "D") { d = Float64Array.from(z.d, tn); for (j = 0; j < L; j++) a[n + j] = d[z.ix[hit[j]]]; } else for (j = 0; j < L; j++) a[n + j] = tn(cellT(z, hit[j])); return; }
+          if (c.w === "t") { if (z.t === "T") { for (j = 0; j < L; j++) a[n + j] = z.a[hit[j]]; } else if (z.t === "D") { d = Int32Array.from(z.d, tnum); if (z.d.some(function (s) { return /:/.test(s); })) c.f = Math.max(c.f || 0, 2); for (j = 0; j < L; j++) a[n + j] = d[z.ix[hit[j]]]; } else for (j = 0; j < L; j++) a[n + j] = tnum(cellT(z, hit[j])); return; }
+          if (z.t === "D") { d = new Int32Array(z.d.length).fill(-1); for (j = 0; j < L; j++) { r = z.ix[hit[j]]; if (d[r] < 0) d[r] = code(c, String(z.d[r])); a[n + j] = d[r]; } } else if (z.t === "C") { t = code(c, String(z.v || "")); a.fill(t, n, n + L); } else for (j = 0; j < L; j++) a[n + j] = code(c, cellT(z, hit[j]));
+        }); }
+      n += hit.length; if (D.lazy || b % 8 === 7) D.drop(b); if (pr && b % 4 === 3) pr(0.3 + 0.7 * (b + 1) / D.B.length);
+    }
+    var R = { n: n, rows: rows, tot: tot, im: A1.slice(0, n), im2: A2.slice(0, n), g: G.slice(0, n), c: {}, h: {}, lo: lo > 8e9 ? null : lo, hi: hi < 0 ? null : hi, days: Array.from(days), imei2: !!k2, lost: D.lost ? D.lost.length : 0, dim: DIM.map(function (o) { return o.L; }), dimH: DIM.map(function (o) { return !!o.k; }), by: [] }, tr = [R.im.buffer, R.im2.buffer, R.g.buffer];
+    GB.forEach(function (e, k) { R.by.push([k % 2048, Math.floor(k / 2048) % 2048, Math.floor(k / 4194304)].concat(Array.from(e))); });
+    C.forEach(function (c) { var a = c.a.slice(0, n); R.h[c.nm] = (D.m.cols[+c.k.slice(1)] || {}).h || ""; R.c[c.nm] = c.w === "s" ? { t: "d", d: c.L, ix: a } : { t: c.w, a: a, f: c.f ? c.f - 1 : 0 }; tr.push(a.buffer); }); R.tr = tr; return R;
+  }
   var OP = {
     put: async function (m) { var L = m.L.map(function (x) { return [bkey(m.id, x.i), unb64(x.b)]; }); await tx("bl", "readwrite", function (s) { L.forEach(function (x) { s.put(x[1], x[0]); }); }); return L.reduce(function (s, x) { return s + x[1].length; }, 0); },
     meta: async function (m) { await tx("ds", "readwrite", function (s) { s.put(m.meta); }); if (DS[m.meta.id]) Object.assign(DS[m.meta.id].m, m.meta); return 1; },
@@ -389,9 +566,22 @@
     pivot: async function (m) { var D = await open(m.id); D.trim(); return D.pivot(m.sp); }, batch: async function (m) { var D = await open(m.id), R = [], i; for (i = 0; i < m.L.length; i++) { D.trim(); try { R.push(m.L[i].stat ? await D.stat(m.L[i].stat, m.L[i].f, m.L[i].bins) : await D.pivot(m.L[i])); } catch (e) { R.push({ err: String(e && e.message || e) }); } } return R; },
     facet: async function (m) { var D = await open(m.id); D.trim(); return D.facet(m.k, m.f, m.top, m.q); }, stat: async function (m) { return (await open(m.id)).stat(m.k, m.f, m.bins); }, rows: async function (m) { var D = await open(m.id); D.trim(); return D.rows(m.sp); }, pick: async function (m) { return (await open(m.id)).pickRows(m.sp); }, count: async function (m) { return (await (await open(m.id)).mask(m.f)).n; },
     xlsx: async function (m, pr) { var D = await open(m.id); D.trim(); return D.xlsx(m.sp, pr); }, csv: async function (m, pr) { var D = await open(m.id); D.trim(); return D.csv(m.sp, pr); }, compare: async function (m) { return compare(await open(m.old), await open(m.id)); },
+    // 📋 the summary of EVERY row of an EMI validation report, in the same form as the reader in vWork makes it (the same code, taken from vivo_evd.js when the site is built): for the dashboard of 🛡️ Product permissions.
+    // Also the first m.top rows with every column
+    emsum: async function (m, pr) {
+      var D = await open(m.id, function (x) { if (pr) pr(x * 0.2); }), H = D.m.cols.map(function (c) { return c.x ? "" : c.h; }), all = H.map(function (h, k) { return "#" + k; }), first = (await D.rows({ k: all, n: Math.min(m.top || 0, D.n) })).rows, Z = EVS(m.gmax || 800000), fx = function (v) { return /^\d{4}\/\d\d\/\d\d/.test(v) ? v.slice(0, 10).replace(/\//g, "-") + v.slice(10) : v; }; first.forEach(function (r) { for (var j = 0; j < r.length; j++) r[j] = fx(r[j]); });
+      var G = Z.neu(H, first.slice(0, 500)), J = Z.cols(G), to = {}, b, i, k; J.forEach(function (j, q) { to[j] = q; }); Z.map(G, to); for (b = 0; b < D.B.length; b++) { var C = await D.cells(J.map(function (j) { return "#" + j; }), b), n = D.B[b].n, sk = D.B[b].skip, R = []; C = C.map(function (c) { if (c.t === "D") c.d = Array.prototype.map.call(c.d, function (s) { return fx(String(s)); }); return c; }); for (i = 0; i < n; i++) { if (sk && sk[i]) continue; var r = new Array(C.length); for (k = 0; k < C.length; k++) r[k] = C[k].t === "T" ? fx(cellT(C[k], i)) : cellT(C[k], i); R.push(r); } Z.add(G, R); D.drop(b); if (pr && b % 4 === 3) pr(0.2 + 0.8 * (b + 1) / D.B.length); }
+      return { heads: H, rows: first, sum: D.n > first.length ? Z.out(G) : null, n: D.n };
+    },
+    // the rows of a report whose phone stands in a list of IMEIs: see matchRows
+    match: async function (m, pr) { return matchRows(await open(m.id, function (x) { if (pr) pr(x * 0.3); }), m, pr); },
+    // plain rows → one packet on this device
+    pack: async function (m) { var u = await pkBlock(m.rows, m.nc); await tx("bl", "readwrite", function (s) { s.put(u, bkey(m.id, m.i)); }); return u.length; },
+    // an exported Excel or CSV (also over several sheets) as a report: read piece by piece and packed like a read from vWork or the portal
+    imp: async function (m, pr) { return importFile(m, pr); },
     kinds: async function (m) { var D = await open(m.id), R = {}, k; for (k = 0; k < m.L.length; k++) { try { D.trim(); var A = await D.acc(m.L[k]); R[m.L[k]] = [A.kind, A.list ? A.list.length : 0]; } catch (e) { R[m.L[k]] = ["", 0]; } } return R; }
   };
   S.INVOP = OP; S.INVOPEN = open; S.INVDS = DS;
-  if (typeof S.importScripts === "function" || S.INVWORKER) S.onmessage = function (e) { var m = e.data || {}, pr = function (x) { S.postMessage({ no: m.no, pr: x }); }; if (!OP[m.op]) return; Promise.resolve().then(function () { return OP[m.op](m, pr); }).then(function (r) { S.postMessage({ no: m.no, r: r }); }, function (x) { S.postMessage({ no: m.no, e: String(x && x.message || x) }); }); };
+  if (typeof S.importScripts === "function" || S.INVWORKER) S.onmessage = function (e) { var m = e.data || {}, pr = function (x) { S.postMessage({ no: m.no, pr: x }); }; if (!OP[m.op]) return; Promise.resolve().then(function () { return OP[m.op](m, pr); }).then(function (r) { var t = r && r.tr; if (t) delete r.tr; S.postMessage({ no: m.no, r: r }, t || []); }, function (x) { S.postMessage({ no: m.no, e: String(x && x.message || x) }); }); };
   S.INVX = { compare: compare, zipBlob: zipBlob, CHG: CHG, Data: Data, openBlock: openBlock, tnum: tnum, ttxt: ttxt, sku: sku, series: series, AGEB: AGEB, GAPB: GAPB, VGB: VGB, NUL: NUL, E2K: E2K, now2k: now2k, where: where, TE: TE };
 })(typeof self !== "undefined" ? self : globalThis);

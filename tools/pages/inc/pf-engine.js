@@ -1,281 +1,636 @@
-  // ================= 🔎 the checks: every payout line against the IMEI's block / release history (latest successful call = final status) =================
-  var PF_FLAGS = [   // key, severity (3 fraud: wrong payout · 2 suspected fraud · 1 data issue · 0 info, not counted), short name, what it means
-    ["NOBLOCK", 3, "Never blocked", "Payout claimed, but the paid partner has no successful block of this IMEI in the API logs."],
-    ["BLKFAIL", 3, "Block failed", "Every block request on this IMEI failed, yet payout was claimed."],
-    ["QUERY", 3, "Only checked, never blocked", "The partner only called the query (no-block) API, never a successful block."],
-    ["RELEASED", 3, "Released (unblocked) now", "The paid partner's latest successful block / release on this IMEI is a release, so the EMI isn't live — payout should be recovered."],
-    ["RELCLAIM", 3, "Released at payout time", "At the end of the payout month the IMEI was released, not blocked (it was blocked again later)."],
-    ["RECLAIM", 3, "Block → claim → unblock → re-block → claim", "Paid in an earlier month, then released and blocked again, and paid again."],
-    ["DUPPREV", 3, "Already paid in an earlier month", "The same IMEI was already settled in an earlier month."],
-    ["DUPSAME", 3, "Duplicate in the same month", "The same IMEI appears more than once in the same month's payout."],
-    ["TWOPART", 3, "Claimed by two partners", "Different partners claimed payout on the same IMEI."],
-    ["OTHERP", 3, "Blocked by another partner", "Only a different EMI partner blocked this IMEI; the partner that was paid never blocked it."],
-    ["ACTPRE", 2, "Activated before the EMI block", "The phone was activated days before the EMI block, so the sale may not have been an EMI sale."],
-    ["ACTLATE", 2, "Activated very late after the block", "Payout is allowed, but the phone was activated a long time after the EMI block (or after the payout month when there is no block) — a sign the phone may not have reached a customer when the EMI was booked."],
-    ["QUICKREL", 2, "Released within 7 days of a block", "The IMEI was blocked and released again within 7 days, yet payout was claimed — a typical block → claim → unblock pattern."],
-    ["NOCOVER", 2, "No block found (logs don't cover the month)", "No successful block found, but the logs you chose don't cover the whole month — read the logs for this month to confirm."],
-    ["LATEBLK", 2, "Blocked only after the payout month", "Payout was claimed for a month before the IMEI was blocked."],
-    ["CYCLE", 2, "Blocked → released → blocked again", "The IMEI was released and re-blocked after this payout; check the loan was really re-booked."],
-    ["DEALER", 2, "Dealer differs from the block", "The dealer code in the payout differs from the dealer code sent in the block request."],
-    ["TOTAL", 2, "Total ≠ sum of parts", "Total vivo amount doesn't equal subvention + cashback + machine fee (+ PF/ISV/ICB − rebate)."],
-    ["SUBCALC", 2, "Subvention ≠ rate × amount", "Subvention amount doesn't match the subvention rate × transaction amount."],
-    ["BADIMEI", 2, "IMEI not valid", "Not a 15-digit IMEI, fails the check digit, or was saved as a rounded number."],
-    ["CBHIGH", 1, "Cashback above usual", "Cashback is higher than most lines of the same partner, model and month."],
-    ["RATEHIGH", 1, "Rate above usual", "Subvention rate is higher than most lines of the same partner, model and month."],
-    ["MFHIGH", 1, "Machine fee above usual", "Machine fee % is higher than the partner's usual rate."],
-    ["MODEL", 1, "Model differs from the block", "The model name in the payout differs from the model sent in the block request."],
-    ["OLDBLK", 1, "Old block claimed late", "The block is much older than the payout month."],
-    ["TXNMOP", 1, "Amount above MOP", "Customer transaction amount is above the MOP."],
-    ["ORIGLOW", 1, "Original amount below customer amount", "Original transaction amount is lower than the customer's amount."],
-    ["STATE", 1, "State doesn't match dealer code", "The dealer code's state letters don't match the state written."],
-    ["NOTACT", 0, "Paid, not activated yet (info)", "No activation date for this IMEI. Activation is not a payout rule, so this is only shown for information and is not counted as fraud."]
+  // ================= 🔎 the checks: every payout line against the proof in vivo's own systems =================
+  // Proof, strongest first: 📋 EMI validation detail of vWork (the live validation of a phone) · 🗂 Registeration Imeis (the present holder in the IMEI Query System) · 📜 block / release calls in the API logs.
+  // A source that is silent proves something only for the partner, state and days it was really read for (“coverage”). Without that, a line says “can't be checked” and is never called fraud.
+  var PF_RV = 2;   // version of the rules: a check in 🕘 History made with an older version asks to be run again
+  // key, severity (3 fraud: wrong payout · 2 suspected fraud · 1 data issue · 0 info, not counted), short name, what it means, what is at risk (E the whole amount · A only what was paid too much · D nothing · I info)
+  var PF_FLAGS = [
+    ["NOBLOCK", 3, "Never blocked", "The paid partner never blocked this IMEI. The API logs cover this partner and the whole period, and hold no successful block.", "E"],
+    ["BLKFAIL", 3, "Block failed", "Every block request of the paid partner on this IMEI failed, yet a payout was claimed.", "E"],
+    ["QUERY", 3, "Only checked, never blocked", "The paid partner only called the query (no-block) API, never a successful block.", "E"],
+    ["RELEASED", 3, "Released (unblocked) now", "The latest successful call on this IMEI is a release, so no EMI of the paid partner is live on it. The payout should be recovered.", "E"],
+    ["NOTLIVE", 3, "No live EMI in vivo's system", "The reports read from vivo's systems cover this partner, state and period up to the day they were read, and this IMEI is not in them: no EMI is live on it.", "E"],
+    ["OTHERP", 3, "EMI is with another partner", "The EMI on this IMEI belongs to another partner. The partner that was paid does not hold it.", "E"],
+    ["RECLAIM", 3, "Block → claim → unblock → re-block → claim", "Paid in an earlier month, then released and blocked again, and paid again. Only one of the two payouts is due.", "E"],
+    ["DUPPREV", 3, "Already paid in an earlier month", "The same IMEI was already settled with this partner in an earlier month.", "E"],
+    ["DUPSAME", 3, "Paid twice in the same month", "The same IMEI is settled more than once with this partner in the same month. The first line is not counted as wrong.", "E"],
+    ["IMEI12", 3, "Paid on both IMEIs of one phone", "IMEI 1 and IMEI 2 of the same phone were both paid. One phone can carry only one EMI.", "E"],
+    ["TWOPART", 3, "Paid to two partners", "Two partners were paid for the same phone. The partner of this line does not hold the EMI.", "E"],
+    ["NOVAL", 2, "No block found, proof not complete", "No successful block was found in the payout month, but the sources don't reach far enough (days before the month, a block call without an answer, a manual block by vivo) to call it fraud.", "E"],
+    ["TWOPQ", 2, "Paid to two partners, holder not known", "Two partners were paid for the same phone and no source shows which one holds the EMI. One of the two payouts is wrong.", "E"],
+    ["OTHLATER", 2, "Blocked by another partner later", "Another partner blocked this phone successfully after the paid partner did, without a release in the logs.", "E"],
+    ["MIXED", 2, "Sources disagree", "One of vivo's sources says the EMI is live, another one says it isn't. Ask vivo IT which one is right before paying.", "E"],
+    ["RELCLAIM", 2, "Released at payout time, live now", "At the end of the payout month the IMEI was released. It was blocked again later and is live now.", "E"],
+    ["LATEBLK", 2, "Blocked only after the payout month", "The first block or validation of this IMEI by the paid partner is later than the month it was paid for.", "E"],
+    ["QUICKREL", 2, "Released within 7 days of the block", "The block this payout rests on was released within 7 days: the block → claim → unblock pattern.", "E"],
+    ["CYCLE", 2, "Blocked → released → blocked again", "After the payout month began the IMEI was released and blocked again more than a day later. Check that the loan was really booked again.", "E"],
+    ["ACTPRE", 2, "Activated before the EMI block", "The phone was activated more than 3 days before the EMI block, so the sale may not have been an EMI sale.", "E"],
+    ["ACTLATE", 2, "Activated very late after the block", "The phone was activated a long time after the EMI block: it may not have reached a customer when the EMI was booked.", "E"],
+    ["NOTSOLD", 2, "Still in stock and not activated", "The EMI is old, yet vWork still shows the phone in stock and not activated: it may never have reached a customer.", "E"],
+    ["DEALER", 2, "Dealer differs", "The dealer code in the payout sheet is not the dealer of the block or of the validation.", "E"],
+    ["BOX", 2, "Many neighbouring IMEIs in one day", "Several phones with neighbouring IMEIs (one carton) were booked on EMI at the same dealer on the same day, and they are at least half of the dealer's EMIs of that day.", "E"],
+    ["BADIMEI", 2, "IMEI not valid", "Not a 15-digit IMEI, wrong check digit, or saved as a rounded number, and not known in any source.", "E"],
+    ["CBDIFF", 2, "Cashback above vivo's record", "The cashback paid is higher than the cashback in vWork's EMI validation.", "A"],
+    ["SVDIFF", 2, "Subvention above vivo's record", "The subvention paid is higher than the subvention in vWork's EMI validation.", "A"],
+    ["TVDIFF", 2, "Total above vivo's record", "The total paid is higher than the total cost in vWork's EMI validation.", "A"],
+    ["AMTDIFF", 2, "Loan amount above vivo's record", "The transaction amount in the payout sheet is higher than the amount registered for this IMEI.", "A"],
+    ["TOTAL", 2, "Total above the sum of its parts", "The total is higher than its own parts (subvention, cashback, machine fee, PF, ISV, ICB, rebate) add up to.", "A"],
+    ["SUBCALC", 2, "Subvention above rate × amount", "The subvention is higher than the subvention rate × the amount.", "A"],
+    ["MFDIFF", 2, "Machine fee above vivo's record", "The machine fee paid is higher than the one in vWork's EMI validation.", "A"],
+    ["RATEDIFF", 2, "Rate above vivo's record", "The subvention rate is higher than the MBD % in vWork's EMI validation.", "A"],
+    ["CBHIGH", 1, "Cashback above usual", "The cashback is higher than every usual cashback of this partner, model and month.", "A"],
+    ["RATEHIGH", 1, "Rate above usual", "The subvention rate is higher than every usual rate of this partner, model and month.", "A"],
+    ["MFHIGH", 1, "Machine fee above usual", "The machine fee % is higher than the partner's usual one.", "A"],
+    ["MODEL", 1, "Model differs", "The model or its memory size in the payout sheet is not the one of the block, the validation or the register.", "D"],
+    ["STATE", 1, "State doesn't match the dealer code", "The state written in the payout sheet is not the state of the dealer code.", "D"],
+    ["STDIFF", 1, "State differs from vivo's record", "The state in the payout sheet is not the state company of the validation or the register.", "D"],
+    ["SCHEME", 1, "Scheme or tenure differs", "The scheme or tenure in the payout sheet is not the one in vivo's record.", "D"],
+    ["SPLIT", 1, "Amounts noted differently", "The loan amount, the rate or the split into subvention, cashback and machine fee is not the one in vivo's record, but nothing shows that too much was paid.", "D"],
+    ["ACTDIFF", 1, "Activation date differs", "The activation date in the payout sheet is not the one in vivo's record.", "D"],
+    ["OLDBLK", 1, "Old block claimed late", "The block is much older than the payout month.", "D"],
+    ["TXNMOP", 1, "Amount above MOP", "The customer's transaction amount is above the MOP.", "D"],
+    ["ORIGLOW", 1, "Original amount below customer amount", "The original transaction amount is lower than the customer's amount.", "D"],
+    ["NOCOVER", 0, "Can't be checked", "No source that was chosen covers this partner, state and period, so this line is neither right nor wrong yet. See 🧷 Proof for what to read.", "I"],
+    ["NOTACT", 0, "Paid, not activated yet (info)", "The phone is not activated. Activation is not a payout rule, so this is only shown for information and is not counted as fraud.", "I"],
+    ["ALSOBY", 0, "Another partner was paid too (info)", "A second partner was paid for the same phone. This partner holds the EMI, so the other line is the wrong one.", "I"],
+    ["PARTS", 0, "Paid in two parts (info)", "This phone was paid in several parts. Together they are not more than vivo's record, so this is not a second payout.", "I"],
+    ["REVERSAL", 0, "Taken back (info)", "The payout was taken back by a line with a minus amount, so it is not counted as fraud.", "I"],
+    ["UNDER", 0, "Paid less than calculated (info)", "The total or the subvention is lower than its own calculation: vivo paid less, not more.", "I"]
   ];
   var PF_BIT = {}; PF_FLAGS.forEach(function (f, i) { PF_BIT[f[0]] = i; });
-  var PF_SEVN = ["Info", "Data issue", "Suspected fraud", "Fraud (wrong payout)"], PF_SEVI = ["ℹ️", "🟡", "🟠", "🔴"], PF_CAT = ["No issue", "Data issue", "Suspected fraud", "Fraud (wrong payout)"];
+  function pfHas(R, r, b) { return b < 32 ? (R.FL[r] >>> b) & 1 : ((R.FM ? R.FM[r] : 0) >>> (b - 32)) & 1; }   // does line r show pattern number b?
+  var PF_SEVN = ["Info", "Data issue", "Suspected fraud", "Fraud (wrong payout)"], PF_SEVI = ["ℹ️", "🟡", "🟠", "🔴"];
+  // every line stands in exactly one class, and its money at risk is counted once: fraud and suspected fraud with the whole amount, “paid too much” only with the part that is too high
+  var PF_CAT = ["No issue", "Can't be checked", "Data issue", "Paid too much", "Suspected fraud", "Fraud (wrong payout)"], PF_CATI = ["✓", "❔", "🟡", "💸", "🟠", "🔴"], PF_CATC = ["#9AA3BD", "#C9CEDD", "#fbb315", "#8a5cf0", "#f18a59", "#dc3c3d"];
+  function pfSevName(f) { return f[4] === "A" ? (f[1] === 2 ? "Paid too much" : "Above usual") : PF_SEVN[f[1]]; } function pfSevIco(f) { return f[4] === "A" && f[1] === 2 ? "💸" : PF_SEVI[f[1]]; }   // the class of a pattern
   // activation delay groups (days from the EMI block, or from the end of the payout month when there is no block, to activation)
   var PF_ABK = ["No activation data", "Not activated yet", "Before the block", "0–7 days", "8–15 days", "16–30 days", "31–60 days", "61–90 days", "Over 90 days", "Activated (date not given)"];
   // partners in the API logs that are not EMI partners: their calls never decide an IMEI's EMI status (more can be added in ⚙️ Settings)
-  var PF_NONEMI = ["garantie", "cashify", "yaantra", "servify"];
+  var PF_NONEMI = ["garantie", "cashify", "yaantra", "servify", "oneassist", "instacash", "reliance retail"];
+  // vivo's own accounts: their release counts for every partner, their block is not a partner's block
+  var PF_VIVO = ["affordability", "manualblock", "manual", "unblock", "vivo", "admin", "test", "emi", "support", "system"];
   var PF_RB = ["0 · no flag", "1–19", "20–39", "40–59", "60–79", "80–100"];   // risk score bands
-  // dealer-code letters → state words (the first 2 letters give the state; Maharashtra's four companies use 3: MHA, MHN, MHM, MHP)
-  var PF_ST = { MHA: ["aurangabad", "mh"], MHN: ["nagpur", "mh"], MHM: ["mumbai", "mh"], MHP: ["pune", "mh"], BR: ["bihar"], GJ: ["gujarat"], AP: ["telangana", "andhra", "ap", "ts"], TS: ["telangana", "andhra", "ts", "ap"], TG: ["telangana"], NE: ["north east", "northeast", "assam", "ne"], AS: ["assam", "north east"], DL: ["delhi"], HR: ["haryana"], RJ: ["rajasthan"], WB: ["west bengal", "bengal", "wb"], UP: ["uttar pradesh", "up"], UK: ["uttarakhand", "uttaranchal"], UT: ["uttarakhand"], KA: ["karnataka"], KN: ["karnataka"], TN: ["tamil", "tn"], KL: ["kerala"], KE: ["kerala"], MP: ["madhya pradesh", "mp"], CG: ["chhattisgarh", "chattisgarh", "cg"], CH: ["chhattisgarh", "chandigarh"], OR: ["odisha", "orissa"], OD: ["odisha", "orissa"], PB: ["punjab"], PJ: ["punjab"], JK: ["jammu", "kashmir"], HP: ["himachal"], JH: ["jharkhand"], GA: ["goa"] };
-  function pfStateOk(dealer, state) {
-    var d = String(dealer || "").toUpperCase(), s = String(state || "").toLowerCase(); if (!d || !s) return true;
-    var w = PF_ST[d.slice(0, 3)] || (d.slice(0, 2) !== "MH" && PF_ST[d.slice(0, 2)]); if (!w) return true;
-    var tag = (/\(([a-z]{2,3})\)/.exec(s) || [])[1]; return w.some(function (x) { return x.length <= 3 ? tag === x || s === x : s.indexOf(x) >= 0; });
+  // what one source says about a line
+  var PF_LGS = ["Not read for this line", "Live block", "Released", "Never blocked", "Only another partner blocked it", "Not found, days missing"], PF_RPS = ["Not read for this line", "Listed for this partner", "Listed for another partner", "Was listed, gone in a newer read", "Not listed (complete)", "Not listed (only the month read)"];
+  function pfStateOk(dealer, state) { var a = STC.dealer(dealer), b = STC.of(state); return !a || !b || STC.same(a, b); }
+  // ---------- partner names: “Pinelabs Online” (payout sheet) = “pinelabsnew” (old API login) = “Pinelabsonline” (new API company) = “Pine Labs” (vWork)
+  var PF_PRX = [[/^pine/, "pinelabs"], [/^(bajaj|bajfin|bfl$|bflp)/, "bajaj"], [/^(homecredit|hc$|hcin|hcvivo)/, "homecredit"], [/^(razorpay|ezetap|easetap)/, "razorpay"], [/^tvs/, "tvs"], [/^(cifcl|chola)/, "chola"], [/^hdb/, "hdb"], [/^(idfc|cfl$|capitalfirst)/, "idfc"], [/^(pfl$|poonaw)/, "pfl"], [/^kotak/, "kotak"], [/^innovit/, "innoviti"], [/^benow/, "benow"], [/^dmi/, "dmi"], [/^paytm/, "paytm"], [/^hdfc/, "hdfc"], [/^icici/, "icici"], [/^(sbi|statebank)/, "sbi"], [/^mswipe/, "mswipe"], [/^(axio|capitalfloat)/, "axio"], [/^snapmint/, "snapmint"], [/^(lt|lnt|landt)(f|fh|finance)?$/, "lnt"], [/^shriram/, "shriram"], [/^(samfin|samsungfin)/, "samsungfinance"]];
+  var PF_KC = { a: null, m: new Map() };
+  function pfPKey(s, alias) { s = String(s == null ? "" : s); if (PF_KC.a !== (alias || null) || PF_KC.m.size > 20000) PF_KC = { a: alias || null, m: new Map() }; var k = PF_KC.m.get(s); if (k === undefined) PF_KC.m.set(s, k = pfPKey0(s, alias)); return k; }
+  function pfPKey0(s, alias) {
+    var raw = s.trim(); if (!raw) return ""; if (alias && alias[raw.toLowerCase()]) return alias[raw.toLowerCase()];
+    var w = raw.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^\d+/, ""), i; if (!w) return raw.toLowerCase(); for (i = 0; i < PF_PRX.length; i++) if (PF_PRX[i][0].test(w)) return PF_PRX[i][1];
+    var k = w.replace(/\d+$/, "").replace(/(new|old|online|offline|pos|ltd|limited|pvt|private|finance|financial|financials|fincorp|services|service|bank|nbfc|india|vivo|emi)+$/g, ""); return k || w;
   }
-  // partner names: "Pinelabs Online" (payout sheet) = "pinelabsnew" (old API username) = "Pinelabsonline" (new API company)
-  var PF_PK = { bfl: "bajaj", bajajfinserv: "bajaj", bajajfinance: "bajaj", hc: "homecredit", hcvivo: "homecredit", hcin: "homecredit", homecreditindia: "homecredit", ezetap: "razorpay", razorpayezetap: "razorpay", tvscredit: "tvs", cifcl: "chola", cholamandalam: "chola", hdbfinancial: "hdb", hdbfs: "hdb", idfcfirst: "idfc", idfcfirstbank: "idfc", paytmpos: "paytm", pinelab: "pinelabs", pine: "pinelabs" };
-  function pfPKey(s, alias) {
-    var raw = String(s || "").trim(); if (!raw) return ""; if (alias && alias[raw.toLowerCase()]) return alias[raw.toLowerCase()];
-    var k = raw.toLowerCase().replace(/[^a-z]/g, "").replace(/(new|old|online|offline|pos|ltd|limited|pvt|private|finance|financial|financials|services|service|bank|nbfc|india|vivo)+$/g, "").replace(/(new|online)/g, "");
-    return PF_PK[k] || k;
-  }
+  function pfPKey2(s) { var w = String(s || "").toLowerCase().replace(/[^a-z]/g, ""); return /^pine.*(bfl|bajaj)/.test(w) ? "bajaj" : /^(bfl|bajaj).*pine/.test(w) ? "pinelabs" : ""; }   // Bajaj loans on Pine Labs machines: the login “pinelabsbfl” fits both
+  // the EMI partner a file or sheet name speaks of (“Benow Nov-26.xlsx”), for sheets without a partner column
+  function pfNameIn(t) { var m = /(pine\s*-?labs?(\s*online)?|bajaj(\s*fin\w*)?|\bbfl\b|benow|innoviti|paytm|\btvs(\s*credit)?|\bhdb(fs)?\b|\bhdfc\b|\bidfc(\s*first)?|\bdmi\b|home\s*credit|poonawal\w*|\bpfl\b|razorpay|ezetap|kotak|chola\w*|\bcifcl\b|mswipe|axio|snapmint|\bicici\b|\bsbi\b|shriram|l\s*&\s*t)/i.exec(String(t || "").replace(/[_\-.]+/g, " ")); return m ? m[1].replace(/\s+/g, " ").replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); }) : ""; }
+  // ---------- APIs: 1 query · 2 block · 3 release (+8 = not an EMI call: trade-in, buyback, service protection, retailer upgrade, Flag02 … Flag04)
+  var PF_ROLE = { getimeiinfo_new: 2, getimeiinfo: 2, flag: 2, processinstallment: 2, updateimeiinfo: 3, unblockimei: 3, releaseinstallment: 3, getimeiinfowithnoblock: 1, getimeiinfowithnoblock_new: 1, queryinstallment: 1 };
+  function pfRole(api) { var a = String(api || "").trim().toLowerCase(), k = PF_ROLE[a], x; if (k) return k; if (/^getimeiinfo(?!.*(retailer|sold|activation))/.test(a)) return /noblock/.test(a) ? 1 : 2; if (/installment/.test(a)) return /^(release|cancel|un)/.test(a) ? 3 : /^(process|create)/.test(a) ? 2 : 1; x = lgKind({ api: api, apiN: "" }).t; return x ? x | 8 : 0; }
   function pfLuhn(s) { var t = 0; for (var i = 0; i < s.length; i++) { var n = s.charCodeAt(s.length - 1 - i) - 48; if (i % 2) { n *= 2; if (n > 9) n -= 9; } t += n; } return t % 10 === 0; }
-  function pfNormModel(s) { return String(s || "").toUpperCase().split("(")[0].replace(/VIVO|[^A-Z0-9]/g, ""); }
   function pfNormDealer(s) { return String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); }
+  // model names: “Y29 5G(4+128G)” · “vivo Y29 5G 4GB+128GB” · “Y29 5G” → [name, memory]
+  var PF_MC = new Map();
+  function pfModel(s) { s = String(s || ""); var c = PF_MC.get(s); if (c) return c; var u = s.toUpperCase().replace(/_EX\b.*/, ""), m = /(\d{1,2})\s*G?B?\s*[+\/]\s*(\d{2,4}|1)\s*(TB|GB|G|T)?/.exec(u), mem = m ? m[1] + "+" + (m[2] === "1" || /T/.test(m[3] || "") ? "1T" : m[2]) : ""; c = [u.split("(")[0].replace(m ? m[0] : "\u0000", "").replace(/VIVO|IQOO|[^A-Z0-9]/g, ""), mem]; if (PF_MC.size > 20000) PF_MC.clear(); PF_MC.set(s, c); return c; }
+  function pfModelEq(a, b) { var x = pfModel(a), y = pfModel(b); if (!x[0] || !y[0]) return true; if (x[0] !== y[0] && x[0].replace(/5G|4G/, "") !== y[0].replace(/5G|4G/, "")) return false; return !x[1] || !y[1] || x[1] === y[1]; }
   function pfMon(m) { return m ? Math.floor(m / 100) + "-" + ("0" + m % 100).slice(-2) : ""; }
   function pfMonLab(m) { return m ? ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m % 100 - 1] + " " + Math.floor(m / 100) : "No month"; }
   function pfNextMon(m) { return m % 100 === 12 ? (Math.floor(m / 100) + 1) * 100 + 1 : m + 1; }
+  // ---------- the columns that are read from the two reports: name, headings (best first), kind (s text · n number · t time)
+  var PF_RCOL = {
+    emi: [["vd", ["^(system\\s*)?(verification|validation)\\s*date", "^validation"], "t"], ["vt", ["^(validation|verification)\\s*time$"], "t"], ["fin", ["^finance\\s*company$", "^emi\\s*partner\\s*name$", "^emi\\s*partner$"], "s"], ["prt", ["^partner$"], "s"], ["rc", ["^retailer\\s*code$", "retailer\\s*(code|number|no)"], "s"], ["sc", ["^store\\s*code$"], "s"], ["rn", ["^retailer\\s*name$"], "s"], ["sn", ["^store\\s*name$"], "s"], ["co", ["^company(\\s*name)?$", "^state"], "s"], ["pn", ["^product\\s*name$"], "s"], ["md", ["^model(\\s*name)?$"], "s"], ["st", ["^business\\s*status$", "^imei\\s*status$"], "s"], ["act", ["^activation\\s*date"], "t"], ["sch", ["^scheme$", "^scheme\\s*name$"], "s"], ["ten", ["^tenure"], "s"], ["inv", ["^invoice\\s*am"], "n"], ["fa", ["^finance\\s*am"], "n"], ["mbd", ["^mbd"], "n"], ["mf", ["^machine\\s*fee"], "n"], ["cb", ["^cash\\s*back"], "n"], ["sub", ["^subvention"], "n"], ["tc", ["^total\\s*cost"], "n"], ["rrp", ["retail\\s*price", "^mop$"], "n"]],
+    reg: [["vd", ["^registration\\s*date$"], "t"], ["fin", ["^finance\\s*company$"], "s"], ["dc", ["^dealer\\s*code"], "s"], ["dn", ["^dealer\\s*name"], "s"], ["co", ["^company\\s*name(\\s*child)?$", "^company"], "s"], ["md", ["^model\\s*name$", "^model$"], "s"], ["act", ["^activation\\s*date"], "t"], ["sch", ["^scheme$"], "s"], ["fa", ["^finance\\s*am"], "n"]]
+  };
+  var PF_RBY = { emi: [["co", PF_RCOL.emi[8][1]], ["fin", PF_RCOL.emi[2][1]], ["day", PF_RCOL.emi[0][1]]], reg: [["co", PF_RCOL.reg[4][1]], ["fin", PF_RCOL.reg[1][1]], ["day", PF_RCOL.reg[0][1]]] }, PF_RSUM = { emi: [["cb", ["^cash\\s*back"]], ["sub", ["^subvention"]], ["tc", ["^total\\s*cost"]]], reg: [["fa", ["^finance\\s*am"]]] };
+  // ---------- the field by field comparison: key, name, columns in the payout sheet, columns of 📋 EMI validation / 🗂 Registeration Imeis, kind of comparison
+  // p partner · s state · d code · n name · m model · t day · o payout month · a amount · r rate · x text · q number
+  var PF_CMP = [["partner", "EMI partner", ["fin"], ["fin"], "p"], ["state", "State", ["co"], ["co"], "s"], ["dealer", "Dealer code", ["rc", "sc"], ["dc"], "d"], ["dname", "Dealer name", ["rn", "sn"], ["dn"], "n"], ["model", "Model", ["pn", "md"], ["md"], "m"], ["act", "Activation date", ["act"], ["act"], "t"], ["month", "Month of the EMI", ["vd"], ["vd"], "o"], ["date", "Transaction date", ["vd"], ["vd"], "t"], ["txn", "Transaction / loan amount", ["fa", "inv"], ["fa"], "a"], ["orig", "Original amount", ["inv", "fa"], ["fa"], "a"], ["inv", "Invoice amount", ["inv", "fa"], ["fa"], "a"], ["rate", "Subvention rate", ["mbd"], null, "r"], ["sub", "Subvention", ["sub"], null, "a"], ["cb", "Cashback", ["cb"], null, "a"], ["mf", "Machine fee", ["mf"], null, "a"], ["tot", "Total payout", ["tc", "=1,1,1", "=g,1,1", "=g,g,1", "=g,g,g", "=1,1,0", "=g,1,0", "=g,g,0"], null, "a"], ["scheme", "Scheme", ["sch"], ["sch"], "x"], ["tenure", "Tenure", ["ten"], null, "q"], ["bank", "Bank", ["prt"], null, "x"], ["mop", "MOP", ["rrp"], null, "a"]];
 
-  var PFE = {
-    // INP: { parts: [{ part, sheets: [{ mon }], name }], logs: [{ src, X } | { src, recs }], act: { im: Float64Array sorted, day: Int32Array } | null, cfg }
-    build: function (INP, prog) {
-      var cfg = Object.assign({ oldDays: 60, cover: 0.9, actDays: 30, alias: {} }, INP.cfg || {}), T0S = LOGX.secs("1970-01-01 00:00:00"), DAYS = function (d) { return d * 86400 + T0S; };
-      var MS = function (m) { return LOGX.secs(Math.floor(m / 100) + "-" + ("0" + m % 100).slice(-2) + "-01 00:00:00"); };
-      var parts = INP.parts, N = 0; parts.forEach(function (P) { P.off = N; N += P.part.n; });
-      var R = { N: N, parts: parts, cfg: cfg }, D = R.dict = { partner: [""], state: [""], dealer: [""], model: [""], dname: [""], scheme: [""] }, DM = {}; Object.keys(D).forEach(function (k) { DM[k] = new Map([["", 0]]); });
-      var gcode = function (k, s) { var m = DM[k], c = m.get(s); if (c === undefined) { c = D[k].length; D[k].push(s); m.set(s, c); } return c; };
-      // ---- 1. one row list over every file
-      var IM = new Float64Array(N), ACT = new Int32Array(N), HASA = new Uint8Array(N), MON = new Int32Array(N), PAR = new Uint16Array(N), STA = new Uint16Array(N), DLR = new Uint32Array(N), MOD = new Uint16Array(N), TOT = new Float64Array(N), DNM = new Uint32Array(N), BAD = new Uint8Array(N);
-      parts.forEach(function (P) {
-        var p = P.part, o = P.off, re = {}; Object.keys(D).forEach(function (k) { re[k] = p.dict[k].map(function (s) { return gcode(k, s); }); });
-        var Nn = p.N, has = function (k) { return Nn[k] ? Nn[k] : null; }, tot = has("tot"), cs = ["sub", "cb", "mf", "pf", "isv", "icb"].map(has).filter(Boolean), reb = has("reb");
+  var PFE = (function () {
+    var DAY = 86400, D0 = 10957, U31 = 4294967295;   // 1 Jan 2000 = day 10957 since 1970. Times are seconds since 2000 (India time), days are days since 2000
+    var MS = function (m) { return LOGX.secs(Math.floor(m / 100) + "-" + ("0" + m % 100).slice(-2) + "-01 00:00:00"); };
+    var dOf = function (t) { return Math.floor(t / DAY); }, dS = function (s) { return dOf(LOGX.secs(String(s).slice(0, 10) + " 00:00:00")); }, dTxt = function (d) { return d == null || d !== d ? "" : LOGX.tstr(d * DAY || 1).slice(0, 10); };
+    var dLab = function (d) { var s = dTxt(d); return s ? +s.slice(8, 10) + " " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][+s.slice(5, 7) - 1] + " " + s.slice(0, 4) : ""; }, tLab = function (t) { var s = LOGX.tstr(t); return dLab(dOf(t)) + (s.slice(11, 16) === "00:00" ? "" : " " + s.slice(11, 16)); };
+    var alnum = function (s) { return String(s == null ? "" : s).toLowerCase().replace(/[^a-z0-9]/g, ""); }, words = function (L) { return (L || []).map(alnum).filter(Boolean); };
+    var wait = function () { return new Promise(function (r) { setTimeout(r, 0); }); };
+
+    // ---------- number → number table (IMEI → its place), much smaller and faster than a Map
+    function Table(n) { var cap = 1024; while (cap < n * 2.2) cap *= 2; var K = new Float64Array(cap), V = new Int32Array(cap), m = cap - 1, h = function (v) { var hi = Math.floor(v / 4294967296), x = Math.imul((v - hi * 4294967296) ^ Math.imul(hi, 2654435761), 1597334677); return (x ^ (x >>> 15)) & m; }; return { get: function (v) { if (!(v > 0)) return 0; var i = h(v), k; while ((k = K[i])) { if (k === v) return V[i]; i = (i + 1) & m; } return 0; }, set: function (v, g) { var i = h(v); while (K[i] && K[i] !== v) i = (i + 1) & m; K[i] = v; V[i] = g; } }; }
+    var spanF = function (p, at) { var t = dOf((at / 1000) + 19800 - 946684800), m = /^last(\d+)$/.exec(p || ""), s = dTxt(t), y = +s.slice(0, 4), mo = +s.slice(5, 7), z = function (n) { return ("0" + n).slice(-2); }, wd = ((t + 5) % 7 + 7) % 7; if (m) return [t + 1 - m[1], t]; if (p === "yesterday") return [t - 1, t - 1]; if (p === "thisweek") return [t - wd, t]; if (p === "lastweek") return [t - wd - 7, t - wd - 1]; if (p === "thismonth") return [dS(s.slice(0, 8) + "01"), t]; if (p === "lastmonth") return [dS(mo === 1 ? y - 1 + "-12-01" : y + "-" + z(mo - 1) + "-01"), dS(s.slice(0, 8) + "01") - 1]; if (p === "thisyear") return [dS(y + "-01-01"), t]; return [t, t]; };
+
+    // days on which a source should have rows but has none (in an uploaded file also: far fewer than the days around them). Rows are missing there, so its silence proves nothing for these days
+    function holeDays(cnt, a, b, at, up) {
+      var o = {}, d, n, m, nz = 0, f0 = null, med = function (p, q) { var L = []; for (var x = p; x <= q; x++) if (x !== d && x >= a && x <= b && x < at) L.push(cnt[x] || 0); L.sort(function (u, v) { return u - v; }); return L.length >= 3 ? L[Math.floor(L.length / 2)] : 0; }; if (a == null || b == null || !(b >= a) || b - a > 4000) return o; for (d = a; d <= b; d++) if (cnt[d] > 0) { nz++; if (f0 == null) f0 = d; } if (nz < 3) return o;
+      for (d = a; d <= b && d < at; d++) {
+        n = cnt[d] || 0; m = med(d - 7, d + 7);   // the usual number of rows around this day. A gap goes on until the next row; days before the very first row are the time before an API was used, unless there are only a few of them
+        if (n === 0 ? (d > f0 ? m >= 15 || o[d - 1] : f0 - a <= 3 && med(f0, f0 + 7) >= 15) : up && m >= 30 && n < m * (d === a || d === b ? 0.5 : 0.1)) o[d] = 1;
+      }
+      return o;
+    }
+    // an uploaded file with exactly 10,000 / 50,000 / 65,535 … rows was probably cut by the export
+    function cutAt(n) { return n >= 1000 && (n % 10000 === 0 || [1000, 2000, 3000, 5000, 15000, 65534, 65535, 65536, 1048574, 1048575, 1048576].indexOf(n) >= 0); }
+    // ---------- what a log read can prove: period, partners, kinds of calls, complete or not
+    function logCover(L, i, cfg) {
+      var f = L.f || {}, us = String(f.username || f.company || "").split(/[,;\n]+/).map(function (x) { return x.trim(); }).filter(Boolean), ap = String(f.method || f.api || "").split(/[,;\n]+/).map(function (x) { return x.trim(); }).filter(Boolean), ims = (f.imeis || []).map(Number).filter(function (x) { return x > 0; }), at = L.at ? Math.floor(L.at / 1000) + 19800 - 946684800 : 0;
+      var b = f.to ? (/\d[ T]\d/.test(f.to) ? LOGX.secs(f.to) : LOGX.secs(f.to) + DAY - 1) : 0; if (at && b > at) b = at;
+      return { i: i, gen: L.src === "old" ? 0 : 1, nm: L.name || "", a: f.from ? LOGX.secs(f.from) : 0, b: b, at: at, us: us.length ? us : null, blk: !ap.length || ap.some(function (x) { return pfRole(x) === 2; }), rel: !ap.length || ap.some(function (x) { return pfRole(x) === 3; }), some: ap.length ? 1 : 0, ims: ims.length ? new Set(ims) : null, up: !f.from && !f.to, bad: L.bad ? 1 : 0, rows: 0, matched: 0, lo: 0, hi: 0, day: null, hole: {}, keys: {} };
+    }
+    // ---------- what a report can prove
+    function repCover(P, i, alias) {
+      var m = P.meta || {}, f = m.f || {}, at = Math.floor((m.at || Date.now()) / 1000) + 19800 - 946684800, o = { i: i, kind: P.kind === "reg" ? 1 : 0, id: P.id, nm: P.name, at: at, n: m.n || 0, a: null, b: null, fins: null, sts: null, ims: null, pos: "", up: 0, span: m.span || null }, W = [];
+      var lim = function (k, t) { if (f[k] && [].concat(f[k]).filter(Boolean).length) W.push(t); };
+      if (P.pos || m.posT) W.push(P.pos || m.posT); else if (m.trunc) W.push("it was cut at the limit"); if (m.lack && m.lack.length) W.push("some days or pages are missing"); if (m.st === "stopped") W.push("the reading was stopped");
+      if (o.kind) { lim("dealer", "only one dealer"); lim("model", "only one model"); lim("fin2", "a filter on Finance Company 02"); lim("fin3", "a filter on Finance Company 03"); lim("from2", "a filter on Registration Date 02"); lim("from3", "a filter on Registration Date 03"); if (f.from) o.a = dS(f.from); if (f.to) o.b = dS(f.to); if (words(f.fin1).length) o.fins = {}, [].concat(f.fin1).forEach(function (x) { o.fins[pfPKey(x, alias)] = 1; }); }
+      else { lim("ageing", "only some ageing groups"); lim("late", "only late or not late activations"); lim("pre", "only some pre-activations"); lim("channel", "only some channels"); lim("agent", "only some agents"); lim("product", "only some products"); if (f.period) { var sp = f.period.p ? spanF(f.period.p, m.at || Date.now()) : [f.period.a ? dS(f.period.a) : null, f.period.b ? dS(f.period.b) : null]; o.a = sp[0]; o.b = sp[1]; } else if (f.from || f.to) { o.a = f.from ? dS(f.from) : null; o.b = f.to ? dS(f.to) : null; } if (words(f.finance).length) o.fins = {}, [].concat(f.finance).forEach(function (x) { o.fins[pfPKey(x, alias)] = 1; }); }
+      if (words(f.company).length) o.sts = [].concat(f.company).map(function (x) { return STC.of(x); });
+      var ims = (f.imeis || f.codes || []).map(Number).filter(function (x) { return x > 0; }); if (ims.length) o.ims = new Set(ims); else if (f.nim || (f.imeis || f.codes || []).length) W.push("only a list of IMEIs");
+      if (m.src === "file") {   // an uploaded export: its filters aren't known, so only what it visibly holds counts
+        o.up = 1; if (cutAt(o.n)) { W.push("it holds exactly " + o.n.toLocaleString("en-IN") + " rows, so the export was probably cut there"); } if (m.span) { o.a = dS(m.span[0]); o.b = dS(m.span[1]); } var F = {}, n = 0; (m.fins || []).forEach(function (x) { var k = pfPKey(x[0], alias); if (k && !F[k]) { F[k] = 1; n++; } }); if (n && n <= 4) o.fins = F; var S = {}; (m.ec || []).forEach(function (x) { var k = STC.of(x[0]); if (k) S[k] = 1; }); if (Object.keys(S).length && Object.keys(S).length < 15) o.sts = Object.keys(S);
+      }
+      if (o.b != null && o.b > dOf(at)) o.b = dOf(at); o.pos = W.join(", "); return o;
+    }
+
+    async function build(INP, prog) {
+      var cfg = Object.assign({ oldDays: 60, cover: 1, actDays: 30, look: 15, gen: "auto", box: 5, tolR: 5, tolP: 1, alias: {} }, INP.cfg || {}), say = async function (t, p) { if (prog) prog(t, p); await wait(); };
+      var parts = INP.parts, N = 0, r, g, i, j, k, x, e, b; parts.forEach(function (P) { P.off = N; N += P.part.n; });
+      var R = { N: N, parts: parts, cfg: cfg, rv: PF_RV }, D = R.dict = { partner: [""], state: [""], dealer: [""], model: [""], dname: [""], scheme: [""], bank: [""] }, DM = {}, XK = {}; parts.forEach(function (P) { Object.keys(P.part.D).forEach(function (q) { if (q.slice(0, 2) === "x:" && P.part.D[q]) { XK[q] = 1; if (!D[q]) D[q] = [""]; } }); }); Object.keys(D).forEach(function (q) { DM[q] = new Map([["", 0]]); });
+      var gcode = function (q, s) { var m = DM[q], c = m.get(s); if (c === undefined) { c = D[q].length; D[q].push(s); m.set(s, c); } return c; };
+      // ================= 1. one list of lines over every file
+      var IM = new Float64Array(N), SACT = new Int32Array(N), HASA = new Uint8Array(N), MON = new Int32Array(N), TDY = new Int32Array(N), PAR = new Uint16Array(N), STA = new Uint16Array(N), DLR = new Uint32Array(N), MOD = new Uint16Array(N), TOT = new Float64Array(N), DNM = new Uint32Array(N), BAD = new Uint8Array(N), SER = R.SER = {}, SHN = new Uint16Array(N), XC = R.XC = {}, nSh = 0, TW0 = null; ["scheme", "bank"].concat(Object.keys(XK)).forEach(function (q) { if (parts.some(function (P) { return P.part.D[q]; })) XC[q] = new Uint32Array(N); });
+      var stCol = !parts.some(function (P) { return P.part.D.state; }) && XC["x:company"] ? "x:company" : "";
+      R.SH = []; parts.forEach(function (P) {
+        var p = P.part, o = P.off, re = {}, Nn = p.N; Object.keys(D).forEach(function (q) { if (p.D[q]) re[q] = p.dict[q].map(function (s) { return gcode(q, s); }); }); Object.keys(p.ser || {}).forEach(function (q) { SER[q] = p.ser[q]; }); if (p.im2 && !TW0) TW0 = new Float64Array(N);
+        var pOf = P.sheets.map(function (s) { return s.par ? gcode("partner", s.par) : 0; }), cs = ["sub", "cb", "mf", "pf", "isv", "icb"].map(function (q) { return Nn[q]; }).filter(Boolean), tot = Nn.tot, reb = Nn.reb, sh0 = nSh; P.sheets.forEach(function (s) { R.SH.push({ f: P.name, s: s.name, M: s.M, head: s.head }); nSh++; });
         for (var i = 0; i < p.n; i++) {
-          var r = o + i; IM[r] = p.im[i]; BAD[r] = p.bad[i]; var shM = P.sheets[p.sh[i]] && P.sheets[p.sh[i]].M; if (p.act && shM && shM.act != null) { HASA[r] = 1; ACT[r] = p.act[i]; } MON[r] = p.mon[i] || (P.sheets[p.sh[i]] && P.sheets[p.sh[i]].mon) || 0;
-          PAR[r] = p.D.partner ? re.partner[p.D.partner[i]] : 0; STA[r] = p.D.state ? re.state[p.D.state[i]] : 0; DLR[r] = p.D.dealer ? re.dealer[p.D.dealer[i]] : 0; MOD[r] = p.D.model ? re.model[p.D.model[i]] : 0; DNM[r] = p.D.dname ? re.dname[p.D.dname[i]] : 0;
-          var t = tot ? tot[i] : NaN; if (isNaN(t)) { t = 0; for (var k = 0; k < cs.length; k++) { var v = cs[k][i]; if (!isNaN(v)) t += v; } if (reb && !isNaN(reb[i])) t -= reb[i]; } TOT[r] = t;
+          var r = o + i, S = P.sheets[p.sh[i]] || {}, M = S.M || {}; IM[r] = p.im[i]; BAD[r] = p.bad[i]; SHN[r] = sh0 + p.sh[i]; if (TW0 && p.im2) TW0[r] = p.im2[i]; if (M.act != null) { HASA[r] = 1; SACT[r] = p.act[i]; } MON[r] = p.mon[i] || S.mon || 0; if (M.date != null && p.day && p.day[i] > 0) TDY[r] = p.day[i] - D0;
+          PAR[r] = p.D.partner ? re.partner[p.D.partner[i]] : 0; if (!PAR[r]) PAR[r] = pOf[p.sh[i]] || 0; STA[r] = p.D.state ? re.state[p.D.state[i]] : 0; if (stCol && p.D[stCol]) STA[r] = gcode("state", p.dict[stCol][p.D[stCol][i]]); DLR[r] = p.D.dealer ? re.dealer[p.D.dealer[i]] : 0; MOD[r] = p.D.model ? re.model[p.D.model[i]] : 0; DNM[r] = p.D.dname ? re.dname[p.D.dname[i]] : 0;
+          for (var q in XC) if (p.D[q]) XC[q][r] = re[q][p.D[q][i]];
+          var t = tot ? tot[i] : NaN; if (isNaN(t)) { t = 0; for (var k = 0; k < cs.length; k++) { var v = cs[k][i]; if (!isNaN(v)) t += v; } if (reb && !isNaN(reb[i])) t -= Math.abs(reb[i]); } TOT[r] = t;
         }
       });
-      R.IM = IM; R.ACT = ACT; R.HASA = HASA; R.MON = MON; R.PAR = PAR; R.STA = STA; R.DLR = DLR; R.MOD = MOD; R.TOT = TOT; R.DNM = DNM; R.BAD = BAD;
-      R.at = function (r) { for (var j = parts.length - 1; j >= 0; j--) if (r >= parts[j].off) return [parts[j], r - parts[j].off]; return null; };
-      R.num = function (k, r) { var a = R.at(r), x = a[0].part.N[k]; return x ? x[a[1]] : NaN; };
-      // ---- 2. IMEIs: sorted list, every row gets its IMEI number g (1…K)
-      var V = new Float64Array(N), nv = 0; for (var r = 0; r < N; r++) if (IM[r] > 0) V[nv++] = IM[r];
-      V = V.subarray(0, nv).sort(); var U = new Float64Array(nv + 1), K = 1; for (r = 0; r < nv; r++) if (r === 0 || V[r] !== V[r - 1]) U[K++] = V[r]; U = U.subarray(0, K); V = null;
-      var find = function (v) { var lo = 1, hi = K - 1; while (lo <= hi) { var m = (lo + hi) >> 1, x = U[m]; if (x === v) return m; if (x < v) lo = m + 1; else hi = m - 1; } return 0; };
-      var G = new Uint32Array(N); for (r = 0; r < N; r++) if (IM[r] > 0) G[r] = find(IM[r]);
-      R.U = U; R.K = K; R.G = G; R.find = find;
-      // claims of each IMEI, oldest month first
-      var COFF = new Uint32Array(K + 1); for (r = 0; r < N; r++) COFF[G[r] + 1]++; for (var g = 0; g < K; g++) COFF[g + 1] += COFF[g];
-      var pos = COFF.slice(0, K), CORD = new Uint32Array(N); for (r = 0; r < N; r++) CORD[pos[G[r]]++] = r; pos = null;
-      var cmpC = function (a, b) { return MON[a] - MON[b] || a - b; }, x, y, z; for (g = 1; g < K; g++) { var a0 = COFF[g], a1 = COFF[g + 1]; if (a1 - a0 > 24) CORD.set(Array.prototype.slice.call(CORD.subarray(a0, a1)).sort(cmpC), a0); else if (a1 - a0 > 1) for (x = a0 + 1; x < a1; x++) { y = CORD[x]; z = x - 1; while (z >= a0 && cmpC(CORD[z], y) > 0) { CORD[z + 1] = CORD[z]; z--; } CORD[z + 1] = y; } }
-      R.COFF = COFF; R.CORD = CORD;
-      if (prog) prog("Matching the API logs…");
-      // ---- 3. log events of the claimed IMEIs (other IMEIs are only counted)
-      var LP = R.lp = [""], LPM = new Map([["", 0]]), LS = R.ls = [""], LSM = new Map([["", 0]]), lcode = function (s) { s = String(s || ""); var c = LPM.get(s); if (c === undefined) { c = LP.length; LP.push(s); LPM.set(s, c); } return c; }, scode = function (s) { s = String(s || ""); var c = LSM.get(s); if (c === undefined) { c = LS.length; LS.push(s); LSM.set(s, c); } return c; };
-      var cap = 1 << 16, EG = new Uint32Array(cap), ET = new Uint32Array(cap), EK = new Uint8Array(cap), EP = new Uint16Array(cap), EM = new Uint32Array(cap), ED = new Uint32Array(cap), ES = new Float64Array(cap), EA = new Uint16Array(cap), ne = 0;
-      var grow = function () { cap *= 2; var re = function (a) { var b = new a.constructor(cap); b.set(a); return b; }; EG = re(EG); ET = re(ET); EK = re(EK); EP = re(EP); EM = re(EM); ED = re(ED); ES = re(ES); EA = re(EA); };
-      // kind: 1 query · 2 block · 3 release (+8 = not an EMI call: trade-in or service-protection APIs, or a non-EMI partner such as Garantie, Cashify, Yaantra, Servify)
-      var NONE = (cfg.nonEmi && cfg.nonEmi.length ? cfg.nonEmi : PF_NONEMI).map(function (w) { return String(w).toLowerCase().replace(/[^a-z0-9]/g, ""); }).filter(Boolean);
-      var KC = new Map(), kindOf = function (api) { var k = KC.get(api); if (k === undefined) { var an = apiOf(api), q = lgKind({ api: api, apiN: an }); k = q.t === 3 ? 3 : q.t === 2 ? 2 : q.t === 1 ? 1 : 0; if (k && /^process(tradein|tradeinretail|serviceprotection)$/i.test(an)) k |= 8; KC.set(api, k); } return k; };
-      var LNC = [], lnon = R.lnon = function (p) { var v = LNC[p]; if (v === undefined) { var nm = String(LP[p] || "").toLowerCase().replace(/[^a-z0-9]/g, ""); v = LNC[p] = nm && NONE.some(function (w) { return nm.indexOf(w) >= 0; }) ? 1 : 0; } return v; };
-      var LA = R.la = [""], LAM = new Map([["", 0]]), acode = function (s) { s = String(s || ""); var c = LAM.get(s); if (c === undefined) { c = LA.length; LA.push(s); LAM.set(s, c); } return c; };
-      var DAYC = R.logDays = new Map(), LOGN = { rows: 0, matched: 0, other: 0, srcs: [] }, tmin = 0, tmax = 0, dayAdd = function (t) { if (!t) return; var d = Math.floor(t / 86400); DAYC.set(d, (DAYC.get(d) || 0) + 1); if (!tmin || t < tmin) tmin = t; if (t > tmax) tmax = t; };
-      // seq: the order of calls inside the same second — vivo's lists come newest first, so there a later row is an older call
-      var push = function (gg, t, kind, ok, p, m, d, seq, a) { if (ne >= cap) grow(); EG[ne] = gg; ET[ne] = t; EK[ne] = kind | (ok ? 4 : 0) | (lnon(p) ? 8 : 0); EP[ne] = p; EM[ne] = m; ED[ne] = d; ES[ne] = seq; EA[ne] = a; ne++; };
-      var srcN = 0, descOf = function (n, tAt) { var up = 0, dn = 0, st = Math.max(1, Math.floor(n / 20000)); for (var i = st; i < n; i += st) { var a = tAt(i - st), b = tAt(i); if (a && b) { if (b > a) up++; else if (b < a) dn++; } } return dn > up; };
-      (INP.logs || []).forEach(function (L) {
-        var n0 = ne, rows = 0;
+      R.IM = IM; R.HASA = HASA; R.MON = MON; R.TDY = TDY; R.PAR = PAR; R.STA = STA; R.DLR = DLR; R.MOD = MOD; R.TOT = TOT; R.DNM = DNM; R.BAD = BAD; R.SHN = SHN; R.hasAmt = TOT.some(function (v) { return v; }) ? 1 : 0;
+      getters(R);
+      // ================= 2. IMEIs: a sorted list, every line gets the number g of its IMEI (1…K)
+      var V = new Float64Array(N), nv = 0; for (r = 0; r < N; r++) if (IM[r] > 0) V[nv++] = IM[r];
+      V = V.subarray(0, nv).sort(); var U = new Float64Array(nv + 1), K = 1; for (r = 0; r < nv; r++) if (r === 0 || V[r] !== V[r - 1]) U[K++] = V[r]; U = U.slice(0, K); V = null;
+      var HT = Table(K * 2); for (g = 1; g < K; g++) HT.set(U[g], g); var find = function (v) { var q = HT.get(v); return q > 0 ? q : 0; };
+      var G = new Uint32Array(N); for (r = 0; r < N; r++) if (IM[r] > 0) G[r] = find(IM[r]); R.U = U; R.K = K; R.G = G;
+      var COFF = new Uint32Array(K + 1); for (r = 0; r < N; r++) COFF[G[r] + 1]++; for (g = 0; g < K; g++) COFF[g + 1] += COFF[g];
+      var pos = COFF.slice(0, K), CORD = new Uint32Array(N), cmpC = function (a, b) { return MON[a] - MON[b] || (TDY[a] && TDY[b] ? TDY[a] - TDY[b] : 0) || a - b; }; for (r = 0; r < N; r++) CORD[pos[G[r]]++] = r; pos = null; sortIn(CORD, COFF, K, cmpC); R.COFF = COFF; R.CORD = CORD;
+
+      // ================= 3. the two reports of vivo: the rows of the paid IMEIs, with IMEI 1 ↔ IMEI 2
+      var LP = R.lp = [""], LPM = new Map([["", 0]]), LS = R.ls = [""], LSM = new Map([["", 0]]), LA = R.la = [""], LAM = new Map([["", 0]]), coder = function (L, M) { return function (s) { s = String(s == null ? "" : s); var c = M.get(s); if (c === undefined) { c = L.length; L.push(s); M.set(s, c); } return c; }; }, lcode = coder(LP, LPM), scode = coder(LS, LSM), acode = coder(LA, LAM);
+      var REPS = INP.reps || [], RC = R.RS = [], MATE = R.MATE = new Uint32Array(K), TWN = R.TWN = new Float64Array(K), rb = { g: [], s: [], q: [] }, nr = 0, xr = Object.keys(XK).map(function (q) { var w = q.slice(2); return [q, ["^[^a-z0-9]*" + w.split("").join("[^a-z0-9]*") + "[^a-z0-9]*$"], /date$|time$/.test(w) ? "t" : /amount$|price$|value$|cost$/.test(w) ? "n" : "s"]; });
+      var twin = function (g, o) { if (!(o > 0) || o === U[g]) return; if (!TWN[g]) TWN[g] = o; var h = find(o); if (h && h !== g) { if (!MATE[g]) MATE[g] = h; if (!MATE[h]) { MATE[h] = g; if (!TWN[h]) TWN[h] = U[g]; } } };
+      if (TW0) for (r = 0; r < N; r++) if (G[r] && TW0[r] > 0) twin(G[r], TW0[r]);
+      for (i = 0; i < REPS.length; i++) {
+        var P = REPS[i], kd = P.kind === "reg" ? "reg" : "emi"; await say("Looking for " + (K - 1).toLocaleString("en-IN") + " IMEIs in " + P.name + "…", 0.05 + 0.3 * i / REPS.length);
+        var mr = await P.match(U.slice(1), PF_RCOL[kd].concat(xr), PF_RBY[kd], PF_RSUM[kd], function (z) { if (prog) prog("Looking for the IMEIs in " + P.name + "…", 0.05 + 0.3 * (i + z) / REPS.length); });
+        var S = repCover(P, i, cfg.alias); S.m = { n: mr.n, c: mr.c, h: mr.h }; S.rows = mr.tot; S.found = mr.n; S.lost = mr.lost || 0; if (S.lost) S.pos = (S.pos ? S.pos + ", " : "") + "some rows are missing on this device"; Object.keys(S.m.c).forEach(function (q) { var c = S.m.c[q]; if (c.t === "n") c.a = Float32Array.from(c.a); }); S.by = { dim: mr.dim, by: mr.by, sum: PF_RSUM[kd].map(function (z) { return z[0]; }) }; S.cnt = {}; (mr.days || []).forEach(function (q) { S.cnt[q[0]] = q[1]; }); if (S.a == null && mr.lo != null) S.a = mr.lo; if (S.b == null && mr.hi != null) S.b = Math.max(mr.hi, S.up ? -1e9 : dOf(S.at)); S.hole = S.ims ? {} : holeDays(S.cnt, S.a, S.b, dOf(S.at), S.up); RC.push(S);
+        var g1 = new Uint32Array(mr.n); for (j = 0; j < mr.n; j++) { g = g1[j] = mr.g[j] + 1; twin(g, mr.im[j] === U[g] ? mr.im2[j] : mr.im[j]); } S.g1 = g1; S.m2 = null; nr += mr.n; if (mr.im2 && mr.n) { var ex = []; for (j = 0; j < mr.n; j++) { if (mr.im[j] === U[g1[j]] && mr.im2[j] > 0) { g = find(mr.im2[j]); if (g && g !== g1[j]) ex.push(j, g); } } S.m2 = ex; nr += ex.length / 2; }
+      }
+      var RG = new Uint32Array(nr), RSx = new Uint8Array(nr), RQ = new Uint32Array(nr), RT = new Int32Array(nr), RP = new Uint16Array(nr), RA = new Int32Array(nr), n2 = 0, NUL = -2147483648;
+      RC.forEach(function (S, si) {
+        var c = S.m.c, vd = c.vd && c.vd.a, vt = c.vt && c.vt.a, fn = c.fin, fc = fn ? fn.d.map(lcode) : null, pr = c.prt ? c.prt.d : null, ac = c.act && c.act.a, add = function (q, g) { var t = vd && vd[q] !== NUL ? vd[q] : 0; if (vt && vt[q] !== NUL && vt[q] > DAY * 3650 && (!t || dOf(vt[q]) === dOf(t))) t = vt[q]; RG[n2] = g; RSx[n2] = si; RQ[n2] = q; RT[n2] = t; RP[n2] = fc ? fc[fn.ix[q]] : 0; RA[n2] = ac ? (ac[q] === NUL ? -1 : dOf(ac[q])) : -2; n2++; };
+        for (var q = 0; q < S.m.n; q++) add(q, S.g1[q]); if (S.m2) for (q = 0; q < S.m2.length; q += 2) add(S.m2[q], S.m2[q + 1]); delete S.g1; delete S.m2;
+      });
+      var ROFF = new Uint32Array(K + 1), RORD = new Uint32Array(nr); for (e = 0; e < nr; e++) ROFF[RG[e] + 1]++; for (g = 0; g < K; g++) ROFF[g + 1] += ROFF[g]; pos = ROFF.slice(0, K); for (e = 0; e < nr; e++) RORD[pos[RG[e]]++] = e; pos = null;
+      R.W = { n: nr, S: RSx, Q: RQ, T: RT, P: RP, A: RA, O: RORD, OFF: ROFF };
+      for (g = 1; g < K; g++) if (TWN[g] && !find(TWN[g])) HT.set(TWN[g], -g);   // a call on the phone's other IMEI belongs to it too
+
+      // ================= 4. the API calls of these phones
+      await say("Matching the API logs…", 0.38);
+      var NONE = words(cfg.nonEmi && cfg.nonEmi.length ? cfg.nonEmi : PF_NONEMI), OWN = words(cfg.own && cfg.own.length ? cfg.own : PF_VIVO), ownRx = function (w) { return OWN.some(function (o) { return o === "emi" ? w === "emi" || w === "emitest" : o === "vivo" ? /^vivo(india|bi|ho|it|admin|test)?$/.test(w) : w.indexOf(o) === 0; }); };
+      var LNC = [], lkind = function (p) { var v = LNC[p]; if (v === undefined) { var w = alnum(LP[p]); v = LNC[p] = !w ? 0 : NONE.some(function (z) { return w.indexOf(z) >= 0; }) ? 1 : ownRx(w) ? 2 : 0; } return v; };   // 0 an EMI partner · 1 not an EMI partner · 2 vivo's own account
+      var cap = 1 << 16, EG = new Uint32Array(cap), ET = new Uint32Array(cap), EK = new Uint8Array(cap), EP = new Uint16Array(cap), EM = new Uint32Array(cap), ED = new Uint32Array(cap), ES = new Float64Array(cap), EA = new Uint16Array(cap), EB = new Uint8Array(cap), ne = 0;
+      var grow = function () { cap *= 2; var re = function (a) { var b = new a.constructor(cap); b.set(a); return b; }; EG = re(EG); ET = re(ET); EK = re(EK); EP = re(EP); EM = re(EM); ED = re(ED); ES = re(ES); EA = re(EA); EB = re(EB); };
+      var push = function (gg, t, kind, p, m, d, seq, a, src) { if (ne >= cap) grow(); EG[ne] = gg; ET[ne] = t; EK[ne] = kind; EP[ne] = p; EM[ne] = m; ED[ne] = d; ES[ne] = seq; EA[ne] = a; EB[ne] = src; ne++; };
+      var hit = function (im, t, kind, p, m, d, seq, a, src) { var q = HT.get(im); if (!q) return 0; if (q > 0) { push(q, t, kind, p, m, d, seq, a, src); if (MATE[q]) push(MATE[q], t, kind | 16, p, m, d, seq, a, src); } else push(-q, t, kind | 16, p, m, d, seq, a, src); return 1; };
+      // the order of calls inside one second: vivo's lists come newest first, so there a later row is an older call
+      var descOf = function (n, tAt) { var up = 0, dn = 0, st = Math.max(1, Math.floor(n / 20000)); for (var i = st; i < n; i += st) { var a = tAt(i - st), b = tAt(i); if (a && b) { if (b > a) up++; else if (b < a) dn++; } } return dn > up; };
+      var LOGS = INP.logs || [], LC = R.LC = LOGS.map(function (L, i) { return logCover(L, i, cfg); }), LOGN = R.LOGN = { rows: 0, matched: 0, srcs: [], tmin: 0, tmax: 0 }, PD = [new Map(), new Map()], KS = [""], KM = new Map([["", 0]]), kcode = coder(KS, KM), lk1 = [], lk2 = [], key1 = function (p) { if (lk1[p] === undefined) { lk1[p] = kcode(pfPKey(LP[p], cfg.alias)); var b = pfPKey2(LP[p]); lk2[p] = b && !(cfg.alias || {})[LP[p].toLowerCase()] ? kcode(b) : 0; } return lk1[p]; };
+      for (var li = 0; li < LOGS.length; li++) {
+        var L = LOGS[li], C = LC[li], n0 = ne, so = (li + 1) * 1e8, n, lo = 0, hi = 0, t, kn, ok, dy, tb = new Map(), cnt = function (d, p, k) { var c = tb.get(d); if (!c) tb.set(d, c = new Map()); c.set(0, (c.get(0) || 0) + 1); if (k === 6 && lkind(p) === 0) { c = c.get("b") || (c.set("b", new Map()), c.get("b")); c.set(p, (c.get(p) || 0) + 1); } };
         if (L.X) {
-          var X = L.X, n = X.n, ak = X.N.a.map(function (a) { return kindOf(a); }), aa = X.N.a.map(acode), pk = X.N.p.map(lcode), mk = X.N.m.map(scode), dk = X.N.d.map(scode), dsc = descOf(n, function (i) { return X.t[i]; }), so = ++srcN * 1e8;
-          for (var i = 0; i < n; i++) { rows++; var t = X.t[i]; dayAdd(t); var im = X.im[i]; if (!im) { var sv = X.imei(i); im = /^\d{14,17}$/.test(sv) ? +sv : 0; } var gg = im ? find(im) : 0; if (!gg) continue; var kd = ak[X.a[i]]; if (!kd) continue; push(gg, t, kd, X.st[i] === 0, pk[X.p[i]], mk[X.m[i]], dk[X.d[i]], so + (dsc ? n - i : i), aa[X.a[i]]); }
+          var X = L.X, rl = X.N.a.map(pfRole), aa = X.N.a.map(acode), pk = X.N.p.map(lcode), mk = X.N.m.map(scode), dk = X.N.d.map(scode), dsc; n = X.n; dsc = descOf(n, function (i) { return X.t[i]; }); pk.forEach(function (p) { C.keys[key1(p)] = 1; });
+          for (i = 0; i < n; i++) {
+            t = X.t[i]; kn = rl[X.a[i]]; ok = X.st[i]; var p = pk[X.p[i]], lk = lkind(p); if (t) { if (!lo || t < lo) lo = t; if (t > hi) hi = t; cnt(dOf(t), p, kn === 2 && ok === 0 ? 6 : 0); } if (!kn) continue; var im = X.im[i]; if (!im) { var sv = X.imei(i); im = /^\d{14,17}$/.test(sv) ? +sv : PF_SER(sv); if (!im) continue; }
+            hit(im, t, (kn & 3) | (ok === 0 ? 4 : 0) | (kn & 8 || lk === 1 ? 8 : 0) | (ok === 2 ? 32 : 0) | (lk === 2 ? 64 : 0), p, mk[X.m[i]], dk[X.d[i]], so + (dsc ? n - i : i), aa[X.a[i]], li); if (i % 400000 === 399999) await say("Matching the API logs…", 0.38 + 0.17 * (li + i / n) / LOGS.length);
+          }
         } else {
-          var RC2 = L.recs || [], nR = RC2.length, dR = descOf(nR, function (i) { var x = RC2[i]; return x.ts || LOGX.secs(x.time); }), sR = ++srcN * 1e8;
-          RC2.forEach(function (x, i) { rows++; var t = x.ts || LOGX.secs(x.time); dayAdd(t); var s = String(x.imei || "").trim(), gg = /^\d{14,17}$/.test(s) ? find(+s) : 0; if (!gg) return; var kd = kindOf(x.api); if (!kd) return; push(gg, t, kd, x.st === "ok", lcode(x.partner), scode(x.model), scode(x.dealer), sR + (dR ? nR - i : i), acode(x.api)); });
+          var RC2 = L.recs || [], dR; n = RC2.length; dR = descOf(n, function (i) { var x = RC2[i]; return x.ts || LOGX.secs(x.time); });
+          for (i = 0; i < n; i++) { x = RC2[i]; t = x.ts || LOGX.secs(x.time); kn = pfRole(x.api); p = lcode(x.partner); C.keys[key1(p)] = 1; lk = lkind(p); ok = x.st === "ok" ? 0 : x.st === "fail" ? 1 : 2; if (t) { if (!lo || t < lo) lo = t; if (t > hi) hi = t; cnt(dOf(t), p, kn === 2 && ok === 0 ? 6 : 0); } if (!kn) continue; var s0 = String(x.imei || "").trim(); im = /^\d{14,17}$/.test(s0) ? +s0 : PF_SER(s0); if (!im) continue; hit(im, t, (kn & 3) | (ok === 0 ? 4 : 0) | (kn & 8 || lk === 1 ? 8 : 0) | (ok === 2 ? 32 : 0) | (lk === 2 ? 64 : 0), p, scode(x.model), scode(x.dealer), so + (dR ? n - i : i), acode(x.api), li); }
         }
-        LOGN.rows += rows; LOGN.matched += ne - n0; LOGN.srcs.push({ src: L.src, name: L.name || "", rows: rows, matched: ne - n0 });
-      });
-      LOGN.tmin = tmin; LOGN.tmax = tmax; R.LOGN = LOGN; R.hasLogs = LOGN.rows > 0;
-      // events of each IMEI, oldest first; the same call read twice (two overlapping reads) is kept once
-      var EOFF = new Uint32Array(K + 1); for (var e = 0; e < ne; e++) EOFF[EG[e] + 1]++; for (g = 0; g < K; g++) EOFF[g + 1] += EOFF[g];
-      var ep = EOFF.slice(0, K), EO = new Uint32Array(ne); for (e = 0; e < ne; e++) EO[ep[EG[e]]++] = e; ep = null;
-      var cmpE = function (a, b) { return ET[a] - ET[b] || ES[a] - ES[b]; };
-      for (g = 1; g < K; g++) { var b0 = EOFF[g], b1 = EOFF[g + 1]; if (b1 - b0 > 1) { if (b1 - b0 > 24) { var sl = Array.prototype.slice.call(EO.subarray(b0, b1)).sort(cmpE); EO.set(sl, b0); } else for (x = b0 + 1; x < b1; x++) { y = EO[x]; z = x - 1; while (z >= b0 && cmpE(EO[z], y) > 0) { EO[z + 1] = EO[z]; z--; } EO[z + 1] = y; } } }
-      R.E = { G: EG, T: ET, K: EK, P: EP, M: EM, D: ED, A: EA, O: EO, OFF: EOFF, n: ne };
-      // month coverage of the logs: days of the month with at least one log row
-      var covC = new Map(); R.cover = function (m) { if (!m || !R.hasLogs) return R.hasLogs ? 1 : 0; var c = covC.get(m); if (c != null) return c; var a = Math.floor(MS(m) / 86400) - 7, b = Math.floor(MS(pfNextMon(m)) / 86400), h = 0; for (var d = a; d < b; d++) if (DAYC.get(d)) h++; c = h / (b - a); covC.set(m, c); return c; };
-      // ---- 4. usual cashback / rate per partner + model + month, usual machine-fee % per partner (for the "above usual" checks)
-      if (prog) prog("Checking amounts…");
-      var MODE = function () { var M = new Map(); return { add: function (k, v) { if (isNaN(v)) return; var m = M.get(k); if (!m) M.set(k, m = new Map()); m.set(v, (m.get(v) || 0) + 1); }, get: function (k) { var m = M.get(k); if (!m) return null; var best = null, bn = 0, tot = 0; m.forEach(function (n, v) { tot += n; if (n > bn) { bn = n; best = v; } }); return { v: best, n: tot, share: bn / tot }; } }; };
-      var cbM = MODE(), rtM = MODE(), mfM = MODE(), gk = function (r) { return (PAR[r] * 70000 + MOD[r]) * 1000 + (MON[r] % 1000); };
-      parts.forEach(function (P) { var p = P.part, o = P.off, cb = p.N.cb, rt = p.N.rate, mf = p.N.mf, og = p.N.orig || p.N.txn; for (var i = 0; i < p.n; i++) { var r = o + i, k = gk(r); if (cb) cbM.add(k, Math.round(cb[i])); if (rt) rtM.add(k, Math.round(rt[i] * 1e5) / 1e5); if (mf && og && og[i] > 0) mfM.add(PAR[r], Math.round(mf[i] / og[i] * 1e4) / 1e4); } });
-      var cbC = new Map(), rtC = new Map(), mfC = new Map(), memo = function (C, M, k) { var v = C.get(k); if (v === undefined) { v = M.get(k); C.set(k, v); } return v; };
-      // ---- 5. every line
-      if (prog) prog("Checking every payout line…");
-      var FL = R.FL = new Uint32Array(N), SEV = R.SEV = new Uint8Array(N), ALAG = R.ALAG = new Int32Array(N).fill(-99999), ABK = R.ABK = new Uint8Array(N), RSK = R.RSK = new Uint8Array(N), EXC = R.EXC = new Float32Array(N), BLK = R.BLK = new Int32Array(N).fill(-1), FIN = R.FIN = new Uint8Array(K), PREV = R.PREV = new Int32Array(N).fill(-1);
-      var pkey = new Map(), PK = function (p) { var k = pkey.get(p); if (k === undefined) { k = pfPKey(D.partner[p], cfg.alias); pkey.set(p, k); } return k; }, lpk = LP.map(function (s) { return pfPKey(s, cfg.alias); }), lset = {}; lpk.forEach(function (k, i) { if (k && !lnon(i)) lset[k] = 1; });
-      R.pkMatch = function (p) { return !!lset[PK(p)]; }; R.lpk = lpk; R.lsetK = Object.keys(lset); R.lnonA = LP.map(function (_, i) { return lnon(i); });
-      var setF = function (r, k) { var b = PF_BIT[k]; FL[r] |= 1 << b; var s = PF_FLAGS[b][1]; if (s > SEV[r]) SEV[r] = s; };
-      var actF = INP.act, aFind = actF ? function (v) { var A = actF.im, lo = 0, hi = A.length - 1; while (lo <= hi) { var m = (lo + hi) >> 1; if (A[m] === v) return m; if (A[m] < v) lo = m + 1; else hi = m - 1; } return -1; } : null;
-      var anyLogs = R.hasLogs, FINL = R.FINL = new Uint8Array(N), LST = R.LST = new Int32Array(N).fill(-1), PUSE = R.PUSE = new Uint8Array(N);
-      // 🎯 final status of a payout line = the latest successful block / release on this IMEI by the SAME partner that was paid (Pine Labs payout → pinelabs / pinelabsnew calls).
-      // Calls by non-EMI partners (Garantie, Cashify, Yaantra, Servify …) and non-EMI calls (trade-in, service protection) never count. Other EMI partners' calls only tell "blocked by another partner".
-      var evOf = function (g, pp) {   // → { L: event ids used (oldest first), other: a successful block by another EMI partner, how: 1 same partner · 2 partner not found in the logs (all EMI partners used) }
-        var c = EVC.get(g); if (!c) EVC.set(g, c = {}); if (c[pp]) return c[pp];
-        var e0 = EOFF[g], e1 = EOFF[g + 1], use = pp && lset[pp], L = [], other = -1;
-        for (var x = e0; x < e1; x++) { var ev = EO[x]; if (EK[ev] & 8) continue; if (!use || lpk[EP[ev]] === pp) L.push(ev); else if ((EK[ev] & 7) === 6 && other < 0) other = ev; }
-        return (c[pp] = { L: L, other: other, how: use ? 1 : 2 });
-      };
-      var EVC = new Map();
+        // the days this read holds; a day without any row in a busy read is a hole
+        C.rows = n; if (C.up && cutAt(n)) { C.bad = 1; C.cut = n; } C.matched = ne - n0; C.lo = lo; C.hi = hi; if (!C.a) C.a = lo; if (!C.b) C.b = hi; if (C.up) { var ks = Object.keys(C.keys).filter(function (q) { return +q && !/^(garantie|cashify|yaantra|servify)/.test(KS[q]); }); if (ks.length <= 2 && n) { C.us = ks.map(function (q) { return KS[q]; }); C.usk = 1; } C.blk = C.rel = false; }
+        C.day = {}; var cs = []; tb.forEach(function (c, d) { C.day[d] = c.get(0); cs.push(c.get(0)); var b = c.get("b"); if (b) b.forEach(function (v, p) { [key1(p), lk2[p]].forEach(function (kk) { if (!kk) return; var M = PD[C.gen].get(kk); if (!M) PD[C.gen].set(kk, M = new Map()); M.set(d, Math.max(M.get(d) || 0, v)); }); }); }); cs.sort(function (a, b) { return a - b; }); C.med = cs.length ? cs[Math.floor(cs.length / 2)] : 0; if (n && !C.ims) C.hole = holeDays(C.day, dOf(C.a), dOf(C.b), C.at ? dOf(C.at) : 1e9, C.up); if (C.up && L.X) { X.N.a.forEach(function (a) { var z = pfRole(a); if (z === 2) C.blk = true; if (z === 3) C.rel = true; }); } else if (C.up) (L.recs || []).forEach(function (x) { var z = pfRole(x.api); if (z === 2) C.blk = true; if (z === 3) C.rel = true; });
+        C.usK = C.us ? C.us.map(function (u) { return C.usk ? KM.get(u) || 0 : kcode(pfPKey(u, cfg.alias)); }) : null; LOGN.rows += n; LOGN.matched += C.matched; LOGN.srcs.push({ src: L.src, name: L.name || "", rows: n, matched: C.matched }); if (lo && (!LOGN.tmin || lo < LOGN.tmin)) LOGN.tmin = lo; if (hi > LOGN.tmax) LOGN.tmax = hi; await say("Matching the API logs…", 0.38 + 0.17 * (li + 1) / LOGS.length);
+      }
+      R.hasLogs = LOGN.rows > 0; R.hasRep = RC.length > 0; for (i = 0; i < LP.length; i++) key1(i); var lnon = R.lnonA = LP.map(function (_, i) { return lkind(i); });
+      // calls of each phone, oldest first; the same call in two overlapping reads is kept once
+      var EOFF = new Uint32Array(K + 1); for (e = 0; e < ne; e++) EOFF[EG[e] + 1]++; for (g = 0; g < K; g++) EOFF[g + 1] += EOFF[g];
+      var ep = EOFF.slice(0, K), EO = new Uint32Array(ne); for (e = 0; e < ne; e++) EO[ep[EG[e]]++] = e; ep = null; sortIn(EO, EOFF, K, function (a, b) { return ET[a] - ET[b] || ES[a] - ES[b]; });
+      var w = 0, off2 = new Uint32Array(K + 1), dup = 0; for (g = 0; g < K; g++) { var w0 = w; for (x = EOFF[g]; x < EOFF[g + 1]; x++) { var ev = EO[x], same = false; if (g) for (j = w - 1; j >= w0 && ET[EO[j]] === ET[ev]; j--) { var o2 = EO[j]; if (EB[o2] !== EB[ev] && EK[o2] === EK[ev] && EP[o2] === EP[ev] && EA[o2] === EA[ev]) { same = true; break; } } if (same) { dup++; continue; } EO[w++] = ev; } off2[g + 1] = w; } EOFF = off2; EO = EO.slice(0, w); LOGN.dup = dup;
+      var cut = function (a) { return a.slice(0, ne); }; EG = null; ES = null; R.E = { T: cut(ET), K: cut(EK), P: cut(EP), M: cut(EM), D: cut(ED), A: cut(EA), O: EO, OFF: EOFF, n: ne }; ET = R.E.T; EK = R.E.K; EP = R.E.P; EM = R.E.M; ED = R.E.D; EA = R.E.A; EB = null;
+
+      // ================= 5. partners: who is paid, and under which names the sources know him
+      var PK = D.partner.map(function (s) { return kcode(pfPKey(s, cfg.alias)); }), inLog = {}, inRep = [{}, {}], inRepN = [{}, {}]; LC.forEach(function (C) { Object.keys(C.keys).forEach(function (q) { inLog[q] = 1; }); }); LP.forEach(function (_, p) { if (lnon[p]) delete inLog[lk1[p]]; }); LP.forEach(function (_, p) { if (!lnon[p] && LC.some(function (C) { return C.keys[lk1[p]]; })) { inLog[lk1[p]] = 1; if (lk2[p]) inLog[lk2[p]] = 1; } }); delete inLog[0];
+      RC.forEach(function (S) { var d = S.by.dim[1] || []; S.by.by.forEach(function (b) { var s = d[b[1]], kk = s ? kcode(pfPKey(s, cfg.alias)) : 0; if (kk && !NONE.some(function (z) { return alnum(s).indexOf(z) >= 0; })) { inRep[S.kind][kk] = 1; inRepN[S.kind][s] = (inRepN[S.kind][s] || 0) + b[3]; } }); S.finK = S.fins ? Object.keys(S.fins).map(function (q) { return kcode(q); }) : null; });
+      R.PK = PK; R.KS = KS; R.inLog = Object.keys(inLog).map(Number); R.inRep = inRep.map(function (o) { return Object.keys(o).map(Number); }); R.finNames = inRepN;
+      var rpK = LP.map(function (_, i) { return lnon[i] === 1 ? 0 : lk1[i]; });   // finance company of a report row → partner key (0 = not an EMI partner)
+      R.lk1 = lk1; R.lk2 = lk2; R.pkMatch = function (p) { return !!inLog[PK[p]]; };
+      var STC1 = D.state.map(function (s) { return STC.of(s); }), DLC = new Map(), stOf = function (r) { var c = STC1[STA[r]]; if (c) return c; var d = DLR[r]; if (!d) return ""; c = DLC.get(d); if (c === undefined) DLC.set(d, c = STC.dealer(D.dealer[d])); return c; };
+
+      // ================= 6. what the logs say about every line (the paid partner's own calls; vivo's own releases count for everybody)
+      await say("Reading the history of every phone…", 0.56);
+      var OKB = new Int32Array(N).fill(-1), LAST = new Int32Array(N).fill(-1), OTB = new Int32Array(N).fill(-1), BLK = R.BLK = new Int32Array(N).fill(-1), LBX = new Uint16Array(N), PUSE = R.PUSE = new Uint8Array(N), RELT = R.RELT = new Int32Array(N).fill(-1);
+      // LBX bits: 1 a failed block · 2 a query · 4 a block call without an answer · 8 a manual block by vivo · 16 released at the end of the payout month · 32 blocked → released → blocked again · 64 released within 7 days · 128 released (last call) · 256 first block after the month · 512 re-blocked between two payouts
       for (g = 1; g < K; g++) {
-        var c0 = COFF[g], c1 = COFF[g + 1]; EVC.clear();
-        var pmon = 0, pks = "";   // the latest earlier month paid · the partner(s) paid so far
-        for (var j = c0; j < c1; j++) {
-          r = CORD[j]; var mo = MON[r], ms = mo ? MS(mo) : 0, me = mo ? MS(pfNextMon(mo)) : 4e9, ref = me, cov = R.cover(mo), pp0 = PK(PAR[r]), EV = evOf(g, pp0), EL = EV.L, nE = EL.length, ev, kd, ok;
-          var okB = -1, lastS = 0, lastE = -1, anyFail = false, anyQ = false;
-          for (x = 0; x < nE; x++) { ev = EL[x]; kd = EK[ev] & 3; ok = EK[ev] & 4; if (kd === 1) anyQ = true; if (!ok) { if (kd === 2) anyFail = true; continue; } if (kd === 2) { if (okB < 0) okB = x; lastS = 2; lastE = ev; } else if (kd === 3) { lastS = 3; lastE = ev; } }
-          var fin = okB < 0 && EV.other >= 0 ? 6 : !nE ? 0 : okB < 0 ? (anyFail ? 4 : anyQ ? 5 : 1) : lastS === 3 ? 3 : 2;   // 0 no log · 2 blocked · 3 released · 4 block failed · 5 query only · 6 blocked only by another partner
-          FINL[r] = fin; LST[r] = lastE; PUSE[r] = EV.how; if (j === c1 - 1) FIN[g] = fin;
-          if (anyLogs) {
-            if (okB < 0) { if (EV.other >= 0) { setF(r, "OTHERP"); BLK[r] = EV.other; } else if (cov >= cfg.cover) setF(r, !nE ? "NOBLOCK" : anyFail ? "BLKFAIL" : anyQ ? "QUERY" : "NOBLOCK"); else setF(r, "NOCOVER"); }
-            else {
-              var bb = -1, st = 0, firstB = ET[EL[okB]]; for (x = 0; x < nE; x++) { ev = EL[x]; if (!(EK[ev] & 4)) continue; kd = EK[ev] & 3; if (ET[ev] >= ref) break; if (kd === 2) { bb = ev; st = 2; } else if (kd === 3) st = 3; }
-              if (bb < 0) bb = EL[okB]; BLK[r] = bb;
-              if (lastS === 3) setF(r, "RELEASED"); else if (st === 3) setF(r, "RELCLAIM");
-              if (firstB >= me) setF(r, "LATEBLK");
-              var relAfter = false; for (x = 0; x < nE; x++) { ev = EL[x]; if ((EK[ev] & 7) === 7 && ET[ev] >= ET[bb] && ET[ev] >= ms) { relAfter = true; break; } }
-              if (relAfter && lastS === 2) setF(r, "CYCLE");
-              var lb2 = -1, qrel = false; for (x = 0; x < nE; x++) { ev = EL[x]; if (!(EK[ev] & 4)) continue; if ((EK[ev] & 3) === 2) lb2 = ET[ev]; else if ((EK[ev] & 3) === 3 && lb2 >= 0 && ET[ev] - lb2 <= 7 * 86400) { qrel = true; break; } }
-              if (qrel) setF(r, "QUICKREL");
-              if (ms && ET[bb] < ms - cfg.oldDays * 86400 && !(FL[r] & (1 << PF_BIT.RELCLAIM))) setF(r, "OLDBLK");
-              var pd = pfNormDealer(D.dealer[DLR[r]]), bd = pfNormDealer(LS[ED[bb]]); if (pd && bd && pd !== bd) setF(r, "DEALER");
-              var pm = pfNormModel(D.model[MOD[r]]), bm = pfNormModel(LS[EM[bb]]); if (pm && bm && pm.indexOf(bm) < 0 && bm.indexOf(pm) < 0) setF(r, "MODEL");
-            }
+        var e0 = EOFF[g], e1 = EOFF[g + 1], c0 = COFF[g], c1 = COFF[g + 1]; if (e0 === e1) continue;
+        for (j = c0; j < c1; j++) {
+          r = CORD[j]; var pp = PK[PAR[r]], use = pp && inLog[pp], mo = MON[r], ms = mo ? MS(mo) : 0, me = mo ? MS(pfNextMon(mo)) : 4e9, okB = -1, lastE = -1, lastS = 0, bits = 0, oth = -1, othR = -1, st = 0, bb = -1, man = -1; PUSE[r] = use ? 1 : 2;
+          for (x = e0; x < e1; x++) {
+            ev = EO[x]; kd = EK[ev]; if (kd & 8) continue; t = ET[ev]; var pv = EP[ev], viv = kd & 64, own = !viv && (!use || lk1[pv] === pp || lk2[pv] === pp), kk = kd & 3;
+            if (viv) { if ((kd & 4) && kk === 2) { man = ev; bits |= 8; } else if ((kd & 4) && kk === 3) { if (lastS === 2) { lastS = 3; lastE = ev; } if (oth >= 0) { othR = oth; oth = -1; } if (st === 2 && t < me) st = 3; } continue; }
+            if (!own) { if ((kd & 4) && kk === 2) oth = ev; else if ((kd & 4) && kk === 3) { if (oth >= 0 && EP[oth] === pv) { othR = oth; oth = -1; } } continue; }
+            if (kk === 1) { bits |= 2; continue; } if (kd & 32) { if (kk === 2) bits |= 4; continue; } if (!(kd & 4)) { if (kk === 2) bits |= 1; continue; }
+            if (kk === 2) { if (okB < 0) okB = ev; lastS = 2; lastE = ev; if (t < me) { st = 2; bb = ev; } } else { lastS = 3; lastE = ev; if (t < me) st = 3; }
           }
-          // earlier claims of the same IMEI (claims are in month order: the one before is the latest earlier claim)
-          if (j > c0) {
-            var r2 = CORD[j - 1], k1 = PK(PAR[r]); PREV[r] = r2;
-            if (MON[r2] === mo) { setF(r, "DUPSAME"); if (pmon) setF(r, "DUPPREV"); } else { setF(r, "DUPPREV"); pmon = MON[r2]; }
-            if (k1 && pks && pks !== k1) setF(r, "TWOPART"); else if (k1 && pks === "*") setF(r, "TWOPART");
-            if (pmon && anyLogs && nE < 20000) { var t1 = MS(pmon), t2 = ref, rel = false, re2 = false; for (x = 0; x < nE; x++) { ev = EL[x]; if (!(EK[ev] & 4)) continue; var tt = ET[ev]; if (tt < t1 || tt >= t2) continue; if ((EK[ev] & 3) === 3) rel = true; else if ((EK[ev] & 3) === 2 && rel) re2 = true; } if (re2) setF(r, "RECLAIM"); }
+          OKB[r] = okB; LAST[r] = lastE; OTB[r] = oth >= 0 ? oth : -1; if (oth < 0 && othR >= 0) OTB[r] = -2 - othR; if (lastS === 3) bits |= 128; if (okB >= 0 && bb < 0) bb = okB; BLK[r] = bb;
+          if (mo && st === 3 && lastS === 2) bits |= 16; if (okB >= 0 && ET[okB] >= me) bits |= 256;
+          // around the block this payout rests on: how long until the release, and was it blocked again?
+          if (bb >= 0) {
+            var on = 0, rel = -1; for (x = e0; x < e1; x++) { ev = EO[x]; kd = EK[ev]; if (ev === bb) { on = 1; continue; } if (!on || (kd & 8) || !(kd & 4)) continue; pv = EP[ev]; viv = kd & 64; if (!viv && use && lk1[pv] !== pp && lk2[pv] !== pp) continue; kk = kd & 3; if (kk === 3 && rel < 0) rel = ev; else if (kk === 2 && !viv && rel >= 0) { if (ET[ev] - ET[rel] <= DAY) { rel = -1; continue; } if (ET[rel] >= ms) bits |= 32; break; } }
+            if (rel >= 0) { RELT[r] = rel; if (ET[rel] - ET[bb] <= 7 * DAY) bits |= 64; }
           }
-          var kk = PK(PAR[r]); if (kk) pks = !pks ? kk : pks === kk ? pks : "*";
-          // activation: the payout sheet's own activation date column first, else the activation file (both optional)
-          var aDay = 0, aKnown = false; if (HASA[r]) { aKnown = true; aDay = ACT[r]; } if (aFind && (!aKnown || !aDay)) { var ai = aFind(IM[r]); aKnown = true; if (ai >= 0) aDay = actF.day[ai] || -1; }
-          // activation isn't a payout rule: "not activated" is only info; activation long after the block (or after the month) is suspected fraud
-          if (aKnown) {
-            if (!aDay) { setF(r, "NOTACT"); ABK[r] = 1; } else if (aDay < 0) ABK[r] = 9;
-            else if (aDay > 0) {
-              var aT = DAYS(aDay), base = BLK[r] >= 0 ? ET[BLK[r]] : mo ? me : 0;
-              if (base) { var lag = Math.floor((aT + 43200 - base) / 86400); ALAG[r] = lag; ABK[r] = BLK[r] >= 0 && aT + 86400 < ET[BLK[r]] - 3 * 86400 ? 2 : lag <= 7 ? 3 : lag <= 15 ? 4 : lag <= 30 ? 5 : lag <= 60 ? 6 : lag <= 90 ? 7 : 8; if (lag > cfg.actDays) setF(r, "ACTLATE"); }
-              if (BLK[r] >= 0 && aT + 86400 < ET[BLK[r]] - 3 * 86400) setF(r, "ACTPRE");
-            }
-          }
+          LBX[r] = bits;
+        }
+        if (g % 200000 === 0) await say("Reading the history of every phone…", 0.56 + 0.06 * g / K);
+      }
+      // ================= 7. what the two reports say about every line
+      var H6 = 6 * 3600, newer = function (a, b) { var d = RC[RSx[a]].at - RC[RSx[b]].at; return Math.abs(d) > H6 ? d > 0 : RT[a] > RT[b]; };   // of two rows: the newer read wins, inside one reading the later date
+      var OW = [new Int32Array(N).fill(-1), new Int32Array(N).fill(-1)], OH = [new Int32Array(N).fill(-1), new Int32Array(N).fill(-1)], GONE = [new Int16Array(N).fill(-1), new Int16Array(N).fill(-1)];
+      var covS = function (S, pp, st) { return !S.pos && !S.ims && (!S.finK || S.finK.indexOf(pp) >= 0) && (!S.sts || (st && S.sts.some(function (z) { return z && STC.same(z, st) && z !== "NA"; }))); };
+      for (g = 1; g < K && nr; g++) {
+        var q0 = ROFF[g], q1 = ROFF[g + 1]; if (q0 === q1) continue;
+        for (j = COFF[g]; j < COFF[g + 1]; j++) {
+          r = CORD[j]; pp = PK[PAR[r]];
+          for (x = q0; x < q1; x++) { e = RORD[x]; k = RC[RSx[e]].kind; var fk = rpK[RP[e]]; if (!fk) continue; var any = !pp || !inRep[k][pp]; if (any || fk === pp) { if (OW[k][r] < 0 || newer(e, OW[k][r])) OW[k][r] = e; } else if (OH[k][r] < 0 || newer(e, OH[k][r])) OH[k][r] = e; }
+          for (k = 0; k < 2; k++) { e = OW[k][r]; if (e < 0 || RC.length < 2) continue; var S1 = RC[RSx[e]], dd = dOf(RT[e]), sst = stOf(r); for (i = 0; i < RC.length; i++) { S = RC[i]; if (S.kind !== k || S.at <= S1.at + H6 || !covS(S, rpK[RP[e]], sst) || dd < S.a || dd > S.b || S.hole[dd]) continue; var has = false; for (x = q0; x < q1; x++) if (RSx[RORD[x]] === i && rpK[RP[RORD[x]]] === rpK[RP[e]]) { has = true; break; } if (!has && (GONE[k][r] < 0 || S.at > RC[GONE[k][r]].at)) GONE[k][r] = i; } }
         }
       }
-      // amounts, IMEI and state checks (every line)
+      R.OW = OW; R.OH = OH; R.GONE = GONE;
+      // ================= 8. what each source can prove: coverage by partner, state and days
+      await say("Checking what each source covers…", 0.64);
+      var mD = new Map(), monD = function (mo) { var z = mD.get(mo); if (!z) mD.set(mo, z = [dOf(MS(mo)), dOf(MS(pfNextMon(mo))) - 1]); return z; };
+      // the date column of the sheet is used only when it really is the day of the EMI
+      var dN = 0, dO = 0; for (r = 0; r < N; r++) if (TDY[r]) { var bt0 = BLK[r] >= 0 ? dOf(ET[BLK[r]]) : OW[0][r] >= 0 && RT[OW[0][r]] ? dOf(RT[OW[0][r]]) : OW[1][r] >= 0 && RT[OW[1][r]] ? dOf(RT[OW[1][r]]) : 0; if (bt0) { dN++; if (Math.abs(bt0 - TDY[r]) <= 3) dO++; } } R.dateOk = dN >= 5 && dO / dN >= 0.8 ? 1 : 0; R.dateFit = dN ? dO / dN : 0;
+      // share of a partner's lines of a month that were found: with one generation of APIs only, a low share means calls are missing, not fraud
+      var HIT = new Map(), hk = function (pp, mo) { return pp * 1e7 + mo; }, hitOf = function (pp, mo) { var z = HIT.get(hk(pp, mo)); if (!z) HIT.set(hk(pp, mo), z = { n: 0, l: 0, v: [0, 0], q: 0 }); return z; };
+      for (r = 0; r < N; r++) { if (!G[r]) continue; pp = PK[PAR[r]]; [hitOf(pp, MON[r]), hitOf(-1, MON[r])].forEach(function (z) { z.n++; if (OKB[r] >= 0 || LBX[r] & 128) z.l++; if (OW[0][r] >= 0) z.v[0]++; if (OW[1][r] >= 0) z.v[1]++; }); }
+      // ---- logs: days covered for a partner in one generation of APIs: 2 by a complete read · 1 by one with missing rows
+      var GC = new Map(), genDays = function (pp, gen) { var key = pp * 2 + gen, z = GC.get(key); if (z) return z; z = { d: new Map(), one: 0 }; LC.forEach(function (C) { if (C.gen !== gen || !C.blk || C.ims || !C.rows || (C.usK && (!pp || C.usK.indexOf(pp) < 0))) return; if (C.some || (C.us && !C.usk)) z.one = 1; for (var d = dOf(C.a); d <= dOf(C.b); d++) if (!C.hole[d]) z.d.set(d, Math.max(z.d.get(d) || 0, C.bad ? 1 : 2)); }); GC.set(key, z); return z; };
+      var LO = Math.min(cfg.cover, 0.9), gaps = function (M, a, b) { var o = [], s = null; for (var d = a; d <= b + 1; d++) { var no = d <= b && (M.get(d) || 0) < 2; if (no && s == null) s = d; if (!no && s != null) { o.push([s, d - 1]); s = null; } } return o; };   // LO: fewer days than this = nothing can be said; between LO and the wanted share = “proof not complete”
+      var share = function (M, a, b, v) { var c = 0; for (var d = a; d <= b; d++) if ((M.get(d) || 0) >= v) c++; return b < a ? 1 : c / (b - a + 1); };
+      var genLvl = function (pp, gen, a, m0, m1) { var M = genDays(pp, gen).d; if (!M.size) return 0; if (share(M, m0, m1, 1) < LO) return 0; return share(M, m0, m1, 2) >= cfg.cover && share(M, a, m0 - 1, 2) >= cfg.cover ? 2 : 1; };
+      var uses = function (pp, gen) { var M = PD[gen].get(pp); return !!(M && M.size); }, busy = function (pp, gen, a, b) { var M = PD[gen].get(pp); if (!M || !M.size) return 0; var L = Array.from(M.values()).sort(function (x, y) { return x - y; }), med = L[Math.floor(L.length / 2)]; if (med < 5) return 1; var c = 0, n = 0; for (var d = a; d <= b; d++) { n++; if ((M.get(d) || 0) >= med * 0.15) c++; } return n ? c / n : 0; };
+      var halves = function (pp, gen, M) { var P = PD[gen].get(pp), a = 0, b = 0, m = Math.floor((M[0] + M[1]) / 2); if (!P) return false; P.forEach(function (_, d) { if (d >= M[0] && d <= m) a = 1; else if (d > m && d <= M[1]) b = 1; }); return !!(a && b); };
+      // level 2: silence is proof · 1: the month is covered, the days before it or some rows aren't · 0: nothing can be said. why: 1 days not read · 2 only old or only new APIs read · 3 name not in the logs · 4 days before the month · 5 rows missing in the read
+      var LV = new Map(), logLvl = function (pp, mo, dy) {
+        if (!R.hasLogs || !mo) return { l: 0, w: 1 }; var key = pp + "|" + mo + "|" + (dy || ""), z = LV.get(key); if (z) return z; var M = dy ? [dy - 2, dy + 3] : monD(mo), a = dy ? dy - 2 : M[0] - cfg.look, q = pp && inLog[pp] ? pp : 0, c = [genLvl(q, 0, a, M[0], M[1]), genLvl(q, 1, a, M[0], M[1])], why = 0, l, h = hitOf(pp, mo), ho = h.n >= 10 ? h : hitOf(-1, mo);   // few lines of this partner: the share of all partners in this month, if he himself is active in the same logs all month
+        if (cfg.gen === "old") l = c[0]; else if (cfg.gen === "new") l = c[1]; else if (cfg.gen === "both") l = Math.min(c[0], c[1]);
+        else if (c[0] && c[1]) { l = uses(q, 0) && uses(q, 1) ? Math.min(c[0], c[1]) : uses(q, 1) ? c[1] : uses(q, 0) ? c[0] : Math.min(c[0], c[1]); }
+        else { var gen = c[0] ? 0 : 1; l = c[gen]; if (l) { var need = genDays(q, gen).one ? 0.95 : 0.8; if (ho.n < 10 || ho.l / ho.n < need || (q && !dy && busy(q, gen, M[0], M[1]) < 0.9) || (ho !== h && !halves(q, gen, M))) { l = 0; why = 2; } } }
+        if (!l && !why) why = !c[0] && !c[1] ? (pp && !q && LC.some(function (C) { return C.usK; }) ? 3 : 1) : 2; if (l === 1 && !why) why = [0, 1].some(function (gn) { return c[gn] === 1 && share(genDays(q, gn).d, M[0], M[1], 1) < cfg.cover; }) ? 15 : [0, 1].some(function (gn) { return c[gn] === 1 && share(genDays(q, gn).d, M[0], M[1], 2) < cfg.cover; }) ? 5 : 4;
+        z = { l: l, w: why, c: c, gp: l < 2 && why !== 2 && why !== 3 ? [0, 1].map(function (gn) { return c[gn] === 1 || (!c[0] && !c[1] && genDays(q, gn).d.size) ? gaps(genDays(q, gn).d, a, M[1]) : []; }) : null, h: ho.n ? ho.l / ho.n : null, hn: ho.n, a: a, b: M[1] }; LV.set(key, z); return z;
+      };
+      var LEND = new Map(), relSeen = function (pp, t) { var q = pp && inLog[pp] ? pp : 0; return LC.some(function (C) { return C.rel && C.rows && (!C.usK || (q && C.usK.indexOf(q) >= 0)) && C.b >= t; }); }, logEnd = function (pp) { var z = LEND.get(pp); if (z === undefined) { z = 0; LC.forEach(function (C) { if (!C.rel || C.ims || C.bad || !C.rows || (C.usK && C.usK.indexOf(pp) < 0)) return; if (C.b > z) z = C.b; }); LEND.set(pp, z); } return z; };
+      // ---- reports: is the phone to be expected in them?
+      var SC = R.SC = [[], []]; RC.forEach(function (S) { SC[S.kind].push(S); }); var lineDay = function (r) { return R.dateOk && TDY[r] && MON[r] && Math.abs(TDY[r] - monD(MON[r])[0]) < 120 ? TDY[r] : 0; };
+      // how far the report and the logs agree: phones that are live in the logs and must be in the report
+      var REL = [{ y: 0, n: 0 }, { y: 0, n: 0 }], KEEP = [{ y: 0, n: 0 }, { y: 0, n: 0 }]; for (k = 0; k < 2; k++) if (SC[k].length && R.hasLogs) for (r = 0; r < N; r++) { e = LAST[r]; if (e < 0 || PUSE[r] !== 1) continue; pp = PK[PAR[r]]; var relsd = LBX[r] & 128, bx = relsd ? BLK[r] : e; if (bx < 0 || !inRep[k][pp]) continue; var bd = dOf(ET[bx]), cs1 = SC[k].filter(function (S) { return covS(S, pp, stOf(r)) && bd >= S.a && bd <= S.b && !S.hole[bd] && S.at > ET[e] + DAY; })[0]; if (!cs1) continue; var lst = OW[k][r] >= 0 && (!relsd || RT[OW[k][r]] <= ET[e]); if (relsd && OW[k][r] >= 0 && RT[OW[k][r]] > ET[e]) continue; (relsd ? KEEP : REL)[k][lst ? "y" : "n"]++; }
+      R.REL = REL; R.KEEP = KEEP; var relOk = function (k) { var z = REL[k], n = z.y + z.n; return n < 20 || z.y / n >= 0.9; }, keeps = function (k) { var z = KEEP[k], n = z.y + z.n; return n >= 10 && z.y / n >= 0.5; };
+      // why for reports: 1 days not read · 3 name not in the report · 4 days before or after the month not read · 6 state not read · 7 partner not read · 8 only some rows (filters) · 9 the report misses phones that are live in the logs · 10 an uploaded file with too few of these lines
+      var RV = new Map(), repLvl = function (k, pp, st, mo, dy) {
+        if (!SC[k].length || !mo) return { l: 0, w: SC[k].length ? 1 : 0 }; var key = k + "|" + pp + "|" + st + "|" + mo + "|" + (dy || ""), z = RV.get(key); if (z) return z; var M = dy ? [dy - 2, dy + 3] : monD(mo), a = dy ? dy - 2 : M[0] - cfg.look, d = new Map(), why = 0, l = 0, at = 0, up = 0, A = SC[k], q = pp && inRep[k][pp] ? pp : 0;
+        var F1 = A.filter(function (S) { return !S.pos && !S.ims; }), F2 = F1.filter(function (S) { return !S.finK || S.finK.indexOf(pp) >= 0; }), F3 = F2.filter(function (S) { return covS(S, pp, st); }); F3.forEach(function (S) { for (var x = S.a; x <= S.b; x++) if (!S.hole[x]) d.set(x, 2); if (S.at > at) at = S.at; if (S.up) up = 1; });
+        if (!F1.length) why = 8; else if (!F2.length) why = 7; else if (!F3.length) why = 6; else if (pp && !q) why = 3; else if (share(d, M[0], M[1], 2) < LO) why = 1; else if (!relOk(k)) why = 9; else if (up && hitOf(pp, mo).v[k] / Math.max(1, hitOf(pp, mo).n) < 0.8) why = 10; else { l = 1; var en = dOf(at) - 2, mok = share(d, M[0], M[1], 2) >= cfg.cover, full = mok && share(d, a, M[0] - 1, 2) >= cfg.cover && (M[1] >= en || share(d, M[1] + 1, en, 2) >= cfg.cover); if (full) l = 2; else why = mok ? 4 : 15; }
+        var h = hitOf(pp, mo); z = { l: l, w: why, gp: F3.length && (l === 1 || why === 1) ? gaps(d, a, Math.max(M[1], Math.min(dOf(at) - 2, M[1] + 400))) : null, at: at, a: a, b: M[1], h: h.n ? h.v[k] / h.n : null, hn: h.n }; RV.set(key, z); return z;
+      };
+      var byIms = function (k, g) { for (var i = 0; i < SC[k].length; i++) { var S = SC[k][i]; if (S.ims && !S.pos && (S.ims.has(U[g]) || (TWN[g] && S.ims.has(TWN[g])))) return S; } return null; };
+
+      // ================= 9. the verdict on the EMI of every line
+      await say("Judging every payout line…", 0.68);
+      var FL = R.FL = new Uint32Array(N), FM = R.FM = new Uint32Array(N), SEV = R.SEV = new Uint8Array(N), FINL = R.FINL = new Uint8Array(N), LST = R.LST = new Int32Array(N).fill(-1), LG1 = R.LG1 = new Uint8Array(N), VS1 = R.VS1 = new Uint8Array(N), GS1 = R.GS1 = new Uint8Array(N), SRC = R.SRC = new Uint8Array(N), BT = R.BT = new Int32Array(N), WHY = R.WHY = new Uint8Array(N), XCR = R.XCR = new Float32Array(N), xl = { r: [], b: [], v: [] }, JN = new Int32Array(N).fill(-1), DG = [], rp = function (v) { return Math.round(v * 100) / 100; };   // JN: the first line of a payout that stands on several lines
+      var setF = function (r, q) { var b = PF_BIT[q]; if (b < 32) FL[r] |= 1 << b; else FM[r] |= 1 << (b - 32); var s = PF_FLAGS[b][1]; if (s > SEV[r]) SEV[r] = s; };
+      var anySrc = R.hasLogs || R.hasRep;
+      for (r = 0; r < N; r++) {
+        g = G[r]; if (!g || !anySrc) { FINL[r] = 1; if (g || !anySrc) { setF(r, "NOCOVER"); WHY[r] = 0; } continue; }
+        pp = PK[PAR[r]]; mo = MON[r]; dy = lineDay(r); var st1 = stOf(r), bt = LBX[r], le = LAST[r], lt = le >= 0 ? ET[le] : 0, lS = le < 0 ? 0 : bt & 128 ? 3 : 2, oB = OTB[r], LLv = logLvl(pp, mo, dy), QS = [0, 0], LVR = [null, null];
+        if (R.hasLogs) LG1[r] = lS === 2 ? 1 : lS === 3 ? 2 : oB >= 0 && LLv.l ? 4 : LLv.l === 2 && !(bt & 12) ? 3 : LLv.l || bt & 12 || oB >= 0 ? 5 : 0;
+        for (k = 0; k < 2; k++) { if (!SC[k].length) continue; var ow = OW[k][r], ho2 = OH[k][r], bi = ow < 0 && ho2 < 0 ? byIms(k, g) : null; LVR[k] = bi ? { l: 2, at: bi.at, im: 1 } : repLvl(k, pp, st1, mo, dy); QS[k] = ow >= 0 && !(ho2 >= 0 && newer(ho2, ow)) ? (GONE[k][r] >= 0 ? 3 : 1) : ho2 >= 0 ? 2 : LVR[k].l === 2 ? 4 : LVR[k].l === 1 ? 5 : 0; }
+        VS1[r] = QS[0]; GS1[r] = QS[1]; k = QS[0] && QS[0] !== 5 ? 0 : QS[1] && QS[1] !== 5 ? 1 : QS[0] ? 0 : QS[1] ? 1 : -1;
+        var sR = k < 0 ? 0 : QS[k], own1 = k >= 0 ? OW[k][r] : -1, at1 = sR === 1 ? RC[RSx[own1]].at : sR === 2 ? RC[RSx[OH[k][r]]].at : sR === 3 ? RC[GONE[k][r]].at : sR ? LVR[k].at : 0, vT = own1 >= 0 ? RT[own1] : 0, fin = -1, sb = 0;
+        var none = function () {   // the logs hold no block of this partner: what does that prove?
+          if (oB >= 0 && LLv.l) { setF(r, "OTHERP"); return 6; } if (oB >= 0 || bt & 12) { setF(r, "NOVAL"); WHY[r] = oB >= 0 ? 11 : bt & 4 ? 12 : 13; return 8; }
+          if (LLv.l === 2) { var q = bt & 1 ? "BLKFAIL" : bt & 2 ? "QUERY" : "NOBLOCK"; setF(r, q); return q === "BLKFAIL" ? 4 : q === "QUERY" ? 5 : 0; } return -1;
+        };
+        if (sR === 1) { if (lS === 3 && lt > vT) { if (lt > at1 || keeps(k)) { fin = 3; setF(r, "RELEASED"); } else { fin = 2; setF(r, "MIXED"); } } else fin = 2; }
+        else if (sR === 2) { if (lS === 2 && lt > at1) fin = 2; else if (lS === 3) { fin = 3; setF(r, "RELEASED"); } else { fin = 6; setF(r, "OTHERP"); } }
+        else if (sR === 3) { if (lS === 2 && lt > at1) fin = 2; else if (lS === 3) { fin = 3; setF(r, "RELEASED"); } else { fin = 7; setF(r, "NOTLIVE"); } }
+        else if (sR === 4) {
+          if (lS === 3) { fin = 3; setF(r, "RELEASED"); } else if (lS === 2) { if (lt > at1 - DAY) fin = 2; else if (logEnd(pp) >= at1 - 2 * DAY) { fin = 2; setF(r, "MIXED"); } else { fin = 7; setF(r, "NOTLIVE"); } }
+          else { if (oB >= 0) { fin = 6; setF(r, "OTHERP"); } else if (LLv.l === 2 && !(bt & 12)) fin = none(); else { fin = 7; setF(r, "NOTLIVE"); } }
+        } else {
+          if (lS === 3) { fin = 3; setF(r, "RELEASED"); } else if (lS === 2 && !relSeen(pp, lt)) { fin = 1; setF(r, "NOCOVER"); WHY[r] = 14; } else if (lS === 2) { fin = 2; if (oB >= 0 && ET[oB] > lt) setF(r, "OTHLATER"); }
+          else { fin = none(); if (fin < 0) { if (LLv.l === 1 || sR === 5) { fin = 8; setF(r, "NOVAL"); WHY[r] = LLv.l === 1 ? LLv.w : 4; } else { fin = 1; setF(r, "NOCOVER"); WHY[r] = LLv.w || (LVR[0] && LVR[0].w) || (LVR[1] && LVR[1].w) || 1; } } }
+        }
+        FINL[r] = fin; LST[r] = lS ? le : -1;
+        // which sources say the same as the verdict (1 logs · 2 EMI validation · 4 register), which say the opposite (8 · 16 · 32)
+        var live = fin === 2, pro = function (s, b) { if (s) sb |= s > 0 ? b : b * 8; }; pro(lS === 2 ? (live ? 1 : -1) : lS === 3 ? (live ? -1 : 1) : LG1[r] === 3 || LG1[r] === 4 ? (live ? -1 : 1) : 0, 1); pro(QS[0] === 1 ? (live ? 1 : -1) : QS[0] && QS[0] !== 5 ? (live ? -1 : 1) : 0, 2); pro(QS[1] === 1 ? (live ? 1 : -1) : QS[1] && QS[1] !== 5 ? (live ? -1 : 1) : 0, 4); SRC[r] = fin === 1 || fin === 8 ? 0 : sb;
+        // the day of the EMI this payout rests on: the block in the logs, else the date in the report
+        var me1 = mo ? MS(pfNextMon(mo)) : 4e9, rT = OW[0][r] >= 0 ? RT[OW[0][r]] : OW[1][r] >= 0 ? RT[OW[1][r]] : 0; BT[r] = BLK[r] >= 0 ? ET[BLK[r]] : rT;
+        if (fin === 2) {
+          if (bt & 16) setF(r, "RELCLAIM"); var fb = OKB[r] >= 0 ? ET[OKB[r]] : 0; fb = fb && rT ? Math.min(fb, rT) : fb || rT; if (mo && fb >= me1) setF(r, "LATEBLK"); if (bt & 32) setF(r, "CYCLE"); if (mo && BT[r] && BT[r] < MS(mo) - cfg.oldDays * DAY && !(bt & 16)) setF(r, "OLDBLK");
+        }
+        if (bt & 64 && (fin === 2 || fin === 3)) setF(r, "QUICKREL");
+        if (r % 200000 === 199999) await say("Judging every payout line…", 0.68 + 0.06 * r / N);
+      }
+      // ================= 10. the same phone paid more than once
+      await say("Looking for phones that were paid twice…", 0.75);
+      var PREV = R.PREV = new Int32Array(N).fill(-1), REVB = new Float64Array(N), CK = ["sub", "cb", "mf", "pf", "isv", "icb"], comp = function (r) { var a = R.at(r), m = 0; CK.forEach(function (q, i) { var z = a[0].part.N[q]; if (z && Math.abs(z[a[1]]) > 0.005) m |= 1 << i; }); return m; };
+      for (g = 1; g < K; g++) {
+        var mt = MATE[g]; if (mt && mt < g) continue; c0 = COFF[g]; c1 = COFF[g + 1]; var nC = c1 - c0 + (mt ? COFF[mt + 1] - COFF[mt] : 0); if (nC < 2) { if (nC && TOT[CORD[c0]] < -0.005) setF(CORD[c0], "REVERSAL"); continue; }
+        var Q = Array.prototype.slice.call(CORD.subarray(c0, c1)); if (mt) Q = Q.concat(Array.prototype.slice.call(CORD.subarray(COFF[mt], COFF[mt + 1]))).sort(cmpC);
+        // a line with a minus amount takes an earlier payout of the same partner back
+        Q.forEach(function (a, ia) { if (TOT[a] >= -0.005) return; setF(a, "REVERSAL"); var left = -TOT[a]; for (var ib = Q.length - 1; ib >= 0 && left > 0.5; ib--) { var b = Q[ib]; if (TOT[b] <= 0 || PK[PAR[b]] !== PK[PAR[a]] || MON[b] > MON[a]) continue; var can = TOT[b] - REVB[b]; if (can <= 0.5) continue; var z = Math.min(can, left); REVB[b] += z; left -= z; PREV[a] = b; if (REVB[b] >= TOT[b] * 0.98) setF(b, "REVERSAL"); } });
+        var Z = Q.filter(function (a) { return (R.hasAmt ? TOT[a] > 0.005 : true) && REVB[a] < TOT[a] * 0.98 + (R.hasAmt ? 0 : 1); }); if (Z.length < 2) continue;
+        var keys = {}, nk = 0; Z.forEach(function (a) { var q = PK[PAR[a]]; if (q && !keys[q]) { keys[q] = []; nk++; } if (q) keys[q].push(a); }); if (nk) { var k0 = Object.keys(keys)[0], noP = Z.filter(function (a) { return !PK[PAR[a]]; }); if (noP.length) keys[k0] = keys[k0].concat(noP).sort(cmpC); }
+        // same partner (or no partner names): a second payout for the phone is wrong
+        var groups = nk ? Object.keys(keys).map(function (q) { return keys[q]; }) : [Z]; groups.forEach(function (L) {
+          var gM = G[L[0]];   // the IMEI of the phone that was paid first is the right one, a payout on the other IMEI of the same phone is the second one
+          for (var ib = 1; ib < L.length; ib++) {
+            var b = L[ib], cb = comp(b), bf = L.filter(function (a, ia) { if (a === b || (G[b] === gM ? G[a] !== gM || ia > ib : G[a] === G[b] ? ia > ib : false)) return false; var ca = comp(a); return !(ca && cb && !(ca & cb)); });   // two lines that hold different parts (subvention here, cashback there, also a month later) are one payout
+            if (!bf.length) { var j0 = L[0]; JN[j0] = j0; JN[b] = j0; continue; } var sI = bf.filter(function (a) { return G[a] === G[b]; }); if (!sI.length) { var bE = bf.filter(function (a) { return MON[a] <= MON[b]; }); PREV[b] = bE.length ? bE[bE.length - 1] : bf[0]; setF(b, "IMEI12"); continue; }
+            var sM = sI.filter(function (a) { return MON[a] === MON[b]; }), eM = sI.filter(function (a) { return MON[a] !== MON[b]; }); if (sM.length) { PREV[b] = sM[0]; setF(b, "DUPSAME"); } if (eM.length) { var pv9 = eM[eM.length - 1], pm = MON[pv9]; PREV[b] = pv9; setF(b, "DUPPREV"); if (reblocked(b, MS(pm), MS(pfNextMon(MON[b] || pm)))) setF(b, "RECLAIM"); } if (DG[DG.length - 1] !== L) DG.push(L);
+          }
+        });
+        // several partners: only the one that holds the EMI may be paid
+        if (nk > 1) {
+          var KL = Object.keys(keys), lv = KL.filter(function (q) { return keys[q].some(function (a) { return FINL[a] === 2; }); }), holder = lv.length === 1 ? lv[0] : null; if (lv.length > 1) { var bt9 = -1; lv.forEach(function (q) { keys[q].forEach(function (a) { var z = Math.max(BT[a], LAST[a] >= 0 ? ET[LAST[a]] : 0); if (z > bt9) { bt9 = z; holder = q; } }); }); }
+          var fst = {}; Z.forEach(function (a) { var q = PK[PAR[a]]; if (q && fst[q] === undefined) fst[q] = a; }); KL.forEach(function (q) { var other = KL.filter(function (y) { return y !== q; })[0]; keys[q].forEach(function (a) { if (PREV[a] < 0) PREV[a] = fst[other]; if (holder != null) setF(a, q === holder ? "ALSOBY" : "TWOPART"); }); });
+          if (holder == null) { var unk = Z.filter(function (a) { return FINL[a] === 1 || FINL[a] === 8; }), sn = {}; Z.forEach(function (a, ia) { var q = PK[PAR[a]]; if (ia && unk.indexOf(a) >= 0 && !sn[q]) setF(a, "TWOPQ"); sn[q] = 1; }); }
+        }
+      }
+      // blocked again between two payouts? (logs: release, then a new block · report: the live validation is younger than the month that was paid first)
+      function reblocked(b, t1, t2) { var g = G[b], pp = PK[PAR[b]], use = PUSE[b] === 1, rel = 0, x, ev, kd; for (x = EOFF[g]; x < EOFF[g + 1]; x++) { ev = EO[x]; kd = EK[ev]; if ((kd & 8) || !(kd & 4) || ET[ev] < t1 || ET[ev] >= t2) continue; if (!(kd & 64) && use && lk1[EP[ev]] !== pp && lk2[EP[ev]] !== pp) continue; if ((kd & 3) === 3) rel = 1; else if ((kd & 3) === 2 && rel) return true; } var o = OW[0][b] >= 0 ? OW[0][b] : OW[1][b]; return o >= 0 && RT[o] >= MS(pfNextMon(MON[PREV[b]] || 200001)) && RT[o] > t1; }
+
+      // ================= 11. activation: vivo's own record first, then the payout sheet, then the file
+      await say("Comparing dates, dealers and models…", 0.8);
+      var ACT = R.ACT = new Int32Array(N), ASRC = R.ASRC = new Uint8Array(N), ALAG = R.ALAG = new Int32Array(N).fill(-99999), ABK = R.ABK = new Uint8Array(N), SAC = R.SACT = SACT, actF = INP.act, aFind = actF ? function (v) { var A = actF.im, lo = 0, hi = A.length - 1; while (lo <= hi) { var m = (lo + hi) >> 1; if (A[m] === v) return m; if (A[m] < v) lo = m + 1; else hi = m - 1; } return -1; } : null;
+      // ACT: day since 2000 · 0 not activated · -1 activated, day not given. ASRC: 1 EMI validation · 2 register · 3 payout sheet · 4 activation file
+      for (r = 0; r < N; r++) {
+        var a9 = null, sx = 0; for (k = 0; k < 2 && a9 == null; k++) { e = OW[k][r] >= 0 ? OW[k][r] : OH[k][r]; if (e >= 0 && RA[e] !== -2) { a9 = RA[e] > 0 ? RA[e] : 0; sx = k + 1; } } var s9 = HASA[r] ? (SACT[r] > 0 ? SACT[r] - D0 : SACT[r] < 0 ? -1 : 0) : null;
+        if (a9 != null && s9 != null) { if (a9 > 0 && s9 > 0 && Math.abs(a9 - s9) > 1) setF(r, "ACTDIFF"); else if (!a9 && s9 > 0 && RC[RSx[OW[sx - 1][r] >= 0 ? OW[sx - 1][r] : OH[sx - 1][r]]].at > (s9 + 2) * DAY) setF(r, "ACTDIFF"); } if (a9 == null && s9 != null) { a9 = s9; sx = 3; } if ((a9 == null || (sx === 3 && !a9)) && aFind && G[r]) { var ai = aFind(IM[r]); if (ai >= 0) { a9 = actF.day[ai] > 0 ? actF.day[ai] - D0 : -1; sx = 4; } else if (a9 == null) { a9 = 0; sx = 4; } }
+        if (a9 == null) continue; ACT[r] = a9; ASRC[r] = sx; if (!a9) { setF(r, "NOTACT"); ABK[r] = 1; } else if (a9 < 0) ABK[r] = 9;
+        else { mo = MON[r]; var bs = BT[r] && FINL[r] !== 6 ? dOf(BT[r]) : mo ? monD(mo)[1] + 1 : 0, hb = BT[r] && FINL[r] !== 6; if (bs) { var lag = a9 - bs; ALAG[r] = lag; ABK[r] = hb && lag < -3 ? 2 : lag <= 7 ? 3 : lag <= 15 ? 4 : lag <= 30 ? 5 : lag <= 60 ? 6 : lag <= 90 ? 7 : 8; if (lag > cfg.actDays) setF(r, "ACTLATE"); if (hb && lag < -3) setF(r, "ACTPRE"); } }
+        if (!a9 && sx === 1 && OW[0][r] >= 0) { e = OW[0][r]; S = RC[RSx[e]]; var sc = S.m.c.st; if (sc && /in\s*-?\s*stock|unsold|not\s*sold|warehouse|in\s*transit/i.test(sc.d[sc.ix[RQ[e]]] || "") && RT[e] && S.at - RT[e] > cfg.actDays * DAY) setF(r, "NOTSOLD"); }
+      }
+      R.hasAct = ASRC.some(function (v) { return v; }) ? 1 : 0;
+      // ================= 12. field by field: the payout sheet against both reports
+      var val = function (e, c) { if (c.charCodeAt(0) === 61) return sumVal(R, e, c); var z = RC[RSx[e]].m.c[c]; if (!z) return undefined; var q = RQ[e]; return z.t === "d" ? z.d[z.ix[q]] : z.t === "t" ? (z.a[q] === NUL ? "" : z.a[q]) : z.a[q]; }; R.val = val;
+      var CF = R.CF = cmpFields(R, D), own2 = function (k, r, ty) { var o = OW[k][r]; return o >= 0 ? o : ty === "p" || ty === "m" || ty === "s" || ty === "t" ? OH[k][r] : -1; };
+      // amounts: with or without GST? Learned for every partner from his own lines (factor 1, 1.18 or 1/1.18 and, if there are two, the better column)
+      var FAC = [1, 1.18, 1 / 1.18], BASE = R.BASE = {}, near = function (p, v) { return Math.abs(p - v) <= Math.max(2, Math.abs(p) * 0.005); };
+      CF.forEach(function (F) {
+        if (F.ty !== "a" && F.ty !== "r") return; for (k = 0; k < 2; k++) { var C2 = F.c[k]; if (!C2 || !C2.length || !SC[k].length) continue; var T9 = new Map(), all = new Float64Array(1 + C2.length * 3), step = Math.max(1, Math.floor(N / 400000)); for (r = 0; r < N; r += step) { e = OW[k][r]; if (e < 0) continue; var p0 = F.get(r); if (!(p0 > 0)) continue; var z = T9.get(PAR[r]); if (!z) T9.set(PAR[r], z = new Float64Array(1 + C2.length * 3)); var got = 0; for (i = 0; i < C2.length; i++) { var v = val(e, C2[i]); if (!(v > 0)) continue; got = 1; for (j = 0; j < 3; j++) { var vf = v * FAC[j]; if (F.ty === "r" ? Math.abs(p0 * 100 - vf) <= 0.06 : near(p0, vf)) { z[1 + i * 3 + j]++; all[1 + i * 3 + j]++; } } } if (got) { z[0]++; all[0]++; } }
+          var best = function (z) { var b = 1; for (var i = 2; i < z.length; i++) if (z[i] > z[b] * 1.02 + 1) b = i; return { c: C2[Math.floor((b - 1) / 3)], f: FAC[(b - 1) % 3], s: z[0] ? z[b] / z[0] : 0, n: z[0] }; }, A9 = best(all); BASE[F.k + k] = { all: A9, p: {} }; T9.forEach(function (z, p) { var b = best(z); BASE[F.k + k].p[p] = z[0] >= 10 ? b : A9; }); }
+      });
+      var base = R.base = function (F, k, p) { var b = BASE[F.k + k]; if (!b) return null; b = b.p[p] || b.all; return b && b.n >= 5 && b.s >= 0.5 ? b : null; };
+      // which comparisons mean the same thing in both systems (another kind of dealer code or scheme text is no fraud)
+      var nf = CF.length, C0 = R.C0 = [new Uint32Array(N), new Uint32Array(N)], C1 = R.C1 = [new Uint32Array(N), new Uint32Array(N)], C2h = R.C2 = [new Uint32Array(N), new Uint32Array(N)], FIT = R.FIT = [];   // bits per field: compared · differs · payout higher
+      for (var fi = 0; fi < nf; fi++) { var F9 = CF[fi]; FIT[fi] = [null, null]; for (k = 0; k < 2; k++) { if (!F9.c[k] || !F9.c[k].length || !SC[k].length) continue; var nc = 0, nd = 0; for (r = 0; r < N; r++) { e = own2(k, r, F9.ty); if (e < 0) continue; var c9 = F9.cmp(r, e, k); if (c9 === null) continue; nc++; C0[k][r] |= 1 << fi; if (c9) { nd++; C1[k][r] |= 1 << fi; if (c9 > 1) C2h[k][r] |= 1 << fi; } } FIT[fi][k] = { n: nc, d: nd, ok: nc >= 5 && nd / nc <= 0.5 }; } if (fi % 4 === 3) await say("Comparing field by field…", 0.82 + 0.05 * fi / nf); }
+      var FI = {}; CF.forEach(function (F, i) { FI[F.k] = i; }); var differs = function (q, r) { var i = FI[q], y = 0, n = 0; if (i == null) return 0; for (var k = 0; k < 2; k++) { if (!FIT[i][k] || !FIT[i][k].ok || !((C0[k][r] >>> i) & 1)) continue; if (!((C1[k][r] >>> i) & 1)) return -1; n++; y = k + 1; } return n ? y : 0; };   // -1 a source agrees · 0 not comparable · 1, 2 differs
+      // dealer and model of the block call in the logs: the same test, is it the same kind of code at all?
+      var fit2 = function (ca, cb) { var n = 0, y = 0, st = Math.max(1, Math.floor(N / 200000)); for (var r = 0; r < N; r += st) { var b = BLK[r]; if (b < 0) continue; var a = ca(r), c = cb(b); if (!a || !c) continue; n++; if (ca === dlOf ? a === c : pfModelEq(a, c)) y++; } return n >= 5 && y / n >= 0.5; }, dlN = D.dealer.map(pfNormDealer), dlOf = function (r) { return dlN[DLR[r]]; }, mdOf = function (r) { return D.model[MOD[r]]; }, lsD = function (b) { return pfNormDealer(LS[ED[b]]); }, lsM = function (b) { return LS[EM[b]]; }, okD = fit2(dlOf, lsD), okM = fit2(mdOf, lsM); R.okD = okD; R.okM = okM;
+      for (r = 0; r < N; r++) {
+        if (!G[r]) continue; b = BLK[r]; var a1, b1, x1 = differs("dealer", r), x2 = 0; if (okD && b >= 0 && (a1 = dlOf(r)) && (b1 = lsD(b))) x2 = a1 === b1 ? -1 : 3; if ((x1 > 0 || x2 > 0) && x1 >= 0 && x2 >= 0) setF(r, "DEALER");
+        x1 = differs("model", r); x2 = 0; if (okM && b >= 0 && (a1 = mdOf(r)) && (b1 = lsM(b))) x2 = pfModelEq(a1, b1) ? -1 : 3; if ((x1 > 0 || x2 > 0) && x1 >= 0 && x2 >= 0) setF(r, "MODEL");
+        if (differs("state", r) > 0) setF(r, "STDIFF"); if (differs("scheme", r) > 0 || differs("tenure", r) > 0) setF(r, "SCHEME"); if (DLR[r] && STA[r] && !pfStateOk(D.dealer[DLR[r]], D.state[STA[r]])) setF(r, "STATE");
+        if (BAD[r] || !IM[r] || (!SER[IM[r]] && !pfLuhn(String(IM[r])))) { if (BLK[r] < 0 && LAST[r] < 0 && OW[0][r] < 0 && OW[1][r] < 0 && OH[0][r] < 0 && OH[1][r] < 0) setF(r, "BADIMEI"); }
+      }
+      for (r = 0; r < N; r++) if (!G[r]) setF(r, "BADIMEI");
+      // many neighbouring IMEIs at one dealer on one day. At a dealer that books dozens of phones a day some neighbours are normal: they must be at least half of his day
+      var BXN = R.BXN = new Uint16Array(N); if (cfg.box > 1) { var BX = new Map(); for (r = 0; r < N; r++) { if (!DLR[r] || !BT[r] || !G[r] || SER[IM[r]] || IM[r] > 1e15 || TOT[r] < 0) continue; k = DLR[r] * 20000 + dOf(BT[r]); BX.set(k, (BX.get(k) || 0) + 1); } BX.forEach(function (n, q) { if (n < cfg.box) BX.delete(q); else BX.set(q, []); }); for (r = 0; r < N && BX.size; r++) { if (!DLR[r] || !BT[r] || !G[r] || SER[IM[r]] || IM[r] > 1e15 || TOT[r] < 0) continue; var bxL = BX.get(DLR[r] * 20000 + dOf(BT[r])); if (bxL) bxL.push(r); }
+        BX.forEach(function (L) { L.sort(function (a, b) { return IM[a] - IM[b]; }); var run = [L[0]], done = function () { var s = {}, n = 0; run.forEach(function (a) { var q = MATE[G[a]] ? Math.min(G[a], MATE[G[a]]) : G[a]; if (!s[q]) { s[q] = 1; n++; } }); if (n >= cfg.box && run.length >= L.length * 0.5) run.forEach(function (a) { setF(a, "BOX"); BXN[a] = n; }); }; for (var i = 1; i < L.length; i++) { if (Math.floor(IM[L[i]] / 10) - Math.floor(IM[L[i - 1]] / 10) <= 40) run.push(L[i]); else { done(); run = [L[i]]; } } done(); }); }
+
+      // ================= 13. amounts
+      await say("Checking amounts…", 0.9);
+      var add = function (r, q, v) { setF(r, q); xl.r.push(r); xl.b.push(PF_BIT[q]); xl.v.push(v); }, tol = function (v) { return Math.max(cfg.tolR, Math.abs(v) * cfg.tolP / 100); }, n0 = function (v) { return v == null || v !== v ? 0 : v; };
+      // the usual cashback and rate of a partner, model, scheme and month; the usual machine-fee % of a partner
+      var USE = function () { var M = new Map(); return { add: function (k, v) { if (isNaN(v)) return; var m = M.get(k); if (!m) M.set(k, m = new Map()); m.set(v, (m.get(v) || 0) + 1); }, top: function (k) { var m = M.get(k); if (!m) return null; if (m.top !== undefined) return m.top; var tot = 0, hi = -1; m.forEach(function (n) { tot += n; }); m.forEach(function (n, v) { if (n >= 3 && n / tot >= 0.03 && v > hi) hi = v; }); return (m.top = tot >= 20 && hi >= 0 ? hi : null); } }; };
+      var cbU = USE(), rtU = USE(), mfU = USE(), sch = XC.scheme, uk = function (r, l) { return l === 0 ? PAR[r] + "|" + MOD[r] + "|" + MON[r] + "|" + (sch ? sch[r] : "") : l === 1 ? PAR[r] + "|" + MOD[r] + "|" + MON[r] : PAR[r] + "|" + MOD[r]; }, usual = function (M, r) { for (var l = 0; l < 3; l++) { var t = M.top(uk(r, l)); if (t != null) return t; } return null; };
+      parts.forEach(function (P) { var p = P.part, o = P.off, cb = p.N.cb, rt = p.N.rate, mf = p.N.mf, og = p.N.orig || p.N.txn; for (var i = 0; i < p.n; i++) { var r = o + i, l; if (cb) for (l = 0; l < 3; l++) cbU.add(uk(r, l), Math.round(cb[i])); if (rt) for (l = 0; l < 3; l++) rtU.add(uk(r, l), Math.round(rt[i] * 1e5) / 1e5); if (mf && og && og[i] > 0 && mf[i] > 0) mfU.add(PAR[r], Math.round(mf[i] / og[i] * 1e4) / 1e4); } });
+      // how a sheet's total and subvention are calculated: learned from its own lines, used only when most lines fit
+      var SUMF = R.SUMF = []; parts.forEach(function (P) { P.sheets.forEach(function (S, si) { SUMF.push(learnSum(P.part, si)); }); });
+      R.EXC = new Float64Array(N); R.HIGH = new Float64Array(N); var EXC = R.EXC, HIGH = R.HIGH, FFi = { cb: FI.cb, sub: FI.sub, mf: FI.mf, tot: FI.tot, rate: FI.rate, txn: FI.txn, orig: FI.orig, inv: FI.inv };
+      // a second payout of the same phone that only fills up vivo's record (a part paid later) is not a double payout
+      var isF = function (r, q) { return pfHas(R, r, PF_BIT[q]); }, clrF = function (r, L) { L.forEach(function (q) { var b = PF_BIT[q]; if (b < 32) FL[r] &= ~(1 << b); else FM[r] &= ~(1 << (b - 32)); }); SEV[r] = 0; for (var b = 0; b < PF_FLAGS.length; b++) if (pfHas(R, r, b) && PF_FLAGS[b][1] > SEV[r]) SEV[r] = PF_FLAGS[b][1]; };
+      DG.forEach(function (L) {
+        var cum = {}; L.forEach(function (a) {
+          var own = OW[0][a], c = cum[G[a]] || (cum[G[a]] = { sub: 0, cb: 0, mf: 0, tot: 0, r: a }), at9 = R.at(a), pv = { tot: TOT[a] - REVB[a] }, ok = true; ["sub", "cb", "mf"].forEach(function (q) { var z = at9[0].part.N[q]; pv[q] = z ? n0(z[at9[1]]) : 0; });
+          if (isF(a, "DUPPREV") || isF(a, "DUPSAME")) {   // every part (subvention, cashback, machine fee) and the whole payout must still fit into the record
+            ok = c.r !== a && own >= 0; if (ok) ["tot", "sub", "cb", "mf"].forEach(function (q) { var F = CF[FFi[q]], b = F && base(F, 0, PAR[a]), v = b ? val(own, b.c) : undefined, has = v !== "" && v !== undefined && v === v; if (q === "tot" ? !has || c.tot + pv.tot > v * b.f + cfg.tolR : has && pv[q] > 0.005 && c[q] + pv[q] > v * b.f + cfg.tolR) ok = false; });
+            if (!ok) return; clrF(a, ["DUPPREV", "DUPSAME", "RECLAIM"]); setF(a, "PARTS"); var j9 = JN[c.r] >= 0 ? JN[c.r] : c.r; JN[j9] = j9; JN[c.r] = j9; JN[a] = j9;
+          }
+          ["sub", "cb", "mf", "tot"].forEach(function (q) { c[q] += pv[q]; });
+        });
+      });
+      var JM = new Map(), joint = function (q) { return JM.get(q); }; for (r = 0; r < N; r++) if (JN[r] >= 0) { var jo = JM.get(JN[r]), ja; if (!jo) JM.set(JN[r], jo = { v: { cb: NaN, sub: NaN, mf: NaN, tot: 0 }, left: undefined }); ja = R.at(r); ["cb", "sub", "mf"].forEach(function (q) { var z = ja[0].part.N[q]; z = z ? z[ja[1]] : NaN; if (z === z) jo.v[q] = n0(jo.v[q]) + z; }); jo.v.tot += TOT[r] - REVB[r]; }
       parts.forEach(function (P) {
-        var p = P.part, o = P.off, Nn = p.N, cs = ["sub", "cb", "mf", "pf", "isv", "icb"].filter(function (k) { return Nn[k]; });
-        for (var i = 0; i < p.n; i++) {
-          var r = o + i, exc = 0;
-          if (BAD[r] || !IM[r]) setF(r, "BADIMEI"); else if (!pfLuhn(String(IM[r]))) setF(r, "BADIMEI");
-          var tot = Nn.tot ? Nn.tot[i] : NaN;
-          if (!isNaN(tot) && cs.length >= 2) { var ex = 0, nn = 0; cs.forEach(function (k) { var v = Nn[k][i]; if (!isNaN(v)) { ex += v; nn++; } }); if (Nn.reb && !isNaN(Nn.reb[i])) ex -= Nn.reb[i]; var d = tot - ex; if (nn >= 2 && Math.abs(d) > Math.max(1, Math.abs(tot) * 0.005)) { setF(r, "TOTAL"); if (d > 0) exc += d; } }
-          var rt = Nn.rate ? Nn.rate[i] : NaN, sub = Nn.sub ? Nn.sub[i] : NaN, tx = Nn.txn ? Nn.txn[i] : NaN, og = Nn.orig ? Nn.orig[i] : NaN;
-          if (!isNaN(rt) && !isNaN(sub) && (!isNaN(tx) || !isNaN(og))) { var e1 = isNaN(tx) ? Infinity : sub - rt * tx, e2 = isNaN(og) ? Infinity : sub - rt * og, dd = Math.abs(e1) <= Math.abs(e2) ? e1 : e2, base = Math.abs(sub - dd); if (Math.abs(dd) > Math.max(2, base * 0.01)) { setF(r, "SUBCALC"); if (dd > 0) exc += dd; } }
-          var mop = Nn.mop ? Nn.mop[i] : NaN; if (!isNaN(mop) && mop > 0 && !isNaN(tx) && tx > mop + 1) setF(r, "TXNMOP"); if (!isNaN(og) && !isNaN(tx) && og + 1 < tx) setF(r, "ORIGLOW");
-          var k = gk(r);
-          if (Nn.cb && !isNaN(Nn.cb[i])) { var mC = memo(cbC, cbM, k); if (mC && mC.n >= 5 && mC.share >= 0.4 && Nn.cb[i] > mC.v + Math.max(50, mC.v * 0.1)) { setF(r, "CBHIGH"); exc += Nn.cb[i] - mC.v; } }
-          if (!isNaN(rt)) { var mR = memo(rtC, rtM, k); if (mR && mR.n >= 5 && mR.share >= 0.4 && rt > mR.v + 0.0005) { setF(r, "RATEHIGH"); if (!isNaN(tx)) exc += (rt - mR.v) * tx; } }
-          if (Nn.mf && !isNaN(Nn.mf[i]) && !isNaN(og) && og > 0) { var mF = memo(mfC, mfM, PAR[r]); if (mF && mF.n >= 5 && mF.share >= 0.3) { var over = Nn.mf[i] - mF.v * og; if (Nn.mf[i] / og > mF.v * 1.1 + 0.0002 && over > 5) { setF(r, "MFHIGH"); exc += over; } } }
-          if (DLR[r] && STA[r] && !pfStateOk(D.dealer[DLR[r]], D.state[STA[r]])) setF(r, "STATE");
-          EXC[r] = exc;
+        var p = P.part, o = P.off, Nn = p.N; for (var i = 0; i < p.n; i++) {
+          var r = o + i; if (TOT[r] < -0.005) continue; var hs = 0, own = OW[0][r], sf = SUMF[SHN[r]], n = function (q) { return Nn[q] ? Nn[q][i] : NaN; }, tot = n("tot"), rt = n("rate"), sub = n("sub"), tx = n("txn"), og = n("orig"), cb = n("cb"), mf = n("mf"), jn = JN[r] >= 0 ? joint(JN[r]) : null, dv = { cb: NaN, sub: NaN, mf: NaN, tot: NaN }, fit = {}, L9 = [], xsub = 0, xt = 0, es = NaN, mine = function (q) { return !jn || Math.abs(n0(n(q))) > 0.005; };
+          // paid minus vWork's own amount, on the same basis. A payout that stands on several lines is added up first.
+          if (own >= 0) ["cb", "sub", "mf", "tot"].forEach(function (q) { var F = CF[FFi[q]], pv = jn ? jn.v[q] : q === "tot" ? TOT[r] : n(q), b, v; if (!F || !(b = base(F, 0, PAR[r])) || pv !== pv) return; v = val(own, b.c); if (v === "" || v === undefined || v !== v) return; dv[q] = rp(pv - v * b.f); if (dv[q] <= tol(pv)) { fit[q] = 1; return; } if (q === "tot" ? !(dv.cb > tol(jn ? jn.v.cb : cb)) && !(dv.sub > tol(jn ? jn.v.sub : sub)) && !(dv.mf > tol(jn ? jn.v.mf : mf)) && (!jn || JN[r] === r) : mine(q)) L9.push([{ cb: "CBDIFF", sub: "SVDIFF", mf: "MFDIFF", tot: "TVDIFF" }[q], dv[q]]); });
+          // the sheet's own arithmetic
+          if (sf && sf.t && tot === tot) { var ex = sf.t.f(i); if (ex === ex) { var d1 = tot - ex; if (d1 > Math.max(1, Math.abs(tot) * 0.005)) L9.push(["TOTAL", xt = rp(d1)]); else if (d1 < -Math.max(1, Math.abs(tot) * 0.005)) setF(r, "UNDER"); } }
+          if (sf && sf.s && sub === sub) { es = sf.s.f(i); if (es === es) { var d2 = sub - es; if (d2 > Math.max(2, Math.abs(es) * 0.01)) L9.push(["SUBCALC", xsub = rp(d2)]); else if (sub > 0 && d2 < -Math.max(2, Math.abs(es) * 0.01)) setF(r, "UNDER"); } }
+          // the rate and the loan amount against vivo's record (validation first, then the register): the money is what the subvention holds above the right rate × the right amount
+          var more = function (k9, part) { var z = part > 0 && part < 1 ? (sub === sub && es > 0 ? sub - es * part : rt === rt && tx === tx ? rt * tx * (1 - part) : 0) : 0; z = rp(Math.max(0, z)); L9.push([k9, z]); xsub = Math.max(xsub, z); };
+          if (own >= 0 && rt === rt && CF[FFi.rate] && mine("sub")) { var b2 = base(CF[FFi.rate], 0, PAR[r]), v2 = b2 && val(own, b2.c); if (b2 && v2 > 0 && rt * 100 > v2 * b2.f + 0.1) more("RATEDIFF", v2 * b2.f / 100 / rt); else if (b2 && v2 > 0) fit.rate = 1; }
+          if (mine("sub")) for (var k = 0, fd = 0; k < 2 && !fd; k++) { var ow = OW[k][r]; if (ow < 0) continue; ["txn", "orig", "inv"].some(function (q) { var F = CF[FFi[q]], pv = n(q), b, v; if (!F || !(pv > 0) || !(b = base(F, k, PAR[r]))) return false; v = val(ow, b.c); if (!(v > 0)) return false; if (pv - v * b.f > Math.max(10, pv * 0.01)) { more("AMTDIFF", v * b.f / pv); fd = 1; } return true; }); }
+          // what was really paid too much: the whole payout against vivo's record. Parts that are too high and parts that are too low are set off against each other.
+          if (L9.length) {
+            var kn = dv.tot === dv.tot, any = kn, E9 = 0; if (kn) E9 = dv.tot; else { ["cb", "mf", "sub"].forEach(function (q) { if (dv[q] === dv[q]) { E9 += dv[q]; any = true; } else if (q === "sub") E9 += xsub; }); E9 += xt; }
+            if (jn) { E9 = Math.min(E9, jn.left === undefined ? E9 : jn.left, L9.reduce(function (a, x) { return a + x[1]; }, 0)); if (jn.left === undefined) jn.left = kn ? dv.tot : Infinity; } E9 = rp(Math.min(E9, TOT[r] > 0 ? TOT[r] : E9));
+            if (E9 > (any ? cfg.tolR : 0)) { EXC[r] = E9; L9.forEach(function (x) { add(r, x[0], Math.min(x[1], E9)); }); if (jn) jn.left -= E9; } else setF(r, "SPLIT");
+          }
+          var mop = n("mop"); if (mop > 0 && tx === tx && tx > mop + 1) setF(r, "TXNMOP"); if (og === og && tx === tx && og > 0 && og + 1 < tx) setF(r, "ORIGLOW");
+          // above everything that is usual (only when vWork doesn't know the amount)
+          if (cb === cb && dv.cb !== dv.cb && !fit.tot) { var uC = usual(cbU, r); if (uC != null && cb > uC + Math.max(50, uC * 0.1)) { add(r, "CBHIGH", rp(cb - uC)); hs += cb - uC; } }
+          if (rt === rt && !fit.rate && dv.sub !== dv.sub && !xsub && !fit.tot) { var uR = usual(rtU, r); if (uR != null && rt > uR + 0.0005) { var dq = tx === tx ? (rt - uR) * tx : 0; add(r, "RATEHIGH", rp(dq)); hs += dq; } }
+          if (mf === mf && dv.mf !== dv.mf && !fit.tot) { var bo = og > 0 ? og : tx, uM = mfU.top(PAR[r]); if (uM != null && bo > 0) { var ov = mf - uM * bo; if (mf / bo > uM * 1.1 + 0.0002 && ov > 5) { add(r, "MFHIGH", rp(ov)); hs += ov; } } }
+          HIGH[r] = rp(Math.max(0, Math.min(hs, TOT[r] > 0 ? TOT[r] : hs)));
         }
       });
-      // risk score 0–100 per line: 40 per fraud pattern, 20 per suspected pattern, 5 per data issue
-      var W = PF_FLAGS.map(function (f) { return [0, 5, 20, 40][f[1]]; }); for (r = 0; r < N; r++) { var f = FL[r]; if (!f) continue; var sc = 0; for (var b = 0; f; b++, f >>>= 1) if (f & 1) sc += W[b]; RSK[r] = Math.min(100, sc); }
-      R.months = []; var ms0 = {}; for (r = 0; r < N; r++) if (!ms0[MON[r]]) { ms0[MON[r]] = 1; R.months.push(MON[r]); } R.months.sort(function (a, b) { return a - b; });
-      return R;
-    },
-    // ---- totals, splits, matrices and histograms for the dashboard (F: { partner, month, state, sev, flag } filters; -1 / "" = all)
-    agg: function (R, F) {
-      F = F || {}; var N = R.N, D = R.dict, NF = PF_FLAGS.length, fp = F.partner >= 0 ? F.partner : -1, fm = F.month || 0, fs = F.state >= 0 ? F.state : -1, fl = F.flag != null && F.flag !== "" ? PF_BIT[F.flag] : -1;
-      var keep = function (r) { return (fp < 0 || R.PAR[r] === fp) && (!fm || R.MON[r] === fm) && (fs < 0 || R.STA[r] === fs) && (fl < 0 || R.FL[r] & (1 << fl)); };
-      var T = { rows: 0, pay: 0, wrong: 0, check: 0, excess: 0, sus: 0, susCheck: 0, data: 0, dataAmt: 0, info: 0, infoAmt: 0, imeis: 0, susImeis: 0, wrongImeis: 0, risk: 0 }, flg = []; for (var b = 0; b < NF; b++) flg.push({ k: PF_FLAGS[b][0], sev: PF_FLAGS[b][1], name: PF_FLAGS[b][2], rows: 0, amt: 0, imeis: 0, _g: 0 });
-      var mk = function () { return new Map(); }, BY = { partner: mk(), month: mk(), state: mk(), dealer: mk(), model: mk() }, cell = function (M, k) { var o = M.get(k); if (!o) M.set(k, o = { k: k, rows: 0, pay: 0, wrong: 0, check: 0, data: 0, excess: 0, sus: 0, nW: 0, nC: 0, risk: 0, fm: 0, imeis: 0 }); return o; };
-      var NA = PF_ABK.length, NR = PF_RB.length, ACTB = []; for (var a0 = 0; a0 < NA; a0++) ACTB.push({ k: a0, name: PF_ABK[a0], rows: 0, pay: 0, wrong: 0, check: 0 });
-      var RB = []; for (a0 = 0; a0 < NR; a0++) RB.push({ k: a0, name: PF_RB[a0], rows: 0, pay: 0 }); var rband = function (v) { return !v ? 0 : v < 20 ? 1 : v < 40 ? 2 : v < 60 ? 3 : v < 80 ? 4 : 5; };
-      var MF = new Map(), MOF = new Map(), PAB = new Map(), PRB = new Map(), FS = new Map(), SM = new Map(), CO = new Uint32Array(NF * NF), DFL = new Map();
-      var PM = new Map(), SF = new Map(), PF = new Map(), DMx = new Map(), seenG = new Uint8Array(R.K), GL = new Uint32Array(R.K), FIN = [0, 0, 0, 0, 0, 0, 0], HIST = { claims: [0, 0, 0, 0, 0], amtAll: new Array(12).fill(0), amtSus: new Array(12).fill(0), relDays: new Array(10).fill(0), blkLead: new Array(9).fill(0), relHW: [] }, AB = [0, 250, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 10000, 1e15];
-      for (var h = 0; h < 7; h++) HIST.relHW.push(new Array(24).fill(0));
-      var add = function (o, t, s, ex, rk, f) { o.rows++; o.pay += t; if (s === 3) { o.wrong += t; o.nW++; } else if (s === 2) { o.check += t; o.nC++; } else if (s === 1) o.data += t; if (s >= 2) o.sus++; o.excess += ex; o.risk += rk; o.fm |= f; };
-      var bin = function (v, E) { for (var i = 1; i < E.length; i++) if (v < E[i]) return i - 1; return E.length - 2; };
-      var mx = function (M, a, b, v) { var k = a + "|" + b; M.set(k, (M.get(k) || 0) + v); };
-      var E = R.E, T0S = LOGX.secs("1970-01-01 00:00:00"), MS = function (m) { return LOGX.secs(Math.floor(m / 100) + "-" + ("0" + m % 100).slice(-2) + "-01 00:00:00"); };
-      for (var r = 0; r < N; r++) {
-        if (!keep(r)) continue; var t = R.TOT[r], s = R.SEV[r], g = R.G[r], f = R.FL[r];
-        T.rows++; T.pay += t; if (s === 3) { T.wrong += t; T.sus++; } else if (s === 2) { T.check += t; T.susCheck++; } else if (s === 1) { T.data++; T.dataAmt += t; } T.excess += R.EXC[r];
-        var rk = R.RSK[r], ab = R.ABK[r], rb = rband(rk); T.risk += rk; if (f && !s) { T.info++; T.infoAmt += t; }
-        var A1 = ACTB[ab]; A1.rows++; A1.pay += t; if (s === 3) A1.wrong += t; else if (s === 2) A1.check += t; mx(PAB, R.PAR[r], ab, 1);
-        RB[rb].rows++; RB[rb].pay += t; mx(PRB, R.PAR[r], rb, 1); if (g) mx(FS, R.FINL[r], s, 1); if (s === 3) mx(SM, R.STA[r], R.MON[r], t);
-        HIST.amtAll[bin(t, AB)]++; if (s >= 2) HIST.amtSus[bin(t, AB)]++;
-        var nw = g && seenG[g] === 0; if (g) { if (nw) { T.imeis++; FIN[R.FINL[r]]++; var cn = R.COFF[g + 1] - R.COFF[g]; HIST.claims[Math.min(4, cn - 1)]++; } var s0 = seenG[g]; if (s + 1 > s0) { if (s >= 2 && s0 < 3) T.susImeis++; if (s === 3) T.wrongImeis++; seenG[g] = s + 1; } if (f) { var nb = f & ~GL[g]; GL[g] |= f; for (b = 0; nb; b++, nb >>>= 1) if (nb & 1) flg[b].imeis++; } } else if (f) { for (b = 0; b < NF; b++) if (f & (1 << b)) flg[b].imeis++; }
-        var ex = R.EXC[r]; add(cell(BY.partner, R.PAR[r]), t, s, ex, rk, f); add(cell(BY.month, R.MON[r]), t, s, ex, rk, f); add(cell(BY.state, R.STA[r]), t, s, ex, rk, f); add(cell(BY.dealer, R.DLR[r]), t, s, ex, rk, f); add(cell(BY.model, R.MOD[r]), t, s, ex, rk, f);
-        if (f) { var bl = []; for (b = 0; b < NF; b++) if (f & (1 << b)) { var q = flg[b]; q.rows++; q.amt += t; mx(SF, R.STA[r], b, 1); mx(PF, R.PAR[r], b, t); mx(MF, R.MON[r], b, 1); mx(MOF, R.MOD[r], b, t); if (s >= 2) mx(DFL, R.DLR[r], b, t); bl.push(b); }
-          for (var i1 = 0; i1 < bl.length; i1++) for (var i2 = 0; i2 < bl.length; i2++) CO[bl[i1] * NF + bl[i2]]++; }
-        if (s === 3) { mx(PM, R.PAR[r], R.MON[r], t); mx(DMx, R.DLR[r], R.MON[r], t); }
-        // releases after the claim, block lead time
-        if (g && nw && E.n) { var e0 = E.OFF[g], e1 = E.OFF[g + 1], lb = -1, mo = R.MON[r]; for (var x = e0; x < e1; x++) { var ev = E.O[x], k = E.K[ev]; if (!(k & 4)) continue; if ((k & 3) === 2) lb = E.T[ev]; else if ((k & 3) === 3 && lb >= 0) { var dd = (E.T[ev] - lb) / 86400; HIST.relDays[bin(dd, [0, 1, 3, 7, 15, 30, 60, 90, 180, 365, 1e9])]++; var wd = new Date((E.T[ev] - T0S) * 1000); HIST.relHW[wd.getUTCDay()][wd.getUTCHours()]++; } }
-          var bb = R.BLK[r]; if (bb >= 0 && mo) { var lead = (MS(mo) - E.T[bb]) / 86400; HIST.blkLead[bin(lead, [-1e9, -30, 0, 7, 15, 30, 60, 90, 180, 1e9])]++; } }
+      // ================= 14. class, amount at risk, risk score
+      await say("Adding up…", 0.96);
+      var AMT = R.AMT = new Float64Array(N), CAT = R.CAT = new Uint8Array(N), RSK = R.RSK = new Uint8Array(N), NB = PF_FLAGS.length, WT = PF_FLAGS.map(function (f) { return [0, 5, 20, 40][f[1]]; }), MSK = [[0, 0], [0, 0], [0, 0], [0, 0]], bR = PF_BIT.REVERSAL, bC = PF_BIT.NOCOVER; PF_FLAGS.forEach(function (f, b) { var i = f[4] === "E" ? (f[1] === 3 ? 0 : 1) : f[4] === "A" && f[1] === 2 ? 2 : f[1] === 1 ? 3 : -1; if (i >= 0) MSK[i][b < 32 ? 0 : 1] |= 1 << (b % 32); });
+      for (r = 0; r < N; r++) {
+        if (pfHas(R, r, bR)) { FL[r] = keepInfo(FL[r], 0); FM[r] = keepInfo(FM[r], 1); SEV[r] = 0; EXC[r] = 0; HIGH[r] = 0; continue; }   // taken back: nothing is at risk any more
+        var f1 = FL[r], f2 = FM[r], left = Math.max(0, TOT[r] - REVB[r]), is = function (i) { return (f1 & MSK[i][0]) || (f2 & MSK[i][1]); }; CAT[r] = is(0) ? 5 : is(1) ? 4 : is(2) ? 3 : pfHas(R, r, bC) ? 1 : is(3) ? 2 : 0; EXC[r] = Math.min(EXC[r], left); AMT[r] = CAT[r] >= 4 ? left : EXC[r];
+        var sc2 = 0; for (b = 0; b < NB; b++) if (b < 32 ? (f1 >>> b) & 1 : (f2 >>> (b - 32)) & 1) sc2 += WT[b]; RSK[r] = Math.min(100, sc2);
       }
-      var list = function (M, nm) { var L = []; M.forEach(function (o) { o.name = nm(o.k); L.push(o); }); return L.sort(function (a, b) { return b.wrong - a.wrong || b.check - a.check || b.pay - a.pay; }); };
-      return { T: T, flags: flg, fin: FIN, hist: HIST, AB: AB,
-        partner: list(BY.partner, function (k) { return D.partner[k] || "(no partner)"; }), month: list(BY.month, pfMonLab).sort(function (a, b) { return a.k - b.k; }), state: list(BY.state, function (k) { return D.state[k] || "(no state)"; }), dealer: list(BY.dealer, function (k) { return D.dealer[k] || "(no dealer)"; }), model: list(BY.model, function (k) { return D.model[k] || "(no model)"; }),
-        PM: PM, SF: SF, PF: PF, DM: DMx, MF: MF, MOF: MOF, PAB: PAB, PRB: PRB, FS: FS, SM: SM, CO: CO, DFL: DFL, act: ACTB, rb: RB };
-    },
-    // the suspect lines (most money first) for the table and the Excel
-    suspects: function (R, F, minSev) {
-      var N = R.N, fp = F.partner >= 0 ? F.partner : -1, fm = F.month || 0, fs = F.state >= 0 ? F.state : -1, fl = F.flag ? PF_BIT[F.flag] : -1, L = [], ms = minSev || 2;
-      for (var r = 0; r < N; r++) { if (R.SEV[r] < ms && !(fl >= 0 && (R.FL[r] & (1 << fl)))) continue; if ((fp >= 0 && R.PAR[r] !== fp) || (fm && R.MON[r] !== fm) || (fs >= 0 && R.STA[r] !== fs) || (fl >= 0 && !(R.FL[r] & (1 << fl)))) continue; L.push(r); }
-      return L.sort(function (a, b) { return R.SEV[b] - R.SEV[a] || R.TOT[b] - R.TOT[a]; });
-    },
-    // a check reopened from 🕘 history: put back the look-up functions that build() made
-    revive: function (R) {
-      var parts = R.parts, U = R.U, K = R.K, lset = {}; (R.lsetK || []).forEach(function (k) { lset[k] = 1; }); var alias = (R.cfg && R.cfg.alias) || {}, pk = new Map();
+      function keepInfo(f, w) { var o = 0; for (var b = 0; b < 32; b++) if ((f >>> b) & 1 && PF_FLAGS[b + w * 32] && !PF_FLAGS[b + w * 32][1]) o |= 1 << b; return o; }
+      R.XR = Uint32Array.from(xl.r); R.XB = Uint8Array.from(xl.b); R.XV = Float64Array.from(xl.v); xl = null;
+      R.months = []; var ms0 = {}; for (r = 0; r < N; r++) if (!ms0[MON[r]]) { ms0[MON[r]] = 1; R.months.push(MON[r]); } R.months.sort(function (a, b) { return a - b; });
+      // ---- the proof table: partner × month, what each source covers and how many of the lines it holds
+      var PV = new Map(); for (r = 0; r < N; r++) { if (!G[r]) continue; k = PAR[r] + "|" + MON[r]; var z9 = PV.get(k); if (!z9) PV.set(k, z9 = { p: PAR[r], m: MON[r], n: 0, amt: 0, l: 0, v: 0, g: 0, nc: 0, ncA: 0, w: {}, st: {} }); z9.n++; z9.amt += TOT[r]; if (OKB[r] >= 0 || LBX[r] & 128) z9.l++; if (OW[0][r] >= 0) z9.v++; if (OW[1][r] >= 0) z9.g++; if (FINL[r] === 1 || FINL[r] === 8) { z9.nc++; z9.ncA += TOT[r]; z9.w[WHY[r]] = (z9.w[WHY[r]] || 0) + 1; } var ss = stOf(r); z9.st[ss] = (z9.st[ss] || 0) + 1; }
+      R.PV = []; PV.forEach(function (z) { pp = PK[z.p]; z.L = logLvl(pp, z.m, 0); [0, 1].forEach(function (k) { var lo = 3, w = 0, at = 0, n2 = 0, gp9 = null; Object.keys(z.st).forEach(function (s) { var q = repLvl(k, pp, s, z.m, 0); n2 += q.l === 2 ? z.st[s] : 0; if (q.l < lo) { lo = q.l; w = q.w; gp9 = q.gp; } if (q.at > at) at = q.at; }); z[k ? "G" : "V"] = { l: lo === 3 ? 0 : lo, w: w, at: at, full: n2 / z.n, gp: gp9 }; }); delete z.st; R.PV.push(z); }); R.PV.sort(function (a, b) { return b.nc - a.nc || b.amt - a.amt; });
+      if (prog) prog("Ready", 1); return R;
+
+      // the total of a sheet = which parts, with or without GST? The subvention = rate × which amount?
+      function learnSum(p, si) {
+        var Nn = p.N, ix = [], i, step; for (i = 0; i < p.n; i++) if (p.sh[i] === si) ix.push(i); if (!ix.length) return null; step = Math.max(1, Math.floor(ix.length / 1500)); var A = ix.filter(function (_, j) { return j % step === 0; }), z = function (a, i) { var v = a[i]; return v === v ? v : 0; }, out = { t: null, s: null };
+        var cs = ["sub", "cb", "mf", "pf", "isv", "icb"].filter(function (q) { return Nn[q]; }), best = null, test = function (f, lab, pen) { var n = 0, y = 0; for (var j = 0; j < A.length; j++) { var i = A[j], t = Nn.tot[i]; if (!(t === t) || Math.abs(t) < 0.005) continue; n++; if (Math.abs(t - f(i)) <= Math.max(1, Math.abs(t) * 0.003)) y++; } if (n >= 5) { var s = y / n; if (!best || s > best.s + 0.03 + pen) best = { s: s, n: n, f: f, lab: lab }; } };
+        if (Nn.tot && cs.length) {
+          var g1 = Nn.gst, rb2 = Nn.reb, full = (1 << cs.length) - 1, NM = { sub: "subvention", cb: "cashback", mf: "machine fee", pf: "PF", isv: "ISV", icb: "ICB" }, mk = function (m, fc, rg, gg) { return function (i) { var s = 0, q; for (q = 0; q < cs.length; q++) if (m & (1 << q)) s += z(Nn[cs[q]], i) * (fc && (fc & (1 << q)) ? 1.18 : 1); if (rg && rb2) s -= Math.abs(z(rb2, i)); if (gg && g1) s += z(g1, i); return s; }; }, lab = function (m, fc, rg, gg) { return cs.filter(function (_, q) { return m & (1 << q); }).map(function (q) { return NM[q] + (fc & (1 << cs.indexOf(q)) ? " + 18% GST" : ""); }).join(" + ") + (rg && rb2 ? " − rebate" : "") + (gg && g1 ? " + GST" : ""); };
+          var tryM = function (m, pen) { [1, 0].forEach(function (rg) { if (rg && !rb2) return; [0, 1].forEach(function (gg) { if (gg && !g1) return; test(mk(m, 0, rg, gg), lab(m, 0, rg, gg), pen); }); }); }; tryM(full, 0); if (!best || best.s < 0.9) { test(mk(full, full, 1, 0), lab(full, full, 1, 0), 0); cs.forEach(function (_, q) { test(mk(full, 1 << q, 1, 0), lab(full, 1 << q, 1, 0), 0.01); }); for (var m = full - 1; m > 0; m--) tryM(m, 0.02); }
+          if (best && best.s >= 0.6) out.t = best; out.tb = best ? { s: best.s, lab: best.lab, n: best.n } : null;
+        }
+        if (Nn.sub && Nn.rate) { best = null; ["txn", "orig", "inv", "mop"].forEach(function (q) { if (!Nn[q]) return; [1, 1.18, 1 / 1.18].forEach(function (fc) { var f = function (i) { return Nn.rate[i] * Nn[q][i] * fc; }, n = 0, y = 0; for (var j = 0; j < A.length; j++) { var i = A[j], s = Nn.sub[i], x = f(i); if (!(s === s) || !(x === x) || !s) continue; n++; if (Math.abs(s - x) <= Math.max(2, Math.abs(x) * 0.01)) y++; } if (n >= 5 && (!best || y / n > best.s + 0.03)) best = { s: y / n, n: n, f: f, lab: "rate × " + { txn: "transaction amount", orig: "original amount", inv: "invoice amount", mop: "MOP" }[q] + (fc === 1 ? "" : fc > 1 ? " + 18% GST" : " without 18% GST") }; }); }); if (best && best.s >= 0.6) out.s = best; out.sb = best ? { s: best.s, lab: best.lab, n: best.n } : null; }
+        return out;
+      }
+    }
+    // sort the pieces [OFF[g], OFF[g+1]) of a list, each by itself
+    function sortIn(A, OFF, K, cmp) { for (var g = 1; g < K; g++) { var a = OFF[g], b = OFF[g + 1], x, y, z; if (b - a < 2) continue; if (b - a > 24) { A.set(Array.prototype.slice.call(A.subarray(a, b)).sort(cmp), a); continue; } for (x = a + 1; x < b; x++) { y = A[x]; z = x - 1; while (z >= a && cmp(A[z], y) > 0) { A[z + 1] = A[z]; z--; } A[z + 1] = y; } } }
+    // ---------- the fields that can be compared with the columns that are there: { k, name, head, c: [columns of the validation, of the register], ty, get(r), cmp(r, e, k) → null not both given · 0 same · 1 differs · 2 payout higher }
+    function cmpFields(R, D) {
+      var RC = R.RS, W = R.W, has = function (k, c) { return RC.some(function (S) { return S.kind === k && S.m.c[c]; }); }, N1 = function (q) { return R.parts.some(function (P) { return P.part.N && P.part.N[q]; }); }, head = function (q) { var s = {}; R.SH.forEach(function (S) { if (S.M && S.M[q] != null && S.head) s[S.head[S.M[q]]] = 1; }); return Object.keys(s).join(" / "); }, out = [], t1 = function (s) { return String(s == null ? "" : s).trim(); };
+      var L = PF_CMP.map(function (a) { return { k: a[0], name: a[1], c: [a[2], a[3] || []], ty: a[4] }; }); Object.keys(R.XC || {}).forEach(function (q) { if (q.slice(0, 2) === "x:" && L.length < 31) L.push({ k: q, name: "", c: [[q], [q]], ty: /date$|time$/.test(q) ? "y" : /amount$|price$|value$|cost$/.test(q) ? "z" : "x" }); });
+      L.forEach(function (F) {
+        var q = F.k, tx = { partner: [R.PAR, D.partner], state: [R.STA, D.state], dealer: [R.DLR, D.dealer], dname: [R.DNM, D.dname], model: [R.MOD, D.model] }[q] || (R.XC && R.XC[q] ? [R.XC[q], D[q]] : null); F.c = F.c.map(function (C, k) { return C.filter(function (c) { return c.charAt(0) === "=" ? has(k, "sub") && has(k, "cb") : has(k, c); }); }); F.head = q === "month" ? "Payout month" : q === "partner" && !head("partner") ? "(from the file name)" : head(q); if (q.slice(0, 2) === "x:") F.name = F.head;
+        if (q === "act" ? !R.HASA.some(function (v) { return v; }) : q === "date" ? !R.TDY.some(function (v) { return v; }) : q === "month" ? !R.MON.some(function (v) { return v; }) : tx ? tx[1].length < 2 : !N1(q)) return; if (!F.c[0].length && !F.c[1].length) return;
+        F.get = q === "act" ? function (r) { return R.HASA[r] && R.SACT[r] > 0 ? R.SACT[r] - 10957 : ""; } : q === "date" ? function (r) { return R.TDY[r] || ""; } : q === "month" ? function (r) { return R.MON[r] || ""; } : tx ? function (r) { return tx[1][tx[0][r]]; } : q === "tot" ? function (r) { return R.TOT[r]; } : function (r) { return R.num(q, r); };
+        var one = { p: function (a, v) { var x = pfPKey(a, R.cfg.alias), y = pfPKey(v, R.cfg.alias); return x === y || pfPKey2(v) === x ? 0 : 1; }, s: function (a, v) { var x = STC.of(a), y = STC.of(v); if (!x || !y) return null; return STC.same(x, y) ? 0 : 1; }, d: function (a, v) { return pfNormDealer(a) === pfNormDealer(v) ? 0 : 1; }, n: function (a, v) { var x = alnum(a), y = alnum(v); return x === y || (x.length > 5 && y.indexOf(x) >= 0) || (y.length > 5 && x.indexOf(y) >= 0) ? 0 : 1; }, m: function (a, v) { return pfModelEq(a, v) ? 0 : 1; }, t: function (a, v) { return Math.abs(a - dOf(v)) <= 1 ? 0 : 1; }, o: function (a, v) { var s = LOGX.tstr(v); return a === +s.slice(0, 4) * 100 + +s.slice(5, 7) ? 0 : 1; }, x: function (a, v) { return alnum(a) === alnum(v) ? 0 : 1; }, q: function (a, v) { var m = /\d+/.exec(t1(v)); return m ? (Math.round(+a) === +m[0] ? 0 : 1) : null; }, y: function (a, v) { var z = LOGX.secs(a); return z && v ? (dOf(z) === dOf(v) ? 0 : 1) : null; }, z: function (a, v) { var z = parseFloat(t1(a).replace(/[^\d.\-]/g, "")); return z === z && v === v ? (Math.abs(z - v) <= Math.max(2, Math.abs(v) * 0.01) ? 0 : z > v ? 2 : 1) : null; } }[F.ty];
+        F.cmp = F.ty === "a" || F.ty === "r" ? function (r, e, k) { var a = F.get(r); if (!(a === a) || a === "") return null; var b = (R.BASE[F.k + k] || {}), v; b = b.p && b.p[R.PAR[r]] || b.all; if (!b) return null; v = R.val(e, b.c); if (v === "" || v === undefined || v !== v) return null; if (F.ty === "r") { a *= 100; v *= b.f; return Math.abs(a - v) <= 0.1 ? 0 : a > v ? 2 : 1; } v *= b.f; return Math.abs(a - v) <= Math.max(2, Math.abs(a) * 0.01) ? 0 : a > v ? 2 : 1; }
+          : F.ty === "m" ? function (r, e, k) {   // the column that also names the memory size decides; a model number that means nothing here doesn't
+            var a = F.get(r), x = pfModel(a), best = null; if (!x[0]) return null; for (var i = 0; i < F.c[k].length; i++) { var v = R.val(e, F.c[k][i]), y; if (!v) continue; y = pfModel(v); var same = pfModelEq(x[0], y[0]), z = !same ? 1 : x[1] && y[1] ? (x[1] === y[1] ? 9 : 8) : 5; if (best === null || z > best) best = z; } return best === null ? null : best === 9 || best === 5 ? 0 : 1; }
+          : function (r, e, k) { var a = F.get(r), n = null; if (a === "" || a == null) return null; for (var i = 0; i < F.c[k].length; i++) { var v = R.val(e, F.c[k][i]), z; if (v === "" || v == null) continue; z = one(a, v); if (z === 0) return 0; if (z != null) n = z; } return n; };
+        F.show = function (v) { if (v === "" || v == null || v !== v) return ""; if (F.ty === "t") return dLab(v); if (F.ty === "o") return pfMonLab(v); if (F.ty === "r") return (Math.round(v * 1e4) / 100) + "%"; if (F.ty === "a") return Math.round(v * 100) / 100; return String(v); };
+        F.rep = function (e, k) { var o = [], b; if (F.ty === "a" || F.ty === "r") { b = R.BASE[F.k + k]; b = b && b.all; var v0 = b ? R.val(e, b.c) : undefined; return v0 === undefined || v0 === "" || v0 !== v0 ? "" : F.ty === "r" ? Math.round(v0 * 1000) / 1000 + "%" : Math.round(v0 * 100) / 100; } F.c[k].forEach(function (c) { var v = R.val(e, c); if (v === "" || v == null || v !== v) return; v = F.ty === "t" || F.ty === "y" ? dLab(dOf(v)) : F.ty === "o" ? dLab(dOf(v)) : typeof v === "number" ? String(Math.round(v * 1000) / 1000) : String(v); if (o.indexOf(v) < 0) o.push(v); }); return o.join(" / "); };
+        F.rh = function (k) { var b = R.BASE && R.BASE[F.k + k], C = F.ty === "a" || F.ty === "r" ? [(b && b.all && b.all.c) || F.c[k][0]] : F.c[k], s = {}; RC.forEach(function (S) { if (S.kind === k) C.forEach(function (c) { if (c && c.charAt(0) === "=") { var z = c.slice(1).split(",").map(function (f, i) { return f === "0" ? "" : ["Subvention", "Cashback", "Machine fee"][i] + (f === "g" ? " (GST taken out)" : ""); }).filter(Boolean).join(" + "); s[z] = 1; } else if (S.m.h[c]) s[S.m.h[c]] = 1; }); }); return Object.keys(s).join(" / "); };
+        out.push(F);
+      });
+      return out;
+    }
+    // “=g,1,0”: subvention without GST + cashback, no machine fee, added up from vWork's own columns
+    var SUMC = ["sub", "cb", "mf"]; function sumVal(R, e, c) { var f = c.slice(1).split(","), s = 0, n = 0; for (var i = 0; i < 3; i++) { if (f[i] === "0") continue; var v = R.val(e, SUMC[i]); if (v === undefined || v === "" || v !== v) continue; n++; s += v * (f[i] === "g" ? 1 / 1.18 : 1); } return n ? s : NaN; }
+    // look-ups that can't be stored
+    function getters(R) {
+      var parts = R.parts;
       R.at = function (r) { for (var j = parts.length - 1; j >= 0; j--) if (r >= parts[j].off) return [parts[j], r - parts[j].off]; return null; };
       R.num = function (k, r) { var a = R.at(r), x = a && a[0].part.N[k]; return x ? x[a[1]] : NaN; };
-      R.find = function (v) { var lo = 1, hi = K - 1; while (lo <= hi) { var m = (lo + hi) >> 1, x = U[m]; if (x === v) return m; if (x < v) lo = m + 1; else hi = m - 1; } return 0; };
-      var MS = function (m) { return LOGX.secs(Math.floor(m / 100) + "-" + ("0" + m % 100).slice(-2) + "-01 00:00:00"); }, DAYC = R.logDays || new Map(), covC = new Map();
-      R.cover = function (m) { if (!m || !R.hasLogs) return R.hasLogs ? 1 : 0; var c = covC.get(m); if (c != null) return c; var a = Math.floor(MS(m) / 86400) - 7, b = Math.floor(MS(pfNextMon(m)) / 86400), h = 0; for (var d = a; d < b; d++) if (DAYC.get(d)) h++; c = h / (b - a); covC.set(m, c); return c; };
-      R.pkMatch = function (p) { var k = pk.get(p); if (k === undefined) { k = pfPKey(R.dict.partner[p], alias); pk.set(p, k); } return !!lset[k]; };
-      var LN = R.lnonA || []; R.lnon = function (p) { return LN[p] || 0; };
-      return R;
-    },
-    flagsOf: function (R, r) { var f = R.FL[r], o = []; for (var b = 0; b < PF_FLAGS.length; b++) if (f & (1 << b)) o.push(PF_FLAGS[b]); return o.sort(function (a, b) { return b[1] - a[1]; }); },
-    finName: ["No API log by this partner", "Other calls only", "🔒 Blocked", "🔓 Released", "❌ Block failed", "🔎 Query only", "🔁 Blocked by another partner"],
-    events: function (R, g) { var E = R.E, o = []; if (!g || !E.n) return o; for (var x = E.OFF[g]; x < E.OFF[g + 1]; x++) { var e = E.O[x], k = E.K[e]; o.push({ e: e, t: E.T[e], time: LOGX.tstr(E.T[e]), kind: ["Other", "Query", "Block", "Release"][k & 3], ok: !!(k & 4), ign: !!(k & 8), non: !!R.lnon(E.P[e]), pk: R.lpk[E.P[e]], partner: R.lp[E.P[e]], api: R.la[E.A[e]] || "", model: R.ls[E.M[e]], dealer: R.ls[E.D[e]] }); } return o; },
-    // the call that set a line's final status, in words: "Block ✓ 2026-03-31 16:54:44 by pinelabsnew (GetImeiInfo_NEW)"
-    lastTxt: function (R, r) { var e = R.LST[r], E = R.E; if (e < 0) return ""; return ["Other", "Query", "Block", "Release"][E.K[e] & 3] + " ✓ " + LOGX.tstr(E.T[e]) + " by " + R.lp[E.P[e]] + (R.la[E.A[e]] ? " (" + R.la[E.A[e]] + ")" : ""); },
-    claims: function (R, g) { var o = []; for (var j = R.COFF[g]; j < R.COFF[g + 1]; j++) o.push(R.CORD[j]); return o; }
-  };
+      R.find = function (v) { var U = R.U, lo = 1, hi = R.K - 1; while (lo <= hi) { var m = (lo + hi) >> 1, x = U[m]; if (x === v) return m; if (x < v) lo = m + 1; else hi = m - 1; } return 0; };
+      R.imt = function (r) { var v = R.IM[r]; return v ? (R.SER && R.SER[v]) || String(v) : ""; };
+      R.lnon = function (p) { return (R.lnonA || [])[p] === 1 ? 1 : 0; };
+    }
+    // a check reopened from 🕘 history
+    function revive(R) {
+      getters(R); var W = R.W, NUL = -2147483648; if (R.rv !== PF_RV) return R;
+      R.val = function (e, c) { if (c.charCodeAt(0) === 61) return sumVal(R, e, c); var z = R.RS[W.S[e]].m.c[c]; if (!z) return undefined; var q = W.Q[e]; return z.t === "d" ? z.d[z.ix[q]] : z.t === "t" ? (z.a[q] === NUL ? "" : z.a[q]) : z.a[q]; };
+      R.CF = cmpFields(R, R.dict); var inl = {}; (R.inLog || []).forEach(function (k) { inl[k] = 1; }); R.pkMatch = function (p) { return !!inl[R.PK[p]]; }; R.base = function (F, k, p) { var b = R.BASE[F.k + k]; if (!b) return null; b = b.p[p] || b.all; return b && b.n >= 5 && b.s >= 0.5 ? b : null; }; return R;
+    }
+
+    // ---------- totals, splits, matrices and histograms for the dashboard (F: { partner, month, state, flag } filters; -1 / "" = all)
+    function keepOf(R, F) { var fp = F.partner >= 0 ? F.partner : -1, fm = F.month || 0, fs = F.state >= 0 ? F.state : -1, fl = F.flag != null && F.flag !== "" ? PF_BIT[F.flag] : -1; return function (r) { return (fp < 0 || R.PAR[r] === fp) && (!fm || R.MON[r] === fm) && (fs < 0 || R.STA[r] === fs) && (fl < 0 || pfHas(R, r, fl)); }; }
+    function agg(R, F) {
+      F = F || {}; var N = R.N, D = R.dict, NF = PF_FLAGS.length, keep = keepOf(R, F), b, AMT = R.AMT || R.TOT;
+      // wrong / check / over = money at risk of the lines in class fraud / suspected fraud / paid too much · high = above usual (not proved) · cat = every class: lines, payout, money at risk
+      var T = { rows: 0, pay: 0, wrong: 0, check: 0, over: 0, nOver: 0, high: 0, sus: 0, susCheck: 0, info: 0, infoAmt: 0, nc: 0, ncAmt: 0, back: 0, backAmt: 0, imeis: 0, susImeis: 0, wrongImeis: 0, risk: 0, live: 0, liveAmt: 0, two: 0, twoAmt: 0, cat: PF_CAT.map(function () { return { rows: 0, pay: 0, amt: 0 }; }) }, flg = []; for (b = 0; b < NF; b++) flg.push({ k: PF_FLAGS[b][0], sev: PF_FLAGS[b][1], name: PF_FLAGS[b][2], rows: 0, amt: 0, imeis: 0 });
+      var BY = { partner: new Map(), month: new Map(), state: new Map(), dealer: new Map(), model: new Map() }, cell = function (M, k) { var o = M.get(k); if (!o) M.set(k, o = { k: k, rows: 0, pay: 0, wrong: 0, check: 0, over: 0, high: 0, data: 0, sus: 0, nW: 0, nC: 0, nO: 0, nc: 0, ncAmt: 0, risk: 0, fm: 0, fm2: 0 }); return o; };
+      var NA = PF_ABK.length, NR = PF_RB.length, ACTB = [], RB = [], a0; for (a0 = 0; a0 < NA; a0++) ACTB.push({ k: a0, name: PF_ABK[a0], rows: 0, pay: 0, wrong: 0, check: 0 }); for (a0 = 0; a0 < NR; a0++) RB.push({ k: a0, name: PF_RB[a0], rows: 0, pay: 0 }); var rband = function (v) { return !v ? 0 : v < 20 ? 1 : v < 40 ? 2 : v < 60 ? 3 : v < 80 ? 4 : 5; };
+      var mk = function () { return new Map(); }, PM = mk(), PMs = mk(), SM = mk(), SP = mk(), SPw = mk(), SF = mk(), PF = mk(), MF = mk(), MOF = mk(), DMx = mk(), PAB = mk(), PRB = mk(), FS = mk(), LVx = mk(), LGx = mk(), CFp = mk(), DFL = mk(), CO = new Uint32Array(NF * NF), PRD = mk(), BD = mk(), SRCB = [0, 0, 0, 0].map(function () { return { rows: 0, amt: 0 }; }), nc2 = R.CF ? R.CF.length : 0, CMP = []; for (b = 0; b < nc2; b++) CMP.push([{ n: 0, d: 0, hi: 0 }, { n: 0, d: 0, hi: 0 }]);
+      var seenG = new Uint8Array(R.K), GL = new Uint32Array(R.K), GL2 = new Uint32Array(R.K), FIN = new Array(9).fill(0), FINA = new Array(9).fill(0), HIST = { claims: [0, 0, 0, 0, 0], amtAll: new Array(12).fill(0), amtSus: new Array(12).fill(0), relDays: new Array(10).fill(0), blkLead: new Array(9).fill(0), relHW: [], blkHW: [], relRef: new Array(6).fill(0), dom: new Array(31).fill(0), domS: new Array(31).fill(0) }, AB = [0, 250, 500, 750, 1000, 1500, 2000, 3000, 4000, 6000, 10000, 1e15]; for (var h = 0; h < 7; h++) { HIST.relHW.push(new Array(24).fill(0)); HIST.blkHW.push(new Array(24).fill(0)); }
+      var mx = function (M, a, b, v) { var k = a + "|" + b; M.set(k, (M.get(k) || 0) + v); }, bin = function (v, E) { for (var i = 1; i < E.length; i++) if (v < E[i]) return i - 1; return E.length - 2; }, E = R.E, xp = 0, XR = R.XR || [], bNC = PF_BIT.NOCOVER, bNA = PF_BIT.NOTACT, bRV = PF_BIT.REVERSAL;
+      for (var r = 0; r < N; r++) {
+        while (xp < XR.length && XR[xp] < r) xp++; if (!keep(r)) continue; var t = R.TOT[r], s = R.SEV[r], g = R.G[r], f = R.FL[r], f2 = R.FM ? R.FM[r] : 0, am = AMT[r], ex = R.EXC[r], rk = R.RSK[r], fin = R.FINL[r], ct = R.CAT[r], nc = pfHas(R, r, bNC), Z1 = T.cat[ct]; Z1.rows++; Z1.pay += t; Z1.amt += am;
+        T.rows++; T.pay += t; if (ct === 5) { T.wrong += am; T.sus++; } else if (ct === 4) { T.susCheck++; T.check += am; } else if (ct === 3) { T.nOver++; T.over += am; } T.high += R.HIGH[r]; if (nc) { T.nc++; T.ncAmt += t; } if (pfHas(R, r, bNA)) { T.info++; T.infoAmt += t; } if (pfHas(R, r, bRV)) { T.back++; if (t < 0) T.backAmt -= t; } if (fin === 2) { T.live++; T.liveAmt += t; } T.risk += rk;
+        var ab = R.ABK[r], rb = rband(rk), A1 = ACTB[ab]; A1.rows++; A1.pay += t; if (ct === 5) A1.wrong += am; else if (ct === 4) A1.check += am; mx(PAB, R.PAR[r], ab, 1); RB[rb].rows++; RB[rb].pay += t; mx(PRB, R.PAR[r], rb, 1); if (g) { mx(FS, fin, ct, 1); FINA[fin] += t; } HIST.amtAll[bin(t, AB)]++; if (ct >= 4) HIST.amtSus[bin(t, AB)]++;
+        if (ct === 5) { var sb = R.SRC ? R.SRC[r] & 7 : 0, ns = fin === 2 || fin === 1 || fin === 8 ? 0 : Math.max(1, (sb & 1) + ((sb >> 1) & 1) + ((sb >> 2) & 1)); SRCB[ns].rows++; SRCB[ns].amt += am; if (ns > 1) { T.two++; T.twoAmt += am; } } if (g && R.LG1) { mx(LVx, R.LG1[r], R.VS1[r], 1); mx(LGx, R.LG1[r], R.GS1[r], 1); }
+        var nw = g && seenG[g] === 0; if (g) { if (nw) { T.imeis++; FIN[fin]++; HIST.claims[Math.min(4, R.COFF[g + 1] - R.COFF[g] - 1)]++; } var s0 = seenG[g]; if (ct + 1 > s0) { if (ct >= 4 && s0 < 5) T.susImeis++; if (ct === 5) T.wrongImeis++; seenG[g] = ct + 1; } var nb = f & ~GL[g], nb2 = f2 & ~GL2[g]; GL[g] |= f; GL2[g] |= f2; for (b = 0; b < NF; b++) if (b < 32 ? (nb >>> b) & 1 : (nb2 >>> (b - 32)) & 1) flg[b].imeis++; } else if (f || f2) for (b = 0; b < NF; b++) if (pfHas(R, r, b)) flg[b].imeis++;
+        [[BY.partner, R.PAR[r]], [BY.month, R.MON[r]], [BY.state, R.STA[r]], [BY.dealer, R.DLR[r]], [BY.model, R.MOD[r]]].forEach(function (z) { var o = cell(z[0], z[1]); o.rows++; o.pay += t; if (ct === 5) { o.wrong += am; o.nW++; } else if (ct === 4) { o.check += am; o.nC++; } else if (ct === 3) { o.over += am; o.nO++; } else if (ct === 2) o.data += t; if (ct >= 4) o.sus++; if (nc) { o.nc++; o.ncAmt += t; } o.high += R.HIGH[r]; o.risk += rk; o.fm |= f; o.fm2 |= f2; });
+        if (f || f2) { var bl = []; for (b = 0; b < NF; b++) if (b < 32 ? (f >>> b) & 1 : (f2 >>> (b - 32)) & 1) { var q = flg[b], ty = PF_FLAGS[b][4], va = ty === "A" ? 0 : t; if (ty === "A") for (var xi = xp; xi < XR.length && XR[xi] === r; xi++) if (R.XB[xi] === b) va = Math.max(va, R.XV[xi]); q.rows++; q.amt += va; mx(SF, R.STA[r], b, 1); mx(PF, R.PAR[r], b, va); mx(MF, R.MON[r], b, 1); mx(MOF, R.MOD[r], b, va); if (ct >= 3) mx(DFL, R.DLR[r], b, va); bl.push(b); } for (var i1 = 0; i1 < bl.length; i1++) for (var i2 = 0; i2 < bl.length; i2++) CO[bl[i1] * NF + bl[i2]]++; }
+        if (ct === 4) { mx(PMs, R.PAR[r], R.MON[r], am); } if (ct === 5) { mx(PM, R.PAR[r], R.MON[r], am); mx(DMx, R.DLR[r], R.MON[r], am); mx(SM, R.STA[r], R.MON[r], am); mx(SPw, R.STA[r], R.PAR[r], am); } mx(SP, R.STA[r], R.PAR[r], t);
+        for (var kk = 0; kk < 2 && nc2; kk++) { var z0 = R.C0[kk][r]; if (!z0) continue; var z1 = R.C1[kk][r], z2 = R.C2[kk][r]; for (b = 0; b < nc2; b++) if ((z0 >>> b) & 1) { var o = CMP[b][kk]; o.n++; mx(CFp, b + "|" + kk, R.PAR[r] + "|n", 1); if ((z1 >>> b) & 1) { o.d++; if ((z2 >>> b) & 1) o.hi++; mx(CFp, b + "|" + kk, R.PAR[r] + "|d", 1); } } }
+        // blocks and releases in time
+        if (g && R.BT && R.BT[r]) { var bt = R.BT[r], w0 = ((dOf(bt) + 6) % 7 + 7) % 7; if (bt % DAY) HIST.blkHW[w0][Math.floor((bt % DAY) / 3600)]++; var dm = new Date((bt + 946684800) * 1000).getUTCDate() - 1; HIST.dom[dm]++; if (ct >= 4) HIST.domS[dm]++; if (R.MON[r]) HIST.blkLead[bin((MS(R.MON[r]) - bt) / DAY, [-1e9, -31, 0, 7, 15, 30, 60, 90, 180, 1e9])]++; }
+        if (g && E.n && R.RELT && R.RELT[r] >= 0 && R.BLK[r] >= 0) { var rt = E.T[R.RELT[r]]; HIST.relDays[bin((rt - E.T[R.BLK[r]]) / DAY, [0, 1, 3, 7, 15, 30, 60, 90, 180, 365, 1e9])]++; HIST.relHW[((dOf(rt) + 6) % 7 + 7) % 7][Math.floor((rt % DAY) / 3600)]++; if (R.MON[r]) { var m9 = MS(pfNextMon(R.MON[r])); HIST.relRef[rt < MS(R.MON[r]) ? 0 : rt < m9 ? 1 : rt < m9 + 15 * DAY ? 2 : rt < m9 + 30 * DAY ? 3 : rt < m9 + 60 * DAY ? 4 : 5]++; } }
+      }
+      var list = function (M, nm) { var L = []; M.forEach(function (o) { o.name = nm(o.k); L.push(o); }); return L.sort(function (a, b) { return b.wrong - a.wrong || b.check - a.check || b.pay - a.pay; }); };
+      return { T: T, flags: flg, fin: FIN, finA: FINA, hist: HIST, AB: AB, srcN: SRCB, cmp: CMP, cmpP: CFp, LV: LVx, LG: LGx, SP: SP, SPw: SPw,
+        partner: list(BY.partner, function (k) { return D.partner[k] || "(no partner)"; }), month: list(BY.month, pfMonLab).sort(function (a, b) { return a.k - b.k; }), state: list(BY.state, function (k) { return D.state[k] || "(no state)"; }), dealer: list(BY.dealer, function (k) { return D.dealer[k] || "(no dealer)"; }), model: list(BY.model, function (k) { return D.model[k] || "(no model)"; }),
+        PM: PM, PMs: PMs, SF: SF, PF: PF, DM: DMx, MF: MF, MOF: MOF, PAB: PAB, PRB: PRB, FS: FS, SM: SM, CO: CO, DFL: DFL, act: ACTB, rb: RB };
+    }
+    // the suspect lines (worst class first, most money at risk first) for the table and the Excel
+    function suspects(R, F, minSev) { var N = R.N, keep = keepOf(R, F), fl = F.flag ? PF_BIT[F.flag] : -1, L = [], ms = minSev == null ? 4 : minSev, A = R.AMT; for (var r = 0; r < N; r++) { if (R.CAT[r] < ms && !(fl >= 0 && pfHas(R, r, fl))) continue; if (keep(r)) L.push(r); } return L.sort(function (a, b) { return R.CAT[b] - R.CAT[a] || A[b] - A[a] || R.TOT[b] - R.TOT[a]; }); }
+    function flagsOf(R, r) { var o = []; for (var b = 0; b < PF_FLAGS.length; b++) if (pfHas(R, r, b)) o.push(PF_FLAGS[b]); return o.sort(function (a, b) { return b[1] - a[1]; }); }
+    var finName = ["🚫 Never blocked", "❔ Can't be checked", "🔒 Live", "🔓 Released", "❌ Block failed", "🔎 Only checked", "🔁 With another partner", "📭 No live EMI", "❓ Not found, proof not complete"];
+    var KN = ["Other", "Query", "Block", "Release"];
+    function events(R, g) { var E = R.E, o = []; if (!g || !E.n) return o; for (var x = E.OFF[g]; x < E.OFF[g + 1]; x++) { var e = E.O[x], k = E.K[e], p = E.P[e]; o.push({ e: e, t: E.T[e], time: LOGX.tstr(E.T[e]), kind: KN[k & 3], ok: !!(k & 4), un: !!(k & 32), ign: !!(k & 8), non: !!R.lnon(p), viv: !!(k & 64), tw: !!(k & 16), key: R.lk1 ? R.lk1[p] : 0, key2: R.lk2 ? R.lk2[p] : 0, pk: R.KS ? R.KS[R.lk1[p]] : "", partner: R.lp[p], api: R.la[E.A[e]] || "", model: R.ls[E.M[e]], dealer: R.ls[E.D[e]] }); } return o; }
+    function evTxt(R, e) { var E = R.E; return KN[E.K[e] & 3] + " " + (E.K[e] & 4 ? "✓ " : E.K[e] & 32 ? "without an answer " : "✕ ") + tLab(E.T[e]) + " by " + R.lp[E.P[e]] + (R.la[E.A[e]] ? " (" + R.la[E.A[e]] + ")" : "") + (E.K[e] & 16 ? " on the other IMEI of the phone" : ""); }
+    var KNM = ["EMI validation", "Registeration Imeis"];
+    function rowTxt(R, e) { var W = R.W, S = R.RS[W.S[e]]; return KNM[S.kind] + ": " + (R.lp[W.P[e]] || "no finance company") + (W.T[e] ? " since " + tLab(W.T[e]) : "") + " (read " + dLab(dOf(S.at)) + ")"; }
+    function rowsOf(R, g) { var W = R.W, o = []; if (!g || !W || !W.n) return o; for (var x = W.OFF[g]; x < W.OFF[g + 1]; x++) o.push(W.O[x]); return o.sort(function (a, b) { return R.RS[W.S[a]].kind - R.RS[W.S[b]].kind || W.T[b] - W.T[a]; }); }
+    // the source and call a line's final status rests on, in words
+    function lastTxt(R, r) { if (!R.OW) return R.LST[r] >= 0 ? evTxt(R, R.LST[r]) : ""; for (var k = 0; k < 2; k++) { var s = (k ? R.GS1 : R.VS1)[r]; if (s === 1 && R.OW[k][r] >= 0 && R.FINL[r] === 2) return rowTxt(R, R.OW[k][r]); if (s === 2 && R.FINL[r] === 6) return rowTxt(R, R.OH[k][r]); if (s === 3 && R.FINL[r] === 7) return KNM[k] + ": listed before, gone in the read of " + dLab(dOf(R.RS[R.GONE[k][r]].at)); if (s === 4 && R.FINL[r] === 7) return KNM[k] + ": not listed"; } return R.LST[r] >= 0 ? evTxt(R, R.LST[r]) : ""; }
+    var WHYT = { 0: "no source was chosen", 1: "these days were not read for this partner", 2: "only the old or only the new API logs were chosen, and too few of this partner's IMEIs are in them", 3: "this partner's name was not found in the source", 4: "the days before or after the payout month were not read", 5: "the log read has missing rows", 15: "some days of this month have no rows in the source, so rows are missing there", 6: "this state was not read", 7: "this partner was not read", 8: "the report was read with other filters or is not complete", 9: "the report misses phones that are live in the API logs", 10: "the uploaded report holds too few of these IMEIs", 11: "another partner's block is in the logs, but the paid partner's own calls were not read", 12: "a block call is in the logs without an answer, so it may have worked", 13: "only vivo itself blocked it (manual block)", 14: "the block is in the logs, but the release calls (UpdateImeiInfo, releaseInstallment) were not read, so it may have been released" };
+    // ---------- the proof of a line: one sentence for every pattern, with dates and sources
+    function why(R, r, safe) {   // safe = for the partner himself: another partner is never named, and vivo's file names are left out
+      var E = R.E, W = R.W, D = R.dict, pn = D.partner[R.PAR[r]] || "the partner", mo = pfMonLab(R.MON[r]), nm = function (e, o) { return o && safe ? KNM[R.RS[W.S[e]].kind] + ": another EMI partner" + (W.T[e] ? " since " + tLab(W.T[e]) : "") : rowTxt(R, e); }, o = [], own = R.OW ? [R.OW[0][r], R.OW[1][r]] : [-1, -1], oth = R.OH ? [R.OH[0][r], R.OH[1][r]] : [-1, -1], ev = R.LST[r], b = R.BLK[r], pv = R.PREV[r], cov = function () { var L = (R.LC || []).filter(function (C) { return C.rows && C.blk; }); return L.length ? "API logs " + dLab(Math.min.apply(null, L.map(function (C) { return dOf(C.a); }))) + " to " + dLab(Math.max.apply(null, L.map(function (C) { return dOf(C.b); }))) : ""; }, abs = function () { var t = []; if (R.VS1 && R.VS1[r] === 4) t.push("not in the EMI validation reports"); if (R.GS1 && R.GS1[r] === 4) t.push("not in the Registeration Imeis reports"); return t.join(", "); }, sil = function () { var c = cov(), a = abs(); return [c && R.LG1 && R.LG1[r] === 3 ? "no successful block in the " + c : "", a].filter(Boolean).join("; "); }, otx = function () { var z = []; oth.forEach(function (e) { if (e >= 0) z.push(nm(e, 1)); }); if (!z.length) { var g = R.G[r]; events(R, g).forEach(function (x) { if (x.kind === "Block" && x.ok && !x.ign && !x.viv && !(x.key === R.PK[R.PAR[r]] || x.key2 === R.PK[R.PAR[r]])) z = [safe ? "Blocked " + tLab(x.t) + " by another EMI partner" : evTxt(R, x.e)]; }); } return z.join("; "); };
+      var xv = function (q) { var v = 0, lo = 0, hi = R.XR.length, m; while (lo < hi) { m = (lo + hi) >> 1; if (R.XR[m] < r) lo = m + 1; else hi = m; } for (; lo < R.XR.length && R.XR[lo] === r; lo++) if (R.XB[lo] === PF_BIT[q]) v = Math.max(v, R.XV[lo]); return "₹" + (Math.round(v * 100) / 100).toLocaleString("en-IN"); }, am = function (k) { var F = (R.CF || []).filter(function (f) { return f.k === k; })[0]; if (!F || own[0] < 0) return ""; var bs = R.base(F, 0, R.PAR[r]); return " Payout " + F.show(F.get(r)) + ", vWork " + F.rep(own[0], 0) + (bs && bs.f !== 1 ? " (this partner's amounts are " + (bs.f > 1 ? "with" : "without") + " 18% GST)" : "") + "."; }, prev = function () { var me = pv >= 0 && R.PK[R.PAR[pv]] === R.PK[R.PAR[r]]; return pv >= 0 ? pfMonLab(R.MON[pv]) + " to " + (safe && !me ? "another EMI partner" : D.partner[R.PAR[pv]] || "a partner") + (safe ? (me ? " (₹" + Math.round(R.TOT[pv]).toLocaleString("en-IN") + ")" : "") : " (₹" + Math.round(R.TOT[pv]).toLocaleString("en-IN") + ", " + R.at(pv)[0].name + " row " + R.at(pv)[0].part.rn[R.at(pv)[1]] + ")") : "an earlier line"; }, fld = function (k) { var F = (R.CF || []).filter(function (f) { return f.k === k; })[0], z = []; if (!F) return ""; [0, 1].forEach(function (q) { if (own[q] >= 0 && F.c[q].length && F.cmp(r, own[q], q)) z.push(KNM[q] + " " + F.rep(own[q], q)); }); return "Payout sheet: " + F.show(F.get(r)) + (z.length ? "; " + z.join("; ") : ""); };
+      flagsOf(R, r).forEach(function (f) {
+        var k = f[0], t = "";
+        if (k === "NOBLOCK" || k === "NOTLIVE") { t = k === "NOTLIVE" && ev >= 0 ? evTxt(R, ev) + ", but " + (abs() || "it is gone in the newest report") : sil() || lastTxt(R, r); }
+        else if (k === "BLKFAIL") t = "Only failed block requests by " + pn + " in the " + cov() + (abs() ? "; " + abs() : ""); else if (k === "QUERY") t = "Only queries by " + pn + " in the " + cov() + (abs() ? "; " + abs() : "");
+        else if (k === "RELEASED") t = (ev >= 0 ? evTxt(R, ev) : "") + (abs() ? "; " + abs() : "") + (oth[0] >= 0 || oth[1] >= 0 ? "; now " + otx() : "");
+        else if (k === "OTHERP") { var oq = own[0] >= 0 && W.T[own[0]] ? own[0] : own[1] >= 0 && W.T[own[1]] ? own[1] : -1; t = (otx() || "Another partner holds it") + (oq >= 0 ? "; the entry of " + pn + " of " + tLab(W.T[oq]) + " is older" : ""); } else if (k === "OTHLATER") t = (ev >= 0 ? evTxt(R, ev) + "; later " : "") + otx();
+        else if (k === "NOVAL") t = "No block by " + pn + " found for " + mo + ": " + (WHYT[R.WHY[r]] || ""); else if (k === "NOCOVER") t = WHYT[R.WHY[r]] || "";
+        else if (k === "MIXED") t = (ev >= 0 ? "API logs: " + evTxt(R, ev) : "") + "; " + (own[0] >= 0 ? nm(own[0]) : own[1] >= 0 ? nm(own[1]) : abs()); else if (k === "RELCLAIM" || k === "CYCLE") t = "Released " + (R.RELT[r] >= 0 ? tLab(E.T[R.RELT[r]]) : "before the month ended") + ", now " + (ev >= 0 ? evTxt(R, ev) : lastTxt(R, r));
+        else if (k === "LATEBLK") t = "First EMI of " + pn + " on " + tLab(R.BT[r]) + ", paid for " + mo; else if (k === "QUICKREL" && b >= 0 && R.RELT[r] >= 0) t = "Blocked " + tLab(E.T[b]) + ", released " + tLab(E.T[R.RELT[r]]);
+        else if (k === "RECLAIM" && pv >= 0 && R.RELT[pv] >= 0 && b >= 0) t = "Released " + tLab(E.T[R.RELT[pv]]) + ", blocked again " + tLab(E.T[b]) + ", paid before for " + prev();
+        else if (k === "BOX") t = (R.BXN ? R.BXN[r] : "") + " phones with neighbouring IMEIs at dealer " + D.dealer[R.DLR[r]] + " on " + dLab(dOf(R.BT[r])); else if (k === "NOTSOLD") t = "EMI of " + tLab(R.BT[r]) + "; on " + dLab(dOf(R.RS[W.S[own[0]]].at)) + " vWork still shows “" + R.val(own[0], "st") + "” and no activation";
+        else if (k === "BADIMEI") t = R.BAD[r] === 2 ? "Saved as a rounded number in the Excel, the last digits are lost" : R.IM[r] && !R.BAD[r] ? "The check digit is wrong, and no source knows this IMEI" : "Not a 15-digit IMEI";
+        else if (k === "PARTS") t = "Paid before for " + prev() + ". Together not more than vivo's record" + am("tot").replace(/^ Payout .*?, vWork/, ": vWork"); else if (k === "DUPPREV" || k === "DUPSAME" || k === "TWOPART" || k === "TWOPQ" || k === "ALSOBY" || k === "RECLAIM") t = "Also paid " + (k === "DUPSAME" ? "in the same month" + (!safe && pv >= 0 && R.MON[pv] === R.MON[r] ? " (" + R.at(pv)[0].name + " row " + R.at(pv)[0].part.rn[R.at(pv)[1]] + ")" : "") : "for " + prev()); else if (k === "IMEI12") t = "The phone's other IMEI " + (pv >= 0 ? R.imt(pv) : "") + " was paid for " + prev();
+        else if (k === "ACTPRE" || k === "ACTLATE") t = "Activated " + dLab(R.ACT[r]) + (R.BT[r] ? ", EMI of " + dLab(dOf(R.BT[r])) + " (" + Math.abs(R.ALAG[r]) + " days " + (R.ALAG[r] < 0 ? "before" : "after") + ")" : ", " + R.ALAG[r] + " days after " + mo); else if (k === "NOTACT") t = "No activation date in " + ["", "the EMI validation report", "Registeration Imeis", "the payout sheet", "the activation file"][R.ASRC ? R.ASRC[r] : 3]; else if (k === "OLDBLK") t = "EMI of " + dLab(dOf(R.BT[r])) + ", paid for " + mo;
+        else if (k === "CBDIFF" || k === "SVDIFF" || k === "MFDIFF" || k === "TVDIFF") { var q9 = { CBDIFF: "cb", SVDIFF: "sub", MFDIFF: "mf", TVDIFF: "tot" }[k], F9 = (R.CF || []).filter(function (f) { return f.k === q9; })[0], b9 = F9 && own[0] >= 0 ? R.base(F9, 0, R.PAR[r]) : null, d9 = b9 ? F9.get(r) - R.val(own[0], b9.c) * b9.f : 0; t = xv(k) + " too much." + am(q9) + (d9 > R.EXC[r] + 1 ? " Other parts of this line are lower than in vWork, so only the difference of the whole line counts." : ""); } else if (k === "SPLIT") { t = ["txn", "orig", "inv", "rate", "sub", "cb", "mf", "tot"].map(function (q) { var i9 = (R.CF || []).findIndex(function (f) { return f.k === q; }), F = R.CF && R.CF[i9]; if (!F) return ""; for (var z = 0; z < 2; z++) { var bz; if (own[z] < 0 || !F.c[z].length || !(bz = R.base(F, z, R.PAR[r])) || !F.cmp(r, own[z], z)) continue; return F.name + ": payout " + F.show(F.get(r)) + ", " + KNM[z] + " " + F.rep(own[z], z); } return ""; }).filter(Boolean).join("; "); t = (t ? t + ". " : "The sheet's own calculation of this line doesn't fit. ") + "Nothing shows that too much was paid."; } else if (k === "RATEDIFF") t = fld("rate") + ", " + xv(k) + " too much"; else if (k === "AMTDIFF") t = [fld("txn"), fld("orig"), fld("inv")].filter(function (z) { return /;/.test(z); })[0] || ""; else if (k === "TOTAL" || k === "SUBCALC" || k === "CBHIGH" || k === "RATEHIGH" || k === "MFHIGH") t = xv(k) + " too much";
+        else if (k === "DEALER") { t = fld("dealer"); if (b >= 0 && R.okD && R.ls[E.D[b]]) t += "; block request " + R.ls[E.D[b]]; } else if (k === "MODEL") { t = fld("model"); if (b >= 0 && R.okM && R.ls[E.M[b]]) t += "; block request " + R.ls[E.M[b]]; } else if (k === "STDIFF") t = fld("state"); else if (k === "SCHEME") t = [fld("scheme"), fld("tenure")].filter(function (z) { return /;/.test(z); })[0] || ""; else if (k === "ACTDIFF") t = "Payout sheet: " + (R.SACT[r] > 0 ? dLab(R.SACT[r] - 10957) : "not activated") + "; vivo's record: " + (R.ACT[r] > 0 ? dLab(R.ACT[r]) : "not activated"); else if (k === "STATE") t = "Dealer " + D.dealer[R.DLR[r]] + " is " + STC.name(STC.dealer(D.dealer[R.DLR[r]])) + ", the sheet says " + D.state[R.STA[r]];
+        t = String(t || f[3]).replace(/^; /, ""); o.push([f, t.charAt(0).toUpperCase() + t.slice(1)]);
+      });
+      if (!o.length && R.FINL[r] === 2) o.push([null, lastTxt(R, r)]); return o;
+    }
+    // ---------- one field: the lines that differ, with both values
+    function cmpRows(R, i, k, F, max) { var C = R.CF[i], keep = keepOf(R, F || {}), o = [], n = 0, hi = 0; for (var r = 0; r < R.N; r++) { if (!((R.C1[k][r] >>> i) & 1) || !keep(r)) continue; n++; if ((R.C2[k][r] >>> i) & 1) hi++; if (o.length < (max || 1e9)) { var e = R.OW[k][r] >= 0 ? R.OW[k][r] : R.OH[k][r]; o.push([r, C.show(C.get(r)), C.rep(e, k)]); } } return { n: n, hi: hi, rows: o, F: C }; }
+    // ---------- money, side by side: what was paid and what vWork holds for the same phones, per partner (amounts on the same basis, with or without GST)
+    function money(R, F) {
+      var keep = keepOf(R, F || {}), M = new Map(), L = (R.CF || []).filter(function (f) { return f.ty === "a" && ["sub", "cb", "mf", "tot"].indexOf(f.k) >= 0 && f.c[0].length; }); if (!L.length) return null;
+      for (var r = 0; r < R.N; r++) { var e = R.OW[0][r]; if (e < 0 || !keep(r) || R.TOT[r] < 0) continue; var o = M.get(R.PAR[r]); if (!o) M.set(R.PAR[r], o = { k: R.PAR[r], n: 0, f: {} }); o.n++; L.forEach(function (f) { var b = R.base(f, 0, R.PAR[r]), p, v; if (!b) return; p = f.get(r); v = R.val(e, b.c); if (p !== p || v === "" || v === undefined || v !== v) return; var z = o.f[f.k] || (o.f[f.k] = { n: 0, p: 0, v: 0, over: 0, under: 0 }); z.n++; z.p += p; v *= b.f; z.v += v; if (p > v) z.over += p - v; else z.under += v - p; }); }
+      return { fields: L.map(function (f) { return [f.k, f.name]; }), rows: Array.from(M.values()).filter(function (o) { return Object.keys(o.f).length; }).sort(function (a, b) { return b.n - a.n; }) };
+    }
+    // validated in vivo's systems and paid: every row of the reports per partner and month, against the lines of the payout sheets
+    function vsPaid(R, k) {
+      var A = (R.RS || []).filter(function (S) { return S.kind === k && !S.ims; }), M = new Map(), PN = {}, out = []; if (!A.length) return null; R.dict.partner.forEach(function (n, i) { if (n) PN[R.KS[R.PK[i]]] = PN[R.KS[R.PK[i]]] || n; });
+      A.forEach(function (S) { var d = S.by.dim, T = new Map(); S.by.by.forEach(function (b) { var q = pfPKey(d[1][b[1]], R.cfg.alias), m = d[2][b[2]], z; if (!q || !m || !PN[q]) return; q += "|" + m.replace("-", ""); z = T.get(q); if (!z) T.set(q, z = [0, 0]); z[0] += b[3]; z[1] += b[4]; }); T.forEach(function (z, q) { var y = M.get(q); if (!y || z[0] > y[0]) M.set(q, z); }); });
+      var L = new Map(); for (var r = 0; r < R.N; r++) if (R.G[r] && R.TOT[r] >= 0) { var q = R.KS[R.PK[R.PAR[r]]] + "|" + R.MON[r]; L.set(q, (L.get(q) || 0) + 1); } M.forEach(function (z, q) { var a = q.split("|"); out.push({ p: PN[a[0]], m: +a[1], rep: z[0], found: z[1], lines: L.get(q) || 0 }); }); return out.filter(function (x) { return R.months.indexOf(x.m) >= 0; }).sort(function (a, b) { return a.p < b.p ? -1 : a.p > b.p ? 1 : a.m - b.m; });
+    }
+    // the way of a line through all checks: how many lines are left after every step
+    function funnel(R, F) {
+      var keep = keepOf(R, F || {}), has = function (r, L) { return L.some(function (q) { return pfHas(R, r, PF_BIT[q]); }); }, ST = [["Payout lines", []], ["IMEI is valid", ["BADIMEI"]], ["Can be checked", ["NOCOVER"]], ["Block or validation found", ["NOBLOCK", "BLKFAIL", "QUERY", "NOVAL", "NOTLIVE", "OTHERP"]], ["EMI still live", ["RELEASED", "MIXED", "OTHLATER"]], ["Paid only once", ["DUPPREV", "DUPSAME", "IMEI12", "RECLAIM", "TWOPART", "TWOPQ"]], ["Time and dealer fit", ["RELCLAIM", "LATEBLK", "QUICKREL", "CYCLE", "ACTPRE", "ACTLATE", "NOTSOLD", "DEALER", "BOX"]], ["Amounts are right", ["CBDIFF", "SVDIFF", "TVDIFF", "AMTDIFF", "MFDIFF", "RATEDIFF", "TOTAL", "SUBCALC"]]], N = ST.map(function (s) { return { name: s[0], n: 0, v: 0 }; });
+      for (var r = 0; r < R.N; r++) { if (!keep(r)) continue; for (var i = 0; i < ST.length; i++) { if (i && has(r, ST[i][1])) break; N[i].n++; N[i].v += R.TOT[r]; } } return N;
+    }
+    // dealers whose share of fraud and suspected lines is far above everybody's (more than chance explains)
+    function outliers(R, A) { var n = 0, k = 0; A.dealer.forEach(function (d) { if (d.k) { n += d.rows; k += d.sus; } }); var p = n ? k / n : 0; if (!p || p >= 1) return []; return A.dealer.filter(function (d) { return d.k && d.rows >= 5 && d.sus >= 3; }).map(function (d) { return { d: d, exp: d.rows * p, z: (d.sus - d.rows * p) / Math.sqrt(d.rows * p * (1 - p)) }; }).filter(function (x) { return x.z >= 3; }).sort(function (a, b) { return b.z - a.z; }).slice(0, 30); }
+    return { build: build, repCover: repCover, agg: agg, money: money, vsPaid: vsPaid, funnel: funnel, outliers: outliers, suspects: suspects, revive: revive, flagsOf: flagsOf, finName: finName, events: events, evTxt: evTxt, rowsOf: rowsOf, rowTxt: rowTxt, lastTxt: lastTxt, why: why, WHYT: WHYT, cmpRows: cmpRows, dLab: dLab, tLab: tLab, dOf: dOf, claims: function (R, g) { var o = []; for (var j = R.COFF[g]; j < R.COFF[g + 1]; j++) o.push(R.CORD[j]); return o; } };
+  })();
+  // a serial number with letters → the same number of its own as in the payout reader and in /invwork.js
+  var PF_SER = (function () { var o = {}; PFW(o); return o.PFW_TEST.serOf; })();

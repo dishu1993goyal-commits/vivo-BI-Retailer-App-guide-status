@@ -44,6 +44,7 @@
     var w = [], f = [], s = "", b = BIN[ec];
     if (st === "fail") {
       if (src === "old" && /-1$/.test(code)) { w.push("strUID / strPwd weren't accepted (-1)"); f.push("Use the user ID and password vivo gave for the old API"); s = "partner"; }
+      else if (src === "old" && /^flag$/i.test(api) && /^Status \d+$/.test(code)) { w.push("vivo didn't block the IMEI (Flag API: ResponseCode 0 = blocked, every other code = not blocked; its answer gives no reason)"); f.push("Look at the earlier calls of this IMEI: mostly it was blocked already, or the check before (GetImeiInfoWithNoBlock_NEW) names the reason"); s = "check"; }
       else if (b) { w.push(b[0]); f.push(b[1]); s = b[2]; }
       else KNOWN.some(function (k) { if (!k[0].test(err)) return false; w.push(k[1]); f.push(k[2]); s = k[3]; return true; });
     }

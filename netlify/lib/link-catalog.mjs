@@ -7675,6 +7675,12 @@ export const LINK_CATALOG = {
 "ho": true,
 "acts": [
 "ai-ask",
+"ivr-blk",
+"ivr-blk-put",
+"ivr-del",
+"ivr-get",
+"ivr-list",
+"ivr-put",
 "pp-log-get",
 "pp-log-list",
 "pp-log-missing",
@@ -7689,6 +7695,14 @@ export const LINK_CATALOG = {
 [
 "pat",
 "🚩 Fraud patterns"
+],
+[
+"cmp",
+"🔍 Field comparison"
+],
+[
+"prf",
+"🧷 Proof"
 ],
 [
 "mx",
@@ -7721,16 +7735,24 @@ export const LINK_CATALOG = {
 ],
 "feats": [
 [
+"rcx",
+"📗 Recovery sheet (Excel)"
+],
+[
+"rcc",
+"📋 Copy the message"
+],
+[
+"pfbest",
+"⚡ Choose the best reads for me"
+],
+[
 "back",
-"← Back to the results (back)"
+"← Back to the results — after “⚡ Choose the best reads for me”"
 ],
 [
 "addp",
 "＋ Add payout files"
-],
-[
-"fetch",
-"📥 Read new logs in Product permissions"
 ],
 [
 "uplog",
@@ -7747,6 +7769,18 @@ export const LINK_CATALOG = {
 [
 "smp",
 "🧪 Try with sample data"
+],
+[
+"cmok",
+"✓ Use these columns"
+],
+[
+"tw1",
+"Same payout: leave out “"
+],
+[
+"tw2",
+"Two payouts: check both"
 ],
 [
 "fx",
@@ -7773,8 +7807,20 @@ export const LINK_CATALOG = {
 "✨ Write the AI summary & action plan"
 ],
 [
+"cmx",
+"📗 Excel with all"
+],
+[
+"rerun",
+"🔁 Check again with these names"
+],
+[
 "suslive",
 "🔎 Check the first"
+],
+[
+"susxl",
+"📗 Excel"
 ],
 [
 "imai",
@@ -8343,6 +8389,14 @@ export const LINK_CATALOG = {
 "aid-list",
 "eapi-msg-get",
 "hot-pack",
+"ivr-blk",
+"ivr-blk-put",
+"ivr-del",
+"ivr-get",
+"ivr-list",
+"ivr-lists-get",
+"ivr-lists-put",
+"ivr-put",
 "pdk-pub",
 "pdk-pub-done",
 "pp-data-chat",
@@ -8351,6 +8405,7 @@ export const LINK_CATALOG = {
 "pp-log",
 "pp-log-ai",
 "pp-log-chat",
+"pp-log-cnt",
 "pp-log-del",
 "pp-log-dig",
 "pp-log-dig-get",
@@ -8388,6 +8443,46 @@ export const LINK_CATALOG = {
 ]
 ],
 "feats": [
+[
+"rggo",
+"🔍 Search and read all rows"
+],
+[
+"rgre",
+"Reset"
+],
+[
+"rgup",
+"📤 Upload an export"
+],
+[
+"rgask",
+"✨ Ask AI — after “📤 Upload an export”"
+],
+[
+"rgfr",
+"🕵️ Compare with a payout sheet — after “📤 Upload an export”"
+],
+[
+"rgxl",
+"⬇ Excel — after “📤 Upload an export”"
+],
+[
+"rgcs",
+"⬇ CSV — after “📤 Upload an export”"
+],
+[
+"mxx",
+"⬇ Excel — after “📤 Upload an export” #2"
+],
+[
+"brx",
+"⬇ Excel — after “📤 Upload an export” #3"
+],
+[
+"brc",
+"⬇ CSV — after “📤 Upload an export” #2"
+],
 [
 "dry",
 "🔍 Check only"
@@ -8529,12 +8624,8 @@ export const LINK_CATALOG = {
 "🤖 Write the notice"
 ],
 [
-"rgxl",
-"⬇ Excel (rings + proof)"
-],
-[
 "rgpdf",
-"📄 PDF — after “⬇ Excel (rings + proof)”"
+"📄 PDF — after “🤖 Write the notice”"
 ],
 [
 "rgai",
@@ -8605,6 +8696,22 @@ export const LINK_CATALOG = {
 "📤 Upload an exported file — after “📥 Fetch from vWork”"
 ],
 [
+"evaget",
+"Load them"
+],
+[
+"evao",
+"📄 Show every row"
+],
+[
+"evaq",
+"✨ Ask AI with every column"
+],
+[
+"evaf",
+"🕵️ Compare with a payout sheet — after “✨ Ask AI with every column”"
+],
+[
 "evai",
 "🤖 AI detailed analysis"
 ],
@@ -8655,58 +8762,6 @@ export const LINK_CATALOG = {
 [
 "dqs",
 "Send — after “🤖 Explain with AI”"
-],
-[
-"cmgo",
-"🔀 Compare IMEI-wise"
-],
-[
-"cmai",
-"🤖 AI analysis"
-],
-[
-"cmchat",
-"✨ Ask AI"
-],
-[
-"cmdash",
-"📊 Dashboard — after “✨ Ask AI”"
-],
-[
-"cmx",
-"⬇ Excel — after “✨ Ask AI”"
-],
-[
-"cmp",
-"📄 PDF — after “✨ Ask AI”"
-],
-[
-"cmc",
-"📋 IMEIs — after “✨ Ask AI”"
-],
-[
-"lgai",
-"🤖 Root cause & partner fix (AI)"
-],
-[
-"lgdev",
-"🛠 Developer actions (AI)"
-],
-[
-"lgdbl",
-"🔁 Double-block check"
-],
-[
-"lgchat",
-"💬 Ask AI about these logs"
-],
-[
-"lglab",
-"🧪 Exact causes and fixes (API Lab)"
-],
-[
-"lgdb",
-"📊 AI dashboard"
 ]
 ]
 },
