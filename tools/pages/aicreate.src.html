@@ -26,17 +26,18 @@
 </head>
 <body>
 <div class="hero"><div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><span class="hic">🪄</span></div>
-<h1>AI Creative Studio</h1><p>Add Excel, CSV, PDF, Word, PowerPoint or pictures, or just write a prompt. Get an AI dashboard, 180 one-pager templates and a PowerPoint with the number of slides you need. Everything can be changed.</p></div>
+<h1>AI Creative Studio</h1><p>Add Excel, CSV, PDF, Word, PowerPoint or pictures, or just write a prompt. Get an AI dashboard, 180 one-pager templates, 100 long page templates and a PowerPoint with the number of slides you need. Everything can be changed.</p></div>
 <div class="wrap" id="view"><div class="loading"><div class="spin"></div>Loading…</div></div>
-<script src="/apiperf.js?v=3"></script><script src="/apicreative.js?v=2"></script><script src="/apicirg.js?v=1"></script><script src="/apicir.js?v=4"></script><script src="/apicirx.js?v=1"></script><script src="/apicirw.js?v=1"></script><script src="/apicirui.js?v=3"></script><script src="/acsc.js?v=1"></script><script src="/acs.js?v=3"></script><script src="/acsb.js?v=2"></script><script src="/acst.js?v=1"></script><script src="/acss.js?v=1"></script><script src="/acsui.js?v=1"></script><script src="/aidash.js?v=5"></script>
+<script src="/apiperf.js?v=3"></script><script src="/apicreative.js?v=2"></script><script src="/apicirg.js?v=1"></script><script src="/apicir.js?v=5"></script><script src="/apicirx.js?v=1"></script><script src="/apicirw.js?v=1"></script><script src="/apicirui.js?v=5"></script><script src="/acsc.js?v=1"></script><script src="/acs.js?v=3"></script><script src="/acspic.js?v=1"></script><script src="/acsb.js?v=3"></script><script src="/acst.js?v=1"></script><script src="/acss.js?v=1"></script><script src="/acsl.js?v=1"></script><script src="/acslt.js?v=1"></script><script src="/acsui.js?v=2"></script><script src="/aidash.js?v=5"></script>
 <script>
 (function () {
   "use strict";
   /*@@CORE@@*/
   var V = $("view"), A = window.APICIR, C = window.ACS, UI = window.ACSUI, LB = {}, LIST = [], W = null, SRC = null, FILES = [], BUSY = 0;
   function lib(src, test) { if (test && test()) return Promise.resolve(); return LB[src] || (LB[src] = new Promise(function (ok, no) { var s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = function () { delete LB[src]; no(new Error("A part of this page couldn't be loaded. Check the internet connection.")); }; document.head.appendChild(s); })); }
-  // the editor calls these itself (named here so that shared links allow them): action: "acs-doc-get", action: "acs-doc-set", action: "acs-doc-del", action: "acs-sl-get", action: "acs-sl-set", action: "acs-sl-del"
+  // the editor calls these itself (named here so that shared links allow them): action: "acs-doc-get", action: "acs-doc-set", action: "acs-doc-del", action: "acs-sl-get", action: "acs-sl-set", action: "acs-sl-del", action: "acs-pic-list", action: "acs-pic-get", action: "acs-pic-set", action: "acs-pic-ix"
   var ctx = { toast: toast, api: api, download: download, lib: lib };
+  var NL = C.list.filter(function (d) { return d.long; }).length, N1 = C.list.length - NL, PX = null;
   var nid = function (p) { return (p || "w") + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); };
   var EXAMPLES = ["Make it for management: results, top states and risks", "For retailers: simple words, what changes at the counter", "Focus on growth month by month and the best 3", "Announcement of the new process with steps and dates", "Compare before and now, and list next steps"];
 
@@ -44,7 +45,7 @@
   function home() {
     W = null; SRC = null; FILES = []; location.hash = "";
     V.innerHTML = '<div class="card" style="margin-top:14px"><b style="font-size:17px">＋ Something new</b><div class="mut" style="margin:4px 0 12px">Files, a prompt, or both. The AI reads them and fills the dashboard, the one-pagers and the slides. Figures from Excel and CSV are counted exactly, never guessed.</div><button class="btn pri" id="nw">🪄 Start</button></div>' +
-      '<div class="card" style="margin-top:12px"><b style="font-size:17px">✏️ Empty templates, no file needed</b><div class="mut" style="margin:4px 0 12px">All ' + C.list.length + ' one-pager templates and ' + C.DS.length + ' presentation designs open with sample words in every place. Type your own data over them in 📝 Content or straight on the design.</div><button class="btn sec" id="nb">✏️ Open empty templates</button></div>' +
+      '<div class="card" style="margin-top:12px"><b style="font-size:17px">✏️ Empty templates, no file needed</b><div class="mut" style="margin:4px 0 12px">All ' + N1 + ' one-pager templates, ' + NL + ' long page templates and ' + C.DS.length + ' presentation designs open with sample words in every place. Type your own data over them in 📝 Content or straight on the design.</div><button class="btn sec" id="nb">✏️ Open empty templates</button></div>' +
       '<div class="gh" style="font-weight:800;font-size:15px;margin:20px 2px 8px">💾 My saved work</div><div class="chips" id="sf"></div><div id="wl"><div class="loading"><div class="spin"></div></div></div>';
     $("nw").onclick = function () { edit(null); };
     $("nb").onclick = function () { var nm = "My creative " + C.today(); W = { id: nid("w"), F: C.starter(nm), prompt: "", files: [], decks: [], dash: [], blank: 1 }; save().then(function (r) { if (r && r.ok === false) return; location.hash = "w=" + W.id; work(); }); };
@@ -54,7 +55,7 @@
   var SV = null, SVF = "all";
   function savedList() {
     var el = $("wl"), sf = $("sf"), r = SV; if (!el || !r) return; if (!r.ok) { el.innerHTML = '<div class="err">' + esc(r.error || "Please log in again.") + "</div>"; return; }
-    LIST = r.works || []; var G = [["all", "🗂 All my work", LIST.length], ["docs", "🎨 One-pagers", (r.docs || []).length], ["decks", "📊 Presentations", (r.decks || []).length], ["dash", "📈 Dashboards", (r.dash || []).length]];
+    LIST = r.works || []; var G = [["all", "🗂 All my work", LIST.length], ["docs", "🎨 Creatives", (r.docs || []).length], ["decks", "📊 Presentations", (r.decks || []).length], ["dash", "📈 Dashboards", (r.dash || []).length]];
     sf.innerHTML = G.map(function (g) { return '<button class="chip' + (SVF === g[0] ? " on" : "") + '" data-f="' + g[0] + '">' + esc(g[1]) + " · " + g[2] + "</button>"; }).join("");
     [].forEach.call(sf.querySelectorAll("[data-f]"), function (b) { b.onclick = function () { SVF = b.dataset.f; savedList(); }; });
     var row = function (attr, ic, n, sub) { return "<button " + attr + "><b>" + ic + " " + esc(n) + "</b><small>" + esc(sub) + "</small></button>"; }, L = [];
@@ -77,8 +78,10 @@
     V.innerHTML = '<div class="card" style="margin-top:14px"><div class="row" style="justify-content:space-between;align-items:center"><b style="font-size:17px">' + (again ? "✨ Make again" : "🪄 New") + '</b><button class="btn ghost" id="bk">← Back</button></div>' +
       '<label class="dz" id="dz" style="margin-top:12px"><b>📎 Add files</b>Excel, CSV, PDF, Word, PowerPoint, pictures · several at once<input type="file" id="fi" multiple accept=".xlsx,.xls,.xlsm,.csv,.tsv,.ods,.pdf,.docx,.pptx,.txt,.md,.html,.png,.jpg,.jpeg,.webp" style="display:none"></label><div class="fl" id="fl"></div>' +
       '<div style="font-weight:800;margin:14px 0 6px">What should it show? <span class="mut" style="font-weight:500">(a prompt; optional when you add files)</span></div><textarea class="pr" id="pr" placeholder="e.g. Monthly review for management: sales by state, the best and weakest states, what to do next. Or write the whole topic here without a file.">' + esc(W.prompt || "") + '</textarea><div class="ex">' + EXAMPLES.map(function (x, i) { return '<button data-ex="' + i + '">' + esc(x) + "</button>"; }).join("") + '</div>' +
+      '<details class="px" id="pxd" style="margin-top:14px"' + (again ? "" : " open") + '><summary style="font-weight:800;cursor:pointer;padding:4px 0">🖼 Banners and pictures for the long pages <span class="mut" style="font-weight:500">(optional)</span></summary><div id="px"></div></details>' +
       (again && !FILES.length && (W.files || []).length ? '<div class="mut" style="font-size:13px;margin-top:8px">The last files (' + esc(W.files.join(", ")) + ') were read before. Their figures and text are kept, so a new prompt is enough. Add the files again only if they changed.</div>' : "") +
       '<div id="st" style="margin-top:12px"></div><button class="btn pri" id="go" style="margin-top:10px;width:100%">✨ Make with AI</button></div>';
+    PX = UI.pics(ctx, W.id); if (!again) PX.hold = 1; PX.put($("px"));
     $("bk").onclick = function () { if (again) work(); else home(); };
     var fi = $("fi"), dz = $("dz"); fi.onchange = function () { addFiles([].slice.call(fi.files)); fi.value = ""; };
     dz.ondragover = function (e) { e.preventDefault(); dz.classList.add("on"); }; dz.ondragleave = function () { dz.classList.remove("on"); }; dz.ondrop = function (e) { e.preventDefault(); dz.classList.remove("on"); addFiles([].slice.call(e.dataTransfer.files)); };
@@ -111,7 +114,7 @@
         W.warn = warn;
         if (!F.src && src.files.length) F.src = "Source: " + src.files.slice(0, 3).join(", ");
         W.F = F; W.cut = cut; W.prompt = prompt; W.files = src.files.length ? src.files : W.files || []; W.dig = { sections: dig.sections, facts: dig.facts };
-        return save({ dig: W.dig }).then(function () { BUSY = 0; location.hash = "w=" + W.id; work(); });
+        return save({ dig: W.dig }).then(function () { return PX ? PX.keep() : 0; }).then(function () { BUSY = 0; location.hash = "w=" + W.id; work(); });
       });
     }).catch(function (e) { BUSY = 0; go.disabled = false; go.textContent = "✨ Make with AI"; toast(e && e.message || "That didn't work"); });
   }
@@ -126,17 +129,18 @@
       '<div class="bf"><div><b>' + n(F.kpi) + '</b><small>key figures</small></div><div><b>' + n(F.charts) + '</b><small>charts</small></div><div><b>' + n(F.pts) + '</b><small>key points</small></div><div><b>' + (n(F.steps) + n(F.ms)) + '</b><small>steps and dates</small></div><div><b>' + n(F.ins) + '</b><small>insights</small></div><div><b>' + n(F.sec) + '</b><small>parts</small></div></div>' +
       (W.blank || (!(W.files || []).length && !W.prompt) ? '<div class="info">✏️ Every template holds sample words for now. Type your data once in 📝 Content and it fills all the one-pagers and slides, or change any text straight on a design.</div>' : "") + ((W.warn || []).length ? '<div class="warn">' + W.warn.map(function (x) { return "<div>⚠️ " + esc(x) + "</div>"; }).join("") + "</div>" : "") +
       '<div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn sec" id="ct">📝 Check and change the content</button><button class="btn sec" id="ag">✨ Change with a new prompt or files</button><button class="btn ghost" id="dl">🗑</button></div></div>' +
-      '<div class="big3"><button id="b1" style="background:linear-gradient(135deg,#2E2A8F,#6D3FE0)"><i>📈</i><b>AI dashboard</b><small>Key figures, charts, comparison tables, insights and an action plan · image, PDF, web page</small></button><button id="b2" style="background:linear-gradient(135deg,#0B7A75,#12A594)"><i>🎨</i><b>One-page creatives</b><small>' + C.list.length + ' templates, no two alike · change anything · PNG, PDF, editable PowerPoint and Word</small></button><button id="b3" style="background:linear-gradient(135deg,#B4342A,#F08A00)"><i>📊</i><b>PowerPoint maker</b><small>Choose the number of slides and one of ' + C.DS.length + ' designs · edit every slide here · PPTX</small></button></div>' +
+      '<div class="big3"><button id="b1" style="background:linear-gradient(135deg,#2E2A8F,#6D3FE0)"><i>📈</i><b>AI dashboard</b><small>Key figures, charts, comparison tables, insights and an action plan · image, PDF, web page</small></button><button id="b2" style="background:linear-gradient(135deg,#0B7A75,#12A594)"><i>🎨</i><b>One-page creatives</b><small>' + N1 + ' templates, no two alike · change anything · PNG, PDF, editable PowerPoint and Word</small></button><button id="b4" style="background:linear-gradient(135deg,#7A1F8F,#E0457B)"><i>📜</i><b>Long pages</b><small>' + NL + ' long templates for newsletters, reports and launches · banners and pictures melt into the design · move, add and delete sections</small></button><button id="b3" style="background:linear-gradient(135deg,#B4342A,#F08A00)"><i>📊</i><b>PowerPoint maker</b><small>Choose the number of slides and one of ' + C.DS.length + ' designs · edit every slide here · PPTX</small></button></div>' +
       '<div class="mut" style="font-size:12.5px;margin:10px 2px 0">💾 Everything you make here is saved automatically: the content, changed one-pagers, presentations and dashboards. Find them again under My saved work.</div>' +
+      '<details class="card" style="margin-top:14px"><summary style="font-weight:800;cursor:pointer">🖼 Banners and pictures of the long pages</summary><div id="px" style="margin-top:8px"></div></details>' +
       '<div id="svd"></div>' +
       ((W.dash || []).length ? '<div class="gh" style="font-weight:800;font-size:15px;margin:14px 2px 8px">My dashboards</div><div class="wl">' + W.dash.map(function (d) { return '<button data-da="' + esc(d.id) + '"><b>📈 ' + esc(d.n) + "</b><small>AI dashboard · " + esc(dt(d.at)) + "</small></button>"; }).join("") + "</div>" : "") +
       (W.decks.length ? '<div class="gh" style="font-weight:800;font-size:15px;margin:14px 2px 8px">My presentations</div><div class="wl">' + W.decks.map(function (d) { return '<button data-dk="' + esc(d.id) + '"><b>📊 ' + esc(d.n) + "</b><small>" + d.slides.length + " slides · " + esc(C.DS[d.ds] ? C.DS[d.ds][0] : "") + " · " + esc(dt(d.at)) + "</small></button>"; }).join("") + "</div>" : "");
     $("bk").onclick = home; $("ag").onclick = function () { edit(1); }; $("ct").onclick = function () { ones({ content: 1 }); };
     $("dl").onclick = function () { sheet("Delete “" + F.n + "”?", "The content, the changed one-pagers and the presentations go.", [["🗑", "Delete", function () { api({ action: "acs-del", id: W.id }).then(function (r) { if (!r.ok) return toast(r.error); home(); }); }, "danger"]]); };
-    $("b1").onclick = function () { dash(); }; $("b2").onclick = function () { ones({}); }; $("b3").onclick = newDeck;
+    $("b1").onclick = function () { dash(); }; $("b2").onclick = function () { ones({ f: "one" }); }; $("b4").onclick = function () { ones({ f: "long" }); }; PX = UI.pics(ctx, W.id); PX.put($("px")); $("b3").onclick = newDeck;
     [].forEach.call(V.querySelectorAll("[data-dk]"), function (b) { b.onclick = function () { deckView(b.dataset.dk); }; });
     [].forEach.call(V.querySelectorAll("[data-da]"), function (b) { b.onclick = function () { dash(b.dataset.da); }; });
-    var me = W; api({ action: "acs-doc-list", p: W.id }).then(function (r) { var el = $("svd"); if (!el || W !== me || !r.ok || !(r.docs || []).length) return; el.innerHTML = '<div class="gh" style="font-weight:800;font-size:15px;margin:14px 2px 8px">My one-pagers</div><div class="wl">' + r.docs.map(function (d) { return '<button data-op="' + esc(docKey(d)) + '"><b>🎨 ' + esc(docName(d)) + "</b><small>" + (d.copy ? "Saved version" : "Changed template") + " · " + esc(dt(d.at)) + "</small></button>"; }).join("") + "</div>"; [].forEach.call(el.querySelectorAll("[data-op]"), function (b) { b.onclick = function () { ones({ k: b.dataset.op }); }; }); });
+    var me = W; api({ action: "acs-doc-list", p: W.id }).then(function (r) { var el = $("svd"); if (!el || W !== me || !r.ok || !(r.docs || []).length) return; el.innerHTML = '<div class="gh" style="font-weight:800;font-size:15px;margin:14px 2px 8px">My creatives</div><div class="wl">' + r.docs.map(function (d) { return '<button data-op="' + esc(docKey(d)) + '"><b>🎨 ' + esc(docName(d)) + "</b><small>" + (d.copy ? "Saved version" : "Changed template") + " · " + esc(dt(d.at)) + "</small></button>"; }).join("") + "</div>"; [].forEach.call(el.querySelectorAll("[data-op]"), function (b) { b.onclick = function () { ones({ k: b.dataset.op }); }; }); });
     api({ action: "tl-use", tool: "aicreate", kind: "uses" });
   }
   function docKey(d) { return d.copy ? "v:" + d.id : "n:" + String(d.id).replace(/^d-/, ""); }

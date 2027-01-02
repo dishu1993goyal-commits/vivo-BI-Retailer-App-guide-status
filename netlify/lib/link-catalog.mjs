@@ -2642,7 +2642,7 @@ export const LINK_CATALOG = {
 "aicreate.html": {
 "id": "aicreate",
 "icon": "🪄",
-"name": "AI Creative Studio (dashboard · 180 one-pagers · PPT from any file or prompt)",
+"name": "AI Creative Studio (dashboard · 180 one-pagers · 100 long pages · PPT from any file or prompt)",
 "ho": false,
 "acts": [
 "acs-brief",
@@ -2652,6 +2652,10 @@ export const LINK_CATALOG = {
 "acs-doc-list",
 "acs-doc-set",
 "acs-get",
+"acs-pic-get",
+"acs-pic-ix",
+"acs-pic-list",
+"acs-pic-set",
 "acs-saved",
 "acs-see",
 "acs-set",
@@ -2715,6 +2719,10 @@ export const LINK_CATALOG = {
 [
 "b2",
 "🎨One-page creatives"
+],
+[
+"b4",
+"📜Long pages"
 ],
 [
 "b3",
