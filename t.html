@@ -29,7 +29,8 @@ label{display:block;font-size:12.5px;font-weight:700;color:#565C78;margin:10px 0
 <body>
 <div class="top"><div class="in"><small>vivo BUSINESS INNOVATION · TRAINING</small><h1 id="tt">Training</h1><p id="ts"></p></div></div>
 <div class="wrap" id="app"><div class="card ld"><i></i>Opening the training…</div></div>
-<script src="/trnplay.js?v=2"></script>
+<script>setTimeout(function () { var a = document.getElementById("app"), l = a && a.querySelector(".ld"); if (l) a.innerHTML = '<div class="card"><p class="big">😕 The training is taking too long to open</p><p class="mut">Check the internet connection and try again. If you are on an office network or in an app, open this link in Chrome.</p><p><button class="btn" onclick="location.reload()">Try again</button></p></div>'; }, 20000);</script>
+<script src="/trnplay.js?v=3"></script>
 <script src="/trncert.js?v=1"></script>
 <script>
 (function () {
@@ -42,7 +43,11 @@ label{display:block;font-size:12.5px;font-weight:700;color:#565C78;margin:10px 0
   if (HOST === location.hostname) HOST = "";
   var AUTH = null; try { AUTH = window.BIApp ? JSON.parse(window.BIApp.getAuth()) : null; } catch (e) { AUTH = null; }
   if (!AUTH || !AUTH.token) { try { var w0 = JSON.parse(localStorage.getItem("biw-auth") || "null"); if (w0 && w0.token) AUTH = { app: w0.app, username: w0.username, token: w0.token }; } catch (e) { } }
-  var APP = document.getElementById("app"), KEY = "trn-" + code, ME = null, M = null, C = null, P = null, MY = null, TEST = null, VC = {}, TM = null;
+  var APP = document.getElementById("app"), KEY = "trn-" + code, ME = null, M = null, C = null, P = null, MY = null, TEST = null, VC = {}, TM = null, LANG = "";
+  var PIC = {}; TRNP.setLoader(function (id) { return PIC[id] || (PIC[id] = api({ action: "trn-p-img", id: id }).then(function (r) { return r.ok ? r.d : null; })); });
+  // the voice language: the course's own, plus the learner's state language (HO: English, Hindi, Hinglish) when the admin allows it and a translation exists
+  function langsFor() { if (!M || !M.langSw || !ME) return [M ? M.lang : "en"]; var ho = /^HO/.test(ME.state || ""), extra = ho ? ["en", "hi", "hinglish"] : [(M.stateLang || {})[ME.state]]; return [M.lang].concat(extra).filter(function (l, i, A) { return l && A.indexOf(l) === i && (M.langs || []).indexOf(l) >= 0; }); }
+  function pickLang() { var L = langsFor(), saved = ""; try { saved = localStorage.getItem(KEY + "-lang") || ""; } catch (e) { } LANG = L.indexOf(saved) >= 0 ? saved : M.lang; return L; }
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   function ls(v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(KEY) || "null"); if (v === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) { return null; } }
   function api(b, keep) { return fetch("/api/auth", { method: "POST", keepalive: !!keep, headers: { "Content-Type": "application/json", "X-BI-App": "1" }, body: JSON.stringify(Object.assign({ app: "state", code: code }, MY ? { pid: MY.pid, tok: MY.tok } : {}, b)) }).then(function (r) { return r.json(); }).catch(function () { return { ok: false, net: 1, error: "No internet connection. Please try again." }; }); }
@@ -123,15 +128,16 @@ label{display:block;font-size:12.5px;font-weight:700;color:#565C78;margin:10px 0
   }
   function val(id) { return (document.getElementById(id).value || "").trim(); }
   // ---------------------------------------------------------------- 2. the video
-  function voice(u, i, k) { var key = i + ":" + k; if (VC[key]) return VC[key]; VC[key] = api({ action: "trn-p-voice", i: i, k: k }).then(function (r) { return r.ok && r.b64 ? r.b64 : null; }); return VC[key]; }
+  function voice(u, i, k) { var key = LANG + ":" + i + ":" + k; if (VC[key]) return VC[key]; VC[key] = api({ action: "trn-p-voice", i: i, k: k, lang: LANG }).then(function (r) { return r.ok && r.b64 ? r.b64 : null; }); return VC[key]; }
   function draw(msg) {
     if (P) { try { P.destroy(); } catch (e) { } P = null; } stopTimer();
-    var s = ME, n = s.vDone ? (s.passed ? 2 : 1) : 0, idMode = M.aud === "app" || M.aud === "portal" || !!PK;
-    APP.innerHTML = steps(n) + '<div class="card" style="padding:10px"><div id="pl"></div><div class="row" style="padding:8px 4px 2px"><span class="mut" id="vm">' + (s.vDone ? "✅ Video watched. You can watch it again any time." : "Watch every scene to the end. You can pause, go back and come back later — your progress is saved.") + '</span></div></div>' +
+    var s = ME, n = s.vDone ? (s.passed ? 2 : 1) : 0, idMode = M.aud === "app" || M.aud === "portal" || !!PK, LL = pickLang(), LN = function (l) { var x = TRNP.LANGS[l] || [l, l]; return x[0] === x[1] ? x[0] : x[1] + " · " + x[0]; };
+    APP.innerHTML = steps(n) + '<div class="card" style="padding:10px">' + (LL.length > 1 ? '<div class="facts" id="lgs" style="margin:0 0 8px"><span style="background:none;color:#565C78;padding-left:0">🔊 Voice:</span>' + LL.map(function (l) { return '<span data-l="' + l + '" style="cursor:pointer;' + (l === LANG ? "background:#3357FF;color:#fff" : "") + '">' + esc(LN(l)) + "</span>"; }).join("") + "</div>" : "") + '<div id="pl"></div><div class="row" style="padding:8px 4px 2px"><span class="mut" id="vm">' + (s.vDone ? "✅ Video watched. You can watch it again any time." : "Watch every scene to the end. You can pause, go back and come back later — your progress is saved.") + '</span></div></div>' +
       '<div class="card" id="nx"></div>' + (msg ? '<div class="okm">' + esc(msg) + "</div>" : "") +
       '<p class="mut" style="text-align:center">Hello ' + esc(s.name) + (s.state ? " · " + esc(s.state) : "") + (M.deadline && !s.doneAt ? " · complete by " + esc(dday(M.deadline)) : "") + (idMode ? "" : ' · <a href="#" id="nt">Not you?</a>') + "</p>";
     var nt = document.getElementById("nt"); if (nt) nt.onclick = function (e) { e.preventDefault(); if (P) P.destroy(); P = null; MY = null; ls(null); reg(); };
-    P = TRNP.mount(document.getElementById("pl"), C, { voice: voice, lockForward: !s.vDone, start: s.vDone ? 0 : Math.min(s.vAt || 0, s.vMax || 0), unlocked: s.vDone ? 999 : s.vMax || 0,
+    var lg = document.getElementById("lgs"); if (lg) [].forEach.call(lg.querySelectorAll("[data-l]"), function (b) { b.onclick = function () { LANG = b.dataset.l; try { localStorage.setItem(KEY + "-lang", LANG); } catch (e) { } draw(); }; });
+    P = TRNP.mount(document.getElementById("pl"), TRNP.withLang(C, LANG), { voice: voice, lockForward: !s.vDone, start: s.vDone ? 0 : Math.min(s.vAt || 0, s.vMax || 0), unlocked: s.vDone ? 999 : s.vMax || 0,
       onBeat: function (x) { if (ME.vDone) return; api({ action: "trn-p-beat", i: x.i, max: x.max, secs: x.secs }, true).then(function (r) { if (r.ok) ME = r.me; }); },
       onDone: function () { if (ME.vDone) return; api({ action: "trn-p-vdone" }).then(function (r) { if (r.me) ME = r.me; if (r.ok) { tell("watched"); nextCard(); document.getElementById("vm").textContent = "✅ Video watched. You can watch it again any time."; document.querySelector(".steps").outerHTML = steps(1); document.getElementById("nx").scrollIntoView({ behavior: "smooth" }); } else { document.getElementById("vm").innerHTML = '<span style="color:#A1132B;font-weight:700">' + esc(r.error || "Please watch the whole video.") + "</span>"; } }); } });
     nextCard();
@@ -149,7 +155,7 @@ label{display:block;font-size:12.5px;font-weight:700;color:#565C78;margin:10px 0
   function stopTimer() { if (TM) { clearInterval(TM); TM = null; } }
   function startTest() {
     var box = document.getElementById("nx"); box.innerHTML = '<div class="ld"><i></i>Loading the questions…</div>'; if (P) P.pause();
-    api({ action: "trn-p-test" }).then(function (r) {
+    api({ action: "trn-p-test", lang: LANG }).then(function (r) {
       if (r.me) ME = r.me; if (!r.ok) { box.innerHTML = '<div class="err">' + esc(r.error) + "</div>"; return; }
       TEST = r.questions; var lim = (r.tlim || 0) * 60, t0 = Date.now() - (r.elapsed || 0) * 1000, sent = false;
       box.innerHTML = '<p class="big">📝 Test — ' + TEST.length + ' questions</p><p class="mut" style="margin:0">Choose one answer for each question. Pass mark ' + r.pass + '%.' + (r.resumed ? " Your timed test was still running, so the clock carried on." : "") + "</p>" +
@@ -162,7 +168,7 @@ label{display:block;font-size:12.5px;font-weight:700;color:#565C78;margin:10px 0
       sb.onclick = function () { var miss = answers().indexOf(null); if (miss >= 0) { document.getElementById("te").innerHTML = '<div class="err">Please answer question ' + (miss + 1) + ".</div>"; box.querySelector('[data-q="' + miss + '"]').scrollIntoView({ behavior: "smooth", block: "center" }); return; } submit(false); };
       function submit(timeup) {
         sent = true; var ans = answers(); sb.disabled = true; sb.textContent = timeup ? "Time is up — sending your answers…" : "Checking…";
-        api({ action: "trn-p-submit", answers: ans, timeup: timeup }).then(function (x) {
+        api({ action: "trn-p-submit", answers: ans, timeup: timeup, lang: LANG }).then(function (x) {
           if (!x.ok) { sent = false; sb.disabled = false; sb.textContent = "Submit my answers"; document.getElementById("te").innerHTML = '<div class="err">' + esc(x.error) + "</div>"; return; }
           stopTimer(); var tm = document.getElementById("tmr"); if (tm) tm.remove();
           ME = x.me; sb.remove(); box.querySelectorAll("input").forEach(function (i) { i.disabled = true; });

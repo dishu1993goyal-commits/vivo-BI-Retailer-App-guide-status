@@ -198,9 +198,13 @@ async function ttsGroq(key, text, voice, f) {
   return { ok: false, error: "Groq voice " + last };
 }
 const SARVAM_LANG = { en: "en-IN", hi: "hi-IN", ta: "ta-IN", te: "te-IN", bn: "bn-IN", mr: "mr-IN", gu: "gu-IN", kn: "kn-IN", ml: "ml-IN", pa: "pa-IN", or: "od-IN" };
-async function ttsSarvam(key, text, lang, voice, f) {   // Sarvam AI Bulbul: Indian English + 10 Indian languages, fast, ≤ 2500 chars
+// Sarvam AI narrators: bulbul:v3 voices first, the v2 voices as a fallback; a chosen narrator is tried first on its own model
+const SPK_V3 = ["priya", "shubh"], SPK_V2 = ["anushka", "manisha", "vidya", "arya", "abhilash", "karun", "hitesh"], SPK_ALL = SPK_V3.concat(SPK_V2);
+async function ttsSarvam(key, text, lang, voice, f, want) {   // Sarvam AI Bulbul: Indian English + 10 Indian languages, fast, ≤ 2500 chars
   let last = "";
-  for (const [model, spk] of [["bulbul:v3", voice === "m" ? "shubh" : "priya"], ["bulbul:v2", voice === "m" ? "abhilash" : "anushka"]]) {
+  const plans = [["bulbul:v3", voice === "m" ? "shubh" : "priya"], ["bulbul:v2", voice === "m" ? "abhilash" : "anushka"]];
+  if (SPK_V2.includes(want)) plans.unshift(["bulbul:v2", want]); else if (SPK_V3.includes(want)) plans.unshift(["bulbul:v3", want]);
+  for (const [model, spk] of plans) {
     try {
       const r = await f("https://api.sarvam.ai/text-to-speech", { method: "POST", headers: { "content-type": "application/json", "api-subscription-key": key }, body: JSON.stringify({ text, language_code: SARVAM_LANG[lang], model, speaker: spk, speech_sample_rate: 24000, pace: 1.05 }) });
       const j = await r.json().catch(() => ({}));
@@ -213,21 +217,22 @@ async function ttsSarvam(key, text, lang, voice, f) {   // Sarvam AI Bulbul: Ind
   return { ok: false, error: "Sarvam voice " + last };
 }
 // the cache key of a voice clip: 🎬 Training Studio's public course page reads clips that were made here (same text → same key)
-export function ttsKey(raw, lang, v) {
+export function ttsKey(raw, lang, v, spk) {
   const text = String(raw || "").replace(/[\u{1F000}-\u{1FAFF}\u2600-\u27BF]/gu, "").replace(/\s+/g, " ").trim().slice(0, 700), voice = v === "m" ? "m" : "f";
   let h = 0; for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) >>> 0;
-  return { text, ck: `mantts:${lang}:${voice}:${h.toString(36)}:${text.length}` };
+  const sp = SPK_ALL.includes(spk) ? spk : "";   // a chosen narrator gets its own cache entry
+  return { text, ck: `mantts:${lang}:${voice}${sp ? "~" + sp : ""}:${h.toString(36)}:${text.length}` };
 }
 export async function manTts(b, ctx, lang) {
   const { store } = ctx, f = ctx.aiFetch || fetch, kc = (await store.get("config:aikeys")) || {}, env = Object.assign({}, ctx.env || {}, { SARVAM_API_KEY: (ctx.env && ctx.env.SARVAM_API_KEY) || kc.sarvam || "", GROQ_API_KEY: (ctx.env && ctx.env.GROQ_API_KEY) || kc.groq || "" });
-  const { text, ck } = ttsKey(b.text, lang, b.voice), voice = b.voice === "m" ? "m" : "f";
+  const { text, ck } = ttsKey(b.text, lang, b.voice, b.spk), voice = b.voice === "m" ? "m" : "f", spk = SPK_ALL.includes(b.spk) ? b.spk : "";
   if (!text) return json(400, { ok: false, error: "Nothing to read." });
   if (!env.SARVAM_API_KEY && !env.GEMINI_API_KEY && !env.GROQ_API_KEY) return json(200, { ok: false, notConfigured: true, error: "No AI voice is connected — add a Sarvam AI key in 🎙️ Voice settings." });
   const hit = await store.get(ck);
   if (hit && hit.b64) return json(200, { ok: true, b64: hit.b64, src: hit.src, cached: true });
   // fastest first; a busy engine never blocks — the next one is tried straight away, "retry" only if all of them are busy
   const errs = [], plan = []; let r = null, busy = 0;
-  if (env.SARVAM_API_KEY && SARVAM_LANG[lang]) plan.push(() => ttsSarvam(env.SARVAM_API_KEY, text, lang, voice, f));
+  if (env.SARVAM_API_KEY && SARVAM_LANG[lang]) plan.push(() => ttsSarvam(env.SARVAM_API_KEY, text, lang, voice, f, spk));
   if (env.GROQ_API_KEY && lang === "en") plan.push(() => ttsGroq(env.GROQ_API_KEY, text, voice, f));
   if (env.GEMINI_API_KEY) plan.push(() => ttsGemini(env, text, lang, voice, f));
   for (const go of plan) { const x = await go(); if (x.ok) { r = x; break; } if (x.retry) busy = Math.max(busy, x.retry); else errs.push(x.error); }

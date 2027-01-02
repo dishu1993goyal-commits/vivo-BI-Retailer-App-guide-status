@@ -19,7 +19,39 @@ const hash = (s) => createHash("sha256").update(String(s)).digest("hex");
 export const STATES = ["Bihar", "Chhattisgarh", "Delhi", "Gujarat", "Haryana", "Himachal Pradesh", "Jammu & Kashmir", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "MHA", "MHM", "MHN", "MHP", "North East", "Odisha", "Punjab", "Rajasthan", "Tamil Nadu", "Telangana", "Uttar Pradesh", "Uttarakhand", "West Bengal"];
 export const PLACES = STATES.concat(["HO (head office)", "Other"]);
 export const ROLES = ["State BI team", "Affordability team", "Sales team", "VBM / promoter team", "Retailer / store", "HR & admin", "Marketing", "Service centre", "Finance & legal", "IT", "Management", "Finance partner", "Other"];
-const KINDS = ["title", "talk", "points", "flow", "compare", "scenario", "error", "stat", "checklist", "fun", "summary"];
+const KINDS = ["title", "talk", "points", "flow", "compare", "scenario", "error", "stat", "checklist", "fun", "summary", "shot"];
+// languages a course can be written in or translated into (Hinglish is voiced by the Hindi voice); the regional language of each state for the learner's switch
+export const LANGS = ["en", "hi", "hinglish", "bn", "ta", "te", "mr", "gu", "kn", "ml", "pa", "or"];
+export const ttsLang = (l) => (l === "hinglish" ? "hi" : LANGS.includes(l) ? l : "en");
+export const STATE_LANG = { Bihar: "hi", Chhattisgarh: "hi", Delhi: "hi", Gujarat: "gu", Haryana: "hi", "Himachal Pradesh": "hi", "Jammu & Kashmir": "hi", Jharkhand: "hi", Karnataka: "kn", Kerala: "ml", "Madhya Pradesh": "hi", MHA: "mr", MHM: "mr", MHN: "mr", MHP: "mr", "North East": "bn", Odisha: "or", Punjab: "pa", Rajasthan: "hi", "Tamil Nadu": "ta", Telangana: "te", "Uttar Pradesh": "hi", Uttarakhand: "hi", "West Bengal": "bn" };
+const NARR = ["priya", "shubh", "anushka", "manisha", "vidya", "arya", "abhilash", "karun", "hitesh"];
+const BGS = ["auto", "plain", "shop", "store", "office", "city", "phone", "shapes", "data", "confetti"];
+const IMGREF = /^img:[a-f0-9]{16}$/;
+// short forms are said letter by letter (EMI → E M I); the admin's own words the way they want them said — the same rule as trnplay.js
+const WORDS = "OK,NOT,AND,THE,YOU,NOW,ALL,NEW,YES,NO,WHO,WHAT,STOP,SALE,NOTE,DONE,FREE,ONLY,MUST,DO,GO,UP,IS,IT,TO,IN,ON,AT,BY,OR,IF,OF,SO,WE,BE,MY,ME,AS,AN,HE,PIN,SIM,NASA,ASAP,COVID,WIFI,LOL,FAQ".split(",");
+export function speakable(text, lex) {
+  let t = String(text || ""); const keep = {}; WORDS.forEach((w) => { keep[w] = 1; });
+  [["vWork", "V Work"], ["vChat", "V Chat"]].concat(Array.isArray(lex) ? lex : []).forEach((p) => { if (!p || !p[0]) return; if (p[1] === p[0].toUpperCase() || !p[1]) { keep[p[0].toUpperCase()] = 1; return; } const re = new RegExp("(^|[^A-Za-z0-9])" + String(p[0]).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?=$|[^A-Za-z0-9])", "g"); t = t.replace(re, (m, a) => a + p[1]); });
+  return t.replace(/(^|[^A-Za-z0-9])([A-Z]{2,6})(s?)(?=$|[^A-Za-z0-9])/g, (m, a, w, pl) => (keep[w] ? m : a + w.split("").join(" ") + (pl ? "'s" : "")));
+}
+const TX = ["t", "sub", "say", "l", "r", "story", "ask", "ans", "msg", "mean", "fix", "unit", "note", "line"];
+function applyTx(sc, x) {
+  if (!x || typeof x !== "object") return sc; const o = Object.assign({}, sc);
+  TX.forEach((k) => { if (typeof x[k] === "string" && x[k].trim() && sc[k] != null) o[k] = x[k]; });
+  if (Array.isArray(x.items) && sc.items && x.items.length === sc.items.length) o.items = x.items.map(String);
+  if (Array.isArray(x.lines) && sc.lines && x.lines.length === sc.lines.length) o.lines = sc.lines.map((l, i) => { const v = x.lines[i]; return { w: l.w, s: String(v && typeof v === "object" ? v.s : v || l.s) }; });
+  if (Array.isArray(x.rows) && sc.rows && x.rows.length === sc.rows.length) o.rows = x.rows.map((r, i) => [String((r && r[0]) || sc.rows[i][0]), String((r && r[1]) || sc.rows[i][1])]);
+  if (sc.k === "talk" && o.lines) o.say = o.lines.map((l) => l.s).join(" ");
+  return o;
+}
+export function withLang(c, code) {
+  if (!code || code === c.lang || !c.tracks || !c.tracks[code]) return c; const tr = c.tracks[code];
+  return Object.assign({}, c, { lang: code, title: tr.title || c.title, sub: tr.sub || c.sub, scenes: c.scenes.map((sc, i) => applyTx(sc, (tr.scenes || [])[i])) });
+}
+function cleanTrack(x, c) {   // a translation: the same scenes and questions, text only
+  if (!x || typeof x !== "object" || !Array.isArray(x.scenes)) return null; const tx = (v) => { const o = {}; if (!v || typeof v !== "object") return o; TX.forEach((k) => { if (v[k] != null) o[k] = S(v[k], k === "say" ? 900 : 400); }); if (Array.isArray(v.items)) o.items = v.items.slice(0, 7).map((i) => S(i, 220)); if (Array.isArray(v.lines)) o.lines = v.lines.slice(0, 8).map((l) => S(l && typeof l === "object" ? l.s : l, 300)); if (Array.isArray(v.rows)) o.rows = v.rows.slice(0, 6).map((r) => [S(r && r[0], 160), S(r && r[1], 160)]); return o; };
+  return { title: S(x.title, 140), sub: S(x.sub, 200), about: S(x.about, 900), scenes: x.scenes.slice(0, 30).map(tx), questions: (Array.isArray(x.questions) ? x.questions : []).slice(0, 30).map((q) => ({ q: S(q && q.q, 480), options: (Array.isArray(q && q.options) ? q.options : []).slice(0, 5).map((o) => S(o, 240)), why: S(q && q.why, 450) })), h: S(x.h, 40), at: num(x.at, 0), by: S(x.by, 60) };
+}
 const WHO = ["ground", "partner", "vivo", "none"];
 const THEMES = ["blue", "teal", "purple", "green", "orange", "red"];
 const MAXV = 30000;
@@ -35,6 +67,8 @@ function cleanScene(s) {
   if (k === "error") { x.code = S(s.code, 160); x.msg = S(s.msg, 120); x.mean = S(s.mean, 200); x.fix = S(s.fix, 240); x.who = WHO.includes(s.who) ? s.who : "ground"; }
   if (k === "stat") { x.n = S(s.n, 18); x.unit = S(s.unit, 50); x.note = S(s.note, 200); }
   if (k === "fun") { x.e = S(s.e, 8) || "😄"; x.line = S(s.line, 200); }
+  if (s.bg && (BGS.includes(s.bg) || IMGREF.test(s.bg))) x.bg = s.bg; if (s.img && IMGREF.test(s.img)) x.img = s.img;
+  if (Array.isArray(s.marks) && s.marks.length) x.marks = s.marks.slice(0, 8).map((m) => ({ x: Math.max(0, Math.min(1, num(m && m.x, 0))), y: Math.max(0, Math.min(1, num(m && m.y, 0))) }));
   if (k === "talk" && !x.say) x.say = x.lines.map((l) => l.s).join(" ").slice(0, 680);
   if (!x.say) x.say = [x.t].concat(x.items || []).join(". ").slice(0, 680);
   return x;
@@ -42,11 +76,12 @@ function cleanScene(s) {
 function cleanQ(L) {
   return (Array.isArray(L) ? L : []).slice(0, 30).map((q) => { const options = (Array.isArray(q && q.options) ? q.options : []).slice(0, 5).map((o) => S(o, 160)).filter(Boolean); return { q: S(q && q.q, 320), options, correct: Math.max(0, Math.min(options.length - 1, Math.round(num(q && q.correct, 0)))), why: S(q && q.why, 300) }; }).filter((q) => q.q && q.options.length >= 2);
 }
-const est = (t, lang) => Math.max(1.6, String(t || "").length / (lang === "hi" ? 12.5 : 14.5) + 0.35);
-function unitsOf(sc, c) {
-  if (sc.k === "talk" && sc.lines && sc.lines.length) return sc.lines.map((l) => ({ text: l.s, v: ((c.cast || [])[l.w] || {}).v === "m" ? "m" : "f" }));
-  return [{ text: sc.say, v: c.voice === "m" ? "m" : "f" }];
+const est = (t, lang) => Math.max(1.6, String(t || "").length / (lang && lang !== "en" ? 12.5 : 14.5) + 0.35);
+function unitsOf(sc, c) {   // what is said aloud (say), by which voice (v) and narrator (spk)
+  if (sc.k === "talk" && sc.lines && sc.lines.length) return sc.lines.map((l) => { const ch = (c.cast || [])[l.w] || {}; return { text: l.s, say: speakable(l.s, c.lex), v: ch.v === "m" ? "m" : "f", spk: ch.spk || "" }; });
+  return [{ text: sc.say, say: speakable(sc.say, c.lex), v: c.voice === "m" ? "m" : "f", spk: c.nar || "" }];
 }
+const voiceKey = (u, c) => ttsKey(u.say, ttsLang(c.lang), u.v, u.spk).ck;
 export function durOf(c) { return (c.scenes || []).reduce((a, sc) => a + unitsOf(sc, c).reduce((b, u) => b + est(u.text, c.lang), 0) + 0.9, 0); }
 // ---------------------------------------------------------------- course settings beyond the video: branding, deadline, timer, reminders, certificate, access
 const IMG = (v, max) => (typeof v === "string" && /^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/.test(v) && v.length <= (max || 220000) ? v : "");
@@ -65,8 +100,10 @@ function cleanCert(x) {
 function cleanCourse(x, old, cfg, by, t) {
   const A = x.aud || {}, R = x.rem || {}, c = {
     id: (old && old.id) || cid(x.id) || t.toString(36) + randomBytes(3).toString("hex"), title: S(x.title, 90) || "Training", sub: S(x.sub, 140), topic: S(x.topic, 60), about: S(x.about, 600),
-    theme: THEMES.includes(x.theme) ? x.theme : "blue", lang: x.lang === "hi" ? "hi" : "en", voice: x.voice === "m" ? "m" : "f",
-    cast: (Array.isArray(x.cast) ? x.cast : []).slice(0, 4).map((k) => ({ n: S(k && k.n, 24) || "Guide", r: S(k && k.r, 30), c: /^#[0-9a-f]{6}$/i.test(k && k.c) ? k.c : "#5B7CFF", acc: S(k && k.acc, 4), bot: k && k.bot ? 1 : 0, v: k && k.v === "m" ? "m" : "f" })),
+    theme: THEMES.includes(x.theme) ? x.theme : "blue", lang: LANGS.includes(x.lang) ? x.lang : "en", voice: x.voice === "m" ? "m" : "f", nar: NARR.includes(x.nar) ? x.nar : "",
+    cast: (Array.isArray(x.cast) ? x.cast : []).slice(0, 4).map((k) => ({ n: S(k && k.n, 24) || "Guide", r: S(k && k.r, 30), c: /^#[0-9a-f]{6}$/i.test(k && k.c) ? k.c : "#5B7CFF", acc: S(k && k.acc, 4), bot: k && k.bot ? 1 : 0, v: k && k.v === "m" ? "m" : "f", spk: NARR.includes(k && k.spk) ? k.spk : "" })),
+    lex: (Array.isArray(x.lex) ? x.lex : []).slice(0, 80).map((p) => [S(p && p[0], 40), S(p && p[1], 60)]).filter((p) => p[0]), bg: BGS.includes(x.bg) || IMGREF.test(x.bg || "") ? x.bg : "auto", pointer: ["auto", "laser", "hand", "off"].includes(x.pointer) ? x.pointer : "auto",
+    tracks: {}, langSw: !!x.langSw, media: (Array.isArray(x.media) ? x.media : []).filter((m) => m && IMGREF.test("img:" + m.id)).slice(0, 40).map((m) => ({ id: m.id, cap: S(m.cap, 160), w: Math.round(num(m.w, 0)), h: Math.round(num(m.h, 0)) })),
     scenes: (Array.isArray(x.scenes) ? x.scenes : []).slice(0, 30).map(cleanScene).filter(Boolean), questions: cleanQ(x.questions),
     pass: Math.max(30, Math.min(100, Math.round(num(x.pass, cfg.pass)))), tries: Math.max(0, Math.min(20, Math.round(num(x.tries, cfg.tries)))), qn: Math.max(0, Math.min(30, Math.round(num(x.qn, 0)))),
     shuffle: x.shuffle == null ? true : !!x.shuffle, rewatch: x.rewatch == null ? !!cfg.rewatch : !!x.rewatch,
@@ -76,12 +113,13 @@ function cleanCourse(x, old, cfg, by, t) {
     rem: { on: !!R.on, email: R.email == null ? true : !!R.email, wa: !!R.wa, days: (Array.isArray(R.days) ? R.days : [3, 1, 0]).map((d) => Math.round(num(d, -1))).filter((d) => d >= 0 && d <= 60).slice(0, 6), after: Math.max(0, Math.min(14, Math.round(num(R.after, 2)))), hour: Math.max(0, Math.min(23, Math.round(num(R.hour, 10)))), text: S(R.text, 500) },
     aud: { mode: ["all", "states", "list", "app", "portal"].includes(A.mode) ? A.mode : "all", states: arr(A.states, 30, 40).filter((s) => PLACES.includes(s)), list: [], hosts: arr(A.hosts, 10, 80).map((h) => h.toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "")).filter((h) => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(h)), key: (old && old.aud && old.aud.key) || randomBytes(18).toString("hex"), plist: !!A.plist },
     status: ["draft", "live", "off"].includes(x.status) ? x.status : (old ? old.status : "draft"), code: old ? old.code : "", seed: x.seed ? S(x.seed, 20) : (old && old.seed) || "",
-    short: (old && old.short) || "", gform: (old && old.gform) || null, gres: (old && old.gres) || null,
+    short: (old && old.short) || "", shortVo: (old && old.shortVo) || "", shortSvc: (old && old.shortSvc) || "", gform: (old && old.gform) || null, gres: (old && old.gres) || null,
     createdAt: old ? old.createdAt : t, by: old ? old.by : by, updatedAt: t, upBy: by, ver: ((old && old.ver) || 0) + 1
   };
   if (!c.rem.days.length && !c.rem.after) c.rem.days = [1];
   const seen = new Set(); c.aud.list = (Array.isArray(A.list) ? A.list : []).map((r) => ({ m: String((r && r.m) || "").replace(/\D/g, "").slice(-10), n: S(r && r.n, 60), st: S(r && r.st, 40), e: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String((r && r.e) || "").trim()) ? String(r.e).trim().toLowerCase().slice(0, 80) : "", u: S(r && r.u, 60) })).filter((r) => (/^[6-9]\d{9}$/.test(r.m) || r.e || r.u) && !seen.has(r.m || r.e || r.u) && seen.add(r.m || r.e || r.u)).slice(0, 10000);
   if (c.qn >= c.questions.length) c.qn = 0; c.dur = Math.round(durOf(c));
+  if (x.tracks && typeof x.tracks === "object") LANGS.forEach((l) => { if (l !== c.lang && x.tracks[l]) { const tr = cleanTrack(x.tracks[l], c); if (tr) c.tracks[l] = tr; } });
   return c;
 }
 async function loadCfg(store) {
@@ -90,10 +128,11 @@ async function loadCfg(store) {
     base: /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}$/i.test(c.base || "") ? c.base.toLowerCase() : "", waTpl: S(c.waTpl, 60), waLang: S(c.waLang, 10) || "en", remFrom: S(c.remFrom, 60) };
 }
 async function newCode(store) { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; for (let k = 0; k < 12; k++) { let s = ""; const b = randomBytes(6); for (let i = 0; i < 6; i++) s += A[b[i] % A.length]; if (!(await store.get("trn:code:" + s))) return s; } return randomBytes(5).toString("hex").toUpperCase(); }
-const pub = (c) => ({ id: c.id, title: c.title, sub: c.sub, topic: c.topic, theme: c.theme, lang: c.lang, nsc: c.scenes.length, nq: c.questions.length, qn: c.qn || c.questions.length, pass: c.pass, tries: c.tries, rewatch: c.rewatch, status: c.status, code: c.code, seed: c.seed, aud: { mode: c.aud.mode, states: c.aud.states, n: c.aud.list.length, hosts: c.aud.hosts || [] }, dur: c.dur, createdAt: c.createdAt, updatedAt: c.updatedAt, by: c.by, ver: c.ver,
-  deadline: c.deadline || 0, tlim: c.tlim || 0, wAcc: c.wAcc || 80, low: c.low == null ? 50 : c.low, short: c.short || "", vonly: c.vonly !== false, gform: c.gform ? { url: c.gform.url, edit: c.gform.edit, at: c.gform.at, n: c.gres ? c.gres.rows.length : 0, pulled: c.gres ? c.gres.at : 0 } : null, remOn: !!(c.rem && c.rem.on) });
-const forPlayer = (c) => ({ title: c.title, sub: c.sub, theme: c.theme, lang: c.lang, voice: c.voice, cast: c.cast, scenes: c.scenes, logoL: c.logoL || "bi", logoR: c.logoR || "vivo" });
-const full = (c) => Object.assign(pub(c), { cast: c.cast, scenes: c.scenes, voice: c.voice, about: c.about, shuffle: c.shuffle, questions: c.questions, aud: c.aud, logoL: c.logoL || "bi", logoR: c.logoR || "vivo", cert: c.cert || cleanCert({}), rem: c.rem || {}, geo: c.geo !== false });
+const pub = (c) => ({ id: c.id, title: c.title, sub: c.sub, topic: c.topic, theme: c.theme, lang: c.lang, nsc: c.scenes.length, nq: c.questions.length, qn: c.qn || c.questions.length, pass: c.pass, tries: c.tries, rewatch: c.rewatch, status: c.status, code: c.code, seed: c.seed, langs: Object.keys(c.tracks || {}), langSw: !!c.langSw, aud: { mode: c.aud.mode, states: c.aud.states, n: c.aud.list.length, hosts: c.aud.hosts || [] }, dur: c.dur, createdAt: c.createdAt, updatedAt: c.updatedAt, by: c.by, ver: c.ver,
+  deadline: c.deadline || 0, tlim: c.tlim || 0, wAcc: c.wAcc || 80, low: c.low == null ? 50 : c.low, short: c.short || "", shortVo: c.shortVo || "", vonly: c.vonly !== false, gform: c.gform ? { url: c.gform.url, edit: c.gform.edit, at: c.gform.at, n: c.gres ? c.gres.rows.length : 0, pulled: c.gres ? c.gres.at : 0 } : null, remOn: !!(c.rem && c.rem.on) });
+const forPlayer = (c) => ({ title: c.title, sub: c.sub, theme: c.theme, lang: c.lang, voice: c.voice, nar: c.nar || "", lex: c.lex || [], bg: c.bg || "auto", pointer: c.pointer || "auto", cast: c.cast, scenes: c.scenes, logoL: c.logoL || "bi", logoR: c.logoR || "vivo",
+  tracks: Object.fromEntries(Object.entries(c.tracks || {}).map(([l, tr]) => [l, { title: tr.title, sub: tr.sub, scenes: tr.scenes }])) });
+const full = (c) => Object.assign(pub(c), { nar: c.nar || "", lex: c.lex || [], bg: c.bg || "auto", pointer: c.pointer || "auto", tracks: c.tracks || {}, langSw: !!c.langSw, media: c.media || [], cast: c.cast, scenes: c.scenes, voice: c.voice, about: c.about, shuffle: c.shuffle, questions: c.questions, aud: c.aud, logoL: c.logoL || "bi", logoR: c.logoR || "vivo", cert: c.cert || cleanCert({}), rem: c.rem || {}, geo: c.geo !== false });
 
 // one viewer → a row of the tracking table (status in words)
 function stage(v) { return v.doneAt ? "completed" : v.passed ? "passed" : v.tries && v.tries.length ? "failed" : v.vDone ? "watched" : v.vSec > 0 ? "watching" : "opened"; }
@@ -115,6 +154,13 @@ async function seedIfNeeded(store, t) {
   await store.set("trn:seeded", { at: t });
 }
 async function viewers(store, id, pool) { const keys = await store.list("trn:v:" + id + ":"); const L = pool ? await pool(keys.slice(0, MAXV), 40, (k) => store.get(k)) : await Promise.all(keys.slice(0, MAXV).map((k) => store.get(k))); return L.filter(Boolean); }
+// free short-link services, tried in this order (TinyURL first: the most widely allowed on office and mobile networks)
+const SHORT = {
+  tinyurl: { name: "TinyURL", make: (u) => "https://tinyurl.com/api-create.php?url=" + encodeURIComponent(u), read: (x) => x, ok: /^https:\/\/tinyurl\.com\/[\w-]+$/ },
+  isgd: { name: "is.gd", make: (u) => "https://is.gd/create.php?format=simple&url=" + encodeURIComponent(u), read: (x) => x, ok: /^https:\/\/is\.gd\/\w+$/ },
+  vgd: { name: "v.gd", make: (u) => "https://v.gd/create.php?format=simple&url=" + encodeURIComponent(u), read: (x) => x, ok: /^https:\/\/v\.gd\/\w+$/ },
+  dagd: { name: "da.gd", make: (u) => "https://da.gd/s?url=" + encodeURIComponent(u), read: (x) => x, ok: /^https:\/\/da\.gd\/\w+$/ },
+};
 export function linkOf(c, cfg, site) { return (cfg.base || site || "https://vivo-business-innovation-dashboard-22.netlify.app") + "/t/" + c.code; }
 const when = (t) => (t ? new Date(t + 19800000).toISOString().replace("T", " ").slice(0, 16) + " IST" : "");
 const dateTxt = (t) => { if (!t) return ""; const d = new Date(t + 19800000); return d.getUTCDate() + " " + "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[d.getUTCMonth()] + " " + d.getUTCFullYear() + ", " + ((d.getUTCHours() + 11) % 12 + 1) + ":" + String(d.getUTCMinutes()).padStart(2, "0") + (d.getUTCHours() < 12 ? " AM" : " PM"); };
@@ -149,7 +195,7 @@ export async function trnAction(b, ctx) {
   }
   if (a === "trn-voice-status") {
     const c = await getC(b.id); if (!c) return J(404, { ok: false, error: "Course not found." }); let have = 0, n = 0;
-    for (const sc of c.scenes) for (const u of unitsOf(sc, c)) { n++; if (await store.get(ttsKey(u.text, c.lang, u.v).ck)) have++; }
+    const cl = withLang(c, LANGS.includes(b.lang) ? b.lang : c.lang); for (const sc of cl.scenes) for (const u of unitsOf(sc, cl)) { n++; if (await store.get(voiceKey(u, cl))) have++; }
     return J(200, { ok: true, have, n });
   }
   if (a === "trn-track") {
@@ -168,7 +214,16 @@ export async function trnAction(b, ctx) {
     const rl = isHO ? ((await store.get("trn:rl:" + c.id)) || []).slice(-10) : [];
     return J(200, { ok: true, isHO, course: pub(c), k, rows: R.sort((x, y) => (y.last || 0) - (x.last || 0)), byState: Object.values(byState).sort((x, y) => y.reg - x.reg), byRole: Object.values(byRole).sort((x, y) => y.reg - x.reg), pending: pending.slice(0, 5000), npending: pending.length, gform: G.slice(0, 3000), opensByDay: isHO ? o.d : {}, days, remLog: rl, scope: isHO ? "All states" : myState || "Your state", at: t });
   }
+  if (a === "trn-tts") {   // the AI voice for one line: narrator, language, short forms said letter by letter (the same cache the course link reads)
+    const dk = "trn:tts:" + ist(t) + ":" + myUid, n = ((await store.get(dk)) || 0) + 1; if (n > (isHO ? 1500 : 200)) return J(200, { ok: false, error: "Daily voice limit reached for your account." }); await store.set(dk, n);
+    const { manTts } = await import("./man-core.mjs"); return manTts({ text: S(b.text, 900), voice: b.voice === "m" ? "m" : "f", spk: NARR.includes(b.spk) ? b.spk : "" }, ctx, ttsLang(b.lang));
+  }
+  if (a === "trn-img-get") { const id = String(b.id || "").replace(/[^a-f0-9]/g, "").slice(0, 16), m = id.length === 16 ? await store.get("trn:img:" + id) : null; return J(200, m ? { ok: true, d: m.d } : { ok: false, error: "Picture not found" }); }
   if (!isHO) return J(403, { ok: false, error: "Only a BI app admin can change courses and pass marks." });
+  if (a === "trn-img-put") {   // a picture for a scene or a background (kept apart from the course so the link page stays light)
+    const d = String(b.data || ""); if (!/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/.test(d) || d.length > 1400000) return J(400, { ok: false, error: "Use a PNG, JPG or WEBP picture under 1 MB." });
+    const id = hash(d).slice(0, 16); if (!(await store.get("trn:img:" + id))) await store.set("trn:img:" + id, { d, at: t, by }); return J(200, { ok: true, id });
+  }
   if (a === "trn-cfg-get") return J(200, { ok: true, cfg, wa: await waInfo(store), mail: !!(ctx.env && ctx.env.BREVO_API_KEY && ctx.env.OTP_FROM_EMAIL) });
   if (a === "trn-cfg-set") {
     const x = b.cfg || {}, base = String(x.base || "").trim().replace(/\/+$/, "");
@@ -183,7 +238,7 @@ export async function trnAction(b, ctx) {
     if (c.status === "live" && c.questions.length < 3) return J(400, { ok: false, error: "A live course needs at least 3 test questions." });
     if (JSON.stringify(c).length > 4500000) return J(400, { ok: false, error: "The course is too big — use smaller logo, signature and picture files." });
     if (!c.code) { c.code = await newCode(store); await store.set("trn:code:" + c.code, { id: c.id }); }
-    if (old && old.short && c.code !== old.code) c.short = "";
+    if (old && old.short && c.code !== old.code) { c.short = ""; c.shortVo = ""; }
     await store.set("trn:c:" + c.id, c); const out = full(c); out.link = linkOf(c, cfg, site); return J(200, { ok: true, course: out });
   }
   if (a === "trn-status") { const c = await getC(b.id); if (!c) return J(404, { ok: false, error: "Course not found." }); const s = ["draft", "live", "off"].includes(b.status) ? b.status : c.status; if (s === "live" && c.questions.length < 3) return J(400, { ok: false, error: "A live course needs at least 3 test questions." }); c.status = s; c.updatedAt = t; c.upBy = by; c.ver = (c.ver || 0) + 1; await store.set("trn:c:" + c.id, c); return J(200, { ok: true, status: s, ver: c.ver }); }
@@ -193,7 +248,7 @@ export async function trnAction(b, ctx) {
     if (c.code) await store.delete("trn:code:" + c.code); for (const k of ["trn:o:", "trn:sum:", "trn:rl:"]) await store.delete(k + c.id); await store.delete("trn:c:" + c.id); return J(200, { ok: true });
   }
   if (a === "trn-seed") {
-    let n = 0; for (const s of SEED) { const old = await store.get("trn:c:" + s.id); const keep = old ? { status: old.status, pass: old.pass, tries: old.tries, rewatch: old.rewatch, aud: old.aud, deadline: old.deadline, tlim: old.tlim, wAcc: old.wAcc, low: old.low, rem: old.rem, cert: old.cert, logoL: old.logoL, logoR: old.logoR, geo: old.geo, vonly: old.vonly } : { status: "live" };
+    let n = 0; for (const s of SEED) { const old = await store.get("trn:c:" + s.id); const keep = old ? { status: old.status, pass: old.pass, tries: old.tries, rewatch: old.rewatch, aud: old.aud, deadline: old.deadline, tlim: old.tlim, wAcc: old.wAcc, low: old.low, rem: old.rem, cert: old.cert, logoL: old.logoL, logoR: old.logoR, geo: old.geo, vonly: old.vonly, nar: old.nar, lex: old.lex, bg: old.bg, pointer: old.pointer, tracks: old.tracks, langSw: old.langSw, media: old.media } : { status: "live" };
       const c = cleanCourse(Object.assign({}, s, keep), old, cfg, by, t); if (!c.code) { c.code = await newCode(store); await store.set("trn:code:" + c.code, { id: c.id }); } await store.set("trn:c:" + c.id, c); n++; }
     await store.set("trn:seeded", { at: t }); return J(200, { ok: true, n });
   }
@@ -207,13 +262,24 @@ export async function trnAction(b, ctx) {
     if (b.newKey) { c.aud.key = randomBytes(18).toString("hex"); c.ver = (c.ver || 0) + 1; await store.set("trn:c:" + c.id, c); }
     const ts = Math.floor(t / 1000), u = "EMP1001", n = "Sample User"; return J(200, { ok: true, key: c.aud.key, code: c.code, link: linkOf(c, cfg, site), sample: linkOf(c, cfg, site) + "?u=" + u + "&n=" + encodeURIComponent(n) + "&ts=" + ts + "&sig=" + portalSig(c.aud.key, c.code, u, n, ts), ver: c.ver });
   }
-  if (a === "trn-short") {   // a short link from is.gd (no sign-up; the address shows is.gd, not this site)
-    const c = await getC(b.id); if (!c) return J(404, { ok: false, error: "Course not found." }); if (c.status !== "live") return J(400, { ok: false, error: "Publish the course first." });
-    const long = linkOf(c, cfg, site) + (b.vo ? "?v=1" : ""); let j = null;
-    try { const r = await (ctx.aiFetch || fetch)("https://is.gd/create.php?format=json&url=" + encodeURIComponent(long)); j = await r.json().catch(() => null); } catch (e) { j = { errormessage: String(e.message || e) }; }
-    if (!j || !/^https:\/\/is\.gd\/\w+$/.test(j.shorturl || "")) return J(502, { ok: false, error: "The short-link service didn't answer" + (j && j.errormessage ? ": " + String(j.errormessage).slice(0, 120) : "") + ". The normal link still works." });
-    if (b.vo) c.shortVo = j.shorturl; else c.short = j.shorturl; c.ver = (c.ver || 0) + 1; await store.set("trn:c:" + c.id, c); return J(200, { ok: true, short: j.shorturl, ver: c.ver });
+  if (a === "trn-short") {   // a short link from a free service (no sign-up); each one is checked: it must forward to this course's own link
+    const c = await getC(b.id); if (!c) return J(404, { ok: false, error: "Course not found." });
+    if (b.clear) { if (b.vo) c.shortVo = ""; else c.short = ""; c.ver = (c.ver || 0) + 1; await store.set("trn:c:" + c.id, c); return J(200, { ok: true, ver: c.ver }); }
+    if (c.status !== "live") return J(400, { ok: false, error: "Publish the course first." });
+    const long = linkOf(c, cfg, site) + (b.vo ? "?v=1" : ""), F = ctx.aiFetch || fetch, order = SHORT[b.svc] ? [b.svc] : Object.keys(SHORT), tried = [];
+    for (const k of order) {
+      const S = SHORT[k]; let u = "";
+      try { const r = await F(S.make(long)); const x = (await r.text()).trim(); u = S.read(x); } catch (e) { u = ""; }
+      if (!u || !S.ok.test(u)) { tried.push(S.name + " didn't answer"); continue; }
+      let to = "";   // follow it once: it must lead to this course, not anywhere else
+      try { const r = await F(u, { method: "GET", redirect: "manual" }); to = r.headers.get("location") || ""; } catch (e) { to = "?"; }
+      if (to && to !== "?" && to.replace(/\/$/, "") !== long.replace(/\/$/, "")) { tried.push(S.name + " pointed somewhere else"); continue; }
+      if (b.vo) c.shortVo = u; else { c.short = u; c.shortSvc = k; } c.ver = (c.ver || 0) + 1; await store.set("trn:c:" + c.id, c);
+      return J(200, { ok: true, short: u, svc: S.name, checked: !!to && to !== "?", ver: c.ver });
+    }
+    return J(502, { ok: false, error: "No short-link service worked just now (" + tried.join(", ") + "). The normal link still works." });
   }
+
   if (a === "trn-remind") {   // preview who would get a reminder now, or send them now
     const c = await getC(b.id); if (!c) return J(404, { ok: false, error: "Course not found." });
     const r = await remindCourse(store, c, { env: ctx.env || {}, f: ctx.mailFetch || ctx.aiFetch || fetch, t, cfg, site, dry: !b.send, by });
@@ -317,15 +383,20 @@ export async function trnPublic(b, { store, t, cli, env }) {
   if (!c || c.status !== "live") return J(404, { ok: false, gone: true, error: c && c.status === "draft" ? "This training is not published yet." : "This training link is not valid or was switched off." });
   const a = b.action, NQ = c.qn && c.qn < c.questions.length ? c.qn : c.questions.length, mode = c.aud.mode;
   const meta = { code, title: c.title, sub: c.sub, about: c.about, pass: c.pass, tries: c.tries, nq: NQ, rewatch: c.rewatch, dur: c.dur, nsc: c.scenes.length, aud: mode, states: mode === "states" && c.aud.states.length ? c.aud.states : PLACES, roles: ROLES,
-    deadline: c.deadline || 0, tlim: c.tlim || 0, wAcc: c.wAcc || 80, geo: c.geo !== false, vonly: c.vonly !== false, cert: c.cert || cleanCert({}), plist: !!c.aud.plist, hosts: mode === "portal" ? c.aud.hosts || [] : [] };
+    deadline: c.deadline || 0, tlim: c.tlim || 0, wAcc: c.wAcc || 80, geo: c.geo !== false, vonly: c.vonly !== false, cert: c.cert || cleanCert({}), plist: !!c.aud.plist, hosts: mode === "portal" ? c.aud.hosts || [] : [],
+    lang: c.lang, langs: [c.lang].concat(Object.keys(c.tracks || {})), langSw: !!c.langSw, stateLang: STATE_LANG };
   if (a === "trn-p-get") {
     if (b.vo && c.vonly === false) return J(403, { ok: false, error: "This training can only be opened with its full link." });
     if (!b.again) { const o = (await store.get("trn:o:" + c.id)) || { n: 0, d: {}, vo: 0 }, d = ist(t); if (b.vo) o.vo = (o.vo || 0) + 1; else { o.n++; o.d[d] = (o.d[d] || 0) + 1; } const ks = Object.keys(o.d).sort(); if (ks.length > 120) delete o.d[ks[0]]; await store.set("trn:o:" + c.id, o); }
     return J(200, { ok: true, meta, course: forPlayer(c) });
   }
   if (a === "trn-p-voice") {
-    const sc = c.scenes[Math.round(num(b.i, -1))], u = sc ? unitsOf(sc, c)[Math.round(num(b.k, 0))] : null; if (!u) return J(200, { ok: false });
-    const hit = await store.get(ttsKey(u.text, c.lang, u.v).ck); return J(200, hit && hit.b64 ? { ok: true, b64: hit.b64 } : { ok: false });
+    const cl = withLang(c, LANGS.includes(b.lang) ? b.lang : c.lang), sc = cl.scenes[Math.round(num(b.i, -1))], u = sc ? unitsOf(sc, cl)[Math.round(num(b.k, 0))] : null; if (!u) return J(200, { ok: false });
+    const hit = await store.get(voiceKey(u, cl)); return J(200, hit && hit.b64 ? { ok: true, b64: hit.b64 } : { ok: false });
+  }
+  if (a === "trn-p-img") {   // a picture the course uses (only ids the course itself names)
+    const id = String(b.id || "").replace(/[^a-f0-9]/g, "").slice(0, 16); if (id.length !== 16 || !JSON.stringify(c.scenes).concat(c.bg || "").includes("img:" + id)) return J(404, { ok: false });
+    const m = await store.get("trn:img:" + id); return J(200, m ? { ok: true, d: m.d } : { ok: false });
   }
   if (a === "trn-p-reg") {
     let name = S(b.name, 60), mob = String(b.mob || "").replace(/\D/g, "").slice(-10), place = S(b.state, 40), role = S(b.role, 40), emp = S(b.emp, 30), email = String(b.email || "").trim().toLowerCase().slice(0, 80), uid = "", via = "link";
@@ -378,7 +449,7 @@ export async function trnPublic(b, { store, t, cli, env }) {
     if (!v.vDone) return J(403, { ok: false, error: "Watch the full video first. The test opens after it." });
     if (v.passed) return J(200, { ok: false, done: true, error: "You have already passed this test.", me: mine(v, c) });
     if (c.tries && (v.tries || []).length >= c.tries) return J(403, { ok: false, locked: true, error: "You have used all " + c.tries + " attempts. Ask your BI admin to give you a new attempt.", me: mine(v, c) });
-    const lim = (c.tlim || 0) * 60, qOut = (cu) => cu.q.map((q, n) => ({ q: c.questions[q].q, options: cu.o[n].map((i) => c.questions[q].options[i]) }));
+    const tq = qText(c, b.lang), lim = (c.tlim || 0) * 60, qOut = (cu) => cu.q.map((q, n) => ({ q: tq(q).q, options: cu.o[n].map((i) => tq(q).options[i]) }));
     if (lim && v.cur && v.cur.q && v.cur.ver === c.ver && v.cur.q.every((q) => c.questions[q])) {   // a timed test keeps running if the page is reloaded
       const gone = Math.round((t - v.cur.at) / 1000);
       if (gone <= lim + 20) return J(200, { ok: true, questions: qOut(v.cur), pass: c.pass, tries: c.tries, used: (v.tries || []).length, tlim: c.tlim, wAcc: c.wAcc || 80, elapsed: gone, resumed: true, serverNow: t });
@@ -394,7 +465,7 @@ export async function trnPublic(b, { store, t, cli, env }) {
     if (cur.q.some((q) => !c.questions[q])) { v.cur = null; await store.set(k, v); return J(409, { ok: false, error: "The test was changed a moment ago. Please open it again." }); }
     const used = Math.max(0, Math.round((t - cur.at) / 1000)), lim = (c.tlim || 0) * 60, over = !!(lim && used > lim + 20);   // 20 s grace for slow networks
     const ans = Array.isArray(b.answers) ? b.answers.slice(0, cur.q.length) : []; if (!over && !b.timeup && (ans.length < cur.q.length || ans.some((x) => x == null || x === ""))) return J(400, { ok: false, error: "Please answer every question." });
-    let score = 0; const review = cur.q.map((q, n) => { const Q = c.questions[q], y = ans[n] == null || ans[n] === "" ? -1 : Math.round(num(ans[n], -1)), pick = cur.o[n][y], right = y >= 0 && pick === Q.correct; if (right) score++; return { right, yours: y, correct: cur.o[n].indexOf(Q.correct), why: Q.why }; });
+    const tq = qText(c, b.lang); let score = 0; const review = cur.q.map((q, n) => { const Q = c.questions[q], y = ans[n] == null || ans[n] === "" ? -1 : Math.round(num(ans[n], -1)), pick = cur.o[n][y], right = y >= 0 && pick === Q.correct; if (right) score++; return { right, yours: y, correct: cur.o[n].indexOf(Q.correct), why: tq(q).why }; });
     const pct = Math.round(score / cur.q.length * 100), speed = lim ? Math.max(0, Math.round((1 - Math.min(used, lim) / lim) * 100)) : null, w = (c.wAcc || 80) / 100;
     const fin = lim ? Math.round(pct * w + speed * (1 - w)) : pct, passed = !over && fin >= c.pass;
     v.tries = (v.tries || []).concat([{ at: t, s: score, n: cur.q.length, pct, fin, speed, secs: used, over }]); v.cur = null; v.last = t;
@@ -406,4 +477,6 @@ export async function trnPublic(b, { store, t, cli, env }) {
   }
   return J(400, { ok: false, error: "Unknown action" });
 }
+// the test in the learner's language: a translation is used only where it has the same number of answers (the right answer stays by position)
+function qText(c, lang) { const tr = lang && lang !== c.lang && c.tracks && c.tracks[lang]; return (q) => { const Q = c.questions[q], T = tr && tr.questions && tr.questions[q]; return T && T.q && T.options && T.options.length === Q.options.length && T.options.every(Boolean) ? { q: T.q, options: T.options, why: T.why || Q.why } : Q; }; }
 function mine(v, c) { const r = row(v, c, true); return { name: v.name, state: v.state, role: v.role, emp: v.emp || "", email: v.email || "", uid: v.uid || "", vMax: v.vMax || 0, vAt: v.vAt || 0, vSec: Math.round(v.vSec || 0), vDone: v.vDone || 0, tries: r.tries, best: r.best, fin: r.fin, ok: r.ok, of: r.of, secs: r.secs, passed: r.passed, doneAt: r.doneAt, cert: r.cert, locked: r.locked, stage: r.stage, need: Math.round(c.dur * 0.6), gps: !!v.gps }; }
