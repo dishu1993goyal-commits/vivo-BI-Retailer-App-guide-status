@@ -4103,12 +4103,13 @@ export const LINK_CATALOG = {
 "acts": [
 "ar-job",
 "ar-job-get",
-"ar-tts",
 "trn-cfg-get",
 "trn-cfg-set",
 "trn-del",
 "trn-delv",
 "trn-get",
+"trn-img-get",
+"trn-img-put",
 "trn-job-get",
 "trn-list",
 "trn-portal",
@@ -4119,6 +4120,7 @@ export const LINK_CATALOG = {
 "trn-short",
 "trn-status",
 "trn-track",
+"trn-tts",
 "trn-voice-status"
 ],
 "tabs": [],
@@ -4146,6 +4148,10 @@ export const LINK_CATALOG = {
 [
 "sh",
 "Share on WhatsApp / vChat"
+],
+[
+"rms",
+"✂️ New short link"
 ],
 [
 "mks",
@@ -4178,10 +4184,6 @@ export const LINK_CATALOG = {
 [
 "rmp",
 "👀 Who would get one now"
-],
-[
-"rms",
-"📨 Send reminders now"
 ],
 [
 "nk",
@@ -4234,6 +4236,22 @@ export const LINK_CATALOG = {
 [
 "ctp",
 "⬇ Sample PDF"
+],
+[
+"ehear",
+"▶ Hear"
+],
+[
+"efun",
+"😄 Livelier narration with light humour ("
+],
+[
+"etr",
+"🌐 Translate the ticked languages"
+],
+[
+"eup",
+"⬆ Add pictures or screenshots"
 ],
 [
 "pvx",
