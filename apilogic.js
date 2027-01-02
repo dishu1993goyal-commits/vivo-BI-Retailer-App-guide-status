@@ -106,7 +106,7 @@
   Object.assign(APIS, {
     GetIMEIInfo_NEW: SO("b", "Validate & block (GetIMEIInfo_NEW)", "验证并锁定 GetIMEIInfo_NEW", U.concat(["strIMEINo", "modelName", "stateCode", "dealercode", "scheme", "financeAmount"]), SF, "item"),
     GetIMEIInfo: SO("b", "Validate & block (GetIMEIInfo)", "验证并锁定 GetIMEIInfo", U.concat(["strIMEINo", "modelName", "stateCode"]), S3, "item"),
-    Flag: SO("b", "Flag (block)", "锁定 Flag", U.concat(["strIMEINo", "stateCode", "scheme", "financeAmount"]), ["S_AUTH", "S_STATE", "S_IMEI", "S_CHANNEL", "S_SOLD", "S_NA"], "flag"),
+    Flag: Object.assign(SO("b", "Flag (block)", "锁定 Flag", U.concat(["strIMEINo", "stateCode", "scheme", "financeAmount"]), ["S_AUTH", "S_STATE", "S_IMEI", "S_CHANNEL", "S_SOLD", "S_NA"], "flag"), { z: 1 }),   // z: ResponseCode 0 = success, every other code = failed
     Flag02: SO("b", "Flag02 (upgrade block)", "换新锁定 Flag02", U.concat(["strIMEINo", "modelName", "oldPhoneBrand", "oldPhoneModel"]), ["S_AUTH", "S_MODEL", "S_IMEI", "S_BADMODEL", "S_MISMATCH", "S_SOLD", "S_NA"], "flag2"),
     Flag03: SO("b", "Flag03 (block)", "锁定 Flag03", U.concat(["strIMEINo"]), S1, "flag"),
     Flag04: SO("b", "Flag04 (block)", "锁定 Flag04", U.concat(["strIMEINo", "modelName", "stateCode", "dealerCode"]), SF, "item"),
@@ -187,10 +187,13 @@
   var AUTH = { CHECK_PARAM_MISSING: 1, COMPANY_NAME_IS_NOT_EXISTS: 1, INSUFFICIENT_PERMISSION: 1, S_AUTH: 1, S_MODEL: 1, S_STATE: 1, S_DEALER: 1 };
   function refuse(api, id, param) {   // the answer of one of vivo's own checks
     var A = APIS[api], c = CHECKS[id], m = c.msg.replace("{0}", param || "");
-    return A.k === "json" ? { ok: false, code: 30000, errorCode: id, message: m, partner: c.pt.replace("{0}", param || ""), id: id } : { ok: false, code: id === "S_AUTH" ? "-1" : A.d === "r" ? "2" : "0", message: m, id: id };
+    return A.k === "json" ? { ok: false, code: 30000, errorCode: id, message: m, partner: c.pt.replace("{0}", param || ""), id: id } : { ok: false, code: id === "S_AUTH" ? "-1" : failCode(api), message: m, id: id };
   }
-  function okAns(api) { var A = APIS[api]; return A.k === "json" ? { ok: true, code: 200, processStatus: true, message: "" } : { ok: true, code: A.d === "r" ? "0" : "1", message: "Success" }; }
-  function byRule(api, rule) { var A = APIS[api], t = rule.then || {}; return A.k === "json" ? { ok: false, code: 30000, errorCode: t.code || "BUSINESS_RULE_REJECTED", message: t.msg || "", partner: t.pmsg || t.msg || "", id: t.code, rule: rule.id } : { ok: false, code: String(t.status || (A.d === "r" ? "2" : "0")), message: APIS[api].res === "item" || APIS[api].res === "smd" || APIS[api].res === "act" ? t.msg || "" : "", id: "rule", rule: rule.id }; }
+  // the code of a refusal by the old APIs: unblock APIs 2, Flag 1 (its 0 means success), all others 0; st = the code written in a rule
+  function failCode(api, st) { var A = APIS[api] || {}; st = st == null ? "" : String(st); return A.z ? (st && st !== "0" ? st : "1") : st || (A.d === "r" ? "2" : "0"); }
+  function codeName(api) { return /flag/.test((APIS[api] || {}).res || "") ? "ResponseCode" : "Status"; }
+  function okAns(api) { var A = APIS[api]; return A.k === "json" ? { ok: true, code: 200, processStatus: true, message: "" } : { ok: true, code: A.d === "r" || A.z ? "0" : "1", message: "Success" }; }
+  function byRule(api, rule) { var A = APIS[api], t = rule.then || {}; return A.k === "json" ? { ok: false, code: 30000, errorCode: t.code || "BUSINESS_RULE_REJECTED", message: t.msg || "", partner: t.pmsg || t.msg || "", id: t.code, rule: rule.id } : { ok: false, code: failCode(api, t.status), message: APIS[api].res === "item" || APIS[api].res === "smd" || APIS[api].res === "act" ? t.msg || "" : "", id: "rule", rule: rule.id }; }
   function sortRules(R) { return (R || []).slice().sort(function (a, b) { return (a.prio || 100) - (b.prio || 100); }); }
   // o: { rules, now, cfg, env, stopUnknown }  → { ok, code, errorCode, message, …, trace, hits, skipped, unsure }
   function run(api, r, f, o) {
@@ -337,8 +340,8 @@
   }
   function setTitle(rules, lang) { var L1 = rules.filter(function (r) { return !r.off; }).map(function (r) { return ruleName(r, lang); }), s = L1.map(function (t, i) { return i && lang !== "zh" ? t[0].toLowerCase() + t.slice(1) : t; }).join(lang === "zh" ? "；" : "; "); return s.length > 170 ? s.slice(0, 167).replace(/\s+\S*$/, "") + "…" : s; }
   function soapFail(rule, lang) {   // old APIs: Status + Message, or only a ResponseCode (Flag / unblock APIs have no message field)
-    var t = rule.then || {}, A = rule.apis.map(function (a) { return APIS[a]; }), only = A.length && A.every(function (a) { return /flag/.test(a.res); }), st = t.status || (A.length && A[0].d === "r" ? "2" : "0"), Z = lang === "zh";
-    return only ? "ResponseCode " + st + (t.msg ? (Z ? "（接口无 Message 字段，日志原因：“" : " (no message field in this API; reason for the log: “") + t.msg + (Z ? "”）" : "”)") : "") : "Status " + st + (t.msg ? " · “" + t.msg + "”" : "");
+    var t = rule.then || {}, A = rule.apis.map(function (a) { return APIS[a]; }), only = A.length && A.every(function (a) { return /flag/.test(a.res); }), zs = rule.apis.filter(function (a) { return APIS[a].z; }), ot = rule.apis.filter(function (a) { return !APIS[a].z; }), st = failCode(ot[0] || zs[0], t.status), Z = lang === "zh", mix = zs.length && ot.length ? (Z ? "；" + zs.join("、") + " 返回 ResponseCode " : "; " + zs.join(", ") + ": ResponseCode ") + failCode(zs[0], t.status) : "";
+    return only ? "ResponseCode " + st + (t.msg ? (Z ? "（接口无 Message 字段，日志原因：“" : " (no message field in this API; reason for the log: “") + t.msg + (Z ? "”）" : "”)") : "") + mix : "Status " + st + (t.msg ? " · “" + t.msg + "”" : "") + mix;
   }
   function thenText(rule, kind, lang) {
     var t = rule.then || {}, Z = lang === "zh";
@@ -481,5 +484,5 @@
   }
   function newSet(kind, o) { return Object.assign({ v: 1, id: "", no: "", kind: kind, title: "", text: "", rules: [], cfg: {}, status: "draft", ver: 1 }, o || {}); }
   function hash(o) { var s = typeof o === "string" ? o : JSON.stringify(o), h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return ("0000000" + (h >>> 0).toString(16)).slice(-8); }
-  G.APILOGIC = { FACTS: FACTS, FMAP: FMAP, OWN: OWN, OPS: OPS, OPT: OPT, CHECKS: CHECKS, APIS: APIS, AUTH: AUTH, PAIR: PAIR, DLR: DLR, apisOf: apisOf, ms: ms, dt: dt, nowIst: nowIst, days: days, val: val, test1: test1, match: match, run: run, infer: infer, liveId: liveId, compare: compare, cleanRule: cleanRule, problems: problems, questions: questions, answer: answer, condText: condText, whenText: whenText, whoText: whoText, thenText: thenText, checkText: checkText, checkName: checkName, ruleName: ruleName, setTitle: setTitle, diff: rulesDiff, differ: differ, stale: stale, soapFail: soapFail, say: say, cases: cases, hooks: hooks, conflicts: conflicts, parse: parse, tweak: tweak, newSet: newSet, goodFacts: goodFacts, goodReq: goodReq, reqv: reqv, norm: norm, hash: hash, clone: clone, sortRules: sortRules };
+  G.APILOGIC = { FACTS: FACTS, FMAP: FMAP, OWN: OWN, OPS: OPS, OPT: OPT, CHECKS: CHECKS, APIS: APIS, AUTH: AUTH, PAIR: PAIR, DLR: DLR, apisOf: apisOf, ms: ms, dt: dt, nowIst: nowIst, days: days, val: val, test1: test1, match: match, run: run, infer: infer, liveId: liveId, compare: compare, cleanRule: cleanRule, problems: problems, questions: questions, answer: answer, condText: condText, whenText: whenText, whoText: whoText, thenText: thenText, checkText: checkText, checkName: checkName, ruleName: ruleName, setTitle: setTitle, diff: rulesDiff, differ: differ, stale: stale, soapFail: soapFail, failCode: failCode, codeName: codeName, say: say, cases: cases, hooks: hooks, conflicts: conflicts, parse: parse, tweak: tweak, newSet: newSet, goodFacts: goodFacts, goodReq: goodReq, reqv: reqv, norm: norm, hash: hash, clone: clone, sortRules: sortRules };
 })(typeof globalThis !== "undefined" ? globalThis : window);

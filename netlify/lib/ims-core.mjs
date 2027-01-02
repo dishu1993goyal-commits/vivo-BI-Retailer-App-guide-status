@@ -10,6 +10,7 @@
 //   (an accessory stands with its serial number wherever an IMEI stands)
 //   imst:<imei>    { r: [{ sys, env, ep, ok, st, code, msg, co, by, at, ms, src, q: { m: model, d: dealer code, s: state code } as sent, a: { m: model, i: IMEI 1, j: IMEI 2, t: trace ID, b: offers } from vivo's answer, lid: eapilog id }] }  last tests of an IMEI, whichever screen sent them
 //   imstl          { L: [[imei, at]] }  what changed last (for open screens)
+import { flagNow } from "./soapapi-core.mjs";   // tests that were kept with the earlier reading of the Flag API (1 = success)
 const J = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const str = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, n);
 export const numOk = (v) => { const s = String(v || ""); return /^\d{15}$/.test(s) || (/^[A-Z0-9]{6,30}$/.test(s) && /\d/.test(s)); };   // an IMEI, or the serial number of an accessory (watch, charger, extender …)
@@ -102,7 +103,7 @@ export async function imsAction(b, ctx) {
   if (a === "ims-res") {   // saved test results of these IMEIs; since = only what changed (for open screens)
     let L = (Array.isArray(b.imeis) ? b.imeis : []).filter(im15).slice(0, 3000); const X = (await store.get("imstl")) || { L: [] }, now = Date.now();
     if (b.since) { const C = new Set(X.L.filter((x) => x[1] > +b.since).map((x) => x[0])); L = L.filter((x) => C.has(x)); } else if (L.length > 60) { const K = new Set((await store.list("imst:")).map((k) => k.slice(5))); L = L.filter((x) => K.has(x)); }
-    const r = {}; await pmap(L.slice(0, 1500), 25, async (x) => { const d = await store.get("imst:" + x); if (d) r[x] = d.r; }); const I = await idx(); return J(200, { ok: true, res: r, at: now, top: I[0] ? I[0].id + ":" + I[0].upd : "", n: I.length });
+    const r = {}; await pmap(L.slice(0, 1500), 25, async (x) => { const d = await store.get("imst:" + x); if (d) r[x] = (d.r || []).map(flagNow); }); const I = await idx(); return J(200, { ok: true, res: r, at: now, top: I[0] ? I[0].id + ":" + I[0].upd : "", n: I.length });
   }
 
   // all chosen IMEIs through one API: the screen sends them in small batches, a batch runs side by side
@@ -127,7 +128,7 @@ export async function imsAction(b, ctx) {
     await B.flush(); await noteLast(store, out.filter((x) => x.st !== "Not sent").map((x) => [x.imei, x.at])); return J(200, { ok: true, rows: out, ms: Date.now() - t0 });
   }
   if (a === "ims-tested") {   // after a run: the chosen IMEIs with their details and last result also stand in the tester's own list
-    const rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 3000), last = {}; rows.forEach((r) => { if (r && r.last) last[r.imei] = { ep: str(r.last.ep, 40), op: str(r.last.ep, 40), ok: !!r.last.ok, msg: str(r.last.msg, 160), at: +r.last.at || t }; });
+    const rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 3000), last = {}; rows.forEach((r) => { if (r && r.last) last[r.imei] = { ep: str(r.last.ep, 40), op: str(r.last.ep, 40), ok: !!r.last.ok, msg: str(r.last.msg, 160), at: +r.last.at || t, rv: 2 }; });
     const R = rows.map(rowOf).filter((r) => im15(r.imei)); if (R.length) await pushRows(store, t, by, R, [b.sys === "old" ? "old" : "new"], b.env === "uat" ? "uat" : "prod", last); return J(200, { ok: true });
   }
   return J(400, { ok: false, error: "Unknown action" });

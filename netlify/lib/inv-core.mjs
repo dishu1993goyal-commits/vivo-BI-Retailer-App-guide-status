@@ -115,7 +115,7 @@ Start with the answer. Then the reason, then what to do. At most 130 words, or a
 const NEXTQ = `
 After the answer write one last line that starts with NEXT: and holds three short questions that this data can answer and that help the reader most now, separated by | (at most 10 words each, same language).`;
 const nextQ = (a) => { const m = /(?:^|\n)[\s*_#>-]*NEXT\s*:?[*_\s]*:?\s*([^\n]+(?:\n[^\n]+){0,3})\s*$/i.exec(String(a || "")); if (!m) return { a: String(a || "").trim(), more: [] }; return { a: String(a).slice(0, m.index).trim(), more: m[1].split(/\||\n/).map((x) => x.replace(/^[\s\-–•*\d.)]+/, "").replace(/[*_"“”]+/g, "").trim()).filter((x) => x.length > 6 && x.length < 140).slice(0, 3) }; };
-const rpOf = (b) => (["per", "usr", "emi"].includes(b && b.rep) ? b.rep : ""), rpIs = (x, r) => (x && x.rep ? x.rep : "") === r;
+const rpOf = (b) => (["per", "usr", "emi", "reg"].includes(b && b.rep) ? b.rep : ""), rpIs = (x, r) => (x && x.rep ? x.rep : "") === r;
 const hsIs = (x, r) => { const k = x && x.rep ? x.rep : ""; return k === r || ((k === "" || k === "emi") && (r === "" || r === "emi")); };   // 📦 inventory and 📋 EMI validation reports stand in one history
 
 // for the regular look of the app (notify): when are this person's next fetches on the phone?

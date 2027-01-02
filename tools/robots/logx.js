@@ -34,6 +34,9 @@ var LOGX = (function LXF() {
   function soapNum(t, keys) { var m = String(t || "").match(rx('["\']?\\b(' + keys + ')\\b["\']?\\s*[:=>]\\s*["\']?(-?\\d+)', "i")); return m ? m[2] : null; }
   var DKS = ["code", "processStatus", "@type"].concat(CK, ["imei", "IMEI", "model", "modelName", "productName", "dealerCode", "retailerCode"]), DKSS = new Set(DKS);
   var UNB = /^(updateimeiinfo|unblockimei|unflag\w*|updateimeiflag\d*|releaseinstallment)$/i;
+  // 🔒 vivo's rule for the old Flag API (it blocks an IMEI for an EMI partner): ResponseCode 0 = blocked, every other code = not blocked. Its answer, like the
+  // release APIs' answers, holds SerialNo, DateandTime and ResponseCode but no message: then the code itself is the error text (one line per code, not one per IMEI)
+  var FLG = /^flag$/i, NOMSG = /^(flag|flag0?[23]|updateimeiinfo|unblockimei|unflag\w*|updateimeiflag\d*)$/i;
   var REQ = { queryInstallment: ["companyName", "imei", "modelName", "dealerCode"], processInstallment: ["companyName", "imei", "modelName", "scheme", "financeAmount", "dealerCode"], releaseInstallment: ["companyName", "imei"], queryTradeIn: ["companyName", "imei"], processTradeIn: ["companyName", "imei", "oldPhoneBrand", "oldPhoneModel", "modelName", "dealerCode"], processTradeInRetail: ["companyName", "imei", "oldPhoneBrand", "oldPhoneModel", "modelName", "dealerCode"], processServiceProtection: ["companyName", "imei", "dealerCode"], processBuyback: ["companyName", "imei", "modelName"], studentAuthentication: ["imei", "isRocketIdAuthenticated", "companyName"], enterpriseDiscount: ["imei"] };
   function luhn(s) { var t = 0; for (var i = 0; i < s.length; i++) { var n = +s[s.length - 1 - i]; if (i % 2) { n *= 2; if (n > 9) n -= 9; } t += n; } return t % 10 === 0; }
   // one log row → { imei, partner, st: ok|fail|nores, code, ec, err (exact text), model, dealer, nt (request checks: "why¦fix"), q, a }
@@ -45,8 +48,8 @@ var LOGX = (function LXF() {
     if (src === "old") {
       if (!x.imei) x.imei = clean(q.strIMEI || q.strIMEINo || q.imei || q.IMEI || q.strImei || ""); if (!x.partner || x.partner === "服务商") x.partner = clean(q.strUID || q.userID || q.companyName || x.partner);
       if (!x.imei || !x.partner) { var gx = function (k) { var m = req.match(rx("<" + k + "\\b[^>]*>([^<]*)<", "i")) || req.match(rx("\\b" + k + "\\s*[:=]\\s*\"?([^\",;&}]+)", "i")); return m ? clean(un(m[1])) : ""; }; x.imei = x.imei || gx("strIMEINo") || gx("strIMEI") || gx("IMEINo") || gx("imei"); x.partner = x.partner || gx("strUID") || gx("userID"); }
-      var unb = UNB.test(api), sn = soapNum(res, "Status|ResponseCode|ReturnCode|ResultCode|Result|Flag|State"), cn = soapNum(res, "code"); x.code = sn != null ? "Status " + sn : cn != null ? "code " + cn : "";
-      if (!res) x.st = "nores"; else if (sn === "-1") x.st = "fail"; else if (sn != null) x.st = sn === (unb ? "0" : "1") ? "ok" : "fail";
+      var unb = UNB.test(api), flg = FLG.test(api), sn = soapNum(res, "Status|ResponseCode|ReturnCode|ResultCode|Result|Flag|State"), cn = soapNum(res, "code"); x.code = sn != null ? "Status " + sn : cn != null ? "code " + cn : "";
+      if (!res) x.st = "nores"; else if (sn === "-1") x.st = "fail"; else if (sn != null) x.st = sn === (unb || flg ? "0" : "1") ? "ok" : "fail"; else if (flg && /ResponseCode/i.test(res)) x.st = "fail";
       else if (cn != null) x.st = cn === "200" || (cn === "0" && (/success|成功/i.test(res) || !M.length)) ? "ok" : "fail"; else x.st = /success|成功/i.test(res) ? "ok" : /fail|error|exception|失败|invalid|already/i.test(res) ? "fail" : "nores";
       x.model = clean(q.model || q.strModel || q.ModelName || q.modelName || "").slice(0, 60); x.dealer = clean(q.dealerCode || q.dealercode || q.strDealerCode || q.RetailerCode || "").slice(0, 40);
     } else {
@@ -70,7 +73,7 @@ var LOGX = (function LXF() {
     }
     if (x.imei && !/^\d{15}$/.test(x.imei)) { why.push("IMEI is not 15 digits"); fix.push("Send the 15-digit IMEI 1"); side = "partner"; } else if (/^\d{15}$/.test(x.imei) && !luhn(x.imei)) { why.push("IMEI fails the check digit (typing mistake?)"); fix.push("Correct the IMEI"); side = "partner"; }
     x.nt = why.length ? why.join(" · ") + "¦" + fix.join(" · ") + "¦" + side : "";
-    if (x.st === "fail") x.err = M.length ? M.join(" · ") : x.ec || (res ? clean(res).slice(0, 600) : "") || x.code; else x.msg = M.join(" · ");
+    if (x.st === "fail") x.err = M.length ? M.join(" · ") : src === "old" && sn != null && NOMSG.test(api) ? "ResponseCode " + sn : x.ec || (res ? clean(res).slice(0, 600) : "") || x.code; else x.msg = M.join(" · ");
     return x;
   }
   // ---------- packed form ----------
@@ -171,12 +174,22 @@ var LOGX = (function LXF() {
     var take = function () { return rd.read().then(function (x) { if (x.done) return; put(x.value); return take(); }); };
     return Promise.all([feed(), take()]);
   }
+  // a read that was packed with the earlier reading of the Flag API (1 = success): its result is taken from the kept code again. Newer reads stay as they are
+  function flagFix(X, cx) {
+    var N = X.N, n = X.n, fl = N.a.map(function (a) { return FLG.test(a) ? 1 : NOMSG.test(a) ? 2 : 0; }), i, k, e, c, ch = 0, E = {}, ok = 0, fail = 0; if (!fl.some(Boolean)) return;
+    var K = N.c.map(function (s) { var m = /^Status (-?\d+)$/.exec(s); return m ? m[1] : null; }), at = function (v) { if (E[v] == null) { var t = "ResponseCode " + v, j = N.e.indexOf(t); if (j < 0) { j = N.e.length; N.e.push(t); } E[v] = j; } return E[v]; };
+    for (i = 0; i < n; i++) {
+      if (fl[X.a[i]] && (k = K[X.c[i]]) != null) { c = fl[X.a[i]] > 1 ? X.st[i] : k === "0" ? 0 : 1; e = X.e[i]; if (c !== X.st[i] || (c === 1 ? /^\s*[\[{<]/.test(N.e[e]) && /ResponseCode/i.test(N.e[e]) : e && /SerialNo|ResponseCode/i.test(N.e[e]))) { X.st[i] = c; X.e[i] = c === 1 ? at(k) : 0; ch++; } }
+      if (X.st[i] === 0) ok++; else if (X.st[i] === 1) fail++;
+    }
+    if (ch) { if (N.e.length > 3000) { var U = new Uint8Array(N.e.length); for (i = 0; i < n; i++) U[X.e[i]] = 1; for (i = 1; i < U.length; i++) if (!U[i]) N.e[i] = ""; } cx.ok = ok; cx.fail = fail; cx.fixed = ch; }   // the answers that stood there as error texts are let go
+  }
   function dec(cx) {
     var pick = function (ix) { return ix.map(function (i) { return cx.blk[i]; }); }, n = cx.n, X = { n: n, cx: cx, DC: {} }, col = 0, off = 0, V = COL.map(function (c) { var a = new c[1](n); X[c[0]] = a; return new Uint8Array(a.buffer); });
     return unz(pick(cx.cols), function (u) { var p = 0; while (p < u.length && col < V.length) { var d = V[col], m = Math.min(u.length - p, d.length - off); d.set(u.subarray(p, p + m), off); p += m; off += m; if (off >= d.length) { col++; off = 0; } } }).then(function () {
       var D2 = []; return unz(pick(cx.dict), function (u) { D2.push(u); }).then(function () { return new Blob(D2).text(); });
     }).then(function (t2) {
-      var J = JSON.parse(t2); X.N = J.N; X.xi = J.xi || {};
+      var J = JSON.parse(t2); X.N = J.N; X.xi = J.xi || {}; if (cx.src === "old") flagFix(X, cx);
       X.str = function (k, i) { return J.N[k][X[k][i]] || ""; }; X.imei = function (i) { return X.im[i] && !(i in X.xi) ? String(X.im[i]) : X.xi[i] || ""; }; X.time = function (i) { return tstr(X.t[i]); };
       var T = X.t, tm = 0, i; for (i = 0; i < n; i++) if (T[i] > tm) tm = T[i];
       var KY = new Float64Array(n); for (i = 0; i < n; i++) KY[i] = (tm - T[i]) * 8388608 + i; KY.sort(); X.ord = new Uint32Array(n); for (i = 0; i < n; i++) X.ord[i] = KY[i] % 8388608; KY = null;   // newest first (up to 83 lakh rows)
@@ -187,5 +200,5 @@ var LOGX = (function LXF() {
       return X;
     });
   }
-  return { pool: function () { return !!pool(); }, clean: clean, one: one, msgs: msgs, Enc: Enc, dec: dec, can: can, secs: secs, tstr: tstr, ist: ist, plain: plain, zoff: zoff, tparts: tparts, pj: pj, REQ: REQ, luhn: luhn };
+  return { src: function () { return "(" + LXF.toString() + ")()"; }, pool: function () { return !!pool(); }, clean: clean, one: one, msgs: msgs, Enc: Enc, dec: dec, can: can, secs: secs, tstr: tstr, ist: ist, plain: plain, zoff: zoff, tparts: tparts, pj: pj, REQ: REQ, luhn: luhn };
 })();

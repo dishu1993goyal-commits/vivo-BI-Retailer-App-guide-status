@@ -5,9 +5,10 @@
 //   acs-get { id }  · acs-set { id, n, F, prompt, files, dig, decks } · acs-del { id }
 //   acs-doc-list / -get / -set / -del { p, … }          one-pagers changed in the editor
 //   acs-sl-list / -get / -set / -del { p, d, … }        slides changed in the editor (d = deck)
+//   acs-pic-list { p } · acs-pic-get { p, id } · acs-pic-set { p, id, n, md, src } · acs-pic-ix { p, L, col }   banners and pictures of the long pages
 //   acs-brief { text, facts, prompt, files }  → { brief, cut }   the AI writes the brief, only from what it got
 //   acs-see { images: [dataUrl], name }       → { text }         the AI reads pictures and scanned pages
-// Storage: acs:ix:<who> [..]  acs:p:<who>:<id>  acs:dx:<who>:<p> [..]  acs:d:<who>:<p>:<id>  acs:sx:<who>:<p>:<d> [..]  acs:s:<who>:<p>:<d>:<id>
+// Storage: acs:ix:<who> [..]  acs:p:<who>:<id>  acs:dx:<who>:<p> [..]  acs:d:<who>:<p>:<id>  acs:sx:<who>:<p>:<d> [..]  acs:s:<who>:<p>:<d>:<id>  acs:px:<who>:<p> {L,col}  acs:pic:<who>:<p>:<id>
 import { J, S, one, arr, jsonOf, textAI, seeAI, quota } from "./ai-help.mjs";
 const cid = (v) => String(v || "").replace(/[^\w-]/g, "").slice(0, 60);
 const TXT = { n: 90, short: 40, tag: 150, big: 110, sum: 700, why: 420, who: 140, by: 80, ct: 120, date: 40, ref: 40, cta: 110, note: 220, q: 260, src: 220, th: 14, f: 14, kind: 20 };
@@ -56,7 +57,21 @@ export async function acsAction(b, ctx) {
     await store.set(pk(id), p); let L = (await ix()).filter((x) => x.id !== id); L.unshift({ id, n: p.n, at: t, files: p.files.slice(0, 6), decks: p.decks.length, dk: p.decks.map((d) => ({ id: d.id, n: d.n, ds: d.ds, len: d.slides.length, at: d.at })), dash: p.dash.slice(0, 20) });
     for (const x of L.splice(60)) { try { await store.delete(pk(x.id)); } catch (e) { } } await store.set(ixk, L); return J(200, { ok: true, items: L, at: t });
   }
-  if (b.action === "acs-del") { const id = cid(b.id), L = (await ix()).filter((x) => x.id !== id); try { await store.delete(pk(id)); } catch (e) { } for (const d of (await store.get(`acs:dx:${who}:${id}`)) || []) { try { await store.delete(`acs:d:${who}:${id}:${d.id}`); } catch (e) { } } try { await store.delete(`acs:dx:${who}:${id}`); } catch (e) { } await store.set(ixk, L); return J(200, { ok: true, items: L }); }
+  if (b.action === "acs-del") { const id = cid(b.id), L = (await ix()).filter((x) => x.id !== id); try { await store.delete(pk(id)); } catch (e) { } for (const d of (await store.get(`acs:dx:${who}:${id}`)) || []) { try { await store.delete(`acs:d:${who}:${id}:${d.id}`); } catch (e) { } } try { await store.delete(`acs:dx:${who}:${id}`); } catch (e) { } const px = await store.get(`acs:px:${who}:${id}`); for (const d of (px && px.L) || []) { try { await store.delete(`acs:pic:${who}:${id}:${d.id}`); } catch (e) { } } try { await store.delete(`acs:px:${who}:${id}`); } catch (e) { } await store.set(ixk, L); return J(200, { ok: true, items: L }); }
+  // ---------------------------------------------------------------- banners and pictures of a piece of work, used in its long pages
+  const pm = /^acs-pic-(list|get|set|ix)$/.exec(b.action);
+  if (pm) {
+    const p = cid(b.p); if (!p) return J(400, { ok: false, error: "Nothing chosen" }); const xk = `acs:px:${who}:${p}`, k = (id) => `acs:pic:${who}:${p}:${cid(id)}`, X = (await store.get(xk)) || { L: [], col: 0 }, md = (v) => (["melt", "cut", "fill"].includes(v) ? v : "");
+    if (pm[1] === "list") return J(200, { ok: true, L: X.L, col: X.col });
+    if (pm[1] === "get") { const src = await store.get(k(b.id)); return src ? J(200, { ok: true, src }) : J(404, { ok: false, error: "This picture is not there any more" }); }
+    if (pm[1] === "set") {
+      const id = cid(b.id), src = String(b.src || ""); if (!id || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(src)) return J(400, { ok: false, error: "No picture to keep" }); if (src.length > 1_600_000) return J(413, { ok: false, error: "This picture is too large. Use a smaller one." });
+      if (!X.L.some((x) => x.id === id) && X.L.length >= 8) return J(400, { ok: false, error: "8 pictures are the limit for one piece of work" }); await store.set(k(id), src); const was = X.L.find((x) => x.id === id), v = { id, n: one(b.n, 60), md: md(b.md) }; if (was) Object.assign(was, v); else X.L.push(v); await store.set(xk, X); return J(200, { ok: true, L: X.L, col: X.col });
+    }
+    // order, use and names; what is missing in the list is deleted
+    const N = arr(b.L, 8, (x) => { const h = x && X.L.find((y) => y.id === cid(x.id)); return h ? { id: h.id, n: one(x.n, 60) || h.n, md: md(x.md) } : null; }); for (const x of X.L) if (!N.some((y) => y.id === x.id)) { try { await store.delete(k(x.id)); } catch (e) { } }
+    await store.set(xk, { L: N, col: b.col ? 1 : 0 }); return J(200, { ok: true, L: N, col: b.col ? 1 : 0 });
+  }
   // ---------------------------------------------------------------- changed one-pagers and slides (the editor's -list -get -set -del)
   const m = /^acs-(doc|sl)-(list|get|set|del)$/.exec(b.action);
   if (m) {
@@ -65,7 +80,7 @@ export async function acsAction(b, ctx) {
     if (m[2] === "list") return J(200, { ok: true, docs: await X() });
     if (m[2] === "get") { const doc = await store.get(dk(b.id)); return doc ? J(200, { ok: true, doc }) : J(404, { ok: false, error: "This version is not there any more" }); }
     if (m[2] === "set") {
-      const id = cid(b.id), doc = b.doc; if (!id || !doc || typeof doc !== "object" || !Array.isArray(doc.el) || doc.el.length > 700 || !(+doc.w >= 200 && +doc.w <= 4200 && +doc.h >= 200 && +doc.h <= 4200)) return J(400, { ok: false, error: "No design to save" });
+      const id = cid(b.id), doc = b.doc; if (!id || !doc || typeof doc !== "object" || !Array.isArray(doc.el) || doc.el.length > 1500 || !(+doc.w >= 200 && +doc.w <= 4200 && +doc.h >= 200 && +doc.h <= 16000)) return J(400, { ok: false, error: "No design to save" });
       if (JSON.stringify(doc).length > 3_400_000) return J(413, { ok: false, error: "The pictures in this design are too large together. Remove one or use a smaller one." });
       await store.set(dk(id), doc); const L = (await X()).filter((x) => x.id !== id); L.unshift({ id, n: one(b.name, 80), base: cid(b.base), copy: b.copy ? 1 : undefined, at: t, by, w: Math.round(+doc.w), h: Math.round(+doc.h) });
       for (const x of L.splice(120)) { try { await store.delete(dk(x.id)); } catch (e) { } } await store.set(xk, L); return J(200, { ok: true, docs: L });

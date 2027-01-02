@@ -56,7 +56,7 @@
     var dl = Object.keys(days).filter(function (d) { return d !== "—"; }).sort(), bands = [0, 0, 0, 0, 0, 0], lim = [0.5, 1, 2, 3, 6]; for (i = 0; i < C.nd; i++) { var v = C.D[i], b = 0; while (b < 5 && v > lim[b]) b++; bands[b]++; }
     // most requests within 60 seconds and within the same second (0 = the log has no seconds)
     var Q = Float64Array.from(TM).sort(), pm = 0, ps = 0, w0 = 0, sc = 0, hasS = false; for (i = 0; i < Q.length; i++) { if (Q[i] % 60) hasS = true; while (Q[i] - Q[w0] >= 60) w0++; if (i - w0 + 1 > pm) pm = i - w0 + 1; sc = i && Math.floor(Q[i]) === Math.floor(Q[i - 1]) ? sc + 1 : 1; if (sc > ps) ps = sc; }
-    return { v: 2, pk: pm && hasS ? { m: pm, s: ps } : undefined, id: run.id || "", src: run.src, at: run.at || 0, from: dl[0] || "", to: dl[dl.length - 1] || "", days: dl.length || 1, dl: dl.slice(-31), trunc: !!run.trunc, n: A.n, ok: A.ok, fail: A.fail, nores: A.nores, ims: C.nIm, imF: A.nImF, tr: all.tr, blk: all.blk, end: all.end, rel: all.rel,
+    return { v: 2, rv: 2, pk: pm && hasS ? { m: pm, s: ps } : undefined, id: run.id || "", src: run.src, at: run.at || 0, from: dl[0] || "", to: dl[dl.length - 1] || "", days: dl.length || 1, dl: dl.slice(-31), trunc: !!run.trunc, n: A.n, ok: A.ok, fail: A.fail, nores: A.nores, ims: C.nIm, imF: A.nImF, tr: all.tr, blk: all.blk, end: all.end, rel: all.rel,
       api: A.api.map(function (a) { return [a.k, a.n, a.ok, a.fail, a.p50, a.p90, a.mx]; }).slice(0, 20), dur: C.nd ? { n: C.nd, p50: C.qt(0.5), p90: C.qt(0.9), p99: C.qt(0.99), mx: C.D[C.nd - 1], bands: bands } : null, p: L.slice(0, 60), err: Object.keys(E).map(function (k) { return E[k]; }).sort(function (a, b) { return b.n - a.n; }).slice(0, 80) };
   }
 
@@ -133,7 +133,7 @@
   var FACTS = [
     ["Format", "SOAP / XML", "JSON over REST", "Lighter messages, easier to build and to test"],
     ["Security", "User ID and password as plain fields", "Password plus a SHA-256 signature on every request", "vivo can check who sent a request and that nobody changed it"],
-    ["Answer", "Status 1 = success for blocking, but 0 = success for unblocking", "One answer format for all APIs: code, errorCode, message, data", "One piece of code in the partner's app for every API"],
+    ["Answer", "Status 1 = success for most APIs, but 0 = success for Flag and for unblocking", "One answer format for all APIs: code, errorCode, message, data", "One piece of code in the partner's app for every API"],
     ["Errors", "12 texts without a code (“Handset already sold or EMI done” covers three reasons)", "23 named errorCodes, one per reason", "The store and the partner see the real reason"],
     ["State code", "Mandatory: “Invalid Channel” when it doesn't fit", "Not needed", "A whole group of errors is gone"],
     ["Support", "No reference number", "traceId in every answer", "vivo IT can find one single request by its ID"],

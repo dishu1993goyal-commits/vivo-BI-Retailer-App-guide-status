@@ -121,7 +121,7 @@
   }
   function getDig(id) {
     if (S.D && S.run && S.run.id === id) return Promise.resolve(S.D); S.dc = S.dc || {}; if (S.dc[id]) return Promise.resolve(S.dc[id]);
-    return S.ctx.api({ action: "pp-log-dig-get", id: id }).then(function (r) { if (r.ok && r.dig && r.dig.v === 2) return r.dig; S.ctx.toast("📥 Reading this log once…"); return S.ctx.load(id).then(function (d) { keepDig(id, d); return d; }); }).then(function (d) { d.id = id; S.dc[id] = d; return d; });
+    return S.ctx.api({ action: "pp-log-dig-get", id: id }).then(function (r) { var g = r.ok && r.dig && r.dig.v === 2 ? r.dig : null; if (g && (g.src !== "old" || g.rv >= 2)) return g; S.ctx.toast("📥 Reading this log once…"); return S.ctx.load(id).then(function (d) { keepDig(id, d); return d; }, function (e) { throw g ? new Error("The rows of this old read are no longer kept, and its summary still has the Flag API the wrong way round. Please read these days again.") : e; }); }).then(function (d) { d.id = id; S.dc[id] = d; return d; });
   }
   function keepDig(id, d) { if (!id) return; S.ctx.api({ action: "pp-log-dig", id: id, dig: d }).then(function (r) { if (r.ok && S.cfg) S.cfg.digs = r.digs; }, function () { }); }
   function oldTime() {   // measured by the BI app's testers (same way for both), or typed in with its source
@@ -188,7 +188,7 @@
     if (q("#pfc")) q("#pfc").onclick = function () { var b = this; b.disabled = true; crLibs().then(function () { return ready(); }).then(function () { return window.APICIR.open(S, model()); }).then(function () { b.disabled = false; }, function (e) { b.disabled = false; S.ctx.toast(e && e.message || "Couldn't open the creatives"); }); };
     ttOn(el);
   }
-  function crLibs() { return [["apicreative.js?v=2", function () { return window.APICR; }], ["apicirg.js?v=1", function () { return window.APICIRG; }], ["apicir.js?v=2", function () { return window.APICIR; }], ["apicirx.js?v=1", function () { return window.APICIR && window.APICIR.x1; }], ["apicird1.js?v=1", function () { return window.APICIR && window.APICIR.d1; }], ["apicird2.js?v=1", function () { return window.APICIR && window.APICIR.d2; }], ["apicird3.js?v=1", function () { return window.APICIR && window.APICIR.d3; }], ["apicird4.js?v=1", function () { return window.APICIR && window.APICIR.d4; }], ["apicird5.js?v=1", function () { return window.APICIR && window.APICIR.d5; }], ["apicirui.js?v=4", function () { return window.APICIR && window.APICIR.open; }]].reduce(function (p, f) { return p.then(function () { return S.ctx.lib("/" + f[0], f[1]); }); }, Promise.resolve()); }
+  function crLibs() { return [["apicreative.js?v=2", function () { return window.APICR; }], ["apicirg.js?v=1", function () { return window.APICIRG; }], ["apicir.js?v=5", function () { return window.APICIR; }], ["apicirx.js?v=1", function () { return window.APICIR && window.APICIR.x1; }], ["apicird1.js?v=1", function () { return window.APICIR && window.APICIR.d1; }], ["apicird2.js?v=1", function () { return window.APICIR && window.APICIR.d2; }], ["apicird3.js?v=2", function () { return window.APICIR && window.APICIR.d3; }], ["apicird4.js?v=1", function () { return window.APICIR && window.APICIR.d4; }], ["apicird5.js?v=1", function () { return window.APICIR && window.APICIR.d5; }], ["apicirui.js?v=5", function () { return window.APICIR && window.APICIR.open; }]].reduce(function (p, f) { return p.then(function () { return S.ctx.lib("/" + f[0], f[1]); }); }, Promise.resolve()); }
   // 🔀 the one-pagers for a comparison of saved reads: the old and the new read of the comparison become the pair of “Old SOAP vs new JSON” (the reads that were open stay as they were)
   function cmpOpen(ctx, o, n) {
     var keep = { ctx: S.ctx, run: S.run, D: S.D, cR: S.cR, cO: S.cO, cN: S.cN, cmp: Object.assign({}, S.cmp) }; S.ctx = ctx; ctx.toast("📄 Opening the one-pagers with this comparison…");
@@ -205,7 +205,7 @@
     if (S.cfg) return go(); S.cfg = { w: {}, map: {}, old: {}, txt: {}, digs: [] };
     ctx.api({ action: "pp-log-perf-get" }).then(function (r) { if (r.ok) S.cfg = Object.assign(S.cfg, r.cfg, { digs: r.digs || [], tst: r.tst || {} }); go(); }, go);
   }
-  function kept(run) { if (S.run !== run || !run.id || run.DGk) return; run.DGk = 1; S.D.id = run.id; if (((S.cfg && S.cfg.digs) || []).some(function (d) { return d.id === run.id; })) return; keepDig(run.id, S.D); }
+  function kept(run) { if (S.run !== run || !run.id || run.DGk) return; run.DGk = 1; S.D.id = run.id; if (((S.cfg && S.cfg.digs) || []).some(function (d) { return d.id === run.id && (d.src !== "old" || d.rv >= 2); })) return; keepDig(run.id, S.D); }
   // the new read (and the old one, if there is one) for the dashboard and the creatives
   function ready() {
     var Ls = lists(), c = S.cmp; if (S.cR) return Promise.resolve(); if (S.D.src === "new") { if (S.run.id) c.n = S.run.id; } else { if (S.run.id) c.o = S.run.id; if (!c.n && Ls.N[0]) c.n = Ls.N[0].id; }

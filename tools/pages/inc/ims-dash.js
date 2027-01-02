@@ -1,8 +1,8 @@
   // ================= 📈 dashboard and AI summary of a search. Charts and cards: /invdash.js · counting: /invwork.js, the same as in 📦 Inventory report =================
   var DWK = null, DNO = 0, DWT = {}, DASH = null, DSH = null;   // DSH = the rows of this search as a report: { sig, id, cols, c: { heading: key }, K, n, nco }
   function dwk(op, o) {
-    var m = Object.assign({ op: op, no: ++DNO }, o || {}); if (DWK === 0) return script("/invwork.js?v=1", "INVOP").then(function () { return INVOP[op](m, function () { }); });
-    if (!DWK) try { DWK = new Worker("/invwork.js?v=1"); DWK.onmessage = function (e) { var d = e.data, w = DWT[d.no]; if (!w || d.pr !== undefined) return; delete DWT[d.no]; if (d.e != null) w[1](new Error(d.e)); else w[0](d.r); }; DWK.onerror = function () { var W = DWT; DWT = {}; DWK = 0; DSH = null; Object.keys(W).forEach(function (k) { W[k][1](new Error("The counting stopped. Open the dashboard again")); }); }; } catch (e) { DWK = 0; return dwk(op, o); }
+    var m = Object.assign({ op: op, no: ++DNO }, o || {}); if (DWK === 0) return script("/invwork.js?v=3", "INVOP").then(function () { return INVOP[op](m, function () { }); });
+    if (!DWK) try { DWK = new Worker("/invwork.js?v=3"); DWK.onmessage = function (e) { var d = e.data, w = DWT[d.no]; if (!w || d.pr !== undefined) return; delete DWT[d.no]; if (d.e != null) w[1](new Error(d.e)); else w[0](d.r); }; DWK.onerror = function () { var W = DWT; DWT = {}; DWK = 0; DSH = null; Object.keys(W).forEach(function (k) { W[k][1](new Error("The counting stopped. Open the dashboard again")); }); }; } catch (e) { DWK = 0; return dwk(op, o); }
     return new Promise(function (ok, no) { DWT[m.no] = [ok, no]; DWK.postMessage(m); });
   }
   function dBusy(t) { var e = $("bsy"); if (!t) { if (e) e.remove(); return; } if (!e) { e = document.createElement("div"); e.id = "bsy"; e.className = "bsy"; document.body.appendChild(e); } e.innerHTML = '<div><div class="spin"></div><span>' + esc(t) + "</span></div>"; }

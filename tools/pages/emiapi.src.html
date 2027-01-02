@@ -209,7 +209,7 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
 
 
   // ======================= 🧠 Logic builder (shared with the Old API tester: apilogic.js · logiccode.js · logicui.js · logicdoc.js) =======================
-  function lgLoad() { var need = [["/apilogic.js?v=2", function () { return window.APILOGIC; }], ["/logiccode.js?v=2", function () { return window.LOGICCODE; }], ["/logicui.js?v=2", function () { return window.LOGICUI; }]]; return need.reduce(function (p, n) { return p.then(function () { return n[1]() ? 0 : new Promise(function (res, rej) { var s = document.createElement("script"); s.src = n[0]; s.onload = res; s.onerror = function () { rej(new Error("Couldn't load " + n[0])); }; document.head.appendChild(s); }); }); }, Promise.resolve()); }
+  function lgLoad() { var need = [["/apilogic.js?v=3", function () { return window.APILOGIC; }], ["/logiccode.js?v=3", function () { return window.LOGICCODE; }], ["/logicui.js?v=3", function () { return window.LOGICUI; }]]; return need.reduce(function (p, n) { return p.then(function () { return n[1]() ? 0 : new Promise(function (res, rej) { var s = document.createElement("script"); s.src = n[0]; s.onload = res; s.onerror = function () { rej(new Error("Couldn't load " + n[0])); }; document.head.appendChild(s); }); }); }, Promise.resolve()); }
   var LGIN = {};   // partner logins per environment (names only)
   function lgRows(env) { return api({ action: "eapi-imei-list", env: env }).then(function (r) { LGIN[env] = r.ok ? (r.logins || []).map(function (l) { return l.company; }) : []; return r.ok ? r.rows : []; }); }
   function tLogic() {
@@ -1026,7 +1026,7 @@ textarea.code{width:100%;min-height:150px;border:0;outline:none;resize:vertical;
   function csBind() { [].forEach.call($("tp").querySelectorAll("[data-cs]"), function (b) { b.onclick = function () { CSUB = b.dataset.cs; tCodes(); }; }); }
   function tSimple() {
     $("tp").innerHTML = cseg() + '<div id="evw"><div class="loading"><div class="spin"></div>Loading…</div></div>'; csBind();
-    errLib().then(function () { return lib2("/errui.js?v=1", function () { return window.ERRUI; }); }).then(function () { if ($("evw")) window.ERRUI.mount($("evw"), { api: api, toast: toast, sheet: sheet, esc: esc, download: download, xlsx: xlsx, get: function () { return MSG; }, set: function (m) { MSG = Object.assign({ def: {}, p: {}, text: [] }, m); } }); }).catch(function (e) { if ($("evw")) $("evw").innerHTML = '<div class="err">' + esc(e && e.message || e) + "</div>"; });
+    errLib().then(function () { return lib2("/errui.js?v=2", function () { return window.ERRUI; }); }).then(function () { if ($("evw")) window.ERRUI.mount($("evw"), { api: api, toast: toast, sheet: sheet, esc: esc, download: download, xlsx: xlsx, get: function () { return MSG; }, set: function (m) { MSG = Object.assign({ def: {}, p: {}, text: [] }, m); } }); }).catch(function (e) { if ($("evw")) $("evw").innerHTML = '<div class="err">' + esc(e && e.message || e) + "</div>"; });
   }
   function tCodes() {
     if (CSUB === "simple") return tSimple();

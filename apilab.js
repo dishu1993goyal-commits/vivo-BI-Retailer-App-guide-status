@@ -88,6 +88,7 @@
   ];
   function clsOf(old, ec, err, code) {
     if (ec && EC[ec]) return EC[ec]; if (old && /-1$/.test(code)) return "AUTH";
+    if (old && /^ResponseCode \d+$/.test(err)) return "NOTXT";   // Flag and the unblock APIs send only a code: the phone's other calls tell why
     for (var i = 0; i < RX.length; i++) if (RX[i][0].test(err)) return RX[i][1];
     if (/^403$/.test(code)) return "SIGN"; if (/^5\d\d$/.test(code)) return "SVC"; return "OTHER";
   }
@@ -228,11 +229,11 @@
     }
     function none(x) { if (T.s[x]) { cat[x] = NOA; return; } var I = incAt.get(Math.floor(T.t[x] / BW)); if (I && I.all) set(x, "INCIDENT", 2, { inc: I.id }); else set(x, "NO_ANSWER", 0, null); }   // the old log often has no answer by design
     function alone(x) {   // a call without an IMEI: only the error itself can be judged
-      if (T.st[x] === 0) return; if (T.st[x] === 2) return none(x); var p = pOf[T.p[x]], cl = clOf(x), d = T.d[x], s = sOf[d]; if (common(x, cl, p)) return;
+      if (T.st[x] === 0) return; if (T.st[x] === 2) return none(x); var p = pOf[T.p[x]], cl = clOf(x), d = T.d[x], s = sOf[d]; if (cl === "NOTXT") cl = "OTHER"; if (common(x, cl, p)) return;
       var q = { NOIMEI: ["IMEI_FORMAT", { p: p, len: 0 }], DEALER: ["DEALER_STOCK", { s: s, d1: d }], STOCK: ["STOCK_MISSING", { s: s, d1: d }], MODEL: ["MODEL_PICK", { p: p, m1: T.m[x] }], PERM: ["PERM_PARTNER", { p: p, m1: T.m[x], s: s }], PROD: ["PERM_MODEL", { p: p, m1: T.m[x], s: s }], ALREADY: ["HELD_BEFORE", { p: p }], BUSY: ["STUCK", { p: p }], MUTEX: ["MUTEX", { p: p }], ACT: ["ACT_RULE", { p: p }], NOBIZ: ["REL_NOTHING", { p: p }], RELD: ["REL_TWICE", { p: p }] }[cl]; if (q) set(x, q[0], cl === "NOIMEI" ? 2 : 0, q[1]); else set(x, "OTHER", 0, { p: p, e: T.e[x] });
     }
     function one(i, x, am, bz) {
-      var p = pOf[T.p[x]], cl = clOf(x), d = T.d[x], m = T.m[x], s = sOf[d], t = T.t[x], y, j2, e, o, E, pr; if (common(x, cl, p)) return;
+      var p = pOf[T.p[x]], cl = clOf(x), d = T.d[x], m = T.m[x], s = sOf[d], t = T.t[x], y, j2, e, o, E, pr; if (cl === "NOTXT") cl = am.kind === 3 ? "NOBIZ" : bl[bz] >= 0 ? "ALREADY" : "OTHER"; if (common(x, cl, p)) return;
       if (cl === "ALREADY") {
         j2 = bl[bz]; if (j2 < 0) for (var h = 0; h < 6; h++) if (h !== bz && bl[h] >= 0 && (bz === 5 || h === 5)) j2 = bl[h];
         if (j2 >= 0) {
