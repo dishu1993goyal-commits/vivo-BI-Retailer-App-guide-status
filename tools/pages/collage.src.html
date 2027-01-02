@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AI Collage & Status Video</title>
+<style>
+/*@@CSS@@*/
+.wrap{max-width:1080px}
+label.lb{display:block;font-size:12px;font-weight:700;color:var(--ink2);margin:12px 0 5px}
+.tx{width:100%;border:1px solid #D9DCEC;border-radius:11px;padding:11px 12px;font:500 15px inherit;background:var(--card);color:var(--ink);box-sizing:border-box}
+textarea.tx{min-height:92px;line-height:1.5;resize:vertical}
+.drop{width:100%;padding:30px 14px;border:2px dashed #C9CDF7;border-radius:18px;background:#FAFAFF;font:700 17px inherit;color:var(--brand);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:7px}
+.drop.over{background:#EEF0FF;border-color:var(--brand)}
+.drop small{font-weight:500;color:var(--mut);font-size:13px;line-height:1.4}
+.ths{display:flex;gap:7px;overflow-x:auto;padding:2px 0 6px}
+.ths .p{position:relative;flex:none;width:66px;height:66px;border-radius:11px;overflow:hidden;background:#EEF0F6}
+.ths .p canvas{width:100%;height:100%;object-fit:cover;display:block}
+.ths .p button{position:absolute;right:0;top:0;width:28px;height:28px;border:0;background:none;padding:0;cursor:pointer}
+.ths .p button i{display:block;margin:2px 2px 6px 6px;width:20px;height:20px;border-radius:99px;background:rgba(0,0,0,.62);color:#fff;font:700 12px/20px system-ui}
+.ths .add{flex:none;width:66px;height:66px;border-radius:11px;border:2px dashed #C9CDF7;background:#FAFAFF;color:var(--brand);font-size:26px;cursor:pointer}
+.pk{display:flex;gap:7px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:thin}
+.pk.wr{flex-wrap:wrap;overflow:visible}
+.pk button{flex:none;border:1.5px solid #D9DCEC;background:var(--card);color:var(--ink2);border-radius:99px;padding:9px 13px;font:600 13.5px inherit;cursor:pointer;white-space:nowrap}
+.pk button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+@media(min-width:620px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(min-width:960px){.grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.grid.wide{grid-template-columns:minmax(0,1fr)}
+@media(min-width:620px){.grid.wide{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.gc{border:0;padding:0;background:var(--card);border-radius:14px;overflow:hidden;cursor:pointer;box-shadow:0 2px 10px rgba(20,24,51,.1);text-align:left;color:var(--ink);font:inherit}
+.gc canvas{width:100%;display:block;background:#E8EAF3}
+.gc span{display:flex;justify-content:space-between;gap:6px;padding:8px 10px;font:600 13px inherit}
+.gc span em{font-style:normal;color:var(--mut);font-weight:500}
+.ed{display:grid;gap:12px;margin-top:12px}
+@media(min-width:900px){.ed{grid-template-columns:minmax(0,1fr) 400px;align-items:start}.ed>.stg{position:sticky;top:10px}}
+.stg{background:#1B1D2B;border-radius:18px;padding:10px;text-align:center}
+.stg canvas{max-width:100%;max-height:64vh;border-radius:8px;display:inline-block;vertical-align:top;touch-action:pan-y}
+.stg canvas.sel{touch-action:none}
+.hint{font-size:12.5px;color:var(--mut);line-height:1.45;margin-top:8px}
+.stg .hint{color:#C6C9DA}
+.tabs{display:flex;gap:4px;background:#F1F2FA;border-radius:12px;padding:4px}
+.tabs button{flex:1;border:0;background:none;padding:10px 4px;border-radius:9px;font:600 13.5px inherit;color:var(--ink2);cursor:pointer}
+.tabs button.on{background:var(--card);color:var(--brand);box-shadow:0 1px 5px rgba(20,24,51,.12)}
+input[type=range]{width:100%;accent-color:var(--brand);height:30px}
+.sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.sw button{border:2px solid #E3E6F2;border-radius:12px;padding:0;overflow:hidden;cursor:pointer;background:var(--card);font:600 12px inherit;color:var(--ink2)}
+.sw button.on{border-color:var(--brand)}
+.sw i{display:flex;height:34px}.sw i b{flex:1}
+.sw u{text-decoration:none;display:block;padding:5px}
+.acts2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.vs{display:grid;gap:7px}
+@media(min-width:420px){.vs{grid-template-columns:1fr 1fr}}
+.vs button{display:flex;gap:10px;align-items:center;border:1.5px solid #E3E6F2;border-radius:12px;background:var(--card);padding:10px 11px;text-align:left;font:600 14px inherit;color:var(--ink);cursor:pointer}
+.vs button.on{border-color:var(--brand);background:#EEF0FF}
+.vs button small{display:block;font-weight:500;color:var(--mut);font-size:12px;line-height:1.35}
+.vs button>span{font-size:21px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.two button{border:1.5px solid #D9DCEC;background:var(--card);border-radius:11px;padding:10px 8px;font:600 13.5px inherit;color:var(--ink2);cursor:pointer}
+.two button.on{border-color:var(--brand);background:#EEF0FF;color:var(--brand)}
+.bar{height:8px;border-radius:99px;background:#E6E8F4;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--brand),#27C281);width:0}
+.ply{position:relative;display:inline-block;max-width:100%}
+.ply>button{position:absolute;inset:0;margin:auto;width:70px;height:70px;border-radius:50%;border:0;background:rgba(255,255,255,.93);font-size:26px;color:#1B1D2B;cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.35);padding-left:6px}
+.ply>button.pause{background:none;box-shadow:none;color:transparent;width:100%;height:100%;border-radius:0}
+.sk{height:6px;background:#3A3D52;border-radius:9px;margin:10px 4px 0;overflow:hidden}.sk i{display:block;height:100%;width:0;background:#fff}
+.prog{font-size:13.5px;color:var(--ink2);margin-top:8px}
+.back{border:0;background:rgba(255,255,255,.18);color:#fff;border-radius:99px;padding:9px 14px;font:600 13.5px inherit;cursor:pointer}
+.back[hidden]{display:none}
+.wrap .btn.sec{margin:0}
+</style>
+</head>
+<body>
+<div class="hero">
+  <div class="top"><span class="logo"><img src="brand-logo.png" alt="vivo Business Innovation"></span><span class="sp"></span><button class="back" id="bk" data-a="back" hidden>← Back</button><span class="hic">🖼️</span></div>
+  <h1>AI Collage & Status Video</h1><p id="h2">Add photos, get 20+ finished collages, turn any of them into a video with music</p>
+</div>
+<div class="wrap" id="view"></div>
+<script>
+(function () {
+  "use strict";
+  /*@@CORE@@*/
+  var C = (function () {
+/*@@INC:clg-core.js@@*/
+/*@@INC:clg-design.js@@*/
+/*@@INC:clg-music.js@@*/
+/*@@INC:clg-video.js@@*/
+    return { mkc: mkc, load: loadPhoto, faces: findFaces, canvas: toCanvas, open: openImg, palette: palette, fonts: loadFonts, FORMATS: FORMATS, PALS: PALS, design: design, make: make, paint: paint, cell: drawCell, text: drawText, inner: inner, crop: cropOf, th: thumbSrc, suggest: suggest, TRACKS: TRACKS, music: makeMusic, readSong: readSong, useSong: useSong, even: evenBeats, loud: loudness, VSTYLES: VSTYLES, EFFECTS: EFFECTS, TANIMS: TANIMS, TLOOKS: TLOOKS, film: film, save: saveFilm };
+  })();
+/*@@INC:clg-ui.js@@*/
+})();
+</script>
+</body>
+</html>

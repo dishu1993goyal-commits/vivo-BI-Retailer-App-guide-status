@@ -7,7 +7,7 @@
   "use strict";
   if (window.__aisLink || /aistudio\.html$/.test(location.pathname)) return;
   // tools that already shrink photos on the phone as they are taken (field visits, branding proof, contests, faces) stay as they are
-  var QUIET = /\/(visits|brandmat|material|contest|faces|faceswap|geolocate)\.html$/.test(location.pathname);
+  var QUIET = /\/(visits|brandmat|material|contest|faces|faceswap|collage|geolocate)\.html$/.test(location.pathname);
   window.__aisLink = 1;
   var OFF = "ais-link-off", MIN = { image: 300 * 1024, pdf: 400 * 1024, office: 400 * 1024, video: 2 * 1048576 };
   function offHere() { try { var o = JSON.parse(localStorage.getItem(OFF) || "{}"); return !!(o.all || o[location.pathname]); } catch (e) { return false; } }

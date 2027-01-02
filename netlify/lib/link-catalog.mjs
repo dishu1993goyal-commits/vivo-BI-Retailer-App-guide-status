@@ -2754,6 +2754,26 @@ export const LINK_CATALOG = {
 ]
 ]
 },
+"collage.html": {
+"id": "collage",
+"icon": "🖼️",
+"name": "AI Collage & status video (20+ designs · music · text)",
+"ho": false,
+"acts": [
+"clg-words"
+],
+"tabs": [],
+"feats": [
+[
+"bk",
+"← Back"
+],
+[
+"drop",
+"🖼️Add your photos2 to"
+]
+]
+},
 "promostudio.html": {
 "id": "promostudio",
 "icon": "📣",
